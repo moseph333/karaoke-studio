@@ -43,6 +43,9 @@ export interface StudioWorkspaceProps {
   onOpenDeleteModal: () => void;
   /** Opens the song check-up from the header's status badges. */
   onOpenCheckup?: () => void;
+  /** The song is one of the current nickname's favourites, and the heart that changes it. */
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
   onCustomInstrumentalUploaded: (url: string) => void;
   audio: UseStudioAudioReturn;
   mix: UseMixControllerReturn;
@@ -76,6 +79,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   onOpenEditModal,
   onOpenDeleteModal,
   onOpenCheckup,
+  favorite,
+  onToggleFavorite,
   onCustomInstrumentalUploaded,
   audio,
   mix,
@@ -230,6 +235,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
           onOpenEditModal={onOpenEditModal}
           onOpenDeleteModal={onOpenDeleteModal}
           onOpenCheckup={onOpenCheckup}
+          favorite={favorite}
+          onToggleFavorite={onToggleFavorite}
           practiceOn={practice?.on}
           onTogglePractice={practice?.toggle}
         />

@@ -432,6 +432,8 @@ export interface ProjectState {
   chords?: ChordSegment[];
   created_by?: string;
   created_at?: number;
+  /** The nicknames of the people who keep this song among their favourites. */
+  favorited_by?: string[];
   error?: string;
   render_status?: 'idle' | 'queued' | 'rendering' | 'completed' | 'error';
   render_progress?: number;

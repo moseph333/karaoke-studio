@@ -7,6 +7,7 @@ import React, { useCallback, useRef } from 'react';
 import {
   Download,
   Gauge,
+  Heart,
   HelpCircle,
   ImageIcon,
   Layers,
@@ -79,6 +80,9 @@ export interface UseStudioCommandsOptions {
   onOpenHelp: () => void;
   /** Opens the song check-up (adds "Song check-up…"). */
   onOpenCheckup?: () => void;
+  /** The open song is a favourite, and what changes that (adds the favourites command). */
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   /** Brings back the getting-started card; omitted while it is showing. */
   onShowFirstSongSteps?: () => void;
   onNewSong: () => void;
@@ -446,6 +450,16 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       keywords: ['title', 'artist', 'rename'],
       run: opts.onOpenEdit,
     });
+    if (opts.onToggleFavorite) {
+      add({
+        id: 'toggle-favorite',
+        title: opts.isFavorite ? 'Take out of your favorites' : 'Keep in your favorites',
+        group: 'Song',
+        icon: <Heart />,
+        keywords: ['favorite', 'favourite', 'heart', 'like', 'save', 'star'],
+        run: opts.onToggleFavorite,
+      });
+    }
     add({
       id: 'delete-project',
       title: 'Delete project…',

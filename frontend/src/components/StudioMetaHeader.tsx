@@ -16,6 +16,7 @@ import { cn } from '../utils/cn';
 import { Tooltip } from './Tooltip';
 import { Badge } from './ui/Badge';
 import { IconButton } from './ui/IconButton';
+import { FavoriteButton } from './FavoriteButton';
 import { focusRing } from './ui/variants';
 import { coverArt } from '../utils/coverArt';
 
@@ -28,6 +29,9 @@ export interface StudioMetaHeaderProps {
   /** Practice is showing; its button is left out without `onTogglePractice`. */
   practiceOn?: boolean;
   onTogglePractice?: () => void;
+  /** The song is one of your favourites; its heart is left out without `onToggleFavorite`. */
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
   /** Kept for API compatibility; exports open from the top bar. */
   onOpenExportModal?: () => void;
   /** Kept for API compatibility; renders start from the Export dialog. */
@@ -41,6 +45,8 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
   onOpenCheckup,
   practiceOn = false,
   onTogglePractice,
+  favorite = false,
+  onToggleFavorite,
 }) => {
   const syncFidelity = getLyricSyncFidelity(project);
   const stems = getStemsBadge(project);
@@ -176,7 +182,17 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      {/* On a phone the three buttons take the width two did (the heart and the pencil, with
+          the bin under them): three side by side took the width the title needs, and a title
+          pushed onto a second line pushes the stage under the player on a short screen */}
+      <div className="flex w-[5.5rem] shrink-0 flex-wrap justify-end sm:w-auto sm:flex-nowrap sm:items-center sm:gap-1">
+        {onToggleFavorite && (
+          <FavoriteButton
+            title={project.title || 'this song'}
+            favorite={favorite}
+            onToggle={onToggleFavorite}
+          />
+        )}
         <IconButton
           icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
           label="Edit song details"

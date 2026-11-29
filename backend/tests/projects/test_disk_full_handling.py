@@ -222,6 +222,7 @@ EDITS = {
     "patch": ("patch", "", {"title": "New Title"}),
     "chords": ("post", "chords", {"chords": [{"start": 0.0, "end": 2.0, "chord": "Am"}]}),
     "mix": ("post", "mix", {"semitones": 3, "guide_volume": 0.4}),
+    "favorite": ("put", "favorite", {"user": "Sam", "favorite": True}),
 }
 EDITED_FIELDS = (
     "title",
@@ -232,6 +233,7 @@ EDITED_FIELDS = (
     "guide_volume",
     "master_audio_path",
     "master_audio_url",
+    "favorited_by",
 )
 
 
@@ -252,6 +254,7 @@ def test_an_edit_on_a_full_disk_answers_507_and_shows_the_old_values(
     assert {field: shown.get(field) for field in EDITED_FIELDS} == before
     # Fields the edit would have added are gone again, not left as None
     assert "master_audio_url" not in main_mod.projects[song]
+    assert "favorited_by" not in main_mod.projects[song]
 
 
 def test_an_instrumental_upload_on_a_full_disk_answers_507_and_keeps_the_old_track(

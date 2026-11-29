@@ -497,7 +497,7 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
 
       // Library tab bar
       const tabs = screen.getAllByRole('tab');
-      expect(tabs.length).toBe(2);
+      expect(tabs.length).toBe(3);
       tabs.forEach((tab) => {
         expect(tab.className).toMatch(/min-h-\[44px\]/);
       });

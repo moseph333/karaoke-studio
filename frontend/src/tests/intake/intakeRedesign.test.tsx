@@ -144,11 +144,24 @@ describe('Song library', () => {
     expect(all).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', mine.id);
 
+    // My Songs, Favorites, Community: the arrows go from one to the next and round again
+    const favorites = screen.getByRole('tab', { name: 'Favorites 0 songs' });
     mine.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(favorites).toHaveAttribute('aria-selected', 'true');
+    expect(favorites).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(all).toHaveAttribute('aria-selected', 'true');
     expect(all).toHaveFocus();
     expect(screen.getByText('Theirs')).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
+    expect(mine).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(all).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(mine).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(all).toHaveFocus();
   });
 });
 
