@@ -72,7 +72,8 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-theme-border bg-theme-bg pt-[env(safe-area-inset-top,0px)]">
+    // Pinned to the top of the page, except on a screen too short to spare the room
+    <header className="sticky top-0 z-40 border-b-2 border-theme-border bg-theme-bg pt-[env(safe-area-inset-top,0px)] short:static">
       <div className="mx-auto flex min-h-[3.5rem] w-full max-w-screen-2xl min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 sm:flex-nowrap sm:px-8">
         <div className="flex min-w-0 shrink items-center gap-x-5">
           <span

@@ -60,8 +60,14 @@ export const TapToSyncBanner: React.FC<TapToSyncBannerProps> = ({
   return (
     <div
       data-testid="tap-to-sync-banner"
-      // Tap sync is on, so its band is lit: a yellow rule above and below
-      className="sticky top-0 z-20 space-y-2 border-y-2 border-theme-accent bg-theme-bg py-3 motion-safe:animate-fade-in"
+      // Tap sync is on, so its band is lit: a yellow rule above and below. It stays in view
+      // while the page scrolls: under the header and the tab list on a phone, under the header
+      // alone where the areas sit side by side, and in place in the one-screen studio (which
+      // does not scroll) and on a screen too short to pin anything.
+      className={cn(
+        'sticky top-[calc(6.5rem+env(safe-area-inset-top,0px))] z-20 space-y-2 border-y-2 border-theme-accent bg-theme-bg py-3 motion-safe:animate-fade-in',
+        'md:top-[calc(3.625rem+env(safe-area-inset-top,0px))] studio:top-0 short:static'
+      )}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2.5">
