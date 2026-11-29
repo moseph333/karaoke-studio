@@ -10,5 +10,6 @@ venv/
 workspace_data/
 frontend/node_modules/
 frontend/dist/
+browser-tests/
 .DS_Store
 *.log
