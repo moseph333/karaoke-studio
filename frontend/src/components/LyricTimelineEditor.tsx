@@ -12,7 +12,11 @@ import {
 } from '../utils/lyrics';
 import { countHandTimedLines } from '../utils/manualEdits';
 import { usePlaybackClock, usePlaybackValue } from '../hooks/usePlaybackClock';
-import { useWorkspaceTabs, workspacePanelProps } from './studio/workspacePanels';
+import {
+  STAGE_SCROLL_MARGIN,
+  useWorkspaceTabs,
+  workspacePanelProps,
+} from './studio/workspacePanels';
 import { useTimelineAutoScroll } from '../hooks/useTimelineAutoScroll';
 import { useLyricEditorState } from '../hooks/useLyricEditorState';
 import { useTimelineFilter } from '../hooks/useTimelineFilter';
@@ -252,7 +256,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
         id="workspace-panel-stage"
         {...workspacePanelProps('stage', asTabs)}
         data-testid="studio-panel-stage"
-        className={`${panelCls(activeWorkspaceTab, 'stage')} studio:shrink-0`}
+        className={`${panelCls(activeWorkspaceTab, 'stage')} ${STAGE_SCROLL_MARGIN} studio:shrink-0`}
       >
         <LyricDisplay {...stagePropsOf(props)} lines={ed.editableLines} />
       </div>

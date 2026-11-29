@@ -14,6 +14,7 @@ import { RenderProgressAnnouncer } from './components/RenderProgressAnnouncer';
 import { StudioModals } from './components/StudioModals';
 import { InstallAppDialog } from './components/InstallAppDialog';
 import { StudioSkeleton, WhenShown } from './components/studio/StudioSkeleton';
+import { showStageOnPhone } from './components/studio/workspacePanels';
 import { GuideTour, ServerSettingsDialog, StudioWorkspace, TransportDock } from './deferredScreens';
 import { opensServerSettings, urlWithoutAdminParam } from './utils/adminLink';
 import { LyricLine, ProjectState, SyncDisplayMode, StudioWorkspaceTab } from './types';
@@ -384,7 +385,10 @@ export const AppContent: React.FC = () => {
     project: isStudioReady ? project : null,
     audio,
     semitones: mix.appliedSemitones,
-    onEnter: () => setActiveWorkspaceTab('stage'),
+    onEnter: () => {
+      setActiveWorkspaceTab('stage');
+      showStageOnPhone();
+    },
     keysEnabled: !showAuthModal,
   });
   const leavePractice = practice.leave;
