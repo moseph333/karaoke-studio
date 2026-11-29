@@ -68,6 +68,9 @@ test.describe('the studio passphrase @everywhere', () => {
 
   test('stays signed in over a reload', async ({ page }) => {
     await signInToStudio(page);
+    // The library has arrived: a reload while it is still on its way cancels that request,
+    // which the page then logs as one it could not make
+    await expect(page.getByRole('button', { name: SONG.title, exact: true })).toBeVisible();
     await page.reload();
 
     await expect(page.getByRole('button', { name: SONG.title, exact: true })).toBeVisible();
