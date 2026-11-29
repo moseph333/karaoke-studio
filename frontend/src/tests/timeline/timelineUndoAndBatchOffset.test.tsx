@@ -837,7 +837,7 @@ describe('Studio Adversarial Stress Testing', () => {
       expect(stage).toHaveAttribute('data-fullscreen', 'true');
       // The pseudo-fullscreen overlay covers the viewport on its own (no native API needed)
       const classes = stage.className.split(/\s+/);
-      for (const token of ['fixed', 'inset-0', 'z-50', 'w-screen', 'h-screen', 'bg-theme-bg']) {
+      for (const token of ['fixed', 'inset-0', 'z-50', 'w-screen', 'h-dvh', 'bg-theme-bg']) {
         expect(classes).toContain(token);
       }
     });

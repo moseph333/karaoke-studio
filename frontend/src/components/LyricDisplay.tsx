@@ -35,6 +35,7 @@ import { useRegisterCommands } from './commandPalette/context';
 import { useStageLeader } from '../hooks/useStageLeader';
 import { useToast } from '../hooks/useToast';
 import type { StageState } from '../utils/stageLink';
+import { releaseScreenTurn, turnScreenToStage } from '../utils/screenTurn';
 import { Maximize, Minimize, MonitorUp } from 'lucide-react';
 
 export interface LyricDisplayProps {
@@ -309,14 +310,17 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
       if (nextState) {
         if (stageRef.current?.requestFullscreen) {
           await stageRef.current.requestFullscreen().catch(() => {});
+          // A phone held upright would show a wide stage as a strip: turn its screen
+          if (document.fullscreenElement) void turnScreenToStage(aspect);
         }
-      } else if (typeof document !== 'undefined' && document.fullscreenElement) {
-        await document.exitFullscreen().catch(() => {});
+      } else if (typeof document !== 'undefined') {
+        releaseScreenTurn();
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       }
     } catch {
       // Pseudo-fullscreen keeps working without the native Fullscreen API
     }
-  }, [isFullscreen]);
+  }, [isFullscreen, aspect]);
 
   // --- The stage window ---------------------------------------------------------------
   // What a stage window on a second screen needs to draw this stage; sent when it changes
@@ -517,7 +521,9 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
   const filled = isFullscreen || bare;
   const containerClasses = filled
     ? cn(
-        'fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-theme-bg font-theme-heading text-theme-text',
+        // The height a phone's browser bars leave, inside its notch and rounded corners
+        'fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-theme-bg font-theme-heading text-theme-text',
+        'pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pt-[env(safe-area-inset-top,0px)]',
         !showControls && 'cursor-none'
       )
     : cn(
@@ -635,6 +641,21 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
       </div>
 
       {!bare && underScreen}
+
+      {isFullscreen && !bare && aspect === '16:9' && (
+        // Only a phone still held upright sees this: one whose browser could not turn the
+        // screen itself (`turnScreenToStage`)
+        <p
+          data-testid="stage-turn-hint"
+          className={cn(
+            'hidden px-4 pb-3 text-center font-theme-body text-sm text-theme-text-muted transition-opacity duration-300',
+            '[@media(orientation:portrait)_and_(pointer:coarse)]:block',
+            !showControls && 'opacity-0'
+          )}
+        >
+          Turn your phone sideways for a bigger stage
+        </p>
+      )}
 
       {isFullscreen && !bare && (
         <StageFloatingControls
