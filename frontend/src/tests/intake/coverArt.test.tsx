@@ -16,6 +16,13 @@ describe('coverArt', () => {
     });
   });
 
+  it('puts srcSet before src, so Safari does not fetch both sizes', () => {
+    const art = coverArt({ id: 'abc', thumbnail_url: '/static/downloads/abc.jpg' });
+
+    // React sets attributes in key order, and Safari loads `src` as soon as it is set
+    expect(Object.keys(art ?? {})).toEqual(['srcSet', 'src']);
+  });
+
   it('names the song by its id, whatever the picture file is called', () => {
     const art = coverArt({ id: 'album-t02', thumbnail_url: '/static/downloads/album.webp' });
 
