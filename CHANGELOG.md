@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.19.0](https://github.com/moseph333/karaoke-studio/compare/v2.18.0...v2.19.0) (2026-11-29)
+
+
+### Features
+
+* **stage:** fit the fullscreen stage to a phone ([8338978](https://github.com/moseph333/karaoke-studio/commit/8338978e4130a4d3cee8ef2bcecce40082d14462))
+
+
+### Bug Fixes
+
+* **layout:** keep the header and the phone tabs in view while the page scrolls ([3016ffe](https://github.com/moseph333/karaoke-studio/commit/3016ffeb91f1d66c2b8b2e750a029bb2cd4d9adc))
+* **practice:** show the practice panel when it opens on a phone ([fc9c0ad](https://github.com/moseph333/karaoke-studio/commit/fc9c0ad47b9f8de0f248fb6e3ca3afd367f3108d))
+* **touch:** keep controls and fields finger-sized on tablets and sideways phones ([5d86884](https://github.com/moseph333/karaoke-studio/commit/5d86884e69c5c971fc8e764756f110adcd25276a))
+
 ## [2.18.0](https://github.com/moseph333/karaoke-studio/compare/v2.17.0...v2.18.0) (2026-11-29)
 
 
