@@ -215,6 +215,31 @@ describe('a song the ended sign-in would not load', () => {
     expect(host.queryByText('That song could not be loaded.')).toBeNull();
   });
 
+  it('never shows the song and the failure together, whatever order the screen redraws in', async () => {
+    // The server here answers inside the click that signs in, so React draws "the song
+    // has loaded" at once and "the failure is cleared" a moment later, as two redraws.
+    // Every redraw is looked at, not only the last
+    const { host } = await openShow();
+    server.signedOut = true;
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+    const failure = await host.findByText('That song could not be loaded.');
+    const page = failure.closest('section')!.parentElement!;
+    let together = false;
+    const watcher = new MutationObserver(() => {
+      const loaded = host.queryByTestId('show-audio') !== null;
+      const failed = host.queryByText('That song could not be loaded.') !== null;
+      if (loaded && failed) together = true;
+    });
+    watcher.observe(page, { childList: true, subtree: true });
+
+    await signInAgain(host);
+    await host.findByTestId('show-audio');
+    await waitFor(() => expect(host.queryByText('That song could not be loaded.')).toBeNull());
+    watcher.disconnect();
+
+    expect(together).toBe(false);
+  });
+
   it('is loaded by Try again when the server answers once more', async () => {
     const { host } = await openShow();
     server.signedOut = true;

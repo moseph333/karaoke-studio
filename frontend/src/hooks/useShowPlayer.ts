@@ -304,6 +304,10 @@ export function useShowPlayer({
           if (loadingId.current !== projectId) return;
           // Before the song's element exists: it goes there once it has loaded
           if (at) queueSeek(at);
+          // With the song, not only when the load began: React may draw this update before
+          // that one (an answer that arrives inside the click that asked for it is drawn at
+          // once), and a song that has loaded never shows "could not be loaded" beside it
+          setSongFailure(null);
           setProject(data);
         })
         .catch(() => {
