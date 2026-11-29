@@ -763,11 +763,11 @@ describe('M4 Challenger 2: Adversarial Stress Testing', () => {
       }
     });
 
-    it('propagates network fetch rejections directly to the caller', async () => {
+    it('fails a request the network did not carry in plain words', async () => {
       setAuthToken('valid-token');
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
 
-      await expect(apiFetch('/api/test')).rejects.toThrow('Failed to fetch');
+      await expect(apiFetch('/api/test')).rejects.toThrow("Can't reach the server.");
       // Token should not be cleared on network drop
       expect(getAuthToken()).toBe('valid-token');
     });

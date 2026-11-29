@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { resetConnection } from '../utils/connection';
 import { resetInputModality } from '../utils/inputModality';
 import {
   installFakeBroadcastChannel,
@@ -52,6 +53,8 @@ afterEach(() => {
     document.documentElement.removeAttribute('data-stage-look');
   }
   resetFakeBroadcastChannels();
+  // A request one test left unanswered must not leave the next one's server unreachable
+  resetConnection();
   // A keydown in one test must not make the next one's focus look keyboard-driven
   resetInputModality();
   // The studio keeps the open song in the URL (?project=…); a leftover one would make the

@@ -21,6 +21,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { useConnectionNotice } from '../../hooks/useConnectionNotice';
 import { useShowAuth } from '../../hooks/useShowAuth';
 import { useShowHostLock } from '../../hooks/useShowHostLock';
 import { SHOW_PARAM, isShowUrl } from '../../utils/stageLink';
@@ -31,6 +32,7 @@ import { ShowSignIn } from './ShowSignIn';
 
 export const ShowApp: React.FC = () => {
   const auth = useShowAuth();
+  useConnectionNotice();
   const [asking, setAsking] = useState(false);
   const [carriedOn, setCarriedOn] = useState(false);
   const ended = auth.access === 'ended';
