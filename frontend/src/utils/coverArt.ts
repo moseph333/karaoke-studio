@@ -16,9 +16,10 @@ interface SongWithCover {
   thumbnail_url?: string | null;
 }
 
+/** Spread onto an `<img>`. `srcSet` comes first on purpose, see `coverArt`. */
 export interface CoverArt {
-  src: string;
   srcSet?: string;
+  src: string;
 }
 
 /** The `src` and `srcSet` of a song's small cover, or null for a song without one. */
@@ -29,5 +30,8 @@ export function coverArt(song: SongWithCover): CoverArt | null {
   if (!url.startsWith('/static/')) return { src: url };
   const [small, large] = COVER_SIDES;
   const sized = (side: number) => `/api/project/${encodeURIComponent(song.id)}/cover?size=${side}`;
-  return { src: sized(small), srcSet: `${sized(small)} 1x, ${sized(large)} 2x` };
+  // React sets attributes in this order, and Safari starts loading `src` the moment it is
+  // set: with `src` first, a dense screen (every iPhone) fetched the small cover and then the
+  // large one. With `srcSet` first it fetches only the one it will show
+  return { srcSet: `${sized(small)} 1x, ${sized(large)} 2x`, src: sized(small) };
 }
