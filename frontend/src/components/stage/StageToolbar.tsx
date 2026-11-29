@@ -57,7 +57,10 @@ const StageToolbarView: React.FC<StageToolbarProps> = ({
     className={cn(
       // A row above the frame, so nothing of the video is covered; over it in fullscreen
       'z-20 flex items-center justify-end gap-2 transition-opacity duration-300',
-      isFullscreen ? 'absolute inset-x-0 top-0 p-2 sm:p-3' : 'pb-2',
+      isFullscreen
+        ? // Clear of a phone's notch, which the stage's own padding keeps the picture out of
+          'absolute inset-x-0 top-0 pb-2 pl-2 pr-[calc(0.5rem+env(safe-area-inset-right,0px))] pt-[calc(0.5rem+env(safe-area-inset-top,0px))] sm:pb-3 sm:pl-3 sm:pr-[calc(0.75rem+env(safe-area-inset-right,0px))] sm:pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
+        : 'pb-2',
       visible ? 'opacity-100' : 'pointer-events-none opacity-0'
     )}
   >
