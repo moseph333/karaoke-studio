@@ -67,7 +67,7 @@ describe('first visit to the home screen', () => {
     renderHome();
 
     await screen.findByText('Song a');
-    expect(selectedTab()).toHaveAccessibleName('Community Library (2)');
+    expect(selectedTab()).toHaveAccessibleName('Community Library 2 songs');
     expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument();
   });
 
@@ -77,11 +77,11 @@ describe('first visit to the home screen', () => {
     renderHome();
     await screen.findByText('Song a');
 
-    await user.click(screen.getByRole('tab', { name: 'My Songs (0)' }));
+    await user.click(screen.getByRole('tab', { name: 'My Songs 0 songs' }));
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await screen.findByText('No songs yet');
-    expect(selectedTab()).toHaveAccessibleName('My Songs (0)');
+    expect(selectedTab()).toHaveAccessibleName('My Songs 0 songs');
   });
 
   it('remembers a visitor with songs and drops the steps from their next visit on', async () => {
@@ -89,7 +89,7 @@ describe('first visit to the home screen', () => {
     const first = renderHome();
 
     await screen.findByText('Song mine');
-    expect(selectedTab()).toHaveAccessibleName('My Songs (1)');
+    expect(selectedTab()).toHaveAccessibleName('My Songs 1 song');
     // This browser did not know yet: the page keeps its sections instead of jumping
     expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument();
     expect(localStorage.getItem('karaoke_has_songs')).toBe('1');

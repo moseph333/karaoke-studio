@@ -34,7 +34,7 @@ import { Tooltip } from '../Tooltip';
 import { Menu } from '../ui/Menu';
 import { focusRing } from '../ui/variants';
 import { focusQuietly } from '../../utils/focusIntent';
-import { SINGER_CONFIG, normalizeSingerRole } from '../stage/singers';
+import { SINGER_CONFIG, normalizeSingerRole, singerChipName } from '../stage/singers';
 
 export type { ActiveWordLocation };
 
@@ -282,7 +282,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   e.stopPropagation();
                   onCycleSinger?.(line.id);
                 }}
-                aria-label={`Singer: ${singer.label}. Click to cycle to ${nextSinger.label}`}
+                aria-label={singerChipName(singer, nextSinger)}
                 data-testid={`toggle-singer-${line.id}`}
                 data-singer={singerRole}
                 className={cn(
@@ -303,7 +303,8 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 e.stopPropagation();
                 onStartEditing(line);
               }}
-              aria-label={`Jump to line / Select line: ${line.text} (${formatLineTime(line.start_time)}s to ${formatLineTime(line.end_time)}s)`}
+              // What the row shows, in the order it shows it, then what pressing it does
+              aria-label={`${timeRange} ${line.text}: jump to this line`}
               aria-describedby={
                 confidence && confidenceDescription ? confidenceDescriptionId : undefined
               }
@@ -322,23 +323,16 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               >
                 {timeRange}
                 {confidence && (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      title={confidenceDescription ?? undefined}
-                      data-testid={`line-confidence-${line.id}`}
-                      data-level={confidence}
-                      data-dot={confidence}
-                      className={cn('shrink-0', CONFIDENCE_DOT[confidence])}
-                    />
-                    {confidenceDescription && (
-                      <span id={confidenceDescriptionId} className="sr-only">
-                        {confidenceDescription}
-                      </span>
-                    )}
-                  </>
+                  <span
+                    aria-hidden="true"
+                    title={confidenceDescription ?? undefined}
+                    data-testid={`line-confidence-${line.id}`}
+                    data-level={confidence}
+                    data-dot={confidence}
+                    className={cn('shrink-0', CONFIDENCE_DOT[confidence])}
+                  />
                 )}
-              </span>
+              </span>{' '}
               <span
                 className={cn(
                   'min-w-0 flex-1 truncate font-theme-body text-base',
@@ -348,6 +342,13 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 {line.text}
               </span>
             </button>
+            {/* The button's description, kept outside it: inside, its words would count as
+                words the button shows without being in its name */}
+            {confidence && confidenceDescription && (
+              <span id={confidenceDescriptionId} className="sr-only">
+                {confidenceDescription}
+              </span>
+            )}
             {line.added === 'repeat' && (
               <span
                 data-testid={`line-added-repeat-${line.id}`}

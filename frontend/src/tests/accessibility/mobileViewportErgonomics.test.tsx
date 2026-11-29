@@ -405,12 +405,12 @@ describe('Milestone 1 Empirical Challenger Suite (Responsive Layout & Mobile Usa
 
       // Verify tabs have accessible roles and correct counts
       await waitFor(() => {
-        expect(screen.getByRole('tab', { name: /My Songs \(150\)/i })).toBeInTheDocument();
-        expect(screen.getByRole('tab', { name: /Library \(500\)/i })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /My Songs 150 song/i })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /Library 500 song/i })).toBeInTheDocument();
       });
 
-      const myTab = screen.getByRole('tab', { name: /My Songs \(150\)/i });
-      const commTab = screen.getByRole('tab', { name: /Library \(500\)/i });
+      const myTab = screen.getByRole('tab', { name: /My Songs 150 song/i });
+      const commTab = screen.getByRole('tab', { name: /Library 500 song/i });
 
       // Verify tab container has flex-wrap to prevent horizontal blowout
       const tablist = myTab.closest('[role="tablist"]');

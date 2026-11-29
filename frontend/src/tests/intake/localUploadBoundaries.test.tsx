@@ -923,7 +923,7 @@ describe('CHALLENGER 1: UX-4 Token Preservation During Typo Edits & Boundary Cla
       );
 
       // Snap Beta start to playhead (3.45s is between Alpha end 3.0 and Beta end 4.0)
-      const snapBetaStart = screen.getByLabelText('Snap start of word Beta to playhead');
+      const snapBetaStart = screen.getByLabelText('Start to Playhead: snap the start of word Beta');
       await user.click(snapBetaStart);
       expect(onUpdateWordTiming).toHaveBeenCalledWith(10, 1, 'start_time', 3.45);
 
@@ -961,7 +961,7 @@ describe('CHALLENGER 1: UX-4 Token Preservation During Typo Edits & Boundary Cla
         />
       );
 
-      const snapBetaEnd = screen.getByLabelText('Snap end of word Beta to playhead');
+      const snapBetaEnd = screen.getByLabelText('End to Playhead: snap the end of word Beta');
       await user.click(snapBetaEnd);
       // Clamped to Gamma start_time (4.0)
       expect(onUpdateWordTiming).toHaveBeenCalledWith(10, 1, 'end_time', 4.0);

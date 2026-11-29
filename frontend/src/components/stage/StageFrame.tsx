@@ -129,6 +129,16 @@ const TEST_IDS: Partial<Record<SceneText['role'], string>> = {
   break: 'stage-break-marker',
 };
 
+/** A line's words as the stage draws them, its rows joined into one line. */
+const lineWords = (text: SceneText): string =>
+  text.rows
+    .map((row) =>
+      row.words
+        .map((word, i) => word.text + (word.space && i < row.words.length - 1 ? ' ' : ''))
+        .join('')
+    )
+    .join(' ');
+
 const StageTextView: React.FC<TextProps> = ({ look, text, time, active, onSeek, sample }) => {
   const outline = look.outline;
   const shadow = look.shadow;
@@ -252,7 +262,8 @@ const StageTextView: React.FC<TextProps> = ({ look, text, time, active, onSeek, 
               {...common}
               className="ks-row ks-row-button"
               onClick={() => onSeek?.(start)}
-              aria-label={`Jump playback to line at ${start.toFixed(2)} seconds`}
+              // The time first (lines that repeat have the same words), then the words shown
+              aria-label={`Jump playback to line at ${start.toFixed(2)} seconds: ${lineWords(text)}`}
               aria-hidden={r > 0 || undefined}
               tabIndex={r > 0 ? -1 : undefined}
             >

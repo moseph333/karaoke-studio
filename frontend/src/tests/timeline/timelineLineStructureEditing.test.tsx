@@ -513,7 +513,9 @@ describe('Milestone 3 Challenger 2: Adversarial LyricTimelineEditor & Line Struc
       render(<LyricTimelineEditor {...defaultProps} />);
 
       // Double-click to start edit
-      const lineBtn = screen.getByRole('button', { name: /select line: First line of the song/i });
+      const lineBtn = screen.getByRole('button', {
+        name: /First line of the song.*: jump to this line/i,
+      });
       fireEvent.doubleClick(lineBtn);
 
       const input = screen.getByRole('textbox', { name: /edit text for line 1/i });
@@ -608,7 +610,9 @@ describe('Milestone 3 Challenger 2: Adversarial LyricTimelineEditor & Line Struc
       expect(within(line1).getByText('こんにちは世界 123 !')).toBeInTheDocument();
 
       // Selecting the line shows its word stream with individual syllable tokens
-      await user.click(within(line1).getByRole('button', { name: /select line: こんにちは世界/i }));
+      await user.click(
+        within(line1).getByRole('button', { name: /こんにちは世界.*: jump to this line/i })
+      );
       expect(screen.getByRole('button', { name: /Jump to word こ/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Jump to word ん/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Jump to word に/i })).toBeInTheDocument();

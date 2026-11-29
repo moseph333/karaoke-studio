@@ -171,8 +171,10 @@ describe('a mix that follows the singers` lines', () => {
     fireEvent.click(screen.getByTestId('studio-export-btn'));
 
     expect(
-      await screen.findByRole('button', { name: 'Download Backing Vocal Stem' })
+      await screen.findByRole('button', { name: 'Download .wav: Backing Vocal Stem' })
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download Lead Vocal Stem' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Download .wav: Lead Vocal Stem' })
+    ).toBeInTheDocument();
   });
 });

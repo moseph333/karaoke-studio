@@ -56,13 +56,15 @@ describe('practice in the studio', () => {
     await openSong();
     fireEvent.click(practiceButton());
     const parts = within(screen.getByRole('list', { name: 'Parts of the song' }));
-    expect(parts.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(
-      [
-        'Repeat part 1: Morning comes in slowly',
-        'Repeat part 2: Carry me back home',
-        'Repeat part 3: Hold the last note longer',
-      ]
-    );
+    // Each is named by what it shows, after the two words that say what pressing it does
+    const names = parts
+      .getAllByRole('button')
+      .map((button) => button.textContent?.replace(/\s+/g, ' ').trim());
+    expect(names).toEqual([
+      expect.stringMatching(/^Repeat part 1 Morning comes in slowly \d+ lines? \d+:\d\d$/),
+      expect.stringMatching(/^Repeat part 2 Carry me back home \d+ lines? \d+:\d\d$/),
+      expect.stringMatching(/^Repeat part 3 Hold the last note longer \d+ lines? \d+:\d\d$/),
+    ]);
   });
 
   it('keeps practice in the address, without a new history entry', async () => {

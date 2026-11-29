@@ -143,7 +143,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
         render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
         const btn = screen.getByRole('button', {
-          name: new RegExp(`download \\.${format} subtitles`, 'i'),
+          name: new RegExp(`^download \\.${format}`, 'i'),
         });
         await user.click(btn);
 
@@ -176,7 +176,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       });
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       expect(capturedDownloadFilename).toBe('Custom Unicode Track.lrc');
     });
@@ -205,7 +205,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       });
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /download \.ass subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.ass/i }));
 
       expect(capturedDownloadFilename).toBe('Legacy-Standard-Track.ass');
     });
@@ -236,7 +236,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       });
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       // Does not throw; falls back safely to the raw value
       expect(capturedDownloadFilename).toBe('Corrupted%ZZ%FFTitle.lrc');
@@ -264,7 +264,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       });
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       expect(capturedDownloadFilename).toBe('Empirical Challenger - Adversarial Subtitle Test.lrc');
     });
@@ -296,7 +296,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       });
 
       render(<ExportModal project={emptyProject} isOpen={true} onClose={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /download \.ass subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.ass/i }));
 
       expect(capturedDownloadFilename).toBe('Karaoke - Track.ass');
     });
@@ -324,7 +324,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
 
       // Rapidly click LRC 5 times
       await user.click(lrcBtn);
@@ -354,8 +354,8 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       // Click LRC
       await user.click(lrcBtn);
@@ -385,8 +385,8 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       // Trigger ASS download
       await user.click(assBtn);
@@ -411,8 +411,8 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       await user.click(lrcBtn);
 
@@ -453,7 +453,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
 
       // Run 10 consecutive downloads waiting for each to complete
       for (let i = 0; i < 10; i++) {
@@ -484,7 +484,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /download \.ass subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.ass/i }));
 
       const postDownloadAnchorCount = document.body.querySelectorAll('a[download]').length;
       expect(postDownloadAnchorCount).toBe(initialAnchorCount);
@@ -515,7 +515,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       expect(fallbackClickedHref).toContain(`/api/project/${baseProject.id}/export/lrc`);
 
@@ -539,7 +539,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /download \.ass subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.ass/i }));
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('Project lyrics are not ready for export');
@@ -556,7 +556,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('Failed to export .lrc subtitles');
@@ -576,7 +576,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Temporary failure');
@@ -660,8 +660,8 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
       // Verify the main action buttons and links have min-h-[44px]
       const downloadVideoLink = screen.getByRole('link', { name: /download video/i });
       const youtubeLink = screen.getByRole('link', { name: /open youtube studio/i });
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       const closeBtn = screen.getByRole('button', { name: /close export dialog/i });
 
       expect(downloadVideoLink.className).toContain('min-h-[44px]');
@@ -733,7 +733,7 @@ describe('Milestone 2 Iteration 2 Challenger 2: Subtitle Exports & Accessibility
         <ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />
       );
 
-      await user.click(screen.getByRole('button', { name: /download \.lrc subtitles/i }));
+      await user.click(screen.getByRole('button', { name: /^download \.lrc/i }));
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();
       assertZeroHorizontalOverflow(container, 320);

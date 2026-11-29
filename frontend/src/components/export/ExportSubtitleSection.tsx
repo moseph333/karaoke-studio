@@ -203,11 +203,11 @@ export const ExportSubtitleSection: React.FC<ExportSubtitleSectionProps> = ({
             type="button"
             onClick={() => handleDownloadSubtitle('lrc')}
             disabled={busy}
-            aria-label="Download .lrc subtitles"
             className={EXPORT_DOWNLOAD_BTN}
           >
+            {/* Named by its own two lines, "Download .LRC A time for each line" */}
             <span className="min-w-0 text-left">
-              <span className="block text-sm font-semibold text-theme-text">Download .LRC</span>
+              <span className="block text-sm font-semibold text-theme-text">Download .LRC</span>{' '}
               <span className="block truncate text-xs font-normal text-theme-text-muted">
                 A time for each line
               </span>
@@ -225,11 +225,10 @@ export const ExportSubtitleSection: React.FC<ExportSubtitleSectionProps> = ({
             type="button"
             onClick={() => handleDownloadSubtitle('ass')}
             disabled={busy}
-            aria-label="Download .ass subtitles"
             className={EXPORT_DOWNLOAD_BTN}
           >
             <span className="min-w-0 text-left">
-              <span className="block text-sm font-semibold text-theme-text">Download .ASS</span>
+              <span className="block text-sm font-semibold text-theme-text">Download .ASS</span>{' '}
               <span className="block truncate text-xs font-normal text-theme-text-muted">
                 {activeSyncMode === 'line' ? 'Line by line' : 'Word by word'}, {aspectRatio},{' '}
                 {includeChords

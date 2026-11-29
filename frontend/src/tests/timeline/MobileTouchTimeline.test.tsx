@@ -158,7 +158,7 @@ describe('R2: Touch-Friendly Timeline Editor & Mobile Tap-to-Sync', () => {
         setTestViewport(375, 667);
         render(<TimelineLineCard {...createMockLineCardProps()} />);
 
-        const jumpBtn = screen.getByRole('button', { name: /jump to line/i });
+        const jumpBtn = screen.getByRole('button', { name: /jump to this line/i });
         expect(
           jumpBtn.className.includes('min-h-[44px]') ||
             jumpBtn.className.includes('min-w-[44px]') ||
@@ -572,7 +572,7 @@ describe('R2: Touch-Friendly Timeline Editor & Mobile Tap-to-Sync', () => {
 
         render(<TimelineLineCard {...createMockLineCardProps({ line: noWordsLine })} />);
 
-        const jumpBtn = screen.getByRole('button', { name: /jump to line/i });
+        const jumpBtn = screen.getByRole('button', { name: /jump to this line/i });
         expect(jumpBtn).toBeInTheDocument();
       });
 

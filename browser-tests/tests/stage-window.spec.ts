@@ -22,7 +22,9 @@ test('the studio opens a stage window that follows the song', async ({ page }) =
   await expect(tv.getByTestId('stage-frame')).toBeVisible();
 
   // The studio moves to the first line and plays: the TV sings that line
-  await page.getByRole('button', { name: new RegExp(`Jump to line.*${SONG.firstLine}`) }).click();
+  await page
+    .getByRole('button', { name: new RegExp(`${SONG.firstLine}: jump to this line`) })
+    .click();
   await page.getByRole('button', { name: 'Start playback' }).click();
   await expect.poll(() => songTime(page)).toBeGreaterThan(SONG.firstLineAt + 0.5);
   await expect(tv.getByTestId('stage-frame')).toContainText(/city/i);

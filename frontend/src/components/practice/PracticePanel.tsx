@@ -319,10 +319,6 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                   type="button"
                   aria-pressed={isRepeating}
                   aria-current={isSung ? 'true' : undefined}
-                  aria-label={
-                    `Repeat part ${part.number}: ${part.name}` +
-                    (share === null ? '' : `, ${percent(share)}% in tune last time`)
-                  }
                   onClick={() => (isRepeating ? loop.clear() : loop.repeatPart(part.number))}
                   className={cn(
                     'flex min-h-[44px] w-full items-center gap-3 text-left text-sm transition-colors mouse:min-h-[36px]',
@@ -334,23 +330,30 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                     focusRing
                   )}
                 >
-                  <span className="w-6 shrink-0 text-right tabular-nums">{part.number}</span>
+                  {/* Named by its own words, "Repeat part 1 City lights… 6 lines 0:06": what
+                      it shows, in order, after two words that say what pressing it does. The
+                      spaces are real text: the gaps between the pieces are only drawn */}
+                  <span className="sr-only">Repeat part</span>{' '}
+                  <span className="w-6 shrink-0 text-right tabular-nums">{part.number}</span>{' '}
                   <span className={cn('min-w-0 flex-1 truncate', isSung && 'font-semibold')}>
                     {part.name}
-                  </span>
+                  </span>{' '}
                   {share !== null && (
-                    <span
-                      data-testid={`practice-part-score-${part.number}`}
-                      className="shrink-0 whitespace-nowrap tabular-nums"
-                    >
-                      {percent(share)}% in tune
-                    </span>
+                    <>
+                      <span
+                        data-testid={`practice-part-score-${part.number}`}
+                        className="shrink-0 whitespace-nowrap tabular-nums"
+                      >
+                        {percent(share)}% in tune
+                      </span>{' '}
+                      <span className="sr-only">last time</span>{' '}
+                    </>
                   )}
                   <span className="shrink-0 whitespace-nowrap tabular-nums">
                     {isRepeating
                       ? 'Repeating'
                       : `${part.lineCount} ${part.lineCount === 1 ? 'line' : 'lines'}`}
-                  </span>
+                  </span>{' '}
                   <span className="w-10 shrink-0 text-right tabular-nums">
                     {formatTime(part.start)}
                   </span>

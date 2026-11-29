@@ -661,7 +661,7 @@ describe('Milestone M4 Challenger 1: Tier 5 White-Box Adversarial Hardening', ()
       setTestViewport(375, 667);
       render(<TimelineLineCard {...baseCardProps} />);
 
-      const playJumpBtn = screen.getByRole('button', { name: /jump to line/i });
+      const playJumpBtn = screen.getByRole('button', { name: /jump to this line/i });
       expect(playJumpBtn.className).toMatch(/min-h-\[44px\]/);
       // Fills the free width of the row
       expect(playJumpBtn.className).toMatch(/\bflex-1\b/);

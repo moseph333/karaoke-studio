@@ -369,7 +369,7 @@ describe('Fullscreen TV Stage Mode & Custom Theme Styling (Requirement R4)', () 
         />
       );
 
-      const assDownloadBtn = screen.getByLabelText(/Download .ass subtitles/i);
+      const assDownloadBtn = screen.getByRole('button', { name: /^Download \.ass/i });
       await userEvent.click(assDownloadBtn);
 
       expect(mockApiFetch).toHaveBeenCalledTimes(1);

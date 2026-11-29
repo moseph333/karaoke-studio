@@ -8,21 +8,26 @@ import type { Page } from '@playwright/test';
 import { LOCKED } from './support/servers';
 import { expect, headline, openSong, test } from './support/fixtures';
 
-// Known and not yet fixed: about fifteen controls whose accessible name does not contain
-// the words they show (WCAG 2.5.3, Label in Name), which matters to people who speak a
-// control's label to press it. Examples: a timeline line is named "Jump to line / Select
-// line: ...", a singer chip showing "S1" is named "Singer: Singer 1 / Lead ...", the
-// library tabs show "My Songs 7" and are named "My Songs (7)". Renaming them changes names
-// the unit tests pin, so it is its own piece of work; take the rule out of this list when
-// it is done. Every other rule is held at zero.
-const NOT_YET = ['label-content-name-mismatch'];
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const LABEL_IN_NAME = 'label-content-name-mismatch';
+
+// A word on the stage is drawn twice, one over the other: the word, and the lit fill that
+// sweeps across it as it is sung. axe reads both and wants "City City" in a name that says
+// "City" once, as the stage shows it. Those buttons are left out of that one rule; every
+// other control is held to it (a name that contains the words the control shows, WCAG
+// 2.5.3), and the word buttons to every other rule.
+const DRAWN_TWICE = '.ks-word';
 
 async function violations(page: Page): Promise<string[]> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .disableRules(NOT_YET)
+  const general = await new AxeBuilder({ page })
+    .withTags(WCAG)
+    .disableRules([LABEL_IN_NAME])
     .analyze();
-  return results.violations.flatMap((violation) =>
+  const labels = await new AxeBuilder({ page })
+    .withRules([LABEL_IN_NAME])
+    .exclude(DRAWN_TWICE)
+    .analyze();
+  return [...general.violations, ...labels.violations].flatMap((violation) =>
     violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')} (${violation.help})`)
   );
 }
@@ -41,7 +46,46 @@ test.describe('accessibility', () => {
 
   test('the studio with a song open', async ({ page }) => {
     await openSong(page);
-    await expect(page.getByRole('button', { name: /Jump to line.*City lights/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /City lights.*: jump to this line/ })
+    ).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('the studio while a song plays', async ({ page }) => {
+    await openSong(page);
+    await page.getByRole('button', { name: /City lights.*: jump to this line/ }).click();
+    await page.getByRole('button', { name: 'Start playback' }).click();
+    // The line being sung is on stage, word by word
+    await expect(page.getByTestId('stage-frame').locator('.ks-word').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Pause playback' }).click();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('practice', async ({ page }) => {
+    await page.goto('/?project=demo&practice=1');
+    await expect(page.getByRole('list', { name: 'Parts of the song' })).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('the song check-up', async ({ page }) => {
+    await openSong(page);
+    await page.getByRole('button', { name: /^Song check-up/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('the home screen with Advanced options open', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Advanced options/ }).click();
+    await expect(page.getByRole('button', { name: /^Advanced options/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
 
     expect(await violations(page)).toEqual([]);
   });

@@ -345,7 +345,9 @@ describe('Adversarial Challenge: Milestone M2 Waveform Scrubbing & Touch Ergonom
       setTestViewport(320, 568);
       const { container } = render(<ExpandedWordEditor {...createWordEditorProps()} />);
 
-      const snapRow = container.querySelector('button[aria-label*="Snap start"]')?.parentElement;
+      const snapRow = container.querySelector(
+        'button[aria-label^="Start to Playhead"]'
+      )?.parentElement;
       expect(snapRow).toBeInTheDocument();
       expect(snapRow?.className).toContain('flex-wrap');
 
@@ -401,8 +403,8 @@ describe('Adversarial Challenge: Milestone M2 Waveform Scrubbing & Touch Ergonom
           ).not.toBeNull();
 
           // 3. Check Row 3 playhead snap buttons
-          const snapStart = card.querySelector('button[aria-label*="Snap start"]');
-          const snapEnd = card.querySelector('button[aria-label*="Snap end"]');
+          const snapStart = card.querySelector('button[aria-label^="Start to Playhead"]');
+          const snapEnd = card.querySelector('button[aria-label^="End to Playhead"]');
           if (snapStart && snapEnd) {
             expect(snapStart.parentElement).toBe(snapEnd.parentElement);
             // Text buttons side by side that wrap onto two lines when the word's column is narrow
@@ -641,9 +643,11 @@ describe('Adversarial Challenge: Milestone M2 Waveform Scrubbing & Touch Ergonom
       );
 
       const snapStartBtn = screen.getByRole('button', {
-        name: 'Snap start of word all to playhead',
+        name: 'Start to Playhead: snap the start of word all',
       });
-      const snapEndBtn = screen.getByRole('button', { name: 'Snap end of word all to playhead' });
+      const snapEndBtn = screen.getByRole('button', {
+        name: 'End to Playhead: snap the end of word all',
+      });
 
       fireEvent.click(snapStartBtn);
       expect(onUpdateWordTiming).toHaveBeenLastCalledWith(101, 1, 'start_time', 2.4);

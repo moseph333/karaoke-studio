@@ -33,11 +33,11 @@ describe('vocal part stems in the export dialog', () => {
 
     const buttons = screen.getAllByRole('button', { name: /^Download/ });
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Download Instrumental Stem',
-      'Download Vocal Stem',
-      'Download Master Mix',
-      'Download Lead Vocal Stem',
-      'Download Backing Vocal Stem',
+      'Download .wav: Instrumental Stem',
+      'Download .wav: Vocal Stem',
+      'Download .wav: Master Mix',
+      'Download .wav: Lead Vocal Stem',
+      'Download .wav: Backing Vocal Stem',
     ]);
     for (const button of buttons) expect(button.className).toContain('min-h-[44px]');
   });
@@ -55,11 +55,11 @@ describe('vocal part stems in the export dialog', () => {
     expect(
       screen.getAllByRole('button', { name: /^Download/ }).map((b) => b.getAttribute('aria-label'))
     ).toEqual([
-      'Download Instrumental Stem',
-      'Download Vocal Stem',
-      'Download Master Mix',
-      'Download Male Voice Stem',
-      'Download Female Voice Stem',
+      'Download .wav: Instrumental Stem',
+      'Download .wav: Vocal Stem',
+      'Download .wav: Master Mix',
+      'Download .wav: Male Voice Stem',
+      'Download .wav: Female Voice Stem',
     ]);
   });
 
@@ -82,7 +82,7 @@ describe('vocal part stems in the export dialog', () => {
     });
     render(<ExportAudioSection project={split} />);
 
-    await user.click(screen.getByRole('button', { name: 'Download Backing Vocal Stem' }));
+    await user.click(screen.getByRole('button', { name: 'Download .wav: Backing Vocal Stem' }));
 
     await waitFor(() =>
       expect(clicked).toEqual(['The Harmonies - Choir Anthem (Backing Vocals).wav'])
@@ -100,7 +100,7 @@ describe('vocal part stems in the export dialog', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<ExportAudioSection project={split} />);
 
-    await user.click(screen.getByRole('button', { name: 'Download Lead Vocal Stem' }));
+    await user.click(screen.getByRole('button', { name: 'Download .wav: Lead Vocal Stem' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Audio file for lead_vocals not found on disk'

@@ -119,7 +119,7 @@ describe('Milestone 2 Empirical Challenger Suite (Studio Dashboard & Mobile Touc
 
       // Row 1: Line select button contains timestamp pill and text and takes the free width
       const lineSelectBtn = screen.getByRole('button', {
-        name: /select line: is this the real life\?/i,
+        name: /is this the real life\?.*: jump to this line/i,
       });
       expectTouchTarget(lineSelectBtn, 40);
       expect(lineSelectBtn).toHaveClass('min-w-0', 'flex-1');
@@ -298,7 +298,7 @@ describe('Milestone 2 Empirical Challenger Suite (Studio Dashboard & Mobile Touc
 
       // Initial start was 1.0s, end was 5.5s. Due to floating precision sanitization, must be exact 1.0 and 5.5
       const lineSelectBtn = screen.getByRole('button', {
-        name: /select line: is this the real life\?/i,
+        name: /is this the real life\?.*: jump to this line/i,
       });
       expect(lineSelectBtn).toHaveTextContent('1.0s - 5.5s');
 

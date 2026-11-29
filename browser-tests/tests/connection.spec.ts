@@ -55,7 +55,9 @@ test('the studio keeps an open song on screen while the server is away', async (
 
   await expect(page.getByText(LOST)).toBeVisible();
   await expect(page.getByTestId('stage-frame')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Jump to line.*City lights/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /City lights.*: jump to this line/ })
+  ).toBeVisible();
 
   await context.setOffline(false);
   await expect(page.getByText('Connected again.')).toBeVisible();

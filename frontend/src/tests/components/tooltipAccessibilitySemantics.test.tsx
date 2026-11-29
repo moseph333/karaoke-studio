@@ -607,14 +607,14 @@ describe('Tooltip Accessibility Semantics & Control Coverage', () => {
         fireEvent.blur(closeBtn);
 
         // Download .LRC button
-        const lrcBtn = screen.getByRole('button', { name: 'Download .lrc subtitles' });
+        const lrcBtn = screen.getByRole('button', { name: /^Download \.LRC/ });
         fireEvent.focus(lrcBtn);
         tooltip = screen.getByRole('tooltip');
         expect(tooltip).toHaveTextContent('Download synchronized .LRC file');
         fireEvent.blur(lrcBtn);
 
         // Download .ASS button
-        const assBtn = screen.getByRole('button', { name: 'Download .ass subtitles' });
+        const assBtn = screen.getByRole('button', { name: /^Download \.ASS/ });
         fireEvent.focus(assBtn);
         tooltip = screen.getByRole('tooltip');
         expect(tooltip).toHaveTextContent('Download formatted .ASS subtitles');

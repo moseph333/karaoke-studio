@@ -400,8 +400,8 @@ describe('Responsive Layout & Mobile Usability Test Suite (Milestone 3)', () => 
         setTestViewport(320, 568);
         render(<ExportModal project={readyProject} isOpen={true} onClose={vi.fn()} />);
 
-        const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-        const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+        const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+        const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
         expect(lrcBtn.className).toContain('min-h-[44px]');
         expect(assBtn.className).toContain('min-h-[44px]');

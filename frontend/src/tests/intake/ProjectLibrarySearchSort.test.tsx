@@ -95,8 +95,8 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /My Songs \(2\)/i })).toBeInTheDocument();
-      expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /My Songs 2 song/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
     });
 
     const searchInput = screen.getByLabelText('Search project library');
@@ -141,11 +141,11 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
     });
 
     // Switch to Community Library tab
-    const commTab = screen.getByRole('tab', { name: /Library \(4\)/i });
+    const commTab = screen.getByRole('tab', { name: /Library 4 song/i });
     await user.click(commTab);
 
     expect(screen.getByText('Bohemian Rhapsody')).toBeInTheDocument();
@@ -192,11 +192,11 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
     });
 
     // Switch to Community Library
-    await user.click(screen.getByRole('tab', { name: /Library \(4\)/i }));
+    await user.click(screen.getByRole('tab', { name: /Library 4 song/i }));
 
     const statusSelect = screen.getByLabelText('Filter projects by status');
 
@@ -227,11 +227,11 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
     });
 
     // Switch to Community Library to sort all 4 projects
-    await user.click(screen.getByRole('tab', { name: /Library \(4\)/i }));
+    await user.click(screen.getByRole('tab', { name: /Library 4 song/i }));
 
     const sortSelect = screen.getByLabelText('Sort projects');
 
@@ -255,16 +255,16 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /My Songs \(2\)/i })).toBeInTheDocument();
-      expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /My Songs 2 song/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
     });
 
     const searchInput = screen.getByLabelText('Search project library');
     await user.type(searchInput, 'Nonexistent Song');
 
     // Tab counts remain total counts
-    expect(screen.getByRole('tab', { name: /My Songs \(2\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Library \(4\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /My Songs 2 song/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Library 4 song/i })).toBeInTheDocument();
 
     // Empty search state
     expect(

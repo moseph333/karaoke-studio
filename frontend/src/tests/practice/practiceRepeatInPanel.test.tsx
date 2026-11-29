@@ -20,7 +20,7 @@ async function openPractice() {
 
 const repeatSwitch = () => screen.getByRole('switch', { name: 'Repeat this part' });
 const partButton = (number: number) =>
-  screen.getByRole('button', { name: new RegExp(`^Repeat part ${number}:`) });
+  screen.getByRole('button', { name: new RegExp(`^Repeat part ${number} `) });
 const fromLine = () => screen.getByLabelText('Repeat from line') as HTMLSelectElement;
 const toLine = () => screen.getByLabelText('Repeat to line') as HTMLSelectElement;
 const audio = () => screen.getByTestId('audio-element') as HTMLAudioElement;

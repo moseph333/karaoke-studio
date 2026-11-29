@@ -60,7 +60,7 @@ describe('text limits shared with the server', () => {
   it('stop the lyrics pasted with a song, and say so when a paste fills the field', async () => {
     mockStudioFetch();
     render(<TrackSearch onSelectTrack={vi.fn()} isLoading={false} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Advanced options' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Advanced options/ }));
     const lyrics = screen.getByRole('textbox', { name: /Custom lyrics/ });
 
     expect(lyrics).toHaveAttribute('maxlength', String(textLimits.lyrics));

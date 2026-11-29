@@ -61,7 +61,7 @@ describe('LyricDisplay (Feature 43: Fluid Word Sweep Interpolation)', () => {
     expect(screen.getByTestId('stage-break-marker')).toHaveTextContent('4');
     expect(screen.queryByTestId('active-lyrics-line')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Jump playback to line at 4.00 seconds' })
+      screen.getByRole('button', { name: /^Jump playback to line at 4\.00 seconds/ })
     ).toHaveTextContent('Hello world');
   });
 
@@ -75,7 +75,7 @@ describe('LyricDisplay (Feature 43: Fluid Word Sweep Interpolation)', () => {
       within(active).getByRole('button', { name: 'Jump playback to word world at 5.00 seconds' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Jump playback to line at 8.00 seconds' })
+      screen.getByRole('button', { name: /^Jump playback to line at 8\.00 seconds/ })
     ).toHaveTextContent('Next line begins');
   });
 

@@ -376,7 +376,6 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
                     <button
                       type="button"
                       onClick={ed.handleInsertLineAtEnd}
-                      aria-label="Add new lyric line"
                       data-testid="add-line-btn"
                       className={S_ADD_LINE_BTN}
                     >

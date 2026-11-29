@@ -643,7 +643,7 @@ describe('Milestone M2 Adversarial Stress Suite: Mobile Tap-to-Sync & Narrow Vie
       });
 
       // Jump / Select line trigger
-      const jumpBtn = screen.getByRole('button', { name: /jump to line/i });
+      const jumpBtn = screen.getByRole('button', { name: /jump to this line/i });
       expect(jumpBtn.className).toContain('min-h-[44px]');
 
       // Expand chevron

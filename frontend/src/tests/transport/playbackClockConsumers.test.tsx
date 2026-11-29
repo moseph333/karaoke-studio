@@ -173,7 +173,9 @@ describe('LyricTimelineEditor on the playback clock', () => {
 
     await user.click(screen.getByRole('button', { name: 'Expand word timings for line 1' }));
     act(() => clock.setTime(0.62));
-    await user.click(screen.getByRole('button', { name: 'Snap end of word WordA_1 to playhead' }));
+    await user.click(
+      screen.getByRole('button', { name: 'End to Playhead: snap the end of word WordA_1' })
+    );
     await user.click(screen.getByTestId('save-lyrics-btn'));
 
     const saved = onSaveLines.mock.calls[0][0] as LyricLine[];

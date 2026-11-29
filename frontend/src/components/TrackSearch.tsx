@@ -113,7 +113,6 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const [customLyrics, setCustomLyrics] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [intakeMode, setIntakeMode] = useState<IntakeMode>(initialMode);
-  const advancedHintId = useId();
   const linkHintId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -379,19 +378,17 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
               onClick={() => setShowAdvanced(!showAdvanced)}
               aria-expanded={showAdvanced}
               aria-controls="custom-lyrics-panel"
-              aria-label="Advanced options"
+              // Named by all it shows: the title, then what is set inside
+              aria-label={`Advanced options: ${advancedHint}`}
               data-guide="advanced"
-              aria-describedby={advancedHintId}
               className={cn(
                 'flex min-h-[44px] w-full items-center justify-between gap-3 border-b border-theme-border-subtle text-left transition-colors hover:border-theme-border',
                 focusRing
               )}
             >
-              <span className="ks-display text-[20px] text-theme-text">Advanced options</span>
+              <span className="ks-display text-[20px] text-theme-text">Advanced options</span>{' '}
               <span className="flex min-w-0 items-center gap-2 text-sm text-theme-text-muted">
-                <span id={advancedHintId} className="truncate">
-                  {advancedHint}
-                </span>
+                <span className="truncate">{advancedHint}</span>
                 <ChevronDown
                   className={cn(
                     'h-4 w-4 shrink-0 transition-transform',

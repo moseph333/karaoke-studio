@@ -49,3 +49,14 @@ export interface SingerColors {
 export function singerColor(role: NormalizedSinger, colors: SingerColors): string {
   return colors[role];
 }
+
+/**
+ * The name of a line's singer chip: what it shows first ("S1", "S2", "Both"), so it is found
+ * by saying what is on it, then the part in full and what pressing it does.
+ */
+export function singerChipName(singer: SingerVisualConfig, next: SingerVisualConfig): string {
+  const shown = singer.label.startsWith(singer.short)
+    ? singer.label
+    : `${singer.short}: ${singer.label}`;
+  return `${shown}. Press to change to ${next.label}`;
+}

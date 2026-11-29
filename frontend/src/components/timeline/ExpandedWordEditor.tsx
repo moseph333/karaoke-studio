@@ -300,7 +300,8 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                       parseFloat(snappedStart.toFixed(2))
                     );
                   }}
-                  aria-label={`Snap start of word ${w.word} to playhead`}
+                  // Starts with the words on the button
+                  aria-label={`Start to Playhead: snap the start of word ${w.word}`}
                   title={`Snap start to playhead${shownPlayhead}`}
                   className={snapButton}
                 >
@@ -318,7 +319,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                       parseFloat(snappedEnd.toFixed(2))
                     );
                   }}
-                  aria-label={`Snap end of word ${w.word} to playhead`}
+                  aria-label={`End to Playhead: snap the end of word ${w.word}`}
                   title={`Snap end to playhead${shownPlayhead}`}
                   className={snapButton}
                 >

@@ -74,7 +74,7 @@ describe('ExportAudioSection', () => {
 
     render(<ExportAudioSection project={mockProject} />);
 
-    const instBtn = screen.getByRole('button', { name: 'Download Instrumental Stem' });
+    const instBtn = screen.getByRole('button', { name: 'Download .wav: Instrumental Stem' });
     await user.click(instBtn);
 
     expect(apiModule.apiFetch).toHaveBeenCalledTimes(1);
@@ -97,14 +97,14 @@ describe('ExportAudioSection', () => {
 
     render(<ExportAudioSection project={mockProject} />);
 
-    const vocalsBtn = screen.getByRole('button', { name: 'Download Vocal Stem' });
+    const vocalsBtn = screen.getByRole('button', { name: 'Download .wav: Vocal Stem' });
     await user.click(vocalsBtn);
 
     expect(apiModule.apiFetch).toHaveBeenCalledWith(
       '/api/project/proj_stem_123/export/audio/vocals'
     );
 
-    const masterBtn = screen.getByRole('button', { name: 'Download Master Mix' });
+    const masterBtn = screen.getByRole('button', { name: 'Download .wav: Master Mix' });
     await user.click(masterBtn);
 
     expect(apiModule.apiFetch).toHaveBeenCalledWith(
@@ -122,7 +122,7 @@ describe('ExportAudioSection', () => {
 
     render(<ExportAudioSection project={mockProject} />);
 
-    const instBtn = screen.getByRole('button', { name: 'Download Instrumental Stem' });
+    const instBtn = screen.getByRole('button', { name: 'Download .wav: Instrumental Stem' });
     await user.click(instBtn);
 
     await waitFor(() => {

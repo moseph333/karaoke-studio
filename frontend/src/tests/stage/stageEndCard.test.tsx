@@ -181,7 +181,7 @@ describe('upcoming line in a short break', () => {
       />
     );
     expect(
-      screen.getByRole('button', { name: 'Jump playback to line at 8.90 seconds' })
+      screen.getByRole('button', { name: /^Jump playback to line at 8\.90 seconds/ })
     ).toHaveTextContent('Second verse line');
     expect(screen.queryByText(/first verse line/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('stage-break-marker')).not.toBeInTheDocument();

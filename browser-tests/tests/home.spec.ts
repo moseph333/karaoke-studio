@@ -11,7 +11,7 @@ test.describe('the home screen @everywhere', () => {
 
     await expect(headline(page)).toBeVisible();
     await expect(page.getByRole('textbox', { name: /search for a song or artist/i })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /my songs \(7\)/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /my songs 7 songs/i })).toBeVisible();
     await expect(page.getByRole('button', { name: SONG.title, exact: true })).toBeVisible();
     expect(await sidewaysOverflow(page)).toBe(0);
   });

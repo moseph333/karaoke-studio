@@ -565,7 +565,7 @@ describe('Milestone 3 Challenger 2: Adversarial Evaluation of Layout Geometry & 
       nudgeBtns.forEach((btn) => expectTouchTarget(btn, 40));
 
       // Verify line select button meets >=40px
-      const lineBtn = screen.getByRole('button', { name: /select line/i });
+      const lineBtn = screen.getByRole('button', { name: /jump to this line/i });
       expectTouchTarget(lineBtn, 40);
 
       assertZeroHorizontalOverflow(container, 320);

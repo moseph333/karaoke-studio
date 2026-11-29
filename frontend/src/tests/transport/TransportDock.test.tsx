@@ -139,7 +139,8 @@ describe('TransportDock', () => {
       );
 
       const chip = screen.getByTestId('transport-key-chip');
-      expect(chip).toHaveAccessibleName('Open mix settings. Active key: +2 st, speed: 0.75x');
+      // Starts with what the chip shows, the key and then the speed
+      expect(chip).toHaveAccessibleName('+2 st, 0.75x speed. Open mix settings');
       expect(chip).toHaveTextContent('+2 st');
 
       await user.click(chip);

@@ -167,15 +167,15 @@ describe('ExportModal', () => {
       );
 
       expect(screen.getByText(/Subtitles \(\.lrc and \.ass\)/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /download \.lrc subtitles/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /download \.ass subtitles/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.lrc/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.ass/i })).toBeInTheDocument();
     });
 
     it('provides >=44px accessible touch targets for both subtitle download buttons', () => {
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       expect(lrcBtn.className).toContain('min-h-[44px]');
       expect(assBtn.className).toContain('min-h-[44px]');
@@ -191,8 +191,8 @@ describe('ExportModal', () => {
       render(<ExportModal project={renderingProject} isOpen={true} onClose={vi.fn()} />);
 
       // Subtitle buttons must still be present
-      expect(screen.getByRole('button', { name: /download \.lrc subtitles/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /download \.ass subtitles/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.lrc/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.ass/i })).toBeInTheDocument();
       // And render progress must also be present
       expect(screen.getByText(/Rendering the video/i)).toBeInTheDocument();
     });
@@ -215,7 +215,7 @@ describe('ExportModal', () => {
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledWith('/api/project/test-project-export/export/lrc');
@@ -247,7 +247,7 @@ describe('ExportModal', () => {
         />
       );
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledWith(
@@ -266,7 +266,7 @@ describe('ExportModal', () => {
 
       render(<ExportModal project={baseProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(

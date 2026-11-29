@@ -45,7 +45,7 @@ describe('Stem quality at intake', () => {
     );
     expect(capabilityRequests(fetchSpy)).toBe(0); // nothing asked until the picker shows
 
-    await user.click(screen.getByRole('button', { name: 'Advanced options' }));
+    await user.click(screen.getByRole('button', { name: /^Advanced options/ }));
     const group = screen.getByRole('group', { name: 'Stem separation quality' });
     const balanced = within(group).getByRole('radio', { name: 'Balanced' });
     await waitFor(() => expect(balanced).toBeChecked()); // the server's effective default
@@ -72,8 +72,8 @@ describe('Stem quality at intake', () => {
         onSeparationQualityChange={vi.fn()}
       />
     );
-    expect(screen.getByRole('button', { name: 'Advanced options' })).toHaveAccessibleDescription(
-      'Best stems · Custom lyrics'
+    expect(screen.getByRole('button', { name: /^Advanced options/ })).toHaveAccessibleName(
+      'Advanced options: Best stems · Custom lyrics'
     );
   });
 
@@ -83,7 +83,7 @@ describe('Stem quality at intake', () => {
     render(
       <TrackSearch onSelectTrack={vi.fn()} isLoading={false} onSeparationQualityChange={vi.fn()} />
     );
-    await user.click(screen.getByRole('button', { name: 'Advanced options' }));
+    await user.click(screen.getByRole('button', { name: /^Advanced options/ }));
     const radios = screen.getAllByRole('radio');
     expect(radios.map((r) => r.getAttribute('value'))).toEqual(['fast', 'balanced', 'best']);
     expect(radios.every((r) => !(r as HTMLInputElement).disabled)).toBe(true);
@@ -93,7 +93,7 @@ describe('Stem quality at intake', () => {
     mockStudioFetch();
     const user = userEvent.setup();
     render(<TrackSearch onSelectTrack={vi.fn()} isLoading={false} />);
-    await user.click(screen.getByRole('button', { name: 'Advanced options' }));
+    await user.click(screen.getByRole('button', { name: /^Advanced options/ }));
     expect(screen.queryByRole('group', { name: 'Stem separation quality' })).toBeNull();
   });
 
@@ -164,7 +164,7 @@ describe('A server that has turned a preset off', () => {
     render(
       <TrackSearch onSelectTrack={vi.fn()} isLoading={false} onSeparationQualityChange={vi.fn()} />
     );
-    await user.click(screen.getByRole('button', { name: 'Advanced options' }));
+    await user.click(screen.getByRole('button', { name: /^Advanced options/ }));
 
     const group = screen.getByRole('group', { name: 'Stem separation quality' });
     await waitFor(() => expect(within(group).queryByRole('radio', { name: 'Best' })).toBeNull());
