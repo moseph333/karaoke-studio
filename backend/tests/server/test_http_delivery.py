@@ -23,7 +23,9 @@ from backend.main import active_cancellations, projects
         ("/api/project/abc/backdrop", False),
         ("/api/project/abc/cover", False),
         ("/static/output/abc_master.wav", False),
-        ("/", False),
+        ("/", True),
+        ("/index.html", True),
+        ("/sw.js", False),
     ],
 )
 def test_only_text_responses_are_compressed(path, expected):

@@ -1,6 +1,6 @@
 """Compression and cache headers for HTTP responses.
 
-API JSON and the built frontend's scripts and styles are gzipped; media under
+API JSON, the page and the built frontend's scripts and styles are gzipped; media under
 /static, the audio stem downloads and the backdrop and cover images are not (they are already
 compressed or streamed by byte range, and older Starlette versions would compress them too).
 Vite's hashed assets never change, so browsers may keep them for a year, while the page itself
@@ -25,8 +25,12 @@ IMMUTABLE_ASSET_CACHE = "public, max-age=31536000, immutable"
 NO_CACHE_PATHS = frozenset(("/", "/index.html", "/sw.js", "/offline.html", "/manifest.json"))
 
 
+# The page itself, a few kB of HTML that every visit asks for again
+PAGE_PATHS = frozenset(("/", "/index.html"))
+
+
 def compressible_path(path: str) -> bool:
-    if path.startswith("/assets/"):
+    if path.startswith("/assets/") or path in PAGE_PATHS:
         return True
     return (
         path.startswith("/api/")
