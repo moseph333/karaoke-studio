@@ -100,6 +100,10 @@ test.describe('on a phone @phone', () => {
 
   test('the studio shows the stage above the player, and nothing sticks out', async ({ page }) => {
     await openSong(page);
+    // As a returning visitor sees it: on a first visit the first-song steps sit above the
+    // stage, and on a phone as short as an iPhone they leave no room for it over the player
+    await page.getByRole('button', { name: 'Hide the first-song steps' }).click();
+    await expect(page.getByRole('region', { name: 'Your first song' })).toBeHidden();
 
     const viewport = page.viewportSize()!;
     const stage = (await page.getByTestId('stage-frame').boundingBox())!;

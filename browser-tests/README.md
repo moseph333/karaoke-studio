@@ -31,6 +31,23 @@ request).
   `BROWSER_CHANNEL=chrome npm run test:chromium` (useful where Playwright's builds do not
   run; its WebKit runs only on Ubuntu, Debian, macOS and Windows).
 
+### WebKit where Playwright's build does not run
+
+On Fedora, Arch and other systems Playwright's WebKit has no build for, run it in
+Playwright's own image against studios started on this computer. The image's version must
+be the `@playwright/test` version in `package.json`:
+
+```bash
+sh serve.sh 8811 &                        # the open studio
+APP_PASSWORD=browser-tests-studio SHOW_PASSWORD=browser-tests-show \
+  ADMIN_PASSWORD=browser-tests-owner sh serve.sh 8812 &   # the locked one
+podman run --rm --network host --security-opt label=disable -v "$PWD:/work" -w /work \
+  mcr.microsoft.com/playwright:v1.65.1-noble \
+  npx playwright test --project=webkit --project=webkit-phone
+```
+
+(`docker run` takes the same arguments without `--security-opt`.)
+
 ## What runs where
 
 | Project                    | Runs                           | Why                                           |
