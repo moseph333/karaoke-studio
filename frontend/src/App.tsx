@@ -35,6 +35,7 @@ import { useToast } from './hooks/useToast';
 import { useUpdatePrompt } from './hooks/useUpdatePrompt';
 import { useServerUpdatePrompt } from './hooks/useServerUpdatePrompt';
 import { useUpdateDrainNotice } from './hooks/useUpdateDrainNotice';
+import { useConnectionNotice } from './hooks/useConnectionNotice';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { PROJECT_PARAM, useProjectHistory } from './hooks/useProjectHistory';
 import { isInputElement, isModalActive, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
@@ -71,6 +72,7 @@ export const AppContent: React.FC = () => {
   useUpdatePrompt();
   useServerUpdatePrompt();
   useUpdateDrainNotice();
+  useConnectionNotice();
   const { project, setProject, isReconnecting, retryPolling } = useProjectPolling(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isLyricsDirty, setIsLyricsDirty] = useState(false);

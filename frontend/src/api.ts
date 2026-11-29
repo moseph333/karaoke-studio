@@ -2,8 +2,12 @@
  * Consolidated API client and credential manager for Karaoke Studio.
  * Centralizes auth token and username retrieval, dual header injection
  * (X-App-Password and Authorization: Bearer), credentials inclusion,
- * and unified 401 Unauthorized event dispatch.
+ * and unified 401 Unauthorized event dispatch. It also tells `utils/connection` whether
+ * each request reached the server, and a request the network did not carry fails with a
+ * `ConnectionError` in plain words.
  */
+
+import { ConnectionError, noteAnswer, noteNoAnswer } from './utils/connection';
 
 export const AUTH_TOKEN_KEY = 'karaoke_auth_token';
 export const AUTH_USER_KEY = 'karaoke_user_name';
@@ -164,11 +168,23 @@ export async function apiFetch(url: string | URL, options: RequestInit = {}): Pr
   const showToken = getShowToken();
   if (showToken && !headers.has('X-Show-Token')) headers.set('X-Show-Token', showToken);
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: options.credentials ?? 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+      credentials: options.credentials ?? 'include',
+    });
+  } catch (err) {
+    // A browser fails a request it could not send or got no answer to with a TypeError
+    // ("Failed to fetch", "Load failed"); one the caller stopped is an AbortError
+    if (!(err instanceof TypeError)) throw err;
+    noteNoAnswer();
+    throw new ConnectionError(err);
+  }
+  // A proxy's answer for a server that is down is not the server's
+  if (res.status === 502 || res.status === 504) noteNoAnswer();
+  else noteAnswer();
 
   const urlString = typeof url === 'string' ? url : url.toString();
   const isAuthExempt =
