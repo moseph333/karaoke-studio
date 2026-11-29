@@ -47,6 +47,8 @@ export interface StudioModalsProps {
   authDismissable?: boolean;
   /** The server checks a passphrase (APP_PASSWORD is set). */
   authRequiresPassword?: boolean;
+  /** Signs this browser out of the studio. */
+  onSignOut?: () => Promise<void> | void;
   showHelpModal: boolean;
   /** The tab Help opens on (its shortcut list unless guidance asked for another). */
   helpTab?: HelpTab;
@@ -97,6 +99,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   onCloseAuth,
   authDismissable = false,
   authRequiresPassword = true,
+  onSignOut,
   showHelpModal,
   helpTab,
   onCloseHelp,
@@ -159,6 +162,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
         onClose={onCloseAuth}
         dismissable={authDismissable}
         requirePassword={authRequiresPassword}
+        onSignOut={onSignOut}
       />
 
       {/* Help & Usage Guide Modal */}

@@ -5,7 +5,7 @@
  * layer. While a passphrase is required and nobody is signed in it cannot be dismissed (no
  * close button, Escape and backdrop clicks ignored); opened from the profile button to switch
  * nickname it can be closed, and when the server has no passphrase it only asks for the
- * nickname.
+ * nickname. Opened that way on a server with a passphrase it also signs this browser out.
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -23,6 +23,8 @@ interface AuthModalProps {
   dismissable?: boolean;
   /** False when the server has no passphrase (APP_PASSWORD unset): nickname only. */
   requirePassword?: boolean;
+  /** Signs this browser out. Offered while switching profile on a server with a passphrase. */
+  onSignOut?: () => Promise<void> | void;
 }
 
 const inputCls =
@@ -35,8 +37,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   dismissable = false,
   requirePassword = true,
+  onSignOut,
 }) => {
   const canDismiss = dismissable && Boolean(onClose);
+  // Only someone signed in to a studio with a passphrase has anything to sign out of
+  const canSignOut = canDismiss && requirePassword && Boolean(onSignOut);
+  const [signingOut, setSigningOut] = useState(false);
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState(() => (getAuthUser() === 'Friend' ? '' : getAuthUser()));
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +50,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const usernameInputRef = useRef<HTMLInputElement>(null);
 
+  // Fresh fields each time it opens, and when it turns from switching profile into the gate
+  // (signing out leaves it open): the last person's nickname must not be waiting in it
   useEffect(() => {
     if (isOpen) {
       setPassword('');
@@ -51,7 +59,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const savedUser = getAuthUser();
       setUsername(savedUser === 'Friend' ? '' : savedUser);
     }
-  }, [isOpen]);
+  }, [isOpen, canDismiss]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await onSignOut?.();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,6 +220,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </Button>
           )}
         </form>
+
+        {canSignOut && (
+          <div className="space-y-3 border-t-2 border-theme-border pt-4">
+            <p className="text-sm text-theme-text-muted">
+              On a computer other people use, sign out when you are done. The passphrase and a
+              nickname are asked for the next time the studio is opened here.
+            </p>
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => void handleSignOut()}
+              loading={signingOut}
+              data-testid="sign-out"
+            >
+              Sign out
+            </Button>
+          </div>
+        )}
       </div>
     </Dialog>
   );

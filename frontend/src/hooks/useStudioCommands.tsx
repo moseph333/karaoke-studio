@@ -13,6 +13,7 @@ import {
   LayoutPanelTop,
   ListChecks,
   ListMusic,
+  LogOut,
   Maximize2,
   Mic,
   Mic2,
@@ -89,6 +90,8 @@ export interface UseStudioCommandsOptions {
   onInstallApp?: () => void;
   /** Opens the owner's Server settings page; only on a server that has an admin passphrase. */
   onOpenServerSettings?: () => void;
+  /** Signs this browser out; only while signed in to a studio that has a passphrase. */
+  onSignOut?: () => void;
 }
 
 const SONG_CACHE_MS = 30_000;
@@ -553,6 +556,17 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       icon: <SlidersHorizontal />,
       keywords: ['admin', 'owner', 'options', 'defaults', 'models', 'limits', 'passphrase'],
       run: opts.onOpenServerSettings,
+    });
+  }
+  if (opts.onSignOut) {
+    add({
+      id: 'sign-out',
+      title: 'Sign out',
+      subtitle: 'Forget the passphrase and nickname in this browser',
+      group: 'Help',
+      icon: <LogOut />,
+      keywords: ['log out', 'logout', 'leave', 'lock', 'shared computer', 'profile'],
+      run: opts.onSignOut,
     });
   }
 
