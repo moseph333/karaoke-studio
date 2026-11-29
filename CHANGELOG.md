@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.20.0](https://github.com/moseph333/karaoke-studio/compare/v2.19.0...v2.20.0) (2026-11-29)
+
+
+### Features
+
+* **app:** say when the server cannot be reached ([9ddf1fb](https://github.com/moseph333/karaoke-studio/commit/9ddf1fbc485cb7a729751b6e2d1913af2f151c68))
+* **media:** send cover art and the stage backdrop as small images ([7e96782](https://github.com/moseph333/karaoke-studio/commit/7e96782ec8210a51553a29d7b11b552f03f3aeba))
+
+
+### Bug Fixes
+
+* **a11y:** name controls by the words they show ([130fe56](https://github.com/moseph333/karaoke-studio/commit/130fe568ebbd95b49aab1aee5240e7e9b343a55e))
+* **app:** keep the connection notice up when an earlier request answers late ([bbb5897](https://github.com/moseph333/karaoke-studio/commit/bbb5897b86d513ee50821ccd8858391b13790dae))
+* **header:** name the Search button by the word it shows ([989595d](https://github.com/moseph333/karaoke-studio/commit/989595d5fb141aeb2449103ca18e69b2469991cd))
+* **media:** fetch one cover per song in Safari, not two ([c63c007](https://github.com/moseph333/karaoke-studio/commit/c63c0070c78700df2ab6fbabfe0dc412ee25d948))
+* **server:** compress the page's own HTML ([575dca7](https://github.com/moseph333/karaoke-studio/commit/575dca70b1bc23d9eb06d20c1e7636d4c5e03704))
+* **show:** let a reloaded host screen load in WebKit ([4e886b0](https://github.com/moseph333/karaoke-studio/commit/4e886b0c2eb1757fda818c54c81aa08378434a44))
+* **show:** never show a loaded song beside "could not be loaded" ([03404fb](https://github.com/moseph333/karaoke-studio/commit/03404fb73c4b4f6c6bae84893e0ec4e0e34d8ae0))
+* **studio:** show the stage first on a phone at a first visit ([4261f02](https://github.com/moseph333/karaoke-studio/commit/4261f02d6bd0b82bcd91c2520b1b260d9e888b42))
+* **touch:** give every switch a finger-sized tap area ([b22863d](https://github.com/moseph333/karaoke-studio/commit/b22863d270cab7330beaea9a3ed12f97787dac01))
+
 ## [2.19.0](https://github.com/moseph333/karaoke-studio/compare/v2.18.0...v2.19.0) (2026-11-29)
 
 
