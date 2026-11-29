@@ -173,6 +173,44 @@ describe('in the studio', () => {
     expect(await screen.findByRole('dialog', { name: 'Song check-up' })).toBeInTheDocument();
   });
 
+  /** Whether `later` comes after `earlier` in the page, which is also the tab order. */
+  const follows = (later: Element, earlier: Element) =>
+    Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('comes after the stage on a phone, so a song just opened shows its stage first', async () => {
+    // No media query matches here, as on a screen narrower than the studio's two columns
+    render(<App />);
+
+    const card = await screen.findByRole('region', { name: 'Your first song' });
+    const stage = screen.getByTestId('workspace-stage-timeline-container');
+
+    expect(follows(card, stage)).toBe(true);
+    expect(follows(card, screen.getByTestId('song-header'))).toBe(true);
+  });
+
+  it('sits above the stage where the studio is wide enough to show it beside the mix', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('min-width: 768px'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList
+    );
+    render(<App />);
+
+    const card = await screen.findByRole('region', { name: 'Your first song' });
+    const stage = screen.getByTestId('workspace-stage-timeline-container');
+
+    expect(follows(stage, card)).toBe(true);
+    expect(follows(card, screen.getByTestId('song-header'))).toBe(true);
+  });
+
   it('opens the mix panel from step 3 and the export dialog from step 4', async () => {
     const user = userEvent.setup();
     render(<App />);

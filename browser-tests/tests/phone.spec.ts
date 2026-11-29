@@ -99,11 +99,10 @@ test.describe('on a phone @phone', () => {
   });
 
   test('the studio shows the stage above the player, and nothing sticks out', async ({ page }) => {
+    // A first visit, with the first-song steps showing: they come after the stage on a
+    // phone, so the stage of a song just opened is not pushed under the player
     await openSong(page);
-    // As a returning visitor sees it: on a first visit the first-song steps sit above the
-    // stage, and on a phone as short as an iPhone they leave no room for it over the player
-    await page.getByRole('button', { name: 'Hide the first-song steps' }).click();
-    await expect(page.getByRole('region', { name: 'Your first song' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Your first song' })).toBeAttached();
 
     const viewport = page.viewportSize()!;
     const stage = (await page.getByTestId('stage-frame').boundingBox())!;
@@ -123,7 +122,9 @@ test.describe('on a phone @phone', () => {
     const tabs = page.getByRole('tablist').first();
 
     await tabs.getByRole('tab', { name: /timeline/i }).click();
-    await expect(page.getByRole('button', { name: /Jump to line.*City lights/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Jump to line.*City lights/ })
+    ).toBeVisible();
 
     await tabs.getByRole('tab', { name: /mix/i }).click();
     await expect(page.getByRole('region', { name: 'Audio mix' })).toBeVisible();

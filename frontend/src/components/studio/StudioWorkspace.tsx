@@ -203,6 +203,10 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   );
   const hasDuetLines = project.lines.some((l) => normalizeSingerRole(l.singer) !== 'singer1');
 
+  const firstSongSteps = firstSongCard ? (
+    <FirstSongCard toCheck={toCheck} onAction={onGuideAction} onDismiss={onDismissFirstSongCard} />
+  ) : null;
+
   return (
     <div
       data-testid="studio-workspace"
@@ -230,13 +234,10 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
           onTogglePractice={practice?.toggle}
         />
 
-        {firstSongCard && (
-          <FirstSongCard
-            toCheck={toCheck}
-            onAction={onGuideAction}
-            onDismiss={onDismissFirstSongCard}
-          />
-        )}
+        {/* Beside a stage there is room for the first-song steps above it. On a phone they
+            come after it (below): above, they pushed the stage of a song just opened under
+            the player on a screen as short as an iPhone's */}
+        {!asTabs && firstSongSteps}
 
         <MobileStudioWorkspaceTabs
           activeTab={activeTab}
@@ -299,6 +300,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             underScreen={pitchLane}
           />
         </div>
+
+        {asTabs && firstSongSteps}
       </section>
 
       <aside
