@@ -216,7 +216,10 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
     >
       <section
         aria-label="Stage and timeline"
-        className="flex min-w-0 flex-col gap-3 studio:min-h-0"
+        // On a phone its parts lie straight in the workspace's column (`contents`), so the
+        // tab list stays pinned down the whole page, the Mix & Look panels included: a
+        // pinned bar lets go where its own box ends, and this one ends above them
+        className="contents min-w-0 flex-col gap-3 md:flex studio:min-h-0"
       >
         <StudioMetaHeader
           project={project}

@@ -96,7 +96,12 @@ export const MobileStudioWorkspaceTabs: React.FC<MobileStudioWorkspaceTabsProps>
       data-testid={testId}
       data-guide="workspace-tabs"
       aria-label="Studio workspace navigation"
-      className={cn('sticky top-[3.5rem] z-30 w-full bg-theme-bg md:hidden', className)}
+      // Pinned under the header, which an installed phone app's status bar makes taller; at
+      // the top of a screen too short for the header to stay
+      className={cn(
+        'sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 w-full bg-theme-bg short:top-0 md:hidden',
+        className
+      )}
     >
       <div
         role="tablist"

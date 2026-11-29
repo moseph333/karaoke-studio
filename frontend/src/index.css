@@ -66,6 +66,14 @@
     overflow-x: hidden;
     max-width: 100vw;
   }
+  /* body only cuts off what sticks out sideways; it must not become a scroll container.
+     `hidden` makes it one (its other axis turns into `auto`) that never scrolls, and a
+     sticky bar holds to its nearest scroll container: the header and the phone tab list
+     then scroll away with the page. `clip` cuts off the same and leaves scrolling to the
+     page. A browser without `clip` keeps `hidden` from the rule above. */
+  body {
+    overflow-x: clip;
+  }
   html {
     color-scheme: dark;
     -webkit-text-size-adjust: 100%;
@@ -108,9 +116,9 @@
   /* Installed app (home-screen launch): no pull-to-refresh reload mid-edit and no grey
      flash on tap, like a native app */
   @media (display-mode: standalone) {
-    /* On html only: html's value governs the viewport (and pull-to-refresh). body is a
-       scroll container of its own (overflow-x: hidden on both elements) that never
-       scrolls, so `none` there would stop touch scrolls from reaching the page. */
+    /* On html only: html's value governs the viewport (and pull-to-refresh). In a browser
+       without `overflow-x: clip` body is a scroll container of its own (see above) that
+       never scrolls, so `none` there would stop touch scrolls from reaching the page. */
     html {
       overscroll-behavior-y: none;
     }
