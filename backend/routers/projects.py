@@ -14,7 +14,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 
-from backend import realignment, song_loop, vocal_split
+from backend import demo_song, realignment, song_loop, vocal_split
 from backend.album_pipeline import ALBUM_STATUS
 from backend.background_jobs import (
     BUSY_PIPELINE_STATES,
@@ -280,6 +280,18 @@ def _project_summary(proj: dict) -> dict:
     summary = {field: proj[field] for field in SUMMARY_FIELDS if field in proj}
     summary["summary"] = True
     return summary
+
+
+@router.post("/api/demo-song", summary="Open the demo song, making it first if needed")
+def open_demo_song():
+    """The studio's demo song: a minute of synthesised music with word-timed lyrics, made on
+    the spot (about a second, no download and no model), so there is a song to try before a
+    first real one has been separated. One per server, made by "Karaoke Studio"; when it is
+    already in the library that one is answered, whatever has been done to it since.
+
+    Answers `{project_id, status, created}`. 507 when the disk is too full to make it."""
+    project, created = demo_song.make_demo_song()
+    return {"project_id": project["id"], "status": project.get("status"), "created": created}
 
 
 @router.get("/api/projects")

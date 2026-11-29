@@ -55,6 +55,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './utils/cn';
 import { hasVocalLevels } from './utils/vocalLevels';
 import { isFavorite, saveFavorite } from './utils/favorites';
+import { requestDemoSong } from './utils/demoSong';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
@@ -229,6 +230,25 @@ export const AppContent: React.FC = () => {
     },
     [setProject, fetchAndOpenProject]
   );
+
+  // The demo song: the server makes it if it is not in the library (about a second), then
+  // it opens like any song
+  const [openingDemo, setOpeningDemo] = useState(false);
+  const openingDemoRef = useRef(false);
+  const openDemoSong = useCallback(async () => {
+    if (openingDemoRef.current) return;
+    openingDemoRef.current = true;
+    setOpeningDemo(true);
+    try {
+      const songId = await requestDemoSong();
+      if (songId) fetchAndOpenProject(songId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not open the demo song');
+    } finally {
+      openingDemoRef.current = false;
+      setOpeningDemo(false);
+    }
+  }, [fetchAndOpenProject, toast]);
 
   // The song named in the address: on load, and again after signing in when the first
   // attempt was turned away
@@ -662,6 +682,7 @@ export const AppContent: React.FC = () => {
     onInstallApp: installApp.canInstall ? installApp.install : undefined,
     onOpenServerSettings: adminEnabled ? handlers.openServerSettings : undefined,
     onSignOut: canSignOut ? handlers.signOut : undefined,
+    onOpenDemoSong: openDemoSong,
   });
 
   const guideScreen = view === 'studio' ? 'studio' : view === 'library' ? 'home' : null;
@@ -743,6 +764,8 @@ export const AppContent: React.FC = () => {
                 initialMode={shortcut === 'upload' ? 'local' : undefined}
                 focusSearch={shortcut === 'new'}
                 onShowAround={handlers.startTour}
+                onTryDemo={openDemoSong}
+                isOpeningDemo={openingDemo}
               />
             ) : project.status === 'album' ? (
               <AlbumTrackPicker

@@ -62,6 +62,9 @@ export interface ProjectLibraryProps {
   onCounts?: (counts: LibraryCounts) => void;
   /** The song being fetched in full after its card was chosen; its card shows a spinner. */
   openingProjectId?: string | null;
+  /** Opens the demo song; offered where the library has no songs to show. */
+  onTryDemo?: () => void;
+  isOpeningDemo?: boolean;
 }
 
 type LibraryTab = 'my' | 'favorites' | 'community';
@@ -121,6 +124,8 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
   onOpenProject,
   onCounts,
   openingProjectId = null,
+  onTryDemo,
+  isOpeningDemo = false,
 }) => {
   const { toast } = useToast();
   const [libraryProjects, setLibraryProjects] = useState<ProjectState[]>([]);
@@ -508,6 +513,21 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                 activeTab === 'my'
                   ? `No songs created yet by "${currentUser}". Search a song above to generate your first track!`
                   : 'No tracks in the studio library yet.'
+              }
+              // With no song anywhere, the demo song is one to open now
+              action={
+                onTryDemo && libraryProjects.length === 0 ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="library-try-demo-song"
+                    onClick={onTryDemo}
+                    loading={isOpeningDemo}
+                    className="min-h-[44px]"
+                  >
+                    Open the demo song
+                  </Button>
+                ) : undefined
               }
             />
           )

@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { ProjectState, StudioWorkspaceTab } from '../types';
 import { apiFetch } from '../api';
+import { DEMO_SONG_ID } from '../utils/demoSong';
 import {
   PaletteCommand,
   useRegisterCommandSource,
@@ -96,6 +97,8 @@ export interface UseStudioCommandsOptions {
   onOpenServerSettings?: () => void;
   /** Signs this browser out; only while signed in to a studio that has a passphrase. */
   onSignOut?: () => void;
+  /** Opens the demo song, which the server makes first if it is not in the library. */
+  onOpenDemoSong?: () => void;
 }
 
 const SONG_CACHE_MS = 30_000;
@@ -529,6 +532,21 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       }
     },
   });
+  if (opts.onOpenDemoSong && project?.id !== DEMO_SONG_ID) {
+    add({
+      id: 'demo-song',
+      title: 'Try the demo song',
+      subtitle: 'A minute of music the studio plays itself, ready at once',
+      group: 'Navigate',
+      icon: <Music />,
+      keywords: ['example', 'sample', 'test', 'tutorial', 'practice', 'first song', 'neon'],
+      run: () => {
+        if (confirmDiscard('You have unsaved lyric edits. Discard them and open the demo song?')) {
+          opts.onOpenDemoSong?.();
+        }
+      },
+    });
+  }
   add({
     id: 'help',
     title: 'Help & keyboard shortcuts',
