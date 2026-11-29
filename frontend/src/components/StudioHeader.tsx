@@ -140,7 +140,8 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
               <button
                 type="button"
                 onClick={palette.open}
-                aria-label={`Open command palette (${paletteHotkey})`}
+                // Starts with the word on the button, so "click Search" finds it by voice
+                aria-label={`Search: open command palette (${paletteHotkey})`}
                 className={cn(headerButton, 'min-w-[44px] justify-center')}
               >
                 <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
