@@ -34,6 +34,7 @@ import { Skeleton } from '../ui/Skeleton';
 import { Spinner } from '../ui/Spinner';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
+import { coverArt } from '../../utils/coverArt';
 import { formatTime } from '../../utils/format';
 import { openShow } from '../../utils/stageWindowOpen';
 
@@ -507,7 +508,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                   <span className="relative block aspect-square h-12 w-12 shrink-0 overflow-hidden bg-theme-surface-raised">
                     {p.thumbnail_url ? (
                       <img
-                        src={p.thumbnail_url}
+                        {...coverArt(p)}
                         alt=""
                         loading="lazy"
                         decoding="async"

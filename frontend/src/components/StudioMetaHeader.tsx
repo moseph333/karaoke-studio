@@ -17,6 +17,7 @@ import { Tooltip } from './Tooltip';
 import { Badge } from './ui/Badge';
 import { IconButton } from './ui/IconButton';
 import { focusRing } from './ui/variants';
+import { coverArt } from '../utils/coverArt';
 
 export interface StudioMetaHeaderProps {
   project: ProjectState;
@@ -54,7 +55,7 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
     >
       {project.thumbnail_url ? (
         <img
-          src={project.thumbnail_url}
+          {...coverArt(project)}
           alt={project.title}
           className="h-12 w-12 shrink-0 object-cover sm:h-16 sm:w-16"
         />

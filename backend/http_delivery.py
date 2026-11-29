@@ -1,13 +1,22 @@
 """Compression and cache headers for HTTP responses.
 
-API JSON and the built frontend's scripts and styles are gzipped; media under /static, the
-audio stem downloads and the backdrop image are not (they are already compressed or streamed
-by byte range, and older Starlette versions would compress them too). Vite's hashed assets
-never change, so browsers may keep them for a year, while the page itself is revalidated so
-a new build is picked up, as are the service worker and manifest of the installed app.
+API JSON and the built frontend's scripts and styles are gzipped; media under
+/static, the audio stem downloads and the backdrop and cover images are not (they are already
+compressed or streamed by byte range, and older Starlette versions would compress them too).
+Vite's hashed assets never change, so browsers may keep them for a year, while the page itself
+is revalidated so a new build is picked up, as are the service worker and manifest of the
+installed app.
+
+Starlette's FileResponse names a file's version (ETag) but sends the whole file again to a
+browser that already holds that version. `kept_file_response` answers such a request with
+304, for the images a route makes and keeps under a name that changes with their content.
 """
 
+from pathlib import Path
+
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 IMMUTABLE_ASSET_CACHE = "public, max-age=31536000, immutable"
@@ -20,7 +29,9 @@ def compressible_path(path: str) -> bool:
     if path.startswith("/assets/"):
         return True
     return (
-        path.startswith("/api/") and "/export/audio/" not in path and not path.endswith("/backdrop")
+        path.startswith("/api/")
+        and "/export/audio/" not in path
+        and not path.endswith(("/backdrop", "/cover"))
     )
 
 
@@ -33,6 +44,29 @@ def cache_control_for(path: str, status_code: int) -> str | None:
     if path in NO_CACHE_PATHS:
         return "no-cache"
     return None
+
+
+def _holds_version(if_none_match: str | None, etag: str) -> bool:
+    """Whether an If-None-Match header names etag (weak comparison, as GET asks for)."""
+    if not if_none_match:
+        return False
+    names = [name.strip().removeprefix("W/") for name in if_none_match.split(",")]
+    return "*" in names or etag in names
+
+
+def kept_file_response(
+    request: Request, path: Path, media_type: str, cache_control: str
+) -> Response:
+    """The file at path, or 304 with no body when the browser says it holds this version.
+
+    For a file whose name changes whenever its content does (a digest of what it was made
+    from is part of the name), so the name is the version.
+    """
+    etag = f'"{path.name}"'
+    headers = {"Cache-Control": cache_control, "ETag": etag}
+    if _holds_version(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 class CompressTextResponses:

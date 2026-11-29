@@ -1,5 +1,6 @@
-"""Real media files for the end-to-end tests: a stereo sine-wave WAV and a JPEG image."""
+"""Real media files for the tests: a stereo sine-wave WAV, a JPEG image and PNG bytes."""
 
+import io
 from pathlib import Path
 
 import numpy as np
@@ -25,3 +26,10 @@ def generate_test_image(file_path: Path, width: int = 200, height: int = 200, co
     img = Image.new("RGB", (width, height), color=color)
     img.save(str(file_path), format="JPEG")
     return file_path
+
+
+def png_bytes(width: int = 32, height: int = 18, color=(50, 100, 150)) -> bytes:
+    """A real PNG of one colour, as bytes."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), color=color).save(buffer, format="PNG")
+    return buffer.getvalue()

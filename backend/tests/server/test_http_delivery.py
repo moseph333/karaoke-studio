@@ -21,6 +21,7 @@ from backend.main import active_cancellations, projects
         ("/assets/index-1a2b3c.js", True),
         ("/api/project/abc/export/audio/vocals", False),
         ("/api/project/abc/backdrop", False),
+        ("/api/project/abc/cover", False),
         ("/static/output/abc_master.wav", False),
         ("/", False),
     ],
