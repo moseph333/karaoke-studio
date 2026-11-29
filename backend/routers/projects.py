@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 
 from backend import realignment, song_loop, vocal_split
@@ -25,7 +25,8 @@ from backend.background_jobs import (
     settle_orphaned_intake,
     settle_orphaned_render,
 )
-from backend.config import OUTPUT_DIR, STEMS_DIR
+from backend.config import DOWNLOADS_DIR, OUTPUT_DIR, STEMS_DIR
+from backend.http_delivery import kept_file_response
 from backend.master_audio import (  # noqa: F401 (the cache helpers are imported from here too)
     MIX_CACHE_MARKER,
     MIX_CACHE_VERSION,
@@ -71,7 +72,7 @@ from backend.schemas import (
     RenderRequest,
     VocalRangeData,
 )
-from backend.services import intake_lyrics, remote_render, uploaded_backgrounds
+from backend.services import intake_lyrics, remote_render, uploaded_backgrounds, web_images
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
 from backend.services.media_links import parse_media_link
 from backend.services.separator import adopt_provenance
@@ -90,6 +91,10 @@ from backend.update_drain import ensure_not_draining
 logger = logging.getLogger("karaoke_backend")
 
 router = APIRouter(tags=["projects"])
+
+# A small cover's address stays the same while its picture can change (a song downloaded
+# again), so a browser keeps one for a day and then asks whether it is still the one
+COVER_CACHE = "private, max-age=86400"
 
 # What the studio polls once a second while a job runs: the progress of the pipeline, a
 # render and the background jobs, without the lyrics, chords and analysis of the full
@@ -904,6 +909,7 @@ def get_project_waveform(
 
 @router.get("/api/project/{project_id}/backdrop")
 def get_project_backdrop(
+    request: Request,
     project_id: str,
     aspect: Literal["16:9", "9:16"] = Query("16:9", description="Video format"),
     drift: bool = Query(False, description="The larger still the drifting style pans across"),
@@ -914,7 +920,9 @@ def get_project_backdrop(
     instead of imitating it. An unknown look is answered with 400.
 
     Rendered once per thumbnail and size into the output folder, under the project's prefix so
-    deleting the project removes it.
+    deleting the project removes it, and kept and sent as WebP (a PNG only where Pillow cannot
+    write one). A browser asks every time whether its copy is still the one and is told so
+    without the picture being sent again.
     """
     import backend.main as main_mod
 
@@ -936,22 +944,92 @@ def get_project_backdrop(
     kind = f"backdrop-{look_id}" if look_id else "backdrop"
     prefix = f"{Path(str(proj.get('id') or project_id)).name}_{kind}_{width}x{height}_"
     output_dir = Path(getattr(main_mod, "OUTPUT_DIR", OUTPUT_DIR))
-    target = output_dir / f"{prefix}{digest}.png"
-    if not target.is_file():
+    still = output_dir / f"{prefix}{digest}.png"
+    target = still.with_suffix(".webp")
+    if not target.is_file() and not still.is_file():
         scratch = output_dir / f"{prefix}{uuid.uuid4().hex[:8]}.tmp.png"
         try:
             render_still(source, chain, scratch)
-            os.replace(scratch, target)
+            os.replace(scratch, still)
         except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
             scratch.unlink(missing_ok=True)
             logger.warning(f"Could not prepare the backdrop for {project_id}: {exc}")
             raise HTTPException(status_code=500, detail="Could not prepare the cover art") from exc
         # Stills made for an earlier thumbnail are never served again (another request's
         # unfinished scratch file is left alone)
-        for stale in output_dir.glob(f"{prefix}*.png"):
-            if stale != target and not stale.name.endswith(".tmp.png"):
+        for stale in output_dir.glob(f"{prefix}*"):
+            if stale != still and ".tmp." not in stale.name:
                 stale.unlink(missing_ok=True)
-    return FileResponse(target, media_type="image/png", headers={"Cache-Control": "no-cache"})
+    if not target.is_file():
+        # FFmpeg writes the still as a PNG of the whole frame; the browser is sent a WebP a
+        # tenth of that size. A PNG found here alone is one this just made, or one kept by a
+        # version that served it as it was
+        try:
+            web_images.as_webp(still, target)
+        except web_images.ImageUnavailable as exc:
+            # Unless a request beside this one has just made it and taken the PNG away
+            if not target.is_file():
+                logger.warning(f"Serving the backdrop of {project_id} as PNG: {exc}")
+                return FileResponse(
+                    still, media_type="image/png", headers={"Cache-Control": "no-cache"}
+                )
+        still.unlink(missing_ok=True)
+    return kept_file_response(request, target, "image/webp", "no-cache")
+
+
+def _cover_picture(proj: dict) -> Path | None:
+    """The file of a song's cover art: its `thumbnail_path`, else the file its address
+    (`thumbnail_url`) names in the downloads folder. The lists drew a cover from the address
+    alone before the small covers, so a song that records only that (or whose recorded path
+    is from before the data folder moved) must keep its picture."""
+    import backend.main as main_mod
+
+    recorded = proj.get("thumbnail_path")
+    if recorded and os.path.isfile(recorded):
+        return Path(recorded)
+    address = str(proj.get("thumbnail_url") or "")
+    if address.startswith("/static/downloads/"):
+        downloads = Path(getattr(main_mod, "DOWNLOADS_DIR", DOWNLOADS_DIR))
+        named = downloads / Path(address).name
+        if named.is_file():
+            return named
+    return None
+
+
+@router.get("/api/project/{project_id}/cover")
+def get_project_cover(
+    request: Request,
+    project_id: str,
+    size: Literal["96", "192"] = Query("96", description="Side of the square, in pixels"),
+):
+    """The song's cover art as a small square, for lists and headers: the middle of the
+    picture at 96 or 192 px, a few kB where the downloaded picture is around a hundred.
+
+    Made once per picture and size into the output folder, under the project's prefix so
+    deleting the project removes it. A picture Pillow cannot read is sent as it is.
+    """
+    import backend.main as main_mod
+
+    proj = get_project_or_404(project_id)
+    source = _cover_picture(proj)
+    if source is None:
+        raise HTTPException(status_code=404, detail="This song has no cover art")
+    info = source.stat()
+    key = f"{web_images.COVER_QUALITY}|{source.resolve()}|{info.st_mtime_ns}|{info.st_size}"
+    digest = hashlib.sha256(key.encode()).hexdigest()[:12]
+    prefix = f"{Path(str(proj.get('id') or project_id)).name}_cover_{size}_"
+    output_dir = Path(getattr(main_mod, "OUTPUT_DIR", OUTPUT_DIR))
+    target = output_dir / f"{prefix}{digest}.webp"
+    if not target.is_file():
+        try:
+            web_images.square_cover(source, int(size), target)
+        except web_images.ImageUnavailable as exc:
+            logger.warning(f"Serving the cover of {project_id} as downloaded: {exc}")
+            return FileResponse(source, headers={"Cache-Control": COVER_CACHE})
+        for stale in output_dir.glob(f"{prefix}*"):
+            if stale != target and ".tmp." not in stale.name:
+                stale.unlink(missing_ok=True)
+    return kept_file_response(request, target, "image/webp", COVER_CACHE)
 
 
 @router.post("/api/project/{project_id}/render")

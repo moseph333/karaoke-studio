@@ -290,10 +290,10 @@ def test_render_worker_forwards_the_background_style(tmp_path, duet_project, mon
 
 
 def _pixels(path_or_bytes, tmp_path: Path) -> np.ndarray:
-    """Decoded RGB pixels of a PNG file or PNG bytes."""
+    """Decoded RGB pixels of an image file, or of the bytes of a WebP."""
     source = path_or_bytes
     if isinstance(path_or_bytes, bytes):
-        source = tmp_path / "served.png"
+        source = tmp_path / "served.webp"
         source.write_bytes(path_or_bytes)
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(source), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -325,4 +325,10 @@ def test_the_stage_is_served_the_still_the_export_draws(client, tmp_path, drift)
     )
 
     assert background.kind == ("drift" if drift else "image")
-    assert np.array_equal(_pixels(res.content, tmp_path), _pixels(background.path, tmp_path))
+    # The stage gets the export's still as a WebP a fraction of the PNG's size: the same
+    # picture to the eye, within a level or two of 255 on average, never a different one
+    assert res.headers["content-type"] == "image/webp"
+    served = _pixels(res.content, tmp_path).astype(np.int16)
+    drawn = _pixels(background.path, tmp_path).astype(np.int16)
+    assert served.shape == drawn.shape
+    assert float(np.abs(served - drawn).mean()) < 2.0

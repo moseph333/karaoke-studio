@@ -22,6 +22,7 @@ import { ProcessingTips } from './ProcessingTips';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
+import { coverArt } from '../utils/coverArt';
 import { explainProcessingError, isUploadedSong } from '../utils/processingErrors';
 import { presetInfo, stemsLabel } from '../utils/quality';
 import { useNow } from '../hooks/useNow';
@@ -193,7 +194,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           {project.thumbnail_url ? (
             <img
-              src={project.thumbnail_url}
+              {...coverArt(project)}
               alt=""
               className="h-12 w-12 shrink-0 object-cover sm:h-16 sm:w-16"
             />

@@ -1,14 +1,20 @@
 """Cover-art backdrop endpoint: the stage preview is served the still that exports draw."""
 
+import io
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 import backend.main as main_mod
 from backend.main import projects
 from backend.services import video_renderer as vr
+from backend.services import web_images
+from backend.tests.helpers.media import png_bytes
+
+STILL = png_bytes(32, 18, color=(20, 40, 60))
 
 
 @pytest.fixture
@@ -18,7 +24,7 @@ def ffmpeg_runs(monkeypatch):
 
     def run(cmd, *args, **kwargs):
         calls.append(list(cmd))
-        Path(cmd[-1]).write_bytes(b"\x89PNG backdrop")
+        Path(cmd[-1]).write_bytes(STILL)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(vr.subprocess, "run", run)
@@ -48,9 +54,10 @@ def test_the_backdrop_is_the_export_still_rendered_once(client, art_project, ffm
     res = client.get(f"/api/project/{art_project['id']}/backdrop")
 
     assert res.status_code == 200
-    assert res.headers["content-type"] == "image/png"
+    assert res.headers["content-type"] == "image/webp"
     assert res.headers["cache-control"] == "no-cache"
-    assert res.content == b"\x89PNG backdrop"
+    served = Image.open(io.BytesIO(res.content))
+    assert (served.format, served.size) == ("WEBP", (32, 18))
     assert len(ffmpeg_runs) == 1
     _, _, chain = vr.artwork_still(1920, 1080)
     assert ffmpeg_runs[0][ffmpeg_runs[0].index("-vf") + 1] == chain
@@ -58,8 +65,64 @@ def test_the_backdrop_is_the_export_still_rendered_once(client, art_project, ffm
 
     assert client.get(f"/api/project/{art_project['id']}/backdrop").status_code == 200
     assert len(ffmpeg_runs) == 1  # served from the cache
+    # A browser asks every time (no-cache) and is not sent the picture it already holds
+    held = {"If-None-Match": res.headers["etag"]}
+    again = client.get(f"/api/project/{art_project['id']}/backdrop", headers=held)
+    assert (again.status_code, again.content) == (304, b"")
+    # Only the WebP is kept: FFmpeg's PNG is gone once it has been turned into one
     [name] = _backdrops()
-    assert name.startswith("art01_backdrop_1920x1080_") and name.endswith(".png")
+    assert name.startswith("art01_backdrop_1920x1080_") and name.endswith(".webp")
+
+
+def test_the_backdrop_is_a_fraction_of_the_size_of_ffmpegs_png(client, art_project, monkeypatch):
+    # A frame of noise, which no lossless format can pack: the PNG is megabytes
+    noise = Image.frombytes("RGB", (640, 360), os.urandom(640 * 360 * 3))
+    buffer = io.BytesIO()
+    noise.save(buffer, format="PNG")
+
+    def run(cmd, *args, **kwargs):
+        Path(cmd[-1]).write_bytes(buffer.getvalue())
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(vr.subprocess, "run", run)
+    res = client.get(f"/api/project/{art_project['id']}/backdrop")
+
+    assert res.headers["content-type"] == "image/webp"
+    assert len(res.content) < len(buffer.getvalue()) / 2
+
+
+def test_a_png_kept_by_an_older_version_is_turned_into_webp_without_ffmpeg(
+    client, art_project, ffmpeg_runs
+):
+    pid = art_project["id"]
+    client.get(f"/api/project/{pid}/backdrop")
+    [name] = _backdrops()
+    kept = main_mod.OUTPUT_DIR / name
+    kept.with_suffix(".png").write_bytes(STILL)
+    kept.unlink()
+
+    res = client.get(f"/api/project/{pid}/backdrop")
+
+    assert res.headers["content-type"] == "image/webp"
+    assert len(ffmpeg_runs) == 1
+    assert _backdrops() == [name]
+
+
+def test_the_png_is_served_where_it_cannot_be_turned_into_webp(
+    client, art_project, ffmpeg_runs, monkeypatch
+):
+    def refuse(source, target, quality=0):
+        raise web_images.ImageUnavailable("no WebP in this Pillow")
+
+    monkeypatch.setattr(web_images, "as_webp", refuse)
+    pid = art_project["id"]
+
+    for _ in range(2):
+        res = client.get(f"/api/project/{pid}/backdrop")
+        assert res.status_code == 200
+        assert res.headers["content-type"] == "image/png"
+        assert res.content == STILL
+    assert len(ffmpeg_runs) == 1  # the PNG is kept and served again
 
 
 def test_portrait_and_drift_stills_have_their_own_sizes(client, art_project, ffmpeg_runs):
@@ -89,6 +152,9 @@ def test_a_new_thumbnail_replaces_the_cached_still(client, art_project, ffmpeg_r
     assert len(ffmpeg_runs) == 2
     [second] = _backdrops()
     assert second != first
+    # The copy a browser holds of the old still is not the one any more
+    held = {"If-None-Match": f'"{first}"'}
+    assert client.get(f"/api/project/{pid}/backdrop", headers=held).status_code == 200
 
 
 def test_songs_without_cover_art_and_bad_requests(client, art_project, ffmpeg_runs):

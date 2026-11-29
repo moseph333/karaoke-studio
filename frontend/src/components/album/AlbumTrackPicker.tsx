@@ -15,6 +15,7 @@ import { Field, Input } from '../ui/Field';
 import { Skeleton } from '../ui/Skeleton';
 import { AlbumTrackRow } from './AlbumTrackRow';
 import { formatTime } from '../../utils/format';
+import { coverArt } from '../../utils/coverArt';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import {
   albumSourceSentence,
@@ -95,7 +96,7 @@ export const AlbumTrackPicker: React.FC<AlbumTrackPickerProps> = ({
         <div className="flex items-center gap-4">
           {project.thumbnail_url || listing?.thumbnail_url ? (
             <img
-              src={listing?.thumbnail_url || project.thumbnail_url}
+              {...(listing?.thumbnail_url ? { src: listing.thumbnail_url } : coverArt(project))}
               alt=""
               className="h-16 w-16 shrink-0 object-cover sm:h-24 sm:w-24"
             />
