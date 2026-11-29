@@ -80,7 +80,7 @@ const StageToolbarView: React.FC<StageToolbarProps> = ({
               title={opt.hint}
               onClick={() => onSyncModeChange(opt.mode)}
               className={cn(
-                'min-h-[44px] min-w-[44px] rounded-[calc(var(--theme-radius-md)-2px)] px-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors md:min-h-[32px]',
+                'min-h-[44px] min-w-[44px] rounded-[calc(var(--theme-radius-md)-2px)] px-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors mouse:min-h-[32px]',
                 focusRing,
                 active ? 'bg-white text-black' : 'text-white/70 hover:text-white'
               )}

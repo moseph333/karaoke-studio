@@ -39,7 +39,7 @@ export const MasterVolumeControl: React.FC<MasterVolumeControlProps> = ({
           aria-label={silent ? 'Unmute audio' : 'Mute audio'}
           aria-pressed={silent}
           className={cn(
-            'inline-flex min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] items-center justify-center transition-colors hover:bg-theme-surface-subtle',
+            'inline-flex min-h-[44px] min-w-[44px] mouse:min-h-[36px] mouse:min-w-[36px] items-center justify-center transition-colors hover:bg-theme-surface-subtle',
             silent ? 'text-theme-danger' : 'text-theme-text-muted hover:text-theme-text',
             focusRing
           )}
@@ -68,7 +68,7 @@ export const MasterVolumeControl: React.FC<MasterVolumeControlProps> = ({
                 : 'rgb(var(--theme-accent-rgb))',
             } as React.CSSProperties
           }
-          className={cn('ks-range min-h-[44px] md:min-h-[28px] w-full', silent && 'opacity-70')}
+          className={cn('ks-range min-h-[44px] mouse:min-h-[28px] w-full', silent && 'opacity-70')}
         />
       </Tooltip>
       <span

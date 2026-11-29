@@ -93,7 +93,7 @@ export const BatchOffsetModal: React.FC<BatchOffsetModalProps> = ({
                 value={deltaInput}
                 onChange={(e) => setDeltaInput(e.target.value)}
                 placeholder="+0.5 or -1.0"
-                className="min-h-[44px] w-full border border-theme-border bg-transparent px-3.5 py-2.5 pr-12 text-base tabular-nums text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus sm:text-sm"
+                className="min-h-[44px] w-full border border-theme-border bg-transparent px-3.5 py-2.5 pr-12 text-base tabular-nums text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-sm"
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 tabular-nums text-xs text-theme-text-muted">
                 sec

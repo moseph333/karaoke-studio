@@ -121,12 +121,12 @@ describe('Milestone 3 Empirical Challenger Suite (Modal Dialogs & Responsive Qua
       const passwordInput = screen.getByLabelText(/studio passphrase/i);
       expect(passwordInput.className).toContain('min-h-[44px]');
       expect(passwordInput.className).toContain('text-base');
-      expect(passwordInput.className).toContain('sm:text-sm');
+      expect(passwordInput.className).toContain('mouse:text-sm');
 
       const usernameInput = screen.getByLabelText(/your nickname/i);
       expect(usernameInput.className).toContain('min-h-[44px]');
       expect(usernameInput.className).toContain('text-base');
-      expect(usernameInput.className).toContain('sm:text-sm');
+      expect(usernameInput.className).toContain('mouse:text-sm');
 
       const submitBtn = screen.getByRole('button', { name: /enter studio/i });
       expect(submitBtn.className).toContain('min-h-[44px]');

@@ -64,7 +64,7 @@ export const PlaybackSpeedControl: React.FC<PlaybackSpeedControlProps> = ({
                 className={cn(
                   // The chosen speed is underlined in the text colour: yellow in this band
                   // belongs to Play and the played part of the waveform
-                  'min-h-[36px] min-w-[36px] md:min-h-[30px] border-b-[3px] px-1.5 text-sm font-semibold tabular-nums transition-colors',
+                  'min-h-[44px] min-w-[44px] mouse:min-h-[30px] mouse:min-w-[36px] border-b-[3px] px-1.5 text-sm font-semibold tabular-nums transition-colors',
                   isSelected
                     ? 'border-theme-text text-theme-text'
                     : 'border-transparent text-theme-text-muted hover:text-theme-text',

@@ -101,8 +101,8 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'ks-display inline-flex items-center justify-center gap-1.5 border-b-[3px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
               size === 'sm'
-                ? 'min-h-[44px] md:min-h-[32px] text-[20px]'
-                : 'min-h-[44px] md:min-h-[38px] text-[22px]',
+                ? 'min-h-[44px] mouse:min-h-[32px] text-[20px]'
+                : 'min-h-[44px] mouse:min-h-[38px] text-[22px]',
               fullWidth && 'flex-1',
               // The chosen option is underlined: in yellow, or in the text colour where yellow
               // is already taken by something playing

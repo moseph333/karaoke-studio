@@ -427,7 +427,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   placeholder="Paste line-by-line lyrics here. If left blank, synchronized lyrics are queried automatically from LRCLIB."
                   rows={4}
                   maxLength={TEXT_LIMITS.lyrics}
-                  className="w-full border-2 border-theme-border bg-transparent p-3 font-mono text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none sm:text-sm"
+                  className="w-full border-2 border-theme-border bg-transparent p-3 font-mono text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none mouse:text-sm"
                 />
                 <p className="text-sm text-theme-text-muted">
                   One lyric line per row. Words are timed automatically against the vocals.

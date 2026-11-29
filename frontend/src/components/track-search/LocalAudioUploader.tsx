@@ -257,7 +257,7 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="local-audio-file-input"
-                  className="ks-display flex min-h-[44px] cursor-pointer items-center justify-center border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse md:min-h-[36px]"
+                  className="ks-display flex min-h-[44px] cursor-pointer items-center justify-center border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse mouse:min-h-[36px]"
                 >
                   Change File
                 </label>
@@ -272,7 +272,7 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
                   }}
                   aria-label="Remove selected audio file"
                   className={cn(
-                    'flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-theme-text-muted transition-colors hover:text-theme-danger md:min-h-[36px] md:min-w-[36px]',
+                    'flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-theme-text-muted transition-colors hover:text-theme-danger mouse:min-h-[36px] mouse:min-w-[36px]',
                     focusRing
                   )}
                 >

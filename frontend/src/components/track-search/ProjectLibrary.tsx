@@ -65,7 +65,7 @@ const TAB_IDS: Record<LibraryTab, string> = {
 };
 
 const controlCls =
-  'min-h-[36px] border border-theme-border bg-theme-bg text-sm text-theme-text focus:border-theme-accent focus:outline-none';
+  'min-h-[44px] border border-theme-border bg-theme-bg text-base mouse:min-h-[36px] mouse:text-sm text-theme-text focus:border-theme-accent focus:outline-none';
 
 const statusLabel = (status: string) => status.replace(/_/g, ' ');
 
@@ -305,7 +305,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                   onClick={() => selectTab(id)}
                   onKeyDown={onTabKeyDown}
                   className={cn(
-                    'ks-display flex min-h-[44px] items-center gap-2 border-b-[3px] text-[22px] transition-colors md:min-h-[38px]',
+                    'ks-display flex min-h-[44px] items-center gap-2 border-b-[3px] text-[22px] transition-colors mouse:min-h-[38px]',
                     selected
                       ? 'border-theme-accent text-theme-text'
                       : 'border-transparent text-theme-text-muted hover:text-theme-text',
@@ -328,7 +328,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                 aria-hidden="true"
               />
             }
-            className="min-h-[36px]"
+            className="mouse:min-h-[36px]"
           >
             Refresh
           </Button>
@@ -340,7 +340,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             data-guide="run-show"
             onClick={openShow}
             leftIcon={<Mic2 className="h-4 w-4" aria-hidden="true" />}
-            className="min-h-[36px]"
+            className="mouse:min-h-[36px]"
           >
             Run a show
           </Button>
@@ -405,7 +405,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
               size="sm"
               onClick={clearFilters}
               aria-label="Reset filters"
-              className="min-h-[36px]"
+              className="mouse:min-h-[36px]"
             >
               Clear Filters
             </Button>
@@ -471,7 +471,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                 size="sm"
                 onClick={clearFilters}
                 aria-label="Clear filters and restore tracks"
-                className="min-h-[36px]"
+                className="mouse:min-h-[36px]"
               >
                 Clear Filters
               </Button>

@@ -43,7 +43,7 @@ const stepHintCls = 'text-pretty text-sm text-theme-text-muted';
 type CopyField = 'title' | 'description' | 'tags';
 
 const copyBtnCls = cn(
-  'ks-display inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse md:min-h-[32px]',
+  'ks-display inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse mouse:min-h-[32px]',
   focusRing
 );
 

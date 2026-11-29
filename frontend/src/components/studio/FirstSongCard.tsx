@@ -32,7 +32,7 @@ interface Step {
 
 const textLink = cn(
   // A 44px target on phones that does not make the card taller
-  '-my-3 inline-flex min-h-[44px] items-center text-left text-xs text-theme-text-muted underline decoration-theme-border underline-offset-2 hover:text-theme-text md:-my-1 md:min-h-[24px]',
+  '-my-3 inline-flex min-h-[44px] items-center text-left text-xs text-theme-text-muted underline decoration-theme-border underline-offset-2 hover:text-theme-text mouse:-my-1 mouse:min-h-[24px]',
   focusRing
 );
 

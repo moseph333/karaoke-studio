@@ -97,7 +97,7 @@ const BACKGROUND_ICONS: Record<
 };
 
 const smallButton = cn(
-  'ks-display inline-flex min-h-[44px] md:min-h-[32px] items-center gap-1.5 px-3 text-[20px] transition-colors disabled:opacity-50',
+  'ks-display inline-flex min-h-[44px] mouse:min-h-[32px] items-center gap-1.5 px-3 text-[20px] transition-colors disabled:opacity-50',
   focusRing
 );
 
@@ -513,7 +513,7 @@ export const VisualThemePicker: React.FC<VisualThemePickerProps> = ({
                   title="Remove the uploaded image or video"
                   className={cn(
                     smallButton,
-                    'min-w-[44px] justify-center text-theme-text-muted hover:text-theme-danger md:min-w-[32px]'
+                    'min-w-[44px] justify-center text-theme-text-muted hover:text-theme-danger mouse:min-w-[32px]'
                   )}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />

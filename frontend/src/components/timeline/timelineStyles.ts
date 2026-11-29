@@ -5,14 +5,14 @@ import { focusRing } from '../ui/variants';
 
 export const S_ADD_LINE_BTN = cn(
   'ks-display flex min-h-[44px] w-full items-center justify-center gap-2 px-3 py-2',
-  'text-[20px] text-theme-text-muted transition-colors hover:text-theme-text md:min-h-[36px]',
+  'text-[20px] text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[36px]',
   focusRing
 );
 
 export const S_RESUME_PILL = cn(
   'absolute bottom-3 left-1/2 z-10 inline-flex min-h-[44px] -translate-x-1/2 items-center gap-2 border-2 border-theme-border px-3.5',
   'bg-theme-bg text-sm font-semibold text-theme-text transition-colors hover:bg-theme-surface-raised',
-  'motion-safe:animate-fade-in md:min-h-[32px]',
+  'motion-safe:animate-fade-in mouse:min-h-[32px]',
   focusRing
 );
 

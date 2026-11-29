@@ -489,7 +489,7 @@ const TransportDockView: React.FC<TransportDockProps> = ({
             onClick={onOpenMixSettings}
             aria-label={`Open mix settings. Active key: ${keyText}, speed: ${speedText}`}
             className={cn(
-              'inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 px-1.5 text-sm font-semibold text-theme-text transition-colors hover:text-theme-accent',
+              'inline-flex min-h-[44px] mouse:min-h-[36px] items-center gap-1.5 px-1.5 text-sm font-semibold text-theme-text transition-colors hover:text-theme-accent',
               focusRing
             )}
           >

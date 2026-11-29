@@ -66,7 +66,7 @@ export const InlineConfirm: React.FC<InlineConfirmProps> = ({
           type="button"
           onClick={onConfirm}
           className={cn(
-            'ks-display min-h-[44px] border border-theme-danger bg-theme-danger px-3.5 text-[20px] text-theme-text-inverse transition-[filter] hover:brightness-110 md:min-h-[36px]',
+            'ks-display min-h-[44px] border border-theme-danger bg-theme-danger px-3.5 text-[20px] text-theme-text-inverse transition-[filter] hover:brightness-110 mouse:min-h-[36px]',
             focusRing
           )}
         >
@@ -77,7 +77,7 @@ export const InlineConfirm: React.FC<InlineConfirmProps> = ({
           type="button"
           onClick={() => setAsking(false)}
           className={cn(
-            'ks-display min-h-[44px] border border-theme-border px-3.5 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse md:min-h-[36px]',
+            'ks-display min-h-[44px] border border-theme-border px-3.5 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse mouse:min-h-[36px]',
             focusRing
           )}
         >

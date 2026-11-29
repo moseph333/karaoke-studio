@@ -36,7 +36,7 @@ const formatShift = (semitones: number, zero: string) => formatSemitones(semiton
 const statLabel = 'block text-sm text-theme-text-muted';
 const statValue = 'ks-display text-[28px] tabular-nums text-theme-text';
 const selectCls =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 tabular-nums text-base text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus sm:text-xs';
+  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 tabular-nums text-base text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-xs';
 
 const PRESET_LIST: Array<VoicePreset | 'Custom'> = [
   'Bass',

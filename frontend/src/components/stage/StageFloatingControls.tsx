@@ -31,7 +31,7 @@ export interface StageFloatingControlsProps {
 
 const chip = 'flex shrink-0 items-center gap-1 border border-white/10 bg-white/5 px-1 py-1';
 const stepper = cn(
-  'flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[calc(var(--theme-radius-md)-2px)] text-white/80 transition-colors hover:bg-white/10 hover:text-white',
+  'flex min-h-[44px] min-w-[44px] items-center justify-center mouse:min-h-[36px] mouse:min-w-[36px] rounded-[calc(var(--theme-radius-md)-2px)] text-white/80 transition-colors hover:bg-white/10 hover:text-white',
   focusRing
 );
 

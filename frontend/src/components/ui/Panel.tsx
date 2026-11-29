@@ -105,7 +105,7 @@ export const Panel: React.FC<PanelProps> = ({
               aria-expanded={!collapsed}
               aria-controls={bodyId}
               className={cn(
-                'group -m-1 flex min-h-[44px] md:min-h-[36px] min-w-0 flex-1 items-center justify-between gap-2 p-1 text-left',
+                'group -m-1 flex min-h-[44px] mouse:min-h-[36px] min-w-0 flex-1 items-center justify-between gap-2 p-1 text-left',
                 focusRing
               )}
             >
