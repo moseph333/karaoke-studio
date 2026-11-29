@@ -60,6 +60,10 @@ export interface TrackSearchProps {
   openingProjectId?: string | null;
   /** Starts the tour of this screen; offered to first-time visitors under "How it works". */
   onShowAround?: () => void;
+  /** Opens the demo song: offered under "How it works" and in a library with no songs. */
+  onTryDemo?: () => void;
+  /** The demo song is being made or fetched; its buttons wait. */
+  isOpeningDemo?: boolean;
 }
 
 export type IntakeMode = 'youtube' | 'local';
@@ -107,6 +111,8 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   focusSearch = false,
   openingProjectId = null,
   onShowAround,
+  onTryDemo,
+  isOpeningDemo = false,
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -476,10 +482,34 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
             It is all automatic, so now and then a lyric is wrong or a line is out of time. The
             studio marks what to check and has a fix for each.
           </p>
-          {onShowAround && (
-            <Button size="sm" className="mt-4" onClick={onShowAround}>
-              Show me around
-            </Button>
+          {onTryDemo && (
+            <p
+              data-testid="how-it-works-demo"
+              className="mt-2 max-w-[80ch] text-pretty text-sm text-theme-text-muted"
+            >
+              To look around before you make one, open the demo song: a minute of music the studio
+              plays itself (tones, not a singer), ready at once.
+            </p>
+          )}
+          {(onShowAround || onTryDemo) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {onShowAround && (
+                <Button size="sm" onClick={onShowAround}>
+                  Show me around
+                </Button>
+              )}
+              {onTryDemo && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="try-demo-song"
+                  onClick={onTryDemo}
+                  loading={isOpeningDemo}
+                >
+                  Try the demo song
+                </Button>
+              )}
+            </div>
           )}
         </section>
       )}
@@ -496,6 +526,8 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
         onOpenProject={onOpenProject}
         onCounts={handleLibraryCounts}
         openingProjectId={openingProjectId}
+        onTryDemo={onTryDemo}
+        isOpeningDemo={isOpeningDemo}
       />
     </div>
   );

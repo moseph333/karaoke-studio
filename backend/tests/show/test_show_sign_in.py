@@ -212,6 +212,7 @@ def test_a_show_loads_media_with_the_cookie_alone(show_on, song):
         ("post", f"/api/project/{SONG}/reseparate", {"quality": "best"}),
         ("post", "/api/process", {"url": f"https://www.youtube.com/watch?v={VIDEO_ID}"}),
         ("post", "/api/search/songs", {"query": "halo"}),
+        ("post", "/api/demo-song", None),
         ("get", f"/api/project/{SONG}/status", None),
         ("get", "/api/admin/settings", None),
         ("post", "/api/system/update", {"action": "update"}),
