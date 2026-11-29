@@ -31,7 +31,7 @@ const singerOption = (role: SingerRole, label: string): SegmentedOption<SingerRo
 const groupLabel = 'text-sm font-semibold text-theme-text';
 
 const numberInput =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base tabular-nums text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus sm:text-sm';
+  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base tabular-nums text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-sm';
 
 /**
  * A line number typed as a draft. A value inside the range applies as it is typed, so the

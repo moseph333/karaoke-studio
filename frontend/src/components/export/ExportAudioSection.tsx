@@ -191,7 +191,7 @@ export const ExportAudioSection: React.FC<ExportAudioSectionProps> = ({ project 
                   disabled={!isReady || downloadingStem !== null}
                   aria-label={`Download ${stem.label}`}
                   className={cn(
-                    'ks-display flex min-h-[44px] w-full items-center justify-center gap-2 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto md:min-h-[36px]',
+                    'ks-display flex min-h-[44px] w-full items-center justify-center gap-2 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto mouse:min-h-[36px]',
                     focusRing
                   )}
                 >

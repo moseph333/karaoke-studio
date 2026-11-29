@@ -47,10 +47,10 @@ const rowCls =
   'grid gap-x-6 gap-y-2 border-b border-theme-border-subtle @[720px]:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]';
 const noteCls = 'text-xs text-theme-text-muted';
 const linkButtonCls =
-  'inline-flex min-h-[44px] items-center text-sm font-semibold text-theme-text underline underline-offset-4 hover:text-theme-accent md:min-h-[28px]';
+  'inline-flex min-h-[44px] items-center text-sm font-semibold text-theme-text underline underline-offset-4 hover:text-theme-accent mouse:min-h-[28px]';
 
 const selectCls =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus md:min-h-[36px] md:text-sm';
+  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:min-h-[36px] mouse:text-sm';
 const fieldLabelCls = 'mb-1 block text-xs font-medium text-theme-text-muted';
 
 export const PracticePanel: React.FC<PracticePanelProps> = ({
@@ -325,7 +325,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                   }
                   onClick={() => (isRepeating ? loop.clear() : loop.repeatPart(part.number))}
                   className={cn(
-                    'flex min-h-[44px] w-full items-center gap-3 text-left text-sm transition-colors md:min-h-[36px]',
+                    'flex min-h-[44px] w-full items-center gap-3 text-left text-sm transition-colors mouse:min-h-[36px]',
                     isRepeating
                       ? 'text-theme-accent'
                       : isSung

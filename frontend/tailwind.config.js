@@ -34,6 +34,14 @@ export default {
       screens: {
         // Desktop viewports tall enough for the single-screen studio layout
         studio: { raw: '(min-width: 768px) and (min-height: 640px)' },
+        // A desktop-width screen that is not touched: a mouse or trackpad (`fine`), or no
+        // pointer at all (a headless browser taking the app's screenshots). Controls are
+        // 44 px for fingers and shrink only here: a tablet, or a phone held sideways, is as
+        // wide as a desktop and still touched (`coarse`). Only `pointer` is asked: some
+        // phone browsers claim `hover: hover`.
+        mouse: {
+          raw: '(min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)',
+        },
       },
       colors: {
         theme: Object.fromEntries(THEME_COLOR_TOKENS.map((token) => [token, channel(token)])),

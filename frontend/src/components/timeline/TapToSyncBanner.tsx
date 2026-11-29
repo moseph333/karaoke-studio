@@ -29,7 +29,7 @@ export interface TapToSyncBannerProps {
 const modeButton = (active: boolean) =>
   cn(
     // Text tabs: the chosen way of tapping is underlined
-    'ks-display flex min-h-[44px] min-w-[44px] items-center justify-center border-b-[3px] text-[20px] transition-colors sm:min-h-[30px] sm:min-w-0',
+    'ks-display flex min-h-[44px] min-w-[44px] items-center justify-center border-b-[3px] text-[20px] transition-colors mouse:min-h-[30px] mouse:min-w-0',
     active
       ? 'border-theme-accent text-theme-text'
       : 'border-transparent text-theme-text-muted hover:text-theme-text',

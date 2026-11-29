@@ -109,10 +109,10 @@ const onLit = 'group-data-[active-line=true]/line:text-theme-accent-text';
 // Line controls keep a 44px touch target and tighten on desktop. Class strings are kept
 // literal (not merged) so both the touch and compact sizes stay on the element.
 const rowControl = cn(
-  'flex min-h-[44px] min-w-[44px] items-center justify-center text-theme-text-muted transition-colors hover:text-theme-text md:min-h-[30px] md:min-w-[30px]',
+  'flex min-h-[44px] min-w-[44px] items-center justify-center text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[30px] mouse:min-w-[30px]',
   focusRing
 );
-const nudgeControl = cn(rowControl, 'px-2 text-xs font-semibold tabular-nums md:px-1.5');
+const nudgeControl = cn(rowControl, 'px-2 text-xs font-semibold tabular-nums mouse:px-1.5');
 
 export const TimelineLineCard = React.memo(function TimelineLineCard({
   line,
@@ -215,7 +215,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               onBlur={() => onCommitEditing(line.id, editingText)}
               aria-label={`Edit text for line ${line.id}`}
               data-testid={`line-text-input-${line.id}`}
-              className="min-h-[44px] min-w-0 flex-1 border border-theme-accent bg-theme-bg px-2.5 py-1.5 text-base font-semibold text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-focus sm:text-sm md:min-h-[36px]"
+              className="min-h-[44px] min-w-0 flex-1 border border-theme-accent bg-theme-bg px-2.5 py-1.5 text-base font-semibold text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-focus mouse:text-sm mouse:min-h-[36px]"
             />
             <button
               type="button"
@@ -226,7 +226,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               aria-label={`Commit edit for line ${line.id}`}
               data-testid={`commit-edit-${line.id}`}
               className={cn(
-                'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-theme-success transition-colors md:min-h-[36px] md:min-w-[36px]',
+                'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-theme-success transition-colors mouse:min-h-[36px] mouse:min-w-[36px]',
                 focusRing
               )}
               title="Commit edit (Enter)"
@@ -247,7 +247,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               aria-label={`Cancel edit for line ${line.id}`}
               data-testid={`cancel-edit-${line.id}`}
               className={cn(
-                'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-theme-text-muted transition-colors hover:bg-theme-surface-raised hover:text-theme-text md:min-h-[36px] md:min-w-[36px]',
+                'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-theme-text-muted transition-colors hover:bg-theme-surface-raised hover:text-theme-text mouse:min-h-[36px] mouse:min-w-[36px]',
                 focusRing
               )}
               title="Cancel edit (Escape)"
@@ -287,7 +287,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 data-singer={singerRole}
                 className={cn(
                   // One width for S1, S2 and Both, so the times and words line up down the list
-                  'inline-flex min-h-[44px] min-w-[44px] w-[3.75rem] shrink-0 items-center justify-start gap-1 px-1 text-xs font-bold text-theme-text-muted transition-colors hover:text-theme-text md:min-h-[30px] md:min-w-[44px]',
+                  'inline-flex min-h-[44px] min-w-[44px] w-[3.75rem] shrink-0 items-center justify-start gap-1 px-1 text-xs font-bold text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[30px] mouse:min-w-[44px]',
                   onLit,
                   focusRing
                 )}
@@ -309,7 +309,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               }
               className={cn(
                 // Narrow cards stack the time above the lyric so the text keeps the full width
-                'flex min-h-[44px] min-w-0 flex-1 cursor-pointer flex-col justify-center gap-0 overflow-hidden border-0 bg-transparent px-1 py-0.5 text-left @[480px]:flex-row @[480px]:items-center @[480px]:justify-start @[480px]:gap-2.5 md:min-h-[30px]',
+                'flex min-h-[44px] min-w-0 flex-1 cursor-pointer flex-col justify-center gap-0 overflow-hidden border-0 bg-transparent px-1 py-0.5 text-left @[480px]:flex-row @[480px]:items-center @[480px]:justify-start @[480px]:gap-2.5 mouse:min-h-[30px]',
                 focusRing
               )}
             >
@@ -611,7 +611,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 aria-label={`Jump to word ${w.word} in timeline at ${formatLineTime(w.start_time)}s`}
                 className={cn(
                   // The word being sung is lit; the others are plain words to click
-                  'inline-flex min-h-[34px] cursor-pointer items-center px-1.5 font-theme-body text-sm transition-colors md:min-h-[28px]',
+                  'inline-flex min-h-[34px] cursor-pointer items-center px-1.5 font-theme-body text-sm transition-colors mouse:min-h-[28px]',
                   isWordActive
                     ? 'bg-theme-accent font-bold text-theme-accent-text'
                     : 'text-theme-text-muted hover:text-theme-text',

@@ -58,13 +58,13 @@ describe('PlaybackSpeedControl', () => {
     expect(onPlaybackRateChange).toHaveBeenCalledWith(1.25);
   });
 
-  it('provides >= 36px touch targets for all speed buttons', () => {
+  it('gives every speed button a 44px touch target', () => {
     render(<PlaybackSpeedControl playbackRate={1.0} onPlaybackRateChange={vi.fn()} />);
 
     const radios = screen.getAllByRole('radio');
     for (const radio of radios) {
-      expect(radio.className).toContain('min-h-[36px]');
-      expect(radio.className).toContain('min-w-[36px]');
+      expect(radio.className).toContain('min-h-[44px]');
+      expect(radio.className).toContain('min-w-[44px]');
     }
   });
 });

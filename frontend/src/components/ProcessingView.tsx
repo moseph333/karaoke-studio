@@ -169,7 +169,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         <details>
           <summary
             className={cn(
-              'inline-flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-theme-text-muted hover:text-theme-text md:min-h-[32px]',
+              'inline-flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-theme-text-muted hover:text-theme-text mouse:min-h-[32px]',
               focusRing
             )}
           >

@@ -36,7 +36,7 @@ const MIN_SEMITONES = -12;
 const MAX_SEMITONES = 12;
 
 const stepperClass = cn(
-  'flex min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] items-center justify-center border border-theme-border text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:cursor-not-allowed disabled:opacity-40',
+  'flex min-h-[44px] min-w-[44px] mouse:min-h-[40px] mouse:min-w-[40px] items-center justify-center border border-theme-border text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:cursor-not-allowed disabled:opacity-40',
   focusRing
 );
 
@@ -147,7 +147,7 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
             disabled={semitones === 0}
             aria-label="Reset pitch to original key"
             className={cn(
-              'inline-flex min-h-[44px] md:min-h-[32px] items-center gap-1.5 text-sm font-semibold text-theme-text-muted transition-colors hover:text-theme-text disabled:cursor-not-allowed disabled:opacity-40',
+              'inline-flex min-h-[44px] mouse:min-h-[32px] items-center gap-1.5 text-sm font-semibold text-theme-text-muted transition-colors hover:text-theme-text disabled:cursor-not-allowed disabled:opacity-40',
               focusRing
             )}
           >
@@ -162,7 +162,7 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
           data-guide="key-suggest"
           disabled={isAnalyzingRange}
           className={cn(
-            'ks-display inline-flex min-h-[44px] md:min-h-[32px] items-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:opacity-50',
+            'ks-display inline-flex min-h-[44px] mouse:min-h-[32px] items-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:opacity-50',
             focusRing
           )}
         >

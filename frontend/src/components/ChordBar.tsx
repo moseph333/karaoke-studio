@@ -131,7 +131,7 @@ export const ChordBar: React.FC<ChordBarProps> = ({
               if (e.key === 'Enter') handleSaveEdit();
               if (e.key === 'Escape') handleCancelEdit();
             }}
-            className="min-h-[44px] w-16 border border-white/30 bg-black/60 px-2 py-1 text-center font-bold text-white focus:border-theme-accent focus:outline-none focus:ring-2 focus:ring-theme-focus/60"
+            className="min-h-[44px] w-16 border border-white/30 bg-black/60 px-2 py-1 text-center text-base font-bold text-white focus:border-theme-accent focus:outline-none focus:ring-2 focus:ring-theme-focus/60"
             autoFocus
           />
           <button

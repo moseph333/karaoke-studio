@@ -302,7 +302,7 @@ describe('Milestone 1 Empirical Challenger Suite (Responsive Layout & Mobile Usa
       // Verify "New Song" button has a responsive label and a compliant touch target
       const newSongBtn = within(navbar).getByRole('button', { name: /New Song/i });
       expectTouchTarget(newSongBtn);
-      expect(newSongBtn.className).toMatch(/md:min-h-\[36px\]/);
+      expect(newSongBtn.className).toMatch(/mouse:min-h-\[36px\]/);
       const newSongSpan = newSongBtn.querySelector('span');
       expect(newSongSpan?.className).toMatch(/hidden sm:inline/);
     });

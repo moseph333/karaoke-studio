@@ -32,8 +32,8 @@ export const buttonVariants: Record<ButtonVariant, string> = {
 };
 
 export const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'min-h-[44px] md:min-h-[32px] px-3 text-[20px]',
-  md: 'min-h-[44px] md:min-h-[40px] px-4 text-[22px]',
+  sm: 'min-h-[44px] mouse:min-h-[32px] px-3 text-[20px]',
+  md: 'min-h-[44px] mouse:min-h-[40px] px-4 text-[22px]',
   lg: 'min-h-[48px] px-5 text-[26px]',
 };
 
@@ -69,8 +69,8 @@ export const iconButtonPressed: Record<IconButtonVariant, string> = {
 };
 
 export const iconButtonSizes: Record<IconButtonSize, string> = {
-  sm: 'min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px]',
-  md: 'min-h-[44px] min-w-[44px] md:min-h-[38px] md:min-w-[38px]',
+  sm: 'min-h-[44px] min-w-[44px] mouse:min-h-[32px] mouse:min-w-[32px]',
+  md: 'min-h-[44px] min-w-[44px] mouse:min-h-[38px] mouse:min-w-[38px]',
   lg: 'min-h-[48px] min-w-[48px] w-12 h-12',
 };
 

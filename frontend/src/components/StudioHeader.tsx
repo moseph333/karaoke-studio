@@ -36,7 +36,7 @@ export interface StudioHeaderProps {
 }
 
 const headerButton = cn(
-  'ks-display inline-flex min-h-[44px] md:min-h-[36px] items-center gap-2 text-[20px] text-theme-text transition-colors hover:text-theme-accent',
+  'ks-display inline-flex min-h-[44px] mouse:min-h-[36px] items-center gap-2 text-[20px] text-theme-text transition-colors hover:text-theme-accent',
   focusRing
 );
 

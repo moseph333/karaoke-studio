@@ -42,20 +42,20 @@ export interface ExpandedWordEditorProps {
 }
 
 const shiftButton = cn(
-  'flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-theme-text-muted transition-colors hover:text-theme-text md:min-h-[30px] md:min-w-[30px] md:p-1',
+  'flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[30px] mouse:min-w-[30px] mouse:p-1',
   focusRing
 );
 
 const stepButton = (edge: 'l' | 'r') =>
   cn(
     // With the time between them, the two steps read as one outlined control
-    'flex h-8 w-8 min-h-[44px] min-w-[44px] items-center justify-center border border-theme-border text-sm font-bold text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse sm:h-7 sm:w-7 sm:min-h-0 sm:min-w-0',
+    'flex h-8 w-8 min-h-[44px] min-w-[44px] items-center justify-center border border-theme-border text-sm font-bold text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse mouse:h-7 mouse:w-7 mouse:min-h-0 mouse:min-w-0',
     edge === 'l' ? 'border-r-0' : 'border-l-0',
     focusRing
   );
 
 const timeInput =
-  'h-8 w-16 min-h-[44px] border border-theme-border bg-transparent p-0.5 text-center text-sm tabular-nums text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-focus sm:h-7 sm:w-14 sm:min-h-0';
+  'h-8 w-16 min-h-[44px] border border-theme-border bg-transparent p-0.5 text-center text-base tabular-nums text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-focus mouse:h-7 mouse:text-sm mouse:w-14 mouse:min-h-0';
 
 /**
  * A word boundary typed in seconds. What is typed stays a draft and is committed, clamped to
@@ -109,7 +109,7 @@ const WordTimeInput: React.FC<{
 };
 
 const snapButton = cn(
-  'flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-sm text-theme-text-muted underline decoration-theme-border-subtle underline-offset-4 transition-colors hover:text-theme-text sm:min-h-[28px] sm:min-w-0',
+  'flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-sm text-theme-text-muted underline decoration-theme-border-subtle underline-offset-4 transition-colors hover:text-theme-text mouse:min-h-[28px] mouse:min-w-0',
   focusRing
 );
 

@@ -93,7 +93,7 @@ export const Slider: React.FC<SliderProps> = ({
           '--ks-range-color': TONE_COLORS[tone],
         } as React.CSSProperties
       }
-      className={cn('ks-range min-h-[44px] md:min-h-[28px] w-full', className)}
+      className={cn('ks-range min-h-[44px] mouse:min-h-[28px] w-full', className)}
     />
   );
 };

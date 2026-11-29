@@ -94,7 +94,7 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
                 : 'Show only lines with timing problems'
             }
             className={cn(
-              'inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition-colors md:min-h-[26px]',
+              'inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold underline-offset-4 transition-colors mouse:min-h-[26px]',
               filter === 'review'
                 ? 'text-theme-warning underline'
                 : 'text-theme-text-muted hover:text-theme-warning',
@@ -203,7 +203,7 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
                 onClick={onDiscard}
                 disabled={isSaving}
                 className={cn(
-                  'ks-display inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 text-[20px] text-theme-text-muted transition-colors hover:text-theme-text disabled:opacity-50 md:min-h-[32px]',
+                  'ks-display inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 text-[20px] text-theme-text-muted transition-colors hover:text-theme-text disabled:opacity-50 mouse:min-h-[32px]',
                   focusRing
                 )}
               >
@@ -227,7 +227,7 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
                 onClick={onSave}
                 disabled={isSaving}
                 className={cn(
-                  'ks-display inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 bg-theme-accent px-3.5 text-[20px] text-theme-accent-text transition-colors hover:bg-theme-accent-hover disabled:opacity-60 md:min-h-[32px]',
+                  'ks-display inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 bg-theme-accent px-3.5 text-[20px] text-theme-accent-text transition-colors hover:bg-theme-accent-hover disabled:opacity-60 mouse:min-h-[32px]',
                   focusRing
                 )}
               >

@@ -83,7 +83,7 @@ export function Tabs<T extends string>({
             onKeyDown={(e) => onKeyDown(e, index)}
             className={cn(
               // Text tabs: the open one is underlined in yellow
-              'ks-display relative inline-flex min-h-[44px] items-center justify-center gap-1.5 border-b-[3px] text-[22px] transition-colors duration-150 select-none md:min-h-[38px]',
+              'ks-display relative inline-flex min-h-[44px] items-center justify-center gap-1.5 border-b-[3px] text-[22px] transition-colors duration-150 select-none mouse:min-h-[38px]',
               fullWidth && 'flex-1',
               active
                 ? 'border-theme-accent text-theme-text'

@@ -82,7 +82,7 @@ const boxStyle = (box: Box): React.CSSProperties => ({
 });
 
 const textButton = cn(
-  'inline-flex min-h-[44px] items-center px-1 text-sm font-semibold text-theme-text-muted underline underline-offset-4 hover:text-theme-text md:min-h-[32px]',
+  'inline-flex min-h-[44px] items-center px-1 text-sm font-semibold text-theme-text-muted underline underline-offset-4 hover:text-theme-text mouse:min-h-[32px]',
   focusRing
 );
 

@@ -121,7 +121,7 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
                 className={cn(
                   // The chip is badge-sized; the button around it is the 44px touch target and
                   // its negative margin keeps the header's height
-                  'group -my-2.5 inline-flex min-h-[44px] items-center md:-my-1 md:min-h-[26px]',
+                  'group -my-2.5 inline-flex min-h-[44px] items-center mouse:-my-1 mouse:min-h-[26px]',
                   focusRing
                 )}
               >
@@ -153,7 +153,7 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
                 aria-expanded={practiceOn}
                 aria-controls={practiceOn ? 'workspace-panel-practice' : undefined}
                 className={cn(
-                  'group -my-2.5 inline-flex min-h-[44px] items-center md:-my-1 md:min-h-[26px]',
+                  'group -my-2.5 inline-flex min-h-[44px] items-center mouse:-my-1 mouse:min-h-[26px]',
                   focusRing
                 )}
               >
