@@ -471,7 +471,13 @@ ruff check backend && ruff format --check backend
 # Frontend tests, linter, type check and production build
 cd frontend
 npm test && npm run lint && npm run format:check && npx tsc -p . --noEmit && npm run build
+
+# The studio in real browsers (Chromium, Firefox, WebKit), against the build above
+cd ../browser-tests
+npm ci && npx playwright install chromium firefox webkit && npm test
 ```
+
+The browser tests ([browser-tests/README.md](browser-tests/README.md)) cover what the unit suites cannot see: a song really playing, the stage window following the studio in a second window, a whole show night, signing in, losing the connection, phone layouts, accessibility as a browser computes it, and what a visit costs in bytes.
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please): commits on `main` follow Conventional Commits, a release PR collects them with the version bump and `CHANGELOG.md`, and merging it tags the release and publishes its notes.
 

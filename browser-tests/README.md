@@ -1,0 +1,80 @@
+# Browser tests
+
+Karaoke Studio in real browsers, with [Playwright](https://playwright.dev). The unit suites
+(`pytest`, Vitest in jsdom) cannot see layout, real audio, two windows talking to each
+other, cookies on the requests a page makes by itself, the service worker, or another
+browser engine. These tests can, and they run against the built frontend served by the real
+backend over the demo library (`backend/tools/seed_demo.py`): no network, models or GPU.
+
+## Running them
+
+```bash
+(cd frontend && npm ci && npm run build)     # the tests serve frontend/dist
+cd browser-tests
+npm ci
+npx playwright install chromium firefox webkit   # once; add --with-deps on Ubuntu or Debian
+npm test                                     # every browser
+npm run test:chromium                        # desktop Chromium only, the quickest loop
+npx playwright test tests/show.spec.ts --project=chromium --headed
+npm run report                               # the last run's HTML report (CI keeps one too)
+```
+
+`npm test` starts two studios itself (`serve.sh`) and stops them afterwards: an open one on
+port 8811 and one behind a studio, a show and an owner passphrase on port 8812, each over a
+fresh demo library in a temporary folder. Locally it uses studios already listening on those
+ports, so start them once with `sh serve.sh 8811` to save the start-up on every run (after
+rebuilding the frontend nothing needs restarting: the server reads `frontend/dist` per
+request).
+
+- **Which Python:** `$PYTHON`, else the repo's `venv/bin/python`, else `python3`.
+- **Which Chromium:** Playwright's own build, or a browser already installed with
+  `BROWSER_CHANNEL=chrome npm run test:chromium` (useful where Playwright's builds do not
+  run; its WebKit runs only on Ubuntu, Debian, macOS and Windows).
+
+## What runs where
+
+| Project                    | Runs                           | Why                                           |
+| -------------------------- | ------------------------------ | --------------------------------------------- |
+| `chromium`                 | everything not marked `@phone` | playback, two windows, offline, budgets, axe  |
+| `chromium-phone` (Pixel 7) | `@phone`                       | layout on a touch screen                      |
+| `firefox`, `webkit`        | `@everywhere`                  | the screens load, lay out, sign in and answer |
+| `webkit-phone` (iPhone 14) | `@phone`                       | the engine of every browser on an iPhone      |
+
+Mark a test `@everywhere` when it needs nothing Chromium-only (the autoplay switch, a
+pop-up window, offline mode), and `@phone` when it is about a phone's layout.
+
+## What every test checks without saying so
+
+`tests/support/fixtures.ts` watches each window of a test. A test fails when a page throws,
+logs an error, breaks the content security policy, or gets a 4xx/5xx or no answer from the
+studio. A test that causes one on purpose says which:
+
+```ts
+test.use({ expectedProblems: /\b401\b|\b403\b/ });
+```
+
+That is one pattern, never a list: Playwright reads a two-item array given to `test.use` as
+a value plus its options.
+
+## Writing one
+
+- Find controls the way a person does: `getByRole` with the accessible name. Names come from
+  the DOM, not from the capitals the stylesheet draws.
+- Wait with `expect(...)` and `expect.poll(...)`, never with a fixed pause, and never click
+  something on the live stage while a song plays: the stage redraws every frame. Seek with a
+  timeline line or the position slider.
+- The demo library is shared by every test of a run. Tests read it; one that changes a song
+  should use a song no other test opens, and one that needs sign-in uses the locked studio
+  (`LOCKED` in `tests/support/servers.ts`).
+- YouTube is not reachable from a test, and refuses to embed on `127.0.0.1` anyway, so shows
+  are tested with library songs.
+- The delivery budgets in `tests/delivery.spec.ts` are ceilings. Raise one only as a
+  decision, in the commit that makes the visit heavier.
+
+## In CI
+
+`.github/workflows/browser.yml` runs all of it on every pull request and on `main`, with one
+retry, and keeps the HTML report and the traces of failed tests as the `browser-test-report`
+artifact (`npx playwright show-trace <trace.zip>` replays one). It is deliberately not part
+of `ci.yml`: the host's updater deploys a commit once `ci.yml` has passed on it, so a red or
+flaky browser run never holds a deploy back. Treat a red run as a bug report all the same.

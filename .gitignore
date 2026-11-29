@@ -18,6 +18,9 @@ coverage_html/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+browser-tests/test-results/
+browser-tests/playwright-report/
+browser-tests/blob-report/
 
 # Local agent artifacts
 .agents/
