@@ -507,7 +507,7 @@ describe('E2E Chords & Harmonic Progression Workstation', () => {
 
       render(<ExportSubtitleSection project={mockProject} />);
       const downloadBtn = screen.getByRole('button', {
-        name: /download \.ass subtitles/i,
+        name: /^download \.ass/i,
       });
       fireEvent.click(downloadBtn);
       expect(fetchSpy).toHaveBeenCalled();

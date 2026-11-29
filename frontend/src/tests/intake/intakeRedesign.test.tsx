@@ -54,15 +54,16 @@ describe('Home intake card', () => {
   it('summarizes custom lyrics in the collapsed Advanced options row', async () => {
     const user = userEvent.setup();
     render(<TrackSearch onSelectTrack={vi.fn()} isLoading={false} />);
-    const toggle = screen.getByRole('button', { name: 'Advanced options' });
+    const toggle = screen.getByRole('button', { name: /^Advanced options/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAccessibleDescription('Custom lyrics');
+    // Named by all it shows: the title, then what is set inside
+    expect(toggle).toHaveAccessibleName('Advanced options: Custom lyrics');
 
     await user.click(toggle);
     fireEvent.change(screen.getByLabelText(/custom plain lyrics text/i), {
       target: { value: 'line one\nline two\n\nline three' },
     });
-    expect(toggle).toHaveAccessibleDescription('Custom lyrics · 3 lines');
+    expect(toggle).toHaveAccessibleName('Advanced options: Custom lyrics · 3 lines');
   });
 
   it('announces intake errors as alerts', async () => {
@@ -137,8 +138,8 @@ describe('Song library', () => {
     });
     const user = userEvent.setup();
     render(<TrackSearch onSelectTrack={vi.fn()} isLoading={false} />);
-    const mine = await screen.findByRole('tab', { name: 'My Songs (1)' });
-    const all = screen.getByRole('tab', { name: 'Community Library (2)' });
+    const mine = await screen.findByRole('tab', { name: 'My Songs 1 song' });
+    const all = screen.getByRole('tab', { name: 'Community Library 2 songs' });
     expect(mine).toHaveAttribute('tabindex', '0');
     expect(all).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', mine.id);

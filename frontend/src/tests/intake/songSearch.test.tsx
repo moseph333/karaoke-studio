@@ -255,7 +255,7 @@ describe('the songs that are listed', () => {
   it('starts the picked song by its link, with the custom lyrics', async () => {
     mockSearch(() => catalogs([WONDERWALL, WONDERWALL_LIVE]));
     const { box, onSelectTrack } = renderSearch();
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced options' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }));
     type(screen.getByLabelText(/custom plain lyrics text/i), 'Today is gonna be the day');
     type(box, 'wonderwall');
     submit();

@@ -95,7 +95,7 @@ describe('M3 Iteration 2: Challenger Adversarial Stress Suite', () => {
         />
       );
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);

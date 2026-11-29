@@ -64,7 +64,7 @@ describe('Milestone 2 Challenger 2: Adversarial Studio Interaction, Timeline Sta
 
       // Row 1: Line select button with timestamp pill and line text
       const lineSelectBtn = screen.getByRole('button', {
-        name: /select line: Line 1 lyric text/i,
+        name: /Line 1 lyric text.*: jump to this line/i,
       });
       expectTouchTarget(lineSelectBtn, 40);
       expect(lineSelectBtn).toHaveClass('flex-1');

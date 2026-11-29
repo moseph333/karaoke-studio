@@ -531,7 +531,7 @@ describe('exports carry the stage look', () => {
         bothColor="#5eead4"
       />
     );
-    await user.click(screen.getByRole('button', { name: 'Download .ass subtitles' }));
+    await user.click(screen.getByRole('button', { name: /^Download \.ASS/ }));
     const url = spy.mock.calls[0][0] as string;
     expect(url).toContain('theme_id=songbook');
     expect(url).toContain('singer2_color=%23f472b6');

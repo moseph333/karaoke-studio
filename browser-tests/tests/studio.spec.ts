@@ -36,7 +36,9 @@ test.describe('playing a song', () => {
     await openSong(page);
 
     // A line of the timeline moves the song to that line
-    await page.getByRole('button', { name: new RegExp(`Jump to line.*${SONG.firstLine}`) }).click();
+    await page
+      .getByRole('button', { name: new RegExp(`${SONG.firstLine}: jump to this line`) })
+      .click();
     await expect.poll(() => songTime(page)).toBeCloseTo(SONG.firstLineAt, 0);
 
     await page.getByRole('button', { name: 'Start playback' }).click();

@@ -123,7 +123,7 @@ test.describe('on a phone @phone', () => {
 
     await tabs.getByRole('tab', { name: /timeline/i }).click();
     await expect(
-      page.getByRole('button', { name: /Jump to line.*City lights/ })
+      page.getByRole('button', { name: /City lights.*: jump to this line/ })
     ).toBeVisible();
 
     await tabs.getByRole('tab', { name: /mix/i }).click();

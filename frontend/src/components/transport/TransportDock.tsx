@@ -487,7 +487,8 @@ const TransportDockView: React.FC<TransportDockProps> = ({
             type="button"
             data-testid="transport-key-chip"
             onClick={onOpenMixSettings}
-            aria-label={`Open mix settings. Active key: ${keyText}, speed: ${speedText}`}
+            // Starts with what the chip shows (the key, then the speed)
+            aria-label={`${isRemixing ? 'Re-pitching…' : keyText}, ${speedText} speed. Open mix settings`}
             className={cn(
               'inline-flex min-h-[44px] mouse:min-h-[36px] items-center gap-1.5 px-1.5 text-sm font-semibold text-theme-text transition-colors hover:text-theme-accent',
               focusRing
@@ -498,10 +499,10 @@ const TransportDockView: React.FC<TransportDockProps> = ({
             ) : (
               <SlidersHorizontal className="h-3.5 w-3.5 text-theme-text" aria-hidden="true" />
             )}
-            <span className="tabular-nums">{isRemixing ? 'Re-pitching…' : keyText}</span>
+            <span className="tabular-nums">{isRemixing ? 'Re-pitching…' : keyText}</span>{' '}
             <span className="text-theme-text-muted" aria-hidden="true">
               ·
-            </span>
+            </span>{' '}
             <span className="tabular-nums text-theme-text-muted">{speedText}</span>
           </button>
           <button

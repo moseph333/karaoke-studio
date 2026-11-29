@@ -485,8 +485,8 @@ describe('Milestone 2: Word Snapping & Shift-Click Stepper in ExpandedWordEditor
     );
 
     // Check snapping buttons present for each word
-    const startSnapBtns = screen.getAllByRole('button', { name: /Snap start of word/i });
-    const endSnapBtns = screen.getAllByRole('button', { name: /Snap end of word/i });
+    const startSnapBtns = screen.getAllByRole('button', { name: /snap the start of word/i });
+    const endSnapBtns = screen.getAllByRole('button', { name: /snap the end of word/i });
 
     expect(startSnapBtns).toHaveLength(3);
     expect(endSnapBtns).toHaveLength(3);
@@ -572,7 +572,7 @@ describe('Milestone 2: Word Snapping & Shift-Click Stepper in ExpandedWordEditor
     );
 
     // Snapping buttons should be rendered inside TimelineLineCard when isExpanded=true and currentTime=12.0
-    expect(screen.getAllByRole('button', { name: /Snap start of word/i })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /snap the start of word/i })).toHaveLength(3);
   });
 
   it('handles candidate search returning empty results with error message', async () => {

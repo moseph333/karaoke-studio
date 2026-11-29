@@ -679,7 +679,7 @@ describe('Milestone M1: Line-by-Line Lyric Synchronization Display Mode', () => 
         />
       );
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledWith(

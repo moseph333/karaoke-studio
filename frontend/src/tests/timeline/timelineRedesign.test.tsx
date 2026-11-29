@@ -79,7 +79,7 @@ describe('Timeline redesign', () => {
       expect(screen.queryByTestId('timeline-words-line-2')).not.toBeInTheDocument();
       expect(screen.queryByTestId('timeline-words-line-3')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /select line: Third line/i }));
+      await user.click(screen.getByRole('button', { name: /Third line.*: jump to this line/i }));
       expect(screen.getByTestId('timeline-words-line-3')).toBeInTheDocument();
       expect(screen.getByTestId('timeline-line-3')).not.toHaveAttribute('data-active-line');
     });
@@ -107,9 +107,7 @@ describe('Timeline redesign', () => {
       const chip = screen.getByTestId('toggle-singer-1');
       expect(chip).toHaveAttribute('data-singer', 'singer2');
       expect(chip).toHaveTextContent('S2');
-      expect(chip).toHaveAccessibleName(
-        'Singer: Singer 2 / Partner. Click to cycle to Both / Duet'
-      );
+      expect(chip).toHaveAccessibleName('S2: Singer 2 / Partner. Press to change to Both / Duet');
     });
   });
 
@@ -188,7 +186,7 @@ describe('Timeline redesign', () => {
       expect(screen.queryByTestId('timeline-line-1')).not.toBeInTheDocument();
       expect(screen.queryByTestId('timeline-line-3')).not.toBeInTheDocument();
       // Appending lines only makes sense in the full list
-      expect(screen.queryByRole('button', { name: 'Add new lyric line' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add Lyric Line' })).not.toBeInTheDocument();
 
       await user.click(filter);
       expect(screen.getByTestId('timeline-line-1')).toBeInTheDocument();
@@ -244,7 +242,7 @@ describe('Timeline redesign', () => {
 
       await user.click(screen.getByRole('button', { name: 'Expand word timings for line 1' }));
       await user.click(
-        screen.getByRole('button', { name: 'Snap start of word First to playhead' })
+        screen.getByRole('button', { name: 'Start to Playhead: snap the start of word First' })
       );
 
       const saved = await saveAndGetLines(user, onSaveLines);

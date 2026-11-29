@@ -83,7 +83,7 @@ describe('Export UI & Modal Options Integration (F15)', () => {
       const checkbox = screen.getByTestId('include-chords-subtitle-checkbox');
       await user.click(checkbox);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);
@@ -107,7 +107,7 @@ describe('Export UI & Modal Options Integration (F15)', () => {
       const checkbox = screen.getByTestId('include-chords-subtitle-checkbox');
       await user.click(checkbox);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);
@@ -128,7 +128,7 @@ describe('Export UI & Modal Options Integration (F15)', () => {
       window.URL.revokeObjectURL = vi.fn();
 
       render(<ExportSubtitleSection project={mockProject} activeSemitones={3} />);
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);
@@ -151,7 +151,7 @@ describe('Export UI & Modal Options Integration (F15)', () => {
       const checkbox = screen.getByTestId('include-chords-subtitle-checkbox');
       await user.click(checkbox);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledWith(`/api/project/${mockProject.id}/export/lrc`);
@@ -335,7 +335,7 @@ describe('Export UI & Modal Options Integration (F15)', () => {
       const subtitleCheckbox = screen.getByTestId('include-chords-subtitle-checkbox');
       await user.click(subtitleCheckbox);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);

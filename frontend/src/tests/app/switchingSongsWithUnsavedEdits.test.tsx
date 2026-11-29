@@ -56,7 +56,7 @@ function serve() {
 }
 
 const lineButton = (text: string) =>
-  screen.queryByRole('button', { name: new RegExp(`Jump to line / Select line: ${text}`) });
+  screen.queryByRole('button', { name: new RegExp(`${text}: jump to this line`) });
 
 beforeAll(() => loadDeferredScreens());
 

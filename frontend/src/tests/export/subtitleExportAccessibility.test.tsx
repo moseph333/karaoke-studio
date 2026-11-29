@@ -127,12 +127,12 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
         expect(screen.getByText('2 lines')).toBeInTheDocument();
 
         // Download .LRC button must be present, enabled, and clickable
-        const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+        const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
         expect(lrcBtn).toBeInTheDocument();
         expect(lrcBtn).not.toBeDisabled();
 
         // Download .ASS button must be present, enabled, and clickable
-        const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+        const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
         expect(assBtn).toBeInTheDocument();
         expect(assBtn).not.toBeDisabled();
 
@@ -152,8 +152,8 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       expect(screen.getByText(/Subtitles \(\.lrc and \.ass\)/i)).toBeInTheDocument();
       expect(screen.queryByText(/lines/)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /download \.lrc subtitles/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /download \.ass subtitles/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.lrc/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^download \.ass/i })).toBeInTheDocument();
     });
   });
 
@@ -172,8 +172,8 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       expect(lrcBtn).not.toBeDisabled();
       expect(assBtn).not.toBeDisabled();
@@ -225,8 +225,8 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
 
       // 1. Download LRC
       await user.click(lrcBtn);
@@ -270,7 +270,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(clickedDownloadFilename).toBe('Challenger & Co - Special ♪.lrc');
@@ -292,7 +292,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       const alert = await screen.findByRole('alert');
@@ -311,7 +311,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       const alert = await screen.findByRole('alert');
@@ -330,7 +330,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       const alert = await screen.findByRole('alert');
@@ -346,7 +346,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       const alert = await screen.findByRole('alert');
@@ -368,7 +368,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
 
       render(<ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Initial failure');
@@ -414,11 +414,11 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
       expect(closeBtn.className).toContain('min-h-[44px]');
 
       // 2. Download .LRC button
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       expect(lrcBtn.className).toContain('min-h-[44px]');
 
       // 3. Download .ASS button
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       expect(assBtn.className).toContain('min-h-[44px]');
 
       // 4. Render 1080p Video button (idle state)
@@ -568,7 +568,7 @@ describe('Milestone 2 Challenger 2: Frontend & Accessibility Adversarial Suite (
         <ExportModal project={baseReadyProject} isOpen={true} onClose={vi.fn()} />
       );
 
-      const lrcBtn = screen.getByRole('button', { name: /download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       await user.click(lrcBtn);
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();

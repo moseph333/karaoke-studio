@@ -77,7 +77,9 @@ describe('LyricTimelineEditor', () => {
     const onSeek = vi.fn();
     render(<LyricTimelineEditor {...defaultProps} onSeek={onSeek} />);
 
-    const lineBtn = screen.getByRole('button', { name: /select line: Is this the real life/i });
+    const lineBtn = screen.getByRole('button', {
+      name: /Is this the real life.*: jump to this line/i,
+    });
     await user.click(lineBtn);
 
     expect(onSeek).toHaveBeenCalledWith(5.0);
@@ -1100,7 +1102,7 @@ describe('LyricTimelineEditor', () => {
       expect(screen.getByTestId('save-lyrics-btn')).toBeInTheDocument();
       // Committing the inserted line ensures all lines are in display mode
       await user.keyboard('{Enter}');
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(3);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(3);
     });
 
     it('triggers dirty state upon deleting an existing line', async () => {
@@ -1115,7 +1117,7 @@ describe('LyricTimelineEditor', () => {
 
       expect(screen.getByTestId('dirty-indicator')).toBeInTheDocument();
       expect(screen.getByTestId('save-lyrics-btn')).toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(1);
     });
 
     it('successful save persists lines, resets dirty state, and shows toast', async () => {
@@ -1216,7 +1218,7 @@ describe('LyricTimelineEditor', () => {
 
       // State reverted
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(2);
       expect(screen.getAllByText('Original first line').length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText('Draft to discard')).not.toBeInTheDocument();
       expect(screen.queryByTestId('dirty-indicator')).not.toBeInTheDocument();
@@ -1232,7 +1234,7 @@ describe('LyricTimelineEditor', () => {
       const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
       await user.click(cancelBtn);
 
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(2);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
@@ -1262,7 +1264,7 @@ describe('LyricTimelineEditor', () => {
 
       expect(screen.getByTestId('dirty-indicator')).toBeInTheDocument();
       await user.keyboard('{Enter}');
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(3);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(3);
     });
 
     it('renders empty state when all lines are deleted and allows adding first line', async () => {
@@ -1276,7 +1278,7 @@ describe('LyricTimelineEditor', () => {
       await user.click(addFirstBtn);
       expect(screen.getByTestId('dirty-indicator')).toBeInTheDocument();
       await user.keyboard('{Enter}');
-      expect(screen.getAllByRole('button', { name: /select line:/i })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /: jump to this line/i })).toHaveLength(1);
     });
   });
 });

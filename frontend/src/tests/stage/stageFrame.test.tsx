@@ -110,8 +110,9 @@ describe('the stage as a frame of the video', () => {
 
   it('gives a line that is not being sung one control that seeks to its start', () => {
     const { onSeek } = show('marquee', 13.4);
+    // Named by when it is sung and by the words it shows, so it can be asked for by them
     const next = screen.getByRole('button', {
-      name: `Jump playback to line at ${SONG.lines[1].start_time.toFixed(2)} seconds`,
+      name: `Jump playback to line at ${SONG.lines[1].start_time.toFixed(2)} seconds: Drifting where the river bends`,
     });
     expect(next).toHaveTextContent('Drifting where the river bends');
     fireEvent.click(next);

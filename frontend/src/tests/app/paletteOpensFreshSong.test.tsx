@@ -74,9 +74,9 @@ describe('opening a song from the command palette', () => {
     await chooseSongInPalette(user);
 
     expect(
-      await screen.findByRole('button', { name: /Jump to line \/ Select line: Newwords/ })
+      await screen.findByRole('button', { name: /Newwords: jump to this line/ })
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Select line: Oldwords/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Oldwords: jump to this line/ })).toBeNull();
   });
 
   it('says why and stays put when the song is gone', async () => {

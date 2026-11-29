@@ -685,7 +685,7 @@ describe('Milestone M1 Challenger 2: Adversarial & Empirical Verification', () =
         />
       );
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);
@@ -720,7 +720,7 @@ describe('Milestone M1 Challenger 2: Adversarial & Empirical Verification', () =
         />
       );
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       const url = apiFetchSpy.mock.calls[0][0] as string;
@@ -757,7 +757,7 @@ describe('Milestone M1 Challenger 2: Adversarial & Empirical Verification', () =
       const lineBtn = screen.getByTestId('subtitle-sync-mode-line');
       await user.click(lineBtn);
 
-      const assBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const assBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(assBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);
@@ -786,7 +786,7 @@ describe('Milestone M1 Challenger 2: Adversarial & Empirical Verification', () =
       const controlledLineBtn = screen.getByTestId('subtitle-sync-mode-line');
       await user.click(controlledLineBtn);
 
-      const controlledAssBtn = screen.getByRole('button', { name: /download \.ass subtitles/i });
+      const controlledAssBtn = screen.getByRole('button', { name: /^download \.ass/i });
       await user.click(controlledAssBtn);
 
       expect(apiFetchSpy).toHaveBeenCalledTimes(1);

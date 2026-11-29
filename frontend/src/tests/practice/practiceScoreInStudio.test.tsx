@@ -94,7 +94,7 @@ describe('the score in the practice panel', () => {
     expect(partScore(2)).toBeNull();
     expect(
       screen.getByRole('button', {
-        name: 'Repeat part 1: Morning comes in slowly, 100% in tune last time',
+        name: /^Repeat part 1 Morning comes in slowly 100% in tune last time/,
       })
     ).toBeInTheDocument();
     // The hint gives way to the score
@@ -130,7 +130,7 @@ describe('the score in the practice panel', () => {
 
   it('scores each pass of a repeat by itself, and keeps the best', async () => {
     await openWithMicrophone();
-    fireEvent.click(screen.getByRole('button', { name: /^Repeat part 1:/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Repeat part 1 / }));
     await play();
 
     // First pass in tune: at the turn (18.5 s + 0.6 s) the part goes round

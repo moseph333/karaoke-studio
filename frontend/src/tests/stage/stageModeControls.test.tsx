@@ -394,7 +394,7 @@ describe('Milestone 3 — UX-6: Export Progress, Safe Downloads, Gutter Fix & Pr
 
       render(<ExportAudioSection project={mockProject} />);
 
-      const instButton = screen.getByRole('button', { name: /Download Instrumental/i });
+      const instButton = screen.getByRole('button', { name: /Download \.wav: Instrumental/i });
       fireEvent.click(instButton);
 
       await act(async () => {

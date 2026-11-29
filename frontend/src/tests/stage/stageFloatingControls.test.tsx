@@ -685,7 +685,7 @@ describe('Adversarial Stress Suite — UX-6: StudioHeader Persistent Render Prog
 
       render(<ExportSubtitleSection project={mockProject} />);
 
-      const lrcBtn = screen.getByRole('button', { name: /Download \.lrc subtitles/i });
+      const lrcBtn = screen.getByRole('button', { name: /^download \.lrc/i });
       fireEvent.click(lrcBtn);
 
       await act(async () => {
@@ -728,7 +728,7 @@ describe('Adversarial Stress Suite — UX-6: StudioHeader Persistent Render Prog
 
       render(<ExportAudioSection project={mockProject} />);
 
-      const vocalsBtn = screen.getByRole('button', { name: /Download Vocal Stem/i });
+      const vocalsBtn = screen.getByRole('button', { name: /Download \.wav: Vocal Stem/i });
       fireEvent.click(vocalsBtn);
 
       await act(async () => {
@@ -754,7 +754,7 @@ describe('Adversarial Stress Suite — UX-6: StudioHeader Persistent Render Prog
         }),
       } as unknown as Response);
 
-      const instBtn = screen.getByRole('button', { name: /Download Instrumental Stem/i });
+      const instBtn = screen.getByRole('button', { name: /Download \.wav: Instrumental Stem/i });
       fireEvent.click(instBtn);
 
       await act(async () => {

@@ -140,12 +140,13 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
               <button
                 type="button"
                 onClick={palette.open}
-                // Starts with the word on the button, so "click Search" finds it by voice
-                aria-label={`Search: open command palette (${paletteHotkey})`}
+                // Starts with what the button shows ("Search" and its keys), so it is found by
+                // saying what is on it
+                aria-label={`Search ${modKeyLabel()} K: open command palette`}
                 className={cn(headerButton, 'min-w-[44px] justify-center')}
               >
                 <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="hidden lg:inline">Search</span>
+                <span className="hidden lg:inline">Search</span>{' '}
                 <Kbd keys={['Mod', 'K']} className="hidden lg:inline-flex" />
               </button>
             </Tooltip>

@@ -255,14 +255,11 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     tabRefs.current[next]?.focus();
   };
 
-  const tabs: Array<{ id: LibraryTab; label: string; text: string; count: number }> = [
-    { id: 'my', label: 'My Songs', text: 'My Songs', count: myProjects.length },
-    {
-      id: 'community',
-      label: 'Community Library',
-      text: 'Community',
-      count: libraryProjects.length,
-    },
+  // `text` is what a tab shows; `rest` finishes its name for someone who cannot see the row
+  // ("Community" is the Community Library)
+  const tabs: Array<{ id: LibraryTab; text: string; rest: string; count: number }> = [
+    { id: 'my', text: 'My Songs', rest: '', count: myProjects.length },
+    { id: 'community', text: 'Community', rest: ' Library', count: libraryProjects.length },
   ];
 
   // A song's number is the order it was made in within this tab (the oldest is 01)
@@ -288,7 +285,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             role="tablist"
             aria-label="Song library filters"
           >
-            {tabs.map(({ id, label, text, count }) => {
+            {tabs.map(({ id, text, rest, count }) => {
               const selected = activeTab === id;
               return (
                 <button
@@ -302,7 +299,6 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                   aria-selected={selected}
                   aria-controls="library-panel"
                   tabIndex={selected ? 0 : -1}
-                  aria-label={`${label} (${count})`}
                   onClick={() => selectTab(id)}
                   onKeyDown={onTabKeyDown}
                   className={cn(
@@ -313,8 +309,12 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     focusRing
                   )}
                 >
+                  {/* Named by what it shows, "My Songs 7 songs": the words and the count as
+                      drawn, then what is counted */}
                   <span>{text}</span>
+                  {rest && <span className="sr-only">{rest}</span>}{' '}
                   <span className="tabular-nums text-theme-text-muted">{count}</span>
+                  <span className="sr-only"> {count === 1 ? 'song' : 'songs'}</span>
                 </button>
               );
             })}

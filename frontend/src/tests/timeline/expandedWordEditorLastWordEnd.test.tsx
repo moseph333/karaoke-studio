@@ -51,7 +51,9 @@ describe("the end of a line's last word", () => {
   it('snaps to a playhead that is past the end of the line', () => {
     const onUpdate = renderEditor(15.2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Snap end of word two to playhead' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'End to Playhead: snap the end of word two' })
+    );
 
     expect(onUpdate).toHaveBeenCalledWith(7, 1, 'end_time', 15.2);
   });
