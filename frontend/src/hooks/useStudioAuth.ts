@@ -2,7 +2,9 @@
  * Studio Authentication & Profile Hook
  *
  * Manages passphrase-protected workspace authentication status,
- * current user profile, and automatic prompting on unauthorized API events.
+ * current user profile, and automatic prompting on unauthorized API events. `signOut`
+ * forgets this browser's sign-in (for a computer other people use), after which the
+ * passphrase is asked for again.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -10,11 +12,14 @@ import {
   apiFetch,
   getAuthToken,
   setAuthToken as saveAuthToken,
+  clearAuth,
   clearAuthToken,
   getAuthUser,
   setAuthUser,
+  setShowToken,
   AUTH_UNAUTHORIZED_EVENT,
 } from '../api';
+import { clearAdminToken } from '../utils/adminSession';
 
 export function useStudioAuth() {
   const [authRequired, setAuthRequired] = useState(false);
@@ -93,6 +98,25 @@ export function useStudioAuth() {
     setInternalShowAuthModal(false);
   }, []);
 
+  // Signing out of a studio that has a passphrase: the server drops its cookies, and this
+  // browser forgets every token it holds (the studio's, a show's, the owner's) and the
+  // nickname. The gate then asks for the passphrase. A server that cannot be reached still
+  // signs this browser out: its tokens are what it would have sent.
+  const signOut = useCallback(async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Offline: the cookies go with the next sign-in
+    }
+    clearAuth();
+    setShowToken(null);
+    clearAdminToken();
+    setCurrentUser(getAuthUser());
+    setAuthToken('');
+    setIsAuthenticated(false);
+    setInternalShowAuthModal(true);
+  }, []);
+
   return {
     authRequired,
     adminEnabled,
@@ -105,5 +129,6 @@ export function useStudioAuth() {
     authToken,
     setAuthToken,
     handleAuthSuccess,
+    signOut,
   };
 }

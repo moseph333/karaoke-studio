@@ -136,6 +136,7 @@ export const AppContent: React.FC = () => {
     authRequired,
     adminEnabled,
     isAuthLocked,
+    signOut,
   } = useStudioAuth();
 
   // Audio Playback Hook
@@ -557,6 +558,24 @@ export const AppContent: React.FC = () => {
     setActiveWorkspaceTab('stage');
   };
 
+  // Signing out leaves nothing of this person's on the screen behind the gate: the open song
+  // closes first (after asking about edits that were not saved)
+  const hasUnsavedEdits = isLyricsDirty || chordHistory.isDirty;
+  const handleSignOut = async () => {
+    if (
+      hasUnsavedEdits &&
+      !window.confirm('You have unsaved lyric timing edits. Sign out and discard them?')
+    ) {
+      return;
+    }
+    audioRef.current?.pause();
+    setIsPlaying(false);
+    setIsLyricsDirty(false);
+    resetToLibrary();
+    await signOut();
+  };
+  const canSignOut = authRequired && !isAuthLocked;
+
   // ?project=… in the address bar (a reload reopens the song) and a history entry per song,
   // so Back, including the Android back gesture in the installed app, returns to the library
   useProjectHistory({
@@ -570,6 +589,7 @@ export const AppContent: React.FC = () => {
   const handlers = useStableHandlers({
     toggleHelp,
     openAuth: () => setShowAuthModal(true),
+    signOut: handleSignOut,
     newSong: resetToLibrary,
     saveLines: handleSaveLines,
     openEditModal: () => setShowStudioEditModal(true),
@@ -625,6 +645,7 @@ export const AppContent: React.FC = () => {
     quality,
     onInstallApp: installApp.canInstall ? installApp.install : undefined,
     onOpenServerSettings: adminEnabled ? handlers.openServerSettings : undefined,
+    onSignOut: canSignOut ? handlers.signOut : undefined,
   });
 
   const guideScreen = view === 'studio' ? 'studio' : view === 'library' ? 'home' : null;
@@ -835,6 +856,7 @@ export const AppContent: React.FC = () => {
           onCloseAuth={() => setShowAuthModal(false)}
           authDismissable={!isAuthLocked}
           authRequiresPassword={authRequired}
+          onSignOut={canSignOut ? handlers.signOut : undefined}
           showHelpModal={showHelpModal}
           helpTab={helpTab}
           onCloseHelp={() => setShowHelpModal(false)}
