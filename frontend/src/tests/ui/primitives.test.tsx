@@ -501,6 +501,15 @@ describe('Switch & Checkbox', () => {
     expect(sw).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('Switch takes a tap over 44 px, though the track it draws is 24 px tall', () => {
+    render(<Switch checked={false} onChange={() => {}} label="Countdown cues" />);
+    const sw = screen.getByRole('switch', { name: 'Countdown cues' });
+    // The button is the tap area, 44 px both ways; with a mouse it is the track's own height
+    const classes = sw.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['h-11', 'min-w-[44px]', 'mouse:h-6']));
+    expect(sw.firstElementChild?.className.split(/\s+/)).toContain('h-6');
+  });
+
   it('Checkbox is a native labelled checkbox', () => {
     const onChange = vi.fn();
     render(<Checkbox checked={false} onChange={onChange} label="Include chords" />);
