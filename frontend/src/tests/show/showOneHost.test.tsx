@@ -114,6 +114,47 @@ describe('the only tab with the show open', () => {
   });
 });
 
+describe('a tab whose page is leaving (a reload, another address)', () => {
+  const leave = () => act(async () => void window.dispatchEvent(new Event('pagehide')));
+  const comeBack = (persisted: boolean) =>
+    act(async () => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    });
+
+  it('gives the show up at once, without waiting for the browser to', async () => {
+    // WebKit never finishes loading the page that follows while this one holds the lock
+    const first = openTab();
+    await first.runsTheShow();
+
+    await leave();
+
+    await waitFor(() => expect(fakeLockHeld(SHOW_HOST_LOCK)).toBe(false));
+  });
+
+  it('asks for the show again when the browser shows the kept page (Back, Forward)', async () => {
+    const first = openTab();
+    await first.runsTheShow();
+    await leave();
+    await waitFor(() => expect(fakeLockHeld(SHOW_HOST_LOCK)).toBe(false));
+
+    await comeBack(true);
+
+    await waitFor(() => expect(fakeLockHeld(SHOW_HOST_LOCK)).toBe(true));
+    await first.runsTheShow();
+    expect(first.isElsewhere()).toBe(false);
+  });
+
+  it('asks for nothing when a page is simply shown for the first time', async () => {
+    const first = openTab();
+    await first.runsTheShow();
+
+    await comeBack(false);
+
+    expect(fakeLockHeld(SHOW_HOST_LOCK)).toBe(true);
+    expect(first.isRunning()).toBe(true);
+  });
+});
+
 describe('a second tab that opens the show', () => {
   it('says the show is open in another tab, and runs nothing', async () => {
     const stage = openStageWindow();

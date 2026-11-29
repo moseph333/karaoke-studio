@@ -87,20 +87,43 @@ export function useShowHostLock(enabled: boolean): UseShowHostLock {
       );
     };
 
-    ask(false);
-    notice = setTimeout(() => {
-      if (!gone && !release) setTurn('elsewhere');
-    }, SHOW_HOST_WAIT_MS);
+    const begin = () => {
+      ask(false);
+      notice = setTimeout(() => {
+        if (!gone && !release) setTurn('elsewhere');
+      }, SHOW_HOST_WAIT_MS);
+    };
+    begin();
     takeRef.current = () => {
       if (!gone && !release) ask(true);
     };
 
+    // The page is going (a reload, another address, a closed tab): let go now, without
+    // waiting for the browser to. WebKit (Safari's engine) never finishes loading the page
+    // that follows while the one it replaces still holds the lock, so a reloaded host screen
+    // stayed blank there
+    const leaving = () => {
+      if (notice) clearTimeout(notice);
+      waiting?.abort();
+      waiting = null;
+      release?.();
+      release = null;
+    };
+    // A page the browser kept and shows again (Back, Forward) gave its lock up on leaving
+    const returning = (event: PageTransitionEvent) => {
+      if (!event.persisted || gone || release) return;
+      setTurn('waiting');
+      begin();
+    };
+    window.addEventListener('pagehide', leaving);
+    window.addEventListener('pageshow', returning);
+
     return () => {
       gone = true;
       takeRef.current = () => {};
-      if (notice) clearTimeout(notice);
-      waiting?.abort();
-      release?.();
+      window.removeEventListener('pagehide', leaving);
+      window.removeEventListener('pageshow', returning);
+      leaving();
     };
   }, [enabled]);
 
