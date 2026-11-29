@@ -1,7 +1,8 @@
 /**
  * First Song Card
  *
- * The getting-started steps a first-time user sees above the stage: play, check the lyrics,
+ * The getting-started steps a first-time user sees above the stage (under it on a phone, where
+ * `StudioWorkspace` puts the stage first): play, check the lyrics,
  * set the key, make a video. The wording is short on purpose: four steps share one row from
  * `lg` up, in a column that is about 600px wide there. Each step is a button that goes to the place it names, and
  * "Show me around" beside the heading starts the tour that points every part out. A plain
