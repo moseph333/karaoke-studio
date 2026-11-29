@@ -27,6 +27,27 @@ export const WORKSPACE_PANEL_IDS: Record<StudioWorkspaceTab, string> = {
   mix: 'workspace-panel-mix-audio',
 };
 
+/** Where the stage stops when script scrolls to it on a phone: under the header and the
+ *  tab list, both of which stay at the top of the screen. */
+export const STAGE_SCROLL_MARGIN =
+  'scroll-mt-[calc(6.5rem+env(safe-area-inset-top,0px))] short:scroll-mt-12';
+
+/**
+ * Brings the stage to the top of a phone's screen once what was just opened has rendered.
+ * Practice opens under the stage, which on a phone is below the song's header and behind the
+ * player: without this, pressing Practice there changes nothing the singer can see. Side by
+ * side (from `md` up) the stage is already in view, and nothing moves.
+ */
+export function showStageOnPhone(): void {
+  window.requestAnimationFrame(() => {
+    if (window.matchMedia?.('(min-width: 768px)')?.matches) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    document
+      .getElementById(WORKSPACE_PANEL_IDS.stage)
+      ?.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+}
+
 /** Moves focus to a workspace area once the tab switch that shows it has rendered. */
 export function focusWorkspacePanel(tab: StudioWorkspaceTab): void {
   window.requestAnimationFrame(() =>
