@@ -60,7 +60,9 @@ from backend.project_store import (
 from backend.reseparation import cancel_key as reseparation_cancel_key
 from backend.reseparation import settle_stale_job
 from backend.schemas import (
+    FAVORITES_MAX,
     ChordsUpdateRequest,
+    FavoriteRequest,
     KeyRecommendationRequest,
     KeyRecommendationResponse,
     LyricsUpdateRequest,
@@ -270,6 +272,7 @@ SUMMARY_FIELDS = (
     "thumbnail_url",
     "created_by",
     "created_at",
+    "favorited_by",
 )
 
 
@@ -582,6 +585,44 @@ def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
             save_projects(strict=True)
         # A snapshot: jobs keep updating the stored project while the response is serialised
         return copy.deepcopy(proj)
+
+
+@router.put(
+    "/api/project/{project_id}/favorite",
+    summary="Keep a song among someone's favourites, or drop it",
+)
+def set_project_favorite(project_id: str, req: FavoriteRequest):
+    """Adds the nickname to the song's `favorited_by`, or takes it off. Favourites are kept
+    under a nickname, like the songs somebody made (`created_by`): whoever uses that
+    nickname, on any device, has the same ones. A nickname is told apart whatever its
+    capitals, and is listed as it was first given.
+
+    Answers `{project_id, favorite, favorited_by}`. 409 when the song's list is full."""
+    with PROJECTS_LOCK:
+        proj = get_project_or_404(project_id)
+        names = [str(name) for name in proj.get("favorited_by") or []]
+        key = req.user.casefold()
+        kept = [name for name in names if name.casefold() != key]
+        if not req.favorite:
+            names = kept
+        elif len(kept) == len(names):
+            if len(names) >= FAVORITES_MAX:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"This song is already a favourite of {FAVORITES_MAX} people.",
+                )
+            names.append(req.user)
+        with restore_on_failed_save(proj, ("favorited_by",)):
+            if names:
+                proj["favorited_by"] = names
+            else:
+                proj.pop("favorited_by", None)
+            save_projects(strict=True)
+        return {
+            "project_id": proj.get("id", project_id),
+            "favorite": req.favorite,
+            "favorited_by": names,
+        }
 
 
 @router.post("/api/project/{project_id}/lyrics")

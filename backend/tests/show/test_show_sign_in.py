@@ -203,6 +203,7 @@ def test_a_show_loads_media_with_the_cookie_alone(show_on, song):
     [
         ("post", f"/api/project/{SONG}/lyrics", {"lines": []}),
         ("patch", f"/api/project/{SONG}", {"title": "Renamed"}),
+        ("put", f"/api/project/{SONG}/favorite", {"user": "Venue"}),
         ("delete", f"/api/project/{SONG}", None),
         ("post", f"/api/project/{SONG}/render", {}),
         ("post", f"/api/project/{SONG}/mix", {"semitones": 2}),
@@ -228,6 +229,7 @@ def test_a_show_cannot_change_or_reach_anything_else(venue, song, method, path, 
     assert res.json()["detail"] == show_auth.SHOW_ONLY_DETAIL
     # Nothing happened to the song
     assert main_mod.projects[SONG]["title"] == "Neon Skyline"
+    assert "favorited_by" not in main_mod.projects[SONG]
     assert SONG in main_mod.projects
 
 

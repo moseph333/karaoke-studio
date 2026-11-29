@@ -54,6 +54,7 @@ import { CommandPaletteProvider } from './components/commandPalette/CommandPalet
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './utils/cn';
 import { hasVocalLevels } from './utils/vocalLevels';
+import { isFavorite, saveFavorite } from './utils/favorites';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
@@ -558,6 +559,18 @@ export const AppContent: React.FC = () => {
     setActiveWorkspaceTab('stage');
   };
 
+  // The open song's heart: one of this nickname's favourites or not
+  const favorite = isFavorite(project, currentUser);
+  const toggleFavorite = () => {
+    if (!project) return;
+    const songId = project.id;
+    saveFavorite(project, currentUser, !favorite, (names) =>
+      setProject((prev) => (prev && prev.id === songId ? { ...prev, favorited_by: names } : prev))
+    ).catch((err) =>
+      toast.error(err instanceof Error ? err.message : 'Could not save your favorites')
+    );
+  };
+
   // Signing out leaves nothing of this person's on the screen behind the gate: the open song
   // closes first (after asking about edits that were not saved)
   const hasUnsavedEdits = isLyricsDirty || chordHistory.isDirty;
@@ -590,6 +603,7 @@ export const AppContent: React.FC = () => {
     toggleHelp,
     openAuth: () => setShowAuthModal(true),
     signOut: handleSignOut,
+    toggleFavorite,
     newSong: resetToLibrary,
     saveLines: handleSaveLines,
     openEditModal: () => setShowStudioEditModal(true),
@@ -636,6 +650,8 @@ export const AppContent: React.FC = () => {
       setShowHelpModal(true);
     },
     onOpenCheckup: handlers.openCheckup,
+    isFavorite: favorite,
+    onToggleFavorite: handlers.toggleFavorite,
     onShowFirstSongSteps: firstSong.visible ? undefined : firstSong.show,
     onNewSong: resetToLibrary,
     // The palette's song list is a snapshot that can be half a minute old: open the song
@@ -782,6 +798,8 @@ export const AppContent: React.FC = () => {
                   onOpenEditModal={handlers.openEditModal}
                   onOpenDeleteModal={handlers.openDeleteModal}
                   onOpenCheckup={handlers.openCheckup}
+                  favorite={favorite}
+                  onToggleFavorite={handlers.toggleFavorite}
                   onCustomInstrumentalUploaded={handlers.customInstrumentalUploaded}
                   audio={audio}
                   mix={mix}

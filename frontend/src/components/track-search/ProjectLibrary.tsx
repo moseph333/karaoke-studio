@@ -1,10 +1,14 @@
 /**
  * Project Library Component
  *
- * The song library below the intake band, laid out as a setlist: "My Songs" / "Community
- * Library" tabs, search, status filter and sort, and one row per song with its number, cover,
- * title, artist and length. A song that is still being made, or failed, says so in place of
- * its length; a finished song says nothing. Shows skeleton rows while the library loads.
+ * The song library below the intake band, laid out as a setlist: "My Songs" / "Favorites" /
+ * "Community Library" tabs, search, status filter and sort, and one row per song with its
+ * number, cover, title, artist and length. A song that is still being made, or failed, says
+ * so in place of its length; a finished song says nothing. Shows skeleton rows while the
+ * library loads.
+ *
+ * The heart on a row keeps the song among the current nickname's favourites
+ * (`utils/favorites`): it answers at once and goes back if the server does not save it.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +17,7 @@ import {
   Clock,
   XCircle,
   Disc3,
+  Heart,
   type LucideIcon,
   Mic2,
   Music,
@@ -27,6 +32,7 @@ import { ProjectState } from '../../types';
 import { apiFetch, readApiError } from '../../api';
 import { DeleteConfirmModal } from '../DeleteConfirmModal';
 import { EditMetadataModal } from '../EditMetadataModal';
+import { FavoriteButton } from '../FavoriteButton';
 import { IconButton } from '../ui/IconButton';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
@@ -35,8 +41,10 @@ import { Spinner } from '../ui/Spinner';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { coverArt } from '../../utils/coverArt';
+import { isFavorite, saveFavorite } from '../../utils/favorites';
 import { formatTime } from '../../utils/format';
 import { openShow } from '../../utils/stageWindowOpen';
+import { useToast } from '../../hooks/useToast';
 
 /** How many songs the library holds, reported after each successful load. */
 export interface LibraryCounts {
@@ -56,13 +64,20 @@ export interface ProjectLibraryProps {
   openingProjectId?: string | null;
 }
 
-type LibraryTab = 'my' | 'community';
+type LibraryTab = 'my' | 'favorites' | 'community';
 type StatusFilter = 'all' | 'ready' | 'in_progress_error';
 type SortKey = 'recent' | 'title_asc' | 'artist_asc';
 
+const TAB_ORDER: LibraryTab[] = ['my', 'favorites', 'community'];
 const TAB_IDS: Record<LibraryTab, string> = {
   my: 'library-tab-my',
+  favorites: 'library-tab-favorites',
   community: 'library-tab-community',
+};
+const TAB_HEADINGS: Record<LibraryTab, string> = {
+  my: 'My Songs',
+  favorites: 'Favorites',
+  community: 'Community Library',
 };
 
 const controlCls =
@@ -107,6 +122,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
   onCounts,
   openingProjectId = null,
 }) => {
+  const { toast } = useToast();
   const [libraryProjects, setLibraryProjects] = useState<ProjectState[]>([]);
   const [activeTab, setActiveTab] = useState<LibraryTab>('my');
   // Until the visitor picks a tab, the library chooses one for them (see below)
@@ -121,8 +137,20 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
   const [sortBy, setSortBy] = useState<SortKey>('recent');
   const tabRefs = useRef<Record<LibraryTab, HTMLButtonElement | null>>({
     my: null,
+    favorites: null,
     community: null,
   });
+
+  // The heart: lit or put out at once, and put back if the server did not save it
+  const toggleFavorite = (project: ProjectState) => {
+    const apply = (names: string[]) =>
+      setLibraryProjects((prev) =>
+        prev.map((p) => (p.id === project.id ? { ...p, favorited_by: names } : p))
+      );
+    saveFavorite(project, currentUser, !isFavorite(project, currentUser), apply).catch((err) =>
+      toast.error(err instanceof Error ? err.message : 'Could not save your favorites')
+    );
+  };
 
   const handleProjectDeleted = (deletedId: string) => {
     setLibraryProjects((prev) => prev.filter((p) => p.id !== deletedId));
@@ -177,7 +205,16 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
       ),
     [libraryProjects, currentUser]
   );
-  const baseProjects = activeTab === 'my' ? myProjects : libraryProjects;
+  const favoriteProjects = useMemo(
+    () => libraryProjects.filter((p) => isFavorite(p, currentUser)),
+    [libraryProjects, currentUser]
+  );
+  const baseProjects =
+    activeTab === 'my'
+      ? myProjects
+      : activeTab === 'favorites'
+        ? favoriteProjects
+        : libraryProjects;
 
   const myCount = myProjects.length;
   const totalCount = libraryProjects.length;
@@ -243,14 +280,18 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End')
       return;
     e.preventDefault();
-    const next: LibraryTab =
+    const last = TAB_ORDER.length - 1;
+    const at = TAB_ORDER.indexOf(activeTab);
+    // The arrows go round: past the last tab is the first
+    const index =
       e.key === 'Home'
-        ? 'my'
+        ? 0
         : e.key === 'End'
-          ? 'community'
-          : activeTab === 'my'
-            ? 'community'
-            : 'my';
+          ? last
+          : e.key === 'ArrowRight'
+            ? (at + 1) % TAB_ORDER.length
+            : (at + last) % TAB_ORDER.length;
+    const next = TAB_ORDER[index];
     selectTab(next);
     tabRefs.current[next]?.focus();
   };
@@ -259,6 +300,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
   // ("Community" is the Community Library)
   const tabs: Array<{ id: LibraryTab; text: string; rest: string; count: number }> = [
     { id: 'my', text: 'My Songs', rest: '', count: myProjects.length },
+    { id: 'favorites', text: 'Favorites', rest: '', count: favoriteProjects.length },
     { id: 'community', text: 'Community', rest: ' Library', count: libraryProjects.length },
   ];
 
@@ -452,15 +494,23 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             }
           />
         ) : baseProjects.length === 0 ? (
-          <EmptyState
-            icon={<Music className="h-6 w-6" />}
-            title={activeTab === 'my' ? 'No songs yet' : 'The library is empty'}
-            description={
-              activeTab === 'my'
-                ? `No songs created yet by "${currentUser}". Search a song above to generate your first track!`
-                : 'No tracks in the studio library yet.'
-            }
-          />
+          activeTab === 'favorites' ? (
+            <EmptyState
+              icon={<Heart className="h-6 w-6" />}
+              title="No favorites yet"
+              description={`Press the heart on a song to keep it here. Favorites are kept under your nickname, "${currentUser}", so they are here on any device you use it on.`}
+            />
+          ) : (
+            <EmptyState
+              icon={<Music className="h-6 w-6" />}
+              title={activeTab === 'my' ? 'No songs yet' : 'The library is empty'}
+              description={
+                activeTab === 'my'
+                  ? `No songs created yet by "${currentUser}". Search a song above to generate your first track!`
+                  : 'No tracks in the studio library yet.'
+              }
+            />
+          )
         ) : filteredProjects.length === 0 ? (
           <EmptyState
             icon={<SearchX className="h-6 w-6" />}
@@ -481,7 +531,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
         ) : (
           <div className="border-t border-theme-border-subtle">
             {/* Keeps heading levels in order: Setlist (h2) › this tab › songs (h4) */}
-            <h3 className="sr-only">{activeTab === 'my' ? 'My Songs' : 'Community Library'}</h3>
+            <h3 className="sr-only">{TAB_HEADINGS[activeTab]}</h3>
             {filteredProjects.map((p) => {
               const state = songState(p);
               const title = p.title || `Track ${p.id}`;
@@ -532,7 +582,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     </h4>
                     <p className="min-w-0 truncate text-sm text-theme-text-muted sm:flex-1 sm:text-base">
                       {p.artist || 'Karaoke'}
-                      {activeTab === 'community' && p.created_by && <span> by {p.created_by}</span>}
+                      {activeTab !== 'my' && p.created_by && <span> by {p.created_by}</span>}
                     </p>
                   </div>
 
@@ -574,6 +624,15 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     )}
                   </span>
 
+                  {/* The heart is always there (lit on a favourite); the pencil and the bin
+                      wait for the pointer */}
+                  <FavoriteButton
+                    title={p.title || p.id}
+                    favorite={isFavorite(p, currentUser)}
+                    onToggle={() => toggleFavorite(p)}
+                    size="sm"
+                    className="shrink-0"
+                  />
                   <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                     <IconButton
                       variant="ghost"

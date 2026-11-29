@@ -594,6 +594,31 @@ class ProjectMetadataUpdate(BaseModel):
         return cleaned
 
 
+# The most people one song's favourites list holds: far more than share any one studio, and
+# a bound on what a script can write into projects.json through this route
+FAVORITES_MAX = 500
+
+
+class FavoriteRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user: str = Field(
+        ...,
+        max_length=TEXT_LIMITS["singer"],
+        description="The nickname whose favourites change (the one songs are made under)",
+    )
+    favorite: bool = Field(
+        default=True, description="True keeps the song among the favourites, false drops it"
+    )
+
+    @field_validator("user")
+    @classmethod
+    def _clean_user(cls, v: str) -> str:
+        cleaned = " ".join(str(v).split())
+        if not cleaned:
+            raise ValueError("A nickname is needed to keep favourites under")
+        return cleaned
+
+
 class RealignLyricsRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     custom_lyrics: str | None = Field(

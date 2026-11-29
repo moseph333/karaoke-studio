@@ -29,7 +29,7 @@ def _song(song_id: str, **fields) -> dict:
 
 
 def test_summary_entries_carry_only_what_a_library_card_shows(client):
-    _song("lib1")
+    _song("lib1", favorited_by=["Sam"])
 
     res = client.get("/api/projects?summary=1")
 
