@@ -1,6 +1,9 @@
 import React, { useId } from 'react';
 import { cn } from '../../utils/cn';
-import { focusRing } from './variants';
+
+// The focus ring of `variants.focusRing`, drawn round the track when its button has focus
+const switchFocusRing =
+  'group-focus-visible:ring-2 group-focus-visible:ring-theme-focus group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-theme-bg';
 
 export interface SwitchProps {
   checked: boolean;
@@ -30,6 +33,8 @@ export const Switch: React.FC<SwitchProps> = ({
         </span>
         {description && <span className="block text-xs text-theme-text-muted">{description}</span>}
       </div>
+      {/* The button is the 44 px a finger needs; the track it draws stays 24 px tall. With
+          a mouse the button is the track's own size */}
       <button
         type="button"
         role="switch"
@@ -38,21 +43,25 @@ export const Switch: React.FC<SwitchProps> = ({
         disabled={disabled}
         data-testid={testId}
         onClick={() => onChange(!checked)}
-        className={cn(
-          'relative inline-flex h-6 w-11 min-w-[44px] shrink-0 items-center border transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50',
-          checked
-            ? 'border-transparent bg-theme-accent'
-            : 'border-theme-border bg-theme-surface-raised',
-          focusRing
-        )}
+        className="group inline-flex h-11 min-w-[44px] shrink-0 items-center focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 mouse:h-6"
       >
         <span
           aria-hidden="true"
           className={cn(
-            'inline-block h-4 w-4 bg-white transition-transform duration-200',
-            checked ? 'translate-x-6' : 'translate-x-1'
+            'relative inline-flex h-6 w-11 items-center border transition-colors duration-200',
+            checked
+              ? 'border-transparent bg-theme-accent'
+              : 'border-theme-border bg-theme-surface-raised',
+            switchFocusRing
           )}
-        />
+        >
+          <span
+            className={cn(
+              'inline-block h-4 w-4 bg-white transition-transform duration-200',
+              checked ? 'translate-x-6' : 'translate-x-1'
+            )}
+          />
+        </span>
       </button>
     </div>
   );
