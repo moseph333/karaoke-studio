@@ -37,6 +37,9 @@ export const CHECK_DELAYS_MS = [2000, 4000, 8000, 15000];
 let reachable = true;
 // From the first request without an answer until the server answers again
 let watching = false;
+// When that request went unanswered (`performance.now()`): an answer only counts for a
+// request sent after it
+let watchingSince = 0;
 let checking = false;
 let failedChecks = 0;
 let timer: number | undefined;
@@ -109,13 +112,18 @@ function listen(): void {
 export function noteNoAnswer(): void {
   if (watching) return;
   watching = true;
+  watchingSince = performance.now();
   failedChecks = 0;
   void check();
 }
 
-/** A request got an answer from the server, whatever it said. */
-export function noteAnswer(): void {
-  if (!watching) return;
+/**
+ * A request sent at `sentAt` (`performance.now()`) got an answer from the server, whatever
+ * it said. An answer to a request sent before the trouble began says nothing about now: it
+ * was already on its way when the connection went.
+ */
+export function noteAnswer(sentAt: number): void {
+  if (!watching || sentAt < watchingSince) return;
   watching = false;
   stopTimer();
   setReachable(true);
@@ -138,6 +146,7 @@ export function subscribeToConnection(listener: () => void): () => void {
 export function resetConnection(): void {
   stopTimer();
   watching = false;
+  watchingSince = 0;
   checking = false;
   failedChecks = 0;
   reachable = true;

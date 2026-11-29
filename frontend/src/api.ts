@@ -168,6 +168,7 @@ export async function apiFetch(url: string | URL, options: RequestInit = {}): Pr
   const showToken = getShowToken();
   if (showToken && !headers.has('X-Show-Token')) headers.set('X-Show-Token', showToken);
 
+  const sentAt = performance.now();
   let res: Response;
   try {
     res = await fetch(url, {
@@ -184,7 +185,7 @@ export async function apiFetch(url: string | URL, options: RequestInit = {}): Pr
   }
   // A proxy's answer for a server that is down is not the server's
   if (res.status === 502 || res.status === 504) noteNoAnswer();
-  else noteAnswer();
+  else noteAnswer(sentAt);
 
   const urlString = typeof url === 'string' ? url : url.toString();
   const isAuthExempt =

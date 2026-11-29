@@ -185,6 +185,35 @@ describe('the connection notice', () => {
     expect(healthChecks()).toHaveLength(checks);
   });
 
+  it('is not taken down by the late answer to a request sent before the connection went', async () => {
+    renderNotice();
+    // A request is on its way when the connection goes
+    let answerEarlier: (res: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (answerEarlier = resolve))
+    );
+    let earlier: Promise<Response> = Promise.resolve(new Response());
+    await act(async () => {
+      earlier = apiFetch('/api/health?check_remote=1');
+    });
+    await wait(50);
+    answers = { '/api/projects': networkDown(), '/api/health': networkDown() };
+    await request();
+    expect(lostNotice()).not.toBeNull();
+
+    // Its answer arrives after all: that says nothing about the connection now
+    await act(async () => {
+      answerEarlier(new Response('{}', { status: 200 }));
+      await earlier;
+    });
+    await settle();
+    await wait(1000);
+
+    expect(lostNotice()).not.toBeNull();
+    expect(screen.queryByText(CONNECTION_BACK_NOTICE)).toBeNull();
+    expect(isServerReachable()).toBe(false);
+  });
+
   it('takes a proxy answering for a server that is down as no answer', async () => {
     renderNotice();
     answers = { '/api/projects': 502, '/api/health': 502 };
