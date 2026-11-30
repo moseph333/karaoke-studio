@@ -79,6 +79,8 @@ interface VideoPlay {
 export interface UseShowPlayerOptions {
   queue: ShowQueue;
   dispatch: React.Dispatch<ShowAction>;
+  /** The address guests sign up at, while the stage's cards show it; null otherwise. */
+  join?: string | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
   videos: Record<string, ShowVideoInfo>;
@@ -143,6 +145,7 @@ export function useShowPlayer({
   title,
   videos,
   fetchCopy,
+  join = null,
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -402,6 +405,9 @@ export function useShowPlayer({
 
   const scene = useMemo<StageScene>(() => {
     const waiting = waitingEntries(queue);
+    // Between singers the room can sign up: the cards carry the address while the host
+    // shows it
+    const signUp = join ? { join } : {};
     if (!current) {
       return waiting.length > 0
         ? {
@@ -409,14 +415,16 @@ export function useShowPlayer({
             title,
             now: billingOf(waiting[0]),
             next: waiting.slice(1, 4).map(billingOf),
+            ...signUp,
           }
-        : { kind: 'idle', title, next: [] };
+        : { kind: 'idle', title, next: [], ...signUp };
     }
     const called: StageScene = {
       kind: 'upnext',
       title,
       now: billingOf(current),
       next: waiting.slice(0, 3).map(billingOf),
+      ...signUp,
     };
     if (songOnStage) return { kind: 'lyrics' };
     if (!videoOnStage || videoOnStage.failure) return called;
@@ -429,7 +437,7 @@ export function useShowPlayer({
       return { kind: 'file', url: copyUrl, play: videoOnStage.play, ...from };
     }
     return called;
-  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl]);
+  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;

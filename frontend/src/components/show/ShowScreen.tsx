@@ -7,8 +7,14 @@
  * each in turn; between singers the stage window calls the next one. Singers take turns
  * unless the host turns that off: a singer's next song waits behind everybody who has not
  * been on. The queue, that choice and the night's name are kept in this browser, so a reload
- * does not lose them. A song that cannot be found is asked for instead: requests are kept on
- * the server, for the owner to make.
+ * does not lose them, and saved to the server (`useShowSync`), so another computer finds
+ * the night. A song that cannot be found is asked for instead: requests are kept on the
+ * server, for the owner to make.
+ *
+ * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
+ * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
+ * host to add, when the singer hands over their ticket, or join by themselves where the
+ * venue wants that.
  *
  * The queue outlasts the night, so the screen can tell an old one: opened with a queue last
  * saved more than half a day ago, it says which day that was and offers to start a new night
@@ -23,6 +29,8 @@ import { ArrowLeft, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
+import { useShowSync } from '../../hooks/useShowSync';
+import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
@@ -44,11 +52,15 @@ import {
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
+import { joinUrl } from '../../utils/showJoin';
+import type { ShowSignup } from '../../utils/showNight';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
+import { ShowSignUpPanel } from './ShowSignUpPanel';
+import { ShowSignUps } from './ShowSignUps';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -60,10 +72,12 @@ interface OldQueue {
   day: string | null;
 }
 
-/** Read before the queue is first saved by this screen, which stamps it with now. */
-function oldQueueAtOpening(): OldQueue | null {
-  if (loadShowQueue().length === 0) return null;
-  const savedAt = loadShowSavedAt();
+/** Read before the queue is first saved by this screen, which stamps it with now. A night
+ *  taken from the server is as old as the server's last save of it. */
+function oldQueueAtOpening(night?: NightStart | null): OldQueue | null {
+  const taken = night?.fromServer;
+  if ((taken ? taken.queue : loadShowQueue()).length === 0) return null;
+  const savedAt = taken ? taken.savedAt || null : loadShowSavedAt();
   if (!isOldQueue(savedAt, Date.now())) return null;
   const day =
     savedAt === null
@@ -83,14 +97,31 @@ export interface ShowScreenProps {
   /** Goes up each time the host signs in while the screen is open (`useShowAuth`): what the
    *  ended sign-in refused is tried again. */
   session?: number;
+  /** The night as the server holds it and this screen's place as its host (`useShowNight`).
+   *  Without it the screen keeps the night in this browser alone. */
+  night?: NightStart | null;
+  /** The sign-in has ended: the night carries on here, and is saved again once the host has
+   *  signed in. */
+  signedOut?: boolean;
 }
 
-export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session = 0 }) => {
-  const [oldQueue, setOldQueue] = useState(oldQueueAtOpening);
-  const [queue, dispatch] = useReducer(showQueueReducer, undefined, loadShowQueue);
-  const [titleText, setTitleText] = useState(loadShowTitle);
+export const ShowScreen: React.FC<ShowScreenProps> = ({
+  canLeave = true,
+  session = 0,
+  night = null,
+  signedOut = false,
+}) => {
+  // Read once: the night this screen opens on, the server's when another screen saved last
+  const [opening] = useState(() => night?.fromServer ?? null);
+  const [oldQueue, setOldQueue] = useState(() => oldQueueAtOpening(night));
+  const [queue, dispatch] = useReducer(
+    showQueueReducer,
+    undefined,
+    () => opening?.queue ?? loadShowQueue()
+  );
+  const [titleText, setTitleText] = useState(() => opening?.title ?? loadShowTitle());
   const title = cleanShowTitle(titleText);
-  const [turns, setTurns] = useState(loadShowTurns);
+  const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
   const titleId = useId();
   const { toast } = useToast();
 
@@ -118,9 +149,26 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session
   const { videos, fetchCopy } = useShowVideos(videoIds);
   // The stage looks as the studio saved them
   const theme = useVisualTheme(undefined, { persist: true });
-  const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy });
+  // The address guests sign up at goes on the TV's cards while the host shows it there.
+  // It is known before the player is, and the player's state is what the sync reports
+  const [stageJoin, setStageJoin] = useState<string | null>(null);
+  const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy, join: stageJoin });
   const { stage, current, project, audio, audioEvents } = player;
   useScreenWakeLock(player.isPlaying);
+  const sync = useShowSync({
+    start: night,
+    queue,
+    title,
+    turns,
+    playing: player.isPlaying,
+    paused: signedOut,
+  });
+  const { signup } = sync;
+  const joinAddress =
+    sync.enabled && signup.open && signup.on_stage && signup.code
+      ? joinUrl(signup.code, window.location)
+      : null;
+  useEffect(() => setStageJoin(joinAddress), [joinAddress]);
 
   // Signed in again: a song the ended sign-in would not load is tried once more
   const { retry } = player;
@@ -151,6 +199,36 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session
     },
     [queue, waiting, turns, toast]
   );
+
+  // A guest's sign-up joins the queue like a singer the host typed in, under the id the
+  // server knows it by, so the guest's phone can be shown its place. The server is told it
+  // has been dealt with
+  const { settle } = sync;
+  const addSignup = useCallback(
+    (entry: ShowSignup) => {
+      const place = joinPlace(queue, entry.singer, turns);
+      const ahead = waiting[place - 1];
+      dispatch({ type: 'add', id: entry.id, singer: entry.singer, source: entry.source, turns });
+      settle([entry.id]);
+      if (place === waiting.length) toast.success(`${entry.singer} is in the queue`);
+      else if (ahead) toast.success(`${entry.singer} is in the queue, after ${ahead.singer}`);
+      else toast.success(`${entry.singer} is in the queue, next to sing`);
+    },
+    [queue, waiting, turns, settle, toast]
+  );
+  const turnAway = useCallback(
+    (entry: ShowSignup) => {
+      settle([entry.id]);
+      toast.info(`${entry.singer}’s sign-up was turned away`);
+    },
+    [settle, toast]
+  );
+  // Where the venue wants no ticket, sign-ups join as they arrive, one at a time so each
+  // is placed after the one before it
+  const firstSignup = sync.inbox[0];
+  useEffect(() => {
+    if (signup.auto && firstSignup) addSignup(firstSignup);
+  }, [signup.auto, firstSignup, addSignup]);
 
   // What the host does by hand to a singer can be taken back from the toast that says it.
   // Each Undo is that one action's opposite, so two of them up at once do not collide
@@ -188,12 +266,15 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session
   // A new night: nobody waiting, nobody sung, no song to pick up. The name of the night and
   // whether singers take turns are the venue's and stay
   const { forgetPlace } = player;
+  const { newNight: newNightOnServer } = sync;
   const newNight = useCallback(() => {
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
+    // Sign-ups nobody collected belong to the night that is over
+    newNightOnServer();
     toast.success('A new night: the queue is empty');
-  }, [forgetPlace, toast]);
+  }, [forgetPlace, newNightOnServer, toast]);
 
   // A song nobody could find goes on the server's request list, with who asked and where
   const { requests, ask } = useSongRequests(undefined, { refreshOnFocus: true });
@@ -311,6 +392,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session
             onFinish={endSong}
             onSkip={skipSong}
           />
+          {!signup.auto && (
+            <ShowSignUps signups={sync.inbox} onAdd={addSignup} onTurnAway={turnAway} />
+          )}
           <ShowQueueList
             waiting={waiting}
             finished={finished}
@@ -334,6 +418,14 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({ canLeave = true, session
         </div>
         <div className="flex min-w-0 flex-col gap-10">
           <ShowAddSinger onAdd={addSinger} onRequest={requestSong} />
+          {sync.enabled && (
+            <ShowSignUpPanel
+              signup={signup}
+              onChange={sync.setSignup}
+              onNewCode={sync.newCode}
+              behind={sync.behind}
+            />
+          )}
           <ShowRequests requests={requests} />
         </div>
       </main>

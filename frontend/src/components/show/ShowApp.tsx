@@ -17,13 +17,16 @@
  *
  * One tab runs the show (`useShowHostLock`): a second one, once signed in, says the show is
  * open elsewhere and mounts no host screen, so it writes no queue and sends the stage window
- * nothing until it is told to take the show over.
+ * nothing until it is told to take the show over. One device runs it too (`useShowNight`):
+ * the server keeps a copy of the night and knows which screen is its host, so a second
+ * computer finds the night, is told it is run elsewhere, and can take it over.
  */
 
 import React, { useEffect, useState } from 'react';
 import { useConnectionNotice } from '../../hooks/useConnectionNotice';
 import { useShowAuth } from '../../hooks/useShowAuth';
 import { useShowHostLock } from '../../hooks/useShowHostLock';
+import { useShowNight } from '../../hooks/useShowNight';
 import { SHOW_PARAM, isShowUrl } from '../../utils/stageLink';
 import { Button } from '../ui';
 import { ShowOneHost } from './ShowOneHost';
@@ -40,6 +43,10 @@ export const ShowApp: React.FC = () => {
   // Only a tab that is past the sign-in asks for the show: one sitting at the sign-in
   // must not keep it from a tab that could run it
   const host = useShowHostLock(auth.access === 'open' || ended);
+  // Asked only by the tab that has the show in this browser. A sign-in that ends during the
+  // night changes nothing here: the screen stays the host it was, and only stops saving
+  // until the host has signed in again
+  const night = useShowNight(host.turn === 'here' && (auth.access === 'open' || ended));
 
   // A show sign-in opens the host screen at the app's own address; without its token that
   // address is the studio's again
@@ -60,6 +67,10 @@ export const ShowApp: React.FC = () => {
   }
   if (host.turn === 'waiting') return null;
   if (host.turn === 'elsewhere') return <ShowOneHost onTakeOver={host.takeOver} />;
+  if (night.turn === 'reading') return null;
+  if (night.turn === 'elsewhere') {
+    return <ShowOneHost where="device" onTakeOver={night.takeOver} />;
+  }
   return (
     <>
       {ended && (
@@ -76,7 +87,13 @@ export const ShowApp: React.FC = () => {
           </Button>
         </div>
       )}
-      <ShowScreen canLeave={auth.studio} session={auth.session} />
+      <ShowScreen
+        key={night.epoch}
+        canLeave={auth.studio}
+        session={auth.session}
+        night={night.start}
+        signedOut={ended}
+      />
       {ended && asking && (
         <ShowSignIn
           hasShowPassphrase={auth.hasShowPassphrase}
