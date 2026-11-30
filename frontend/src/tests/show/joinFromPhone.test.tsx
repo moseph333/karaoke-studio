@@ -1,14 +1,15 @@
 /**
  * Signing up from a phone (`/?join=CODE`): a guest types their name, finds their song, signs
- * up, is told to see the host, and then sees their place in the line. And the sheet of slips
- * that carries the venue's code.
+ * up, is told to see the host, and then sees their place in the line. They take a song of
+ * their own back, and ask for one no search finds. And the sheet of slips that carries the
+ * venue's code.
  */
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { JoinApp, LINE_POLL_MS } from '../../components/join/JoinApp';
+import { JoinApp, LEAVING_POLL_MS, LINE_POLL_MS } from '../../components/join/JoinApp';
 import { SLIPS_PER_SHEET, SlipsSheet } from '../../components/join/SlipsSheet';
 import { JOIN_DEVICE_STORAGE_KEY, JOIN_NAME_STORAGE_KEY } from '../../utils/showJoin';
 
@@ -34,12 +35,24 @@ function venue() {
       held: true,
       host_on: true,
       now: { singer: 'Ana', title: 'Halo' } as { singer: string; title: string } | null,
-      waiting: [{ singer: 'Bo', title: 'Jolene', yours: false }],
-      pending: [] as Array<{ singer: string; title: string }>,
+      waiting: [{ singer: 'Bo', title: 'Jolene', yours: false }] as Array<{
+        singer: string;
+        title: string;
+        yours: boolean;
+        id?: string;
+        leaving?: boolean;
+      }>,
+      pending: [] as Array<{ id?: string; singer: string; title: string }>,
       limit: 3,
     },
     refuse: null as null | { status: number; detail: string },
     signUpRefusal: null as null | { status: number; detail: string },
+    takeBackRefusal: null as null | { status: number; detail: string },
+    askRefusal: null as null | { status: number; detail: string },
+    /** How many times each song has been asked for, by its words in small letters. */
+    asked: new Map<string, number>(),
+    /** No video is found for any words. */
+    noVideos: false,
     sent: [] as Sent[],
   };
   vi.stubGlobal(
@@ -58,6 +71,7 @@ function venue() {
       if (state.refuse) return json({ detail: state.refuse.detail }, state.refuse.status);
       if (url.startsWith('/api/show/line')) return json(state.line);
       if (url === '/api/show/search') {
+        if (state.noVideos) return json({ results: [] });
         return json({
           results: [
             {
@@ -83,11 +97,34 @@ function venue() {
           return json({ detail: state.signUpRefusal.detail }, state.signUpRefusal.status);
         }
         const source = body.source as { title: string };
-        state.line.pending.push({ singer: String(body.singer), title: source.title });
+        const id = `g${state.line.pending.length + 1}`;
+        state.line.pending.push({ id, singer: String(body.singer), title: source.title });
         return json({
-          signup: { id: 'g1', singer: body.singer, title: source.title },
+          signup: { id, singer: body.singer, title: source.title },
           line: state.line,
         });
+      }
+      if (url.startsWith('/api/show/signups/') && init?.method === 'DELETE') {
+        if (state.takeBackRefusal) {
+          return json({ detail: state.takeBackRefusal.detail }, state.takeBackRefusal.status);
+        }
+        // As the venue's server does: one the host has not got is gone, one in the line is
+        // leaving until the host screen takes it off
+        const id = url.slice('/api/show/signups/'.length).split('?')[0];
+        state.line.pending = state.line.pending.filter((entry) => entry.id !== id);
+        state.line.waiting = state.line.waiting.map((entry) =>
+          entry.id === id ? { ...entry, leaving: true } : entry
+        );
+        return json({ line: state.line });
+      }
+      if (url === '/api/show/guest-requests') {
+        if (state.askRefusal) {
+          return json({ detail: state.askRefusal.detail }, state.askRefusal.status);
+        }
+        const song = String(body.song);
+        const count = (state.asked.get(song.toLowerCase()) ?? 0) + 1;
+        state.asked.set(song.toLowerCase(), count);
+        return json({ song, count });
       }
       return json({});
     })
@@ -275,6 +312,238 @@ describe('a guest’s page', () => {
 
     await waitFor(() => expect(screen.queryByTestId('join-ended')).not.toBeInTheDocument());
     expect(screen.getByRole('textbox', { name: 'Your name' })).toBeInTheDocument();
+  });
+});
+
+describe('taking a song back', () => {
+  const takeBacks = (state: ReturnType<typeof venue>) =>
+    state.sent.filter((request) => request.method === 'DELETE');
+
+  it('asks once more, then takes back a song the host has not added', async () => {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+    const mine = within(await screen.findByTestId('join-own-songs'));
+    expect(mine.getByRole('listitem')).toHaveTextContent(
+      'Dancing Queen (Karaoke) · waiting for the host'
+    );
+
+    await typing.click(mine.getByRole('button', { name: 'Take back: Dancing Queen (Karaoke)' }));
+
+    // Nothing is sent by the first press
+    expect(screen.getByTestId('join-take-back-ask')).toHaveTextContent(
+      'Take it back? The host will not see it any more.'
+    );
+    expect(takeBacks(state)).toHaveLength(0);
+
+    await typing.click(screen.getByRole('button', { name: 'Yes, take it back' }));
+
+    expect(await screen.findByTestId('join-took-back')).toHaveTextContent(
+      'You took “Dancing Queen (Karaoke)” back.'
+    );
+    const device = localStorage.getItem(JOIN_DEVICE_STORAGE_KEY)!;
+    expect(takeBacks(state).map((request) => request.url)).toEqual([
+      `/api/show/signups/g1?device=${device}`,
+    ]);
+    expect(takeBacks(state)[0].code).toBe(CODE);
+    // With no song left, the page is back to picking one
+    expect(screen.queryByTestId('join-yours')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your song' })).toBeInTheDocument();
+  });
+
+  it('keeps the song when the guest thinks better of it', async () => {
+    const state = venue();
+    state.line.pending = [{ id: 'g1', singer: 'Dana', title: 'Halo' }];
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+
+    await typing.click(await screen.findByRole('button', { name: 'Take back: Halo' }));
+    await typing.click(screen.getByRole('button', { name: 'Keep it' }));
+
+    expect(screen.queryByTestId('join-take-back-ask')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take back: Halo' })).toBeInTheDocument();
+    expect(takeBacks(state)).toHaveLength(0);
+  });
+
+  it('shows a song in the line as leaving until the host screen has taken it off', async () => {
+    const state = venue();
+    state.line.waiting = [
+      { singer: 'Bo', title: 'Jolene', yours: false },
+      { singer: 'Dana', title: 'Halo', yours: true, id: 'g7', leaving: false },
+    ];
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    const mine = within(await screen.findByTestId('join-own-songs'));
+    expect(mine.getByRole('listitem')).toHaveTextContent('Halo · 2nd in the line');
+    expect(screen.getByTestId('join-place')).toHaveTextContent('You are 2nd in the line.');
+
+    await typing.click(mine.getByRole('button', { name: 'Take back: Halo' }));
+    expect(screen.getByTestId('join-take-back-ask')).toHaveTextContent(
+      'Take it back? You lose your place in the line.'
+    );
+    await typing.click(screen.getByRole('button', { name: 'Yes, take it back' }));
+
+    await waitFor(() =>
+      expect(mine.getByRole('listitem')).toHaveTextContent('Halo · being taken off the line')
+    );
+    // It is not offered again, it no longer has a place, and another song can be picked
+    expect(mine.queryByRole('button', { name: /Take back/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('join-place')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your song' })).toBeInTheDocument();
+
+    // The host screen has taken it off: the phone looks again sooner than it otherwise does
+    state.line.waiting = [{ singer: 'Bo', title: 'Jolene', yours: false }];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LEAVING_POLL_MS + 50);
+    });
+    await waitFor(() => expect(screen.queryByTestId('join-yours')).not.toBeInTheDocument());
+  });
+
+  it('gives each of the phone’s songs its own place and its own way back', async () => {
+    const state = venue();
+    state.line.waiting = [
+      { singer: 'Dana', title: 'Halo', yours: true, id: 'g7' },
+      { singer: 'Bo', title: 'Jolene', yours: false },
+      { singer: 'Dana', title: 'Africa', yours: true, id: 'g8' },
+    ];
+    state.line.pending = [{ id: 'g9', singer: 'Dana', title: 'Zombie' }];
+    render(<JoinApp code={CODE} />);
+
+    const rows = within(await screen.findByTestId('join-own-songs')).getAllByRole('listitem');
+
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Zombie · waiting for the hostTake back',
+      'Halo · next to singTake back',
+      'Africa · 3rd in the lineTake back',
+    ]);
+    expect(screen.getByTestId('join-place')).toHaveTextContent('You are next.');
+    // Nobody else's song can be taken back
+    expect(screen.getAllByRole('button', { name: /^Take back: / })).toHaveLength(3);
+  });
+
+  it('says the venue’s reason when a song cannot be taken back, and reads the line again', async () => {
+    const state = venue();
+    state.line.waiting = [{ singer: 'Dana', title: 'Halo', yours: true, id: 'g7' }];
+    state.takeBackRefusal = { status: 409, detail: 'That song is on now. Tell the host.' };
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+
+    await typing.click(await screen.findByRole('button', { name: 'Take back: Halo' }));
+    const looksBefore = state.sent.filter((r) => r.url.startsWith('/api/show/line')).length;
+    await typing.click(screen.getByRole('button', { name: 'Yes, take it back' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That song is on now. Tell the host.'
+    );
+    expect(screen.queryByTestId('join-took-back')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(state.sent.filter((r) => r.url.startsWith('/api/show/line')).length).toBeGreaterThan(
+        looksBefore
+      )
+    );
+  });
+});
+
+describe('asking for a song that is not there', () => {
+  const asks = (state: ReturnType<typeof venue>) =>
+    state.sent.filter((request) => request.url === '/api/show/guest-requests');
+  const searchFor = async (typing: ReturnType<typeof user>, words: string) => {
+    const box = screen.getByRole('textbox', { name: 'Song or artist' });
+    await typing.clear(box);
+    await typing.type(box, words);
+    await typing.click(screen.getByRole('button', { name: 'Search' }));
+  };
+
+  it('is offered once a search has answered, and asks for the words searched', async () => {
+    const state = venue();
+    state.noVideos = true;
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    // Nothing to ask for before a search
+    expect(screen.queryByTestId('join-ask')).not.toBeInTheDocument();
+    await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
+
+    await searchFor(typing, 'obscure b-side');
+
+    expect(await screen.findByTestId('join-ask')).toHaveTextContent(
+      'Not here? Ask for “obscure b-side”, and the venue may have it another night.'
+    );
+    await typing.click(screen.getByRole('button', { name: 'Ask for it' }));
+
+    // It says plainly that this is not a place in tonight's line
+    expect(await screen.findByTestId('join-asked')).toHaveTextContent(
+      'The venue has been asked for “obscure b-side”. It will not be here tonight: pick another song for now.'
+    );
+    expect(screen.queryByRole('button', { name: 'Ask for it' })).not.toBeInTheDocument();
+    const [sent] = asks(state);
+    expect(sent.code).toBe(CODE);
+    expect(sent.body).toEqual({
+      song: 'obscure b-side',
+      singer: 'Dana',
+      device: localStorage.getItem(JOIN_DEVICE_STORAGE_KEY),
+    });
+    // Nobody was signed up by it
+    expect(signUps(state)).toHaveLength(0);
+  });
+
+  it('is offered under videos too, when none of them is the song, and needs no name', async () => {
+    const state = venue();
+    state.asked.set('dancing queen', 2);
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    await searchFor(typing, 'dancing queen');
+    await screen.findByTestId('join-videos');
+    await typing.click(screen.getByRole('button', { name: 'Ask for it' }));
+
+    expect(await screen.findByTestId('join-asked')).toHaveTextContent(
+      'The venue has been asked for “dancing queen” 3 times now.'
+    );
+    expect(asks(state)[0].body).toMatchObject({ song: 'dancing queen', singer: '' });
+    // The videos are still there to pick from
+    expect(
+      screen.getByRole('button', { name: 'Pick the video Dancing Queen (Karaoke)' })
+    ).toBeInTheDocument();
+  });
+
+  it('offers the next song searched for afresh', async () => {
+    const state = venue();
+    state.noVideos = true;
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await searchFor(typing, 'first song');
+    await typing.click(await screen.findByRole('button', { name: 'Ask for it' }));
+    await screen.findByTestId('join-asked');
+
+    await searchFor(typing, 'second song');
+
+    expect(await screen.findByTestId('join-ask')).toHaveTextContent('Ask for “second song”');
+    expect(screen.queryByTestId('join-asked')).not.toBeInTheDocument();
+    expect(asks(state)).toHaveLength(1);
+  });
+
+  it('says the venue’s reason when the request is refused, and can be tried again', async () => {
+    const state = venue();
+    state.noVideos = true;
+    state.askRefusal = { status: 429, detail: 'Too many tries from here. Wait a minute.' };
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await searchFor(typing, 'obscure b-side');
+
+    await typing.click(await screen.findByRole('button', { name: 'Ask for it' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many tries from here. Wait a minute.'
+    );
+    expect(screen.getByRole('button', { name: 'Ask for it' })).toBeEnabled();
+    expect(screen.queryByTestId('join-asked')).not.toBeInTheDocument();
   });
 });
 

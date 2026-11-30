@@ -1,8 +1,9 @@
 """Show API router: the YouTube karaoke videos a host screen queues for the stage window
 (see ``services/show_videos``), the requests for songs the host could not find (see
 ``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
-the queue the host screen saves, which screen is the host, and the sign-ups guests leave
-from their phones with the venue's code (see ``show_join``)."""
+the queue the host screen saves, which screen is the host, and what guests do from their
+phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
+song that could not be found."""
 
 import logging
 import threading
@@ -20,6 +21,7 @@ from backend.project_store import (
     find_project,
 )
 from backend.schemas import (
+    ShowGuestRequest,
     ShowGuestSearch,
     ShowHostBeat,
     ShowNightSave,
@@ -206,17 +208,20 @@ def save_show_night(req: ShowNightSave):
 def show_host(req: ShowHostBeat):
     """Sent every few seconds by the screen that runs the show. It is the host while it keeps
     saying so; `take` takes the show from the screen that has it. Answers whether this
-    screen is the host (`host_here`), the night's revision, the sign-up settings and the
-    sign-ups waiting to be collected (`inbox`)."""
+    screen is the host (`host_here`), the night's revision, the sign-up settings, the
+    sign-ups waiting to be collected (`inbox`) and the ids of the ones their singers took
+    back (`cancels`), which the host screen takes off its queue."""
     return show_night.heartbeat(req.host, playing=req.playing, take=req.take, room=req.room)
 
 
-@router.post("/api/show/signups/taken", summary="Sign-ups the host has collected")
+@router.post("/api/show/signups/taken", summary="Sign-ups the host has dealt with")
 def take_show_signups(req: ShowSignupsTaken):
-    """The host screen has put these sign-ups in its queue, or turned them away: they leave
-    the inbox. Answers the `inbox` that is left. 409 when another screen runs the show."""
+    """The host screen has put these sign-ups in its queue or turned them away (`ids`: they
+    leave the inbox), and has learned that these were taken back by their singer (`heard`:
+    they leave `cancels`). Answers the `inbox` that is left. 409 when another screen runs
+    the show."""
     try:
-        return {"inbox": show_night.take(req.host, req.ids, req.room)}
+        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard)}
     except show_night.NotHost:
         return _night_conflict("host", req.host, req.room)
     except show_night.TooManyRooms as e:
@@ -243,6 +248,15 @@ SEARCHES_PER_ADDRESS = 90
 SIGNUPS_PER_PHONE = 6
 SIGNUPS_PER_ADDRESS = 60
 GUEST_RESULTS = 8
+NOT_THEIRS_DETAIL = "That song is not waiting in the line any more."
+ON_STAGE_DETAIL = "That song is on now. Tell the host."
+TAKE_BACKS_PER_PHONE = 12
+TAKE_BACKS_PER_ADDRESS = 90
+GUESTS_FULL_DETAIL = "The venue's list of songs asked for is full for now. Tell the host."
+# A request is a few words kept for the owner: a phone has no need of many
+REQUESTS_WINDOW_SEC = 600.0
+REQUESTS_PER_PHONE = 4
+REQUESTS_PER_ADDRESS = 40
 
 # A guest's routes: the code is checked, and says which show's room the request is for
 guest = Depends(show_join.guest_room)
@@ -383,3 +397,56 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
         },
         "line": show_night.line(req.device, room),
     }
+
+
+@router.delete("/api/show/signups/{signup_id}", summary="Take a sign-up back, from the phone")
+def guest_take_back(
+    signup_id: str,
+    request: Request,
+    device: str = Query(..., min_length=8, max_length=64, description="The phone asking"),
+    room: str = guest,
+):
+    """A guest takes back a song of their own. One the host has not collected is gone at
+    once; one in the queue is taken off by the host screen within seconds, and is `leaving`
+    in the line until then (the host can put it back). Answers the `line` as it stands for
+    this phone. 404 for a song this phone has not got waiting, 409 for the one being sung."""
+    show_join.throttle(f"take-back|phone|{device}", TAKE_BACKS_PER_PHONE)
+    show_join.throttle(f"take-back|address|{get_client_ip(request)}", TAKE_BACKS_PER_ADDRESS)
+    try:
+        show_night.take_back(signup_id, device, room)
+    except show_night.NotTheirs as e:
+        raise HTTPException(status_code=404, detail=NOT_THEIRS_DETAIL) from e
+    except show_night.OnStage as e:
+        raise HTTPException(status_code=409, detail=ON_STAGE_DETAIL) from e
+    except show_night.TooManyRooms as e:
+        raise HTTPException(status_code=409, detail=NO_ROOM_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save a sign-up taken back: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    return {"line": show_night.line(device, room)}
+
+
+@router.post("/api/show/guest-requests", summary="Ask for a song, from the phone")
+def guest_request_song(req: ShowGuestRequest, request: Request, room: str = guest):
+    """A guest asks for a song they could not find. It joins the list the host files to
+    (`GET /api/show/requests`), under the night's name, for the owner to make later; nothing
+    is made by itself and nothing joins the queue. Answers the `song` as it was kept and how
+    many times it has been asked for (`count`). 422 without a song, 409 when the list has no
+    room left for guests, 429 past a phone's or an address's share, 507 on a full disk."""
+    song = show_requests.clean(req.song, show_requests.SONG_MAX)
+    if not song:
+        raise HTTPException(status_code=422, detail=NO_SONG_DETAIL)
+    show_join.throttle(f"request|phone|{req.device}", REQUESTS_PER_PHONE, REQUESTS_WINDOW_SEC)
+    show_join.throttle(
+        f"request|address|{get_client_ip(request)}", REQUESTS_PER_ADDRESS, REQUESTS_WINDOW_SEC
+    )
+    show = show_night.snapshot(room=room)["title"]
+    try:
+        entry = show_requests.add(song, req.singer, show, guest=True)
+    except show_requests.RequestsFull as e:
+        raise HTTPException(status_code=409, detail=GUESTS_FULL_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save a guest's song request: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    logger.info(f"A guest asked for a song: {entry['song']}")
+    return {"song": entry["song"], "count": entry["count"]}

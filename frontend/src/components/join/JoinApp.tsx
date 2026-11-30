@@ -6,7 +6,8 @@
  * karaoke videos on YouTube or the songs the venue has made, and signs up. The sign-up goes
  * to the host, who adds it to the line (where the venue uses tickets, when the singer hands
  * theirs over); the page then shows the line and this phone's place in it, and keeps it up
- * to date.
+ * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
+ * search finds can be asked for, for another night (`JoinAskForSong`).
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -16,9 +17,12 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { Check, Search } from 'lucide-react';
 import { Button, Field, Input, Tabs } from '../ui';
 import { Spinner } from '../ui/Spinner';
-import { formatTime, ordinal } from '../../utils/format';
+import { formatTime } from '../../utils/format';
+import { JoinAskForSong } from './JoinAskForSong';
+import { JoinYourSongs } from './JoinYourSongs';
 import {
   JoinError,
+  askForSong,
   joinDevice,
   loadJoinName,
   readLine,
@@ -26,6 +30,7 @@ import {
   saveJoinName,
   searchVideos,
   signUp,
+  takeBack,
   type GuestSong,
   type GuestVideo,
   type ShowLine,
@@ -34,6 +39,9 @@ import type { ShowSource } from '../../utils/showQueue';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
+/** And while a song this phone took back is still in the line: the host screen takes it
+ *  off within seconds. */
+export const LEAVING_POLL_MS = 2000;
 const NAME_MAX = 40;
 
 type SongTab = 'videos' | 'songs';
@@ -58,6 +66,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
   const [videos, setVideos] = useState<GuestVideo[] | null>(null);
+  // The words the videos shown were found with: what "Ask for it" asks for
+  const [searched, setSearched] = useState('');
   const [songs, setSongs] = useState<GuestSong[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,6 +75,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [sending, setSending] = useState(false);
   // Shown until another song is looked for: the sign-up went through
   const [signedUp, setSignedUp] = useState<string | null>(null);
+  // The song this phone took back last
+  const [tookBack, setTookBack] = useState<string | null>(null);
   const nameId = useId();
   const wordsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -95,6 +107,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     };
   }, [refresh]);
 
+  const leaving = line ? line.waiting.some((entry) => entry.yours && entry.leaving) : false;
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, LEAVING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [leaving, refresh]);
+
   const title = line?.title ?? 'Karaoke night';
   useEffect(() => {
     document.title = `Sign up · ${title}`;
@@ -120,6 +141,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setProblem(null);
     try {
       setVideos(await searchVideos(code, device, typed));
+      setSearched(typed);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
     } finally {
@@ -131,6 +153,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const pick = (source: ShowSource) => {
     setProblem(null);
     setSignedUp(null);
+    setTookBack(null);
     if (!cleanName) {
       setProblem('Type your name first, so the host can call you.');
       nameRef.current?.focus();
@@ -147,6 +170,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       saveJoinName(cleanName);
       setLine(await signUp(code, device, cleanName, picked));
       setSignedUp(picked.title);
+      setTookBack(null);
       setPicked(null);
       setVideos(null);
       setWords('');
@@ -158,7 +182,22 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     }
   };
 
-  const mine = line ? line.waiting.filter((entry) => entry.yours).length + line.pending.length : 0;
+  const takeSongBack = async (song: { id: string; title: string }) => {
+    try {
+      setLine(await takeBack(code, device, song.id));
+      setSignedUp(null);
+      setTookBack(song.title);
+    } catch (err) {
+      // The line may have moved on (the song was sung, or the host took it off): read it
+      void refresh();
+      throw err;
+    }
+  };
+
+  // A song being taken off the line is still shown, and no longer counts as waiting
+  const own = line ? line.waiting.filter((entry) => entry.yours) : [];
+  const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
+  const shown = line ? own.length + line.pending.length : 0;
   const atLimit = line ? mine >= line.limit : false;
   const typedSongs = words.trim().toLowerCase();
   const shownSongs = (songs ?? []).filter(
@@ -167,7 +206,6 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       song.title.toLowerCase().includes(typedSongs) ||
       song.artist.toLowerCase().includes(typedSongs)
   );
-  const myPlace = line ? line.waiting.findIndex((entry) => entry.yours) : -1;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
@@ -190,34 +228,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             </p>
           )}
 
-          {(signedUp || mine > 0) && line && (
-            <section
-              aria-labelledby="join-yours-heading"
-              data-testid="join-yours"
-              className="space-y-2 border-b-2 border-theme-border pb-5"
-            >
-              <h2 id="join-yours-heading" className="ks-display text-[28px] font-black">
-                {signedUp ? 'You are signed up' : 'Your songs'}
-              </h2>
-              {line.pending.length > 0 && (
-                <p className="text-lg text-theme-accent" data-testid="join-pending">
-                  {line.held
-                    ? 'Now tell the host. They add you to the line, and take your ticket if this venue uses them.'
-                    : 'On its way to the host. You will be in the line in a moment.'}
-                </p>
-              )}
-              {line.pending.map((entry, index) => (
-                <p key={`pending-${index}`} className="text-base text-theme-text">
-                  {entry.title}
-                  <span className="text-theme-text-muted"> · waiting for the host</span>
-                </p>
-              ))}
-              {myPlace >= 0 && (
-                <p className="text-lg text-theme-text" data-testid="join-place">
-                  {myPlace === 0 ? 'You are next.' : `You are ${ordinal(myPlace + 1)} in the line.`}
-                </p>
-              )}
-            </section>
+          {tookBack && (
+            <p role="status" data-testid="join-took-back" className="text-lg text-theme-text">
+              You took “{tookBack}” back.
+            </p>
+          )}
+
+          {(signedUp || shown > 0) && line && (
+            <JoinYourSongs line={line} justSignedUp={Boolean(signedUp)} onTakeBack={takeSongBack} />
           )}
 
           <section aria-labelledby="join-song-heading" className="space-y-4">
@@ -329,57 +347,71 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                             Search for the song and pick a karaoke video of it.
                           </p>
                         ) : videos.length === 0 ? (
-                          <p className="text-sm text-theme-text-muted">
-                            No karaoke video was found for that. Try the title alone, or ask the
-                            host.
-                          </p>
+                          <>
+                            <p className="text-sm text-theme-text-muted">
+                              No karaoke video was found for that. Try the title alone, or ask the
+                              host.
+                            </p>
+                            <JoinAskForSong
+                              key={searched}
+                              song={searched}
+                              onAsk={(song) => askForSong(code, device, song, cleanName)}
+                            />
+                          </>
                         ) : (
-                          <ul
-                            className="border-t border-theme-border-subtle"
-                            data-testid="join-videos"
-                          >
-                            {videos.map((video) => (
-                              <li
-                                key={video.id}
-                                className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
-                              >
-                                {video.thumbnail && (
-                                  <img
-                                    src={video.thumbnail}
-                                    alt=""
-                                    loading="lazy"
-                                    className="h-12 w-20 shrink-0 object-cover"
-                                  />
-                                )}
-                                <p className="min-w-0 flex-1">
-                                  <span className="block text-base leading-snug text-theme-text">
-                                    {video.title}
-                                  </span>
-                                  <span className="block truncate text-sm text-theme-text-muted">
-                                    {video.artist}
-                                    {video.duration ? ` · ${formatTime(video.duration)}` : ''}
-                                  </span>
-                                </p>
-                                <Button
-                                  variant="secondary"
-                                  className="min-h-[44px] shrink-0"
-                                  aria-label={`Pick the video ${video.title}`}
-                                  onClick={() =>
-                                    pick({
-                                      kind: 'youtube',
-                                      videoId: video.id,
-                                      title: video.title,
-                                      artist: video.artist,
-                                      duration: video.duration ?? null,
-                                      thumbnail: video.thumbnail ?? null,
-                                    })
-                                  }
+                          <>
+                            <ul
+                              className="border-t border-theme-border-subtle"
+                              data-testid="join-videos"
+                            >
+                              {videos.map((video) => (
+                                <li
+                                  key={video.id}
+                                  className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
                                 >
-                                  Pick
-                                </Button>
-                              </li>
-                            ))}
-                          </ul>
+                                  {video.thumbnail && (
+                                    <img
+                                      src={video.thumbnail}
+                                      alt=""
+                                      loading="lazy"
+                                      className="h-12 w-20 shrink-0 object-cover"
+                                    />
+                                  )}
+                                  <p className="min-w-0 flex-1">
+                                    <span className="block text-base leading-snug text-theme-text">
+                                      {video.title}
+                                    </span>
+                                    <span className="block truncate text-sm text-theme-text-muted">
+                                      {video.artist}
+                                      {video.duration ? ` · ${formatTime(video.duration)}` : ''}
+                                    </span>
+                                  </p>
+                                  <Button
+                                    variant="secondary"
+                                    className="min-h-[44px] shrink-0"
+                                    aria-label={`Pick the video ${video.title}`}
+                                    onClick={() =>
+                                      pick({
+                                        kind: 'youtube',
+                                        videoId: video.id,
+                                        title: video.title,
+                                        artist: video.artist,
+                                        duration: video.duration ?? null,
+                                        thumbnail: video.thumbnail ?? null,
+                                      })
+                                    }
+                                  >
+                                    Pick
+                                  </Button>
+                                </li>
+                              ))}
+                            </ul>
+                            <JoinAskForSong
+                              key={searched}
+                              song={searched}
+                              onAsk={(song) => askForSong(code, device, song, cleanName)}
+                            />
+                          </>
                         )
                       ) : songs === null ? (
                         <p className="flex items-center gap-2 text-sm text-theme-text-muted">

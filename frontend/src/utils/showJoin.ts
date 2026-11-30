@@ -5,7 +5,9 @@
  * The code is all a guest holds. It is sent in `X-Join-Code` and opens the line, the song
  * lists and a sign-up, nothing of the studio. A sign-up does not join the queue by itself:
  * the host screen collects it and the host adds it, once the singer has handed over their
- * ticket where the venue uses them.
+ * ticket where the venue uses them. A guest takes a song of their own back (`takeBack`): one
+ * that is in the queue leaves it when the host screen has taken it off, and is `leaving`
+ * until then. A song nobody could find is asked for (`askForSong`), for another night.
  */
 
 import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
@@ -67,6 +69,10 @@ export interface LineEntry {
   singer: string;
   title: string;
   yours?: boolean;
+  /** What this phone's own song is taken back by; nobody else's has one. */
+  id?: string;
+  /** Taken back, and still in the queue until the host screen has taken it off. */
+  leaving?: boolean;
 }
 
 /** The night as a guest sees it. */
@@ -156,6 +162,8 @@ function asLine(raw: unknown): ShowLine {
             singer: item.singer,
             title: String(item.title ?? ''),
             yours: item.yours === true,
+            ...(typeof item.id === 'string' && item.id ? { id: item.id } : {}),
+            ...(item.leaving === true ? { leaving: true } : {}),
           }))
       : [];
   const now = value.now as LineEntry | null | undefined;
@@ -207,4 +215,37 @@ export async function signUp(
     body: JSON.stringify({ singer, device, source }),
   });
   return asLine(data?.line);
+}
+
+/** Takes back a song of this phone's own and answers the line as it now stands. */
+export async function takeBack(code: string, device: string, id: string): Promise<ShowLine> {
+  const data = await ask<{ line?: unknown }>(
+    code,
+    `/api/show/signups/${encodeURIComponent(id)}?device=${encodeURIComponent(device)}`,
+    { method: 'DELETE' }
+  );
+  return asLine(data?.line);
+}
+
+/** A song asked for, as the venue kept it, and how many times it has been asked for. */
+export interface AskedSong {
+  song: string;
+  count: number;
+}
+
+/** Asks the venue for a song that could not be found, for another night. */
+export async function askForSong(
+  code: string,
+  device: string,
+  song: string,
+  singer: string
+): Promise<AskedSong> {
+  const data = await ask<{ song?: unknown; count?: unknown }>(code, '/api/show/guest-requests', {
+    method: 'POST',
+    body: JSON.stringify({ song, singer, device }),
+  });
+  return {
+    song: typeof data?.song === 'string' && data.song ? data.song : song,
+    count: typeof data?.count === 'number' && data.count > 0 ? data.count : 1,
+  };
 }

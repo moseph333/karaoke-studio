@@ -27,6 +27,8 @@ export interface FakeShowServer {
     saved_at: number;
     signup: { open: boolean; auto: boolean; on_stage: boolean; code: string };
     inbox: FakeSignup[];
+    /** Sign-ups their singers took back, until the host screen says it has heard. */
+    cancels: string[];
   };
   /** The host screen that has the show, as the server knows it. */
   host: string | null;
@@ -38,8 +40,12 @@ export interface FakeShowServer {
   beats: Array<{ host: string; room: unknown; playing: boolean; take: boolean }>;
   /** The ids each acknowledgement named. */
   taken: string[][];
+  /** The taken-back sign-ups each acknowledgement said it had heard of. */
+  heard: string[][];
   /** A guest's phone leaves a sign-up. */
   guestSignsUp: (singer: string, source: ShowSource, id?: string) => FakeSignup;
+  /** A guest takes a sign-up back: it leaves the inbox, and the host is told. */
+  guestTakesBack: (id: string) => void;
   /** Another device saves the night: it is the host from then on. */
   savedElsewhere: (queue: ShowQueue, title?: string) => void;
 }
@@ -66,12 +72,18 @@ export function installFakeShowServer(
       saved_at: 0,
       signup: { open: false, auto: false, on_stage: true, code: '' },
       inbox: [],
+      cancels: [],
     },
     host: null,
     away: false,
     saves: [],
     beats: [],
     taken: [],
+    heard: [],
+    guestTakesBack(id) {
+      server.night.inbox = server.night.inbox.filter((signup) => signup.id !== id);
+      server.night.cancels = [...server.night.cancels.filter((c) => c !== id), id];
+    },
     guestSignsUp(singer, source, id) {
       made += 1;
       const signup = { id: id ?? `g${made}`, singer, source, device: `phone-${made}` };
@@ -121,6 +133,7 @@ export function installFakeShowServer(
             saved_at: now(),
             signup,
             inbox: body.new_night ? [] : server.night.inbox,
+            cancels: body.new_night ? [] : server.night.cancels,
           };
           return json(view(host));
         }
@@ -140,12 +153,16 @@ export function installFakeShowServer(
           rev: server.night.rev,
           signup: server.night.signup,
           inbox: server.night.inbox,
+          cancels: server.night.cancels,
         });
       }
       if (url === '/api/show/signups/taken') {
-        const ids = body.ids as string[];
-        server.taken.push(ids);
+        const ids = (body.ids as string[] | undefined) ?? [];
+        const heard = (body.heard as string[] | undefined) ?? [];
+        if (ids.length > 0) server.taken.push(ids);
+        if (heard.length > 0) server.heard.push(heard);
         server.night.inbox = server.night.inbox.filter((signup) => !ids.includes(signup.id));
+        server.night.cancels = server.night.cancels.filter((id) => !heard.includes(id));
         return json({ inbox: server.night.inbox });
       }
       return other(url, init) ?? json({});

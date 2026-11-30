@@ -158,6 +158,24 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy, join: stageJoin });
   const { stage, current, project, audio, audioEvents } = player;
   useScreenWakeLock(player.isPlaying);
+  // A singer took their song back from their phone: they are set aside like one the host
+  // takes off, and the host can put them back. Somebody on stage, or sung already, stays
+  const queueNow = useRef(queue);
+  queueNow.current = queue;
+  const takenBack = useCallback(
+    (ids: string[]) => {
+      for (const id of ids) {
+        const entry = queueNow.current.find((e) => e.id === id);
+        if (entry?.status !== 'waiting') continue;
+        dispatch({ type: 'set-aside', id });
+        toast.show(`${entry.singer} took their song back`, 'info', UNDO_MS, {
+          label: 'Undo',
+          onClick: () => dispatch({ type: 'recall', id }),
+        });
+      }
+    },
+    [toast]
+  );
   const sync = useShowSync({
     start: night,
     queue,
@@ -165,6 +183,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     turns,
     playing: player.isPlaying,
     paused: signedOut,
+    onTakenBack: takenBack,
   });
   const { signup } = sync;
   const joinAddress =

@@ -12,6 +12,10 @@
  * - **Sign-ups.** The heartbeat brings what guests left from their phones (`inbox`). The
  *   screen adds each to its queue, or turns it away, and says it has (`settle`); one it has
  *   dealt with is not shown again while the server still lists it.
+ * - **Songs taken back.** The heartbeat also names the sign-ups their singers took back from
+ *   their phones. The screen is told of each once (`onTakenBack`: it takes the singer off the
+ *   queue), and says it has heard on a later heartbeat, once the queue without them is saved:
+ *   the guest's phone shows the song as leaving until then.
  *
  * Without a `start` (the host screen rendered on its own) it does nothing at all.
  */
@@ -43,6 +47,8 @@ export interface UseShowSyncOptions {
   /** Nothing is sent for now (the sign-in has ended): changes wait, and go once this is
    *  false again. */
   paused?: boolean;
+  /** Singers took these sign-ups back from their phones: each is named once. */
+  onTakenBack?: (ids: string[]) => void;
 }
 
 export interface UseShowSync {
@@ -69,6 +75,7 @@ export function useShowSync({
   turns,
   playing,
   paused = false,
+  onTakenBack,
 }: UseShowSyncOptions): UseShowSync {
   const enabled = Boolean(start) && start?.rev !== null;
   const [signup, setSignupState] = useState<ShowSignupSettings>(start?.signup ?? DEFAULT_SIGNUP);
@@ -87,6 +94,10 @@ export function useShowSync({
   /** A save is due in a moment (the delay after a change). */
   const due = useRef(false);
   const settled = useRef(new Set<string>());
+  // Songs taken back that this screen has been told of and the server still names
+  const heard = useRef(new Set<string>());
+  const onTakenBackRef = useRef(onTakenBack);
+  onTakenBackRef.current = onTakenBack;
   const gone = useRef(false);
   const startRef = useRef(start);
   startRef.current = start;
@@ -220,6 +231,19 @@ export function useShowSync({
             ? current
             : waiting
         );
+        // Songs their singers took back. One named before is acknowledged once the queue
+        // without it is saved; a new one is passed on, once
+        const named = new Set(answer.cancels);
+        for (const id of heard.current) if (!named.has(id)) heard.current.delete(id);
+        const known = answer.cancels.filter((id) => heard.current.has(id));
+        const fresh = answer.cancels.filter((id) => !heard.current.has(id));
+        if (known.length > 0 && !unsaved() && !due.current && !saving.current) {
+          void takeSignups(night.hostId, [], known);
+        }
+        if (fresh.length > 0) {
+          fresh.forEach((id) => heard.current.add(id));
+          onTakenBackRef.current?.(fresh);
+        }
         // The server answers: what it did not take while it was away is saved now
         if (unsaved() && !due.current) void save();
       } finally {
@@ -251,6 +275,7 @@ export function useShowSync({
   const newNight = useCallback(() => {
     flags.current = { ...flags.current, new_night: true };
     settled.current.clear();
+    heard.current.clear();
     setInbox([]);
     void save();
   }, [save]);

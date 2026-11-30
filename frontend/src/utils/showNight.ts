@@ -73,6 +73,8 @@ export interface HostBeat {
   rev: number | null;
   signup: ShowSignupSettings | null;
   inbox: ShowSignup[];
+  /** The ids of the sign-ups their singers took back, until this screen says it has heard. */
+  cancels: string[];
 }
 
 export type SaveResult =
@@ -236,20 +238,33 @@ export async function hostBeat(
       rev: typeof data.rev === 'number' ? data.rev : null,
       signup: asSignupSettings(data.signup),
       inbox: asSignups(data.inbox),
+      cancels: Array.isArray(data.cancels)
+        ? data.cancels.filter((id): id is string => typeof id === 'string')
+        : [],
     };
   } catch {
     return null;
   }
 }
 
-/** Tells the server these sign-ups are dealt with. False when it could not be told. */
-export async function takeSignups(hostId: string, ids: string[]): Promise<boolean> {
-  if (ids.length === 0) return true;
+/** Tells the server these sign-ups are dealt with (`ids`), and that this screen has heard
+ *  these were taken back by their singers (`heard`). False when it could not be told. */
+export async function takeSignups(
+  hostId: string,
+  ids: string[],
+  heard: string[] = []
+): Promise<boolean> {
+  if (ids.length === 0 && heard.length === 0) return true;
   try {
     const res = await apiFetch('/api/show/signups/taken', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: hostId, room: showRoom(), ids }),
+      body: JSON.stringify({
+        host: hostId,
+        room: showRoom(),
+        ids,
+        ...(heard.length > 0 ? { heard } : {}),
+      }),
     });
     return res.ok;
   } catch {

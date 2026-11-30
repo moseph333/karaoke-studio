@@ -10,6 +10,9 @@ A song asked for again is one request counted again (the words compared without 
 spacing), with the singers who asked, and it moves to the front of the list. The list holds
 ``MAX_REQUESTS`` songs and refuses more: whoever holds a show sign-in can add to it, so it
 must not grow without limit, and dropping the oldest would let new ones push real ones out.
+Guests ask too, from their phones (``add(..., guest=True)``): anybody in the room holds the
+venue's code, so the last ``GUEST_RESERVE`` places are the hosts' and a guest's new song is
+refused sooner.
 
 The file is read on every call and written atomically; nothing is kept in memory.
 """
@@ -30,6 +33,8 @@ logger = logging.getLogger("karaoke_backend")
 
 REQUESTS_FILE_NAME = "show_requests.json"
 MAX_REQUESTS = 200
+# Places a guest's request cannot take: the hosts' own always have room
+GUEST_RESERVE = 40
 SONG_MAX = 120
 SINGER_MAX = 40
 SHOW_MAX = 60
@@ -129,10 +134,11 @@ def listing() -> list[dict[str, Any]]:
         return list(reversed(_read()))
 
 
-def add(song: str, singer: str = "", show: str = "") -> dict[str, Any]:
+def add(song: str, singer: str = "", show: str = "", *, guest: bool = False) -> dict[str, Any]:
     """Files a request for ``song`` (cleaned words, not empty) and returns it. A song already
     on the list is counted once more and gains the singer. Raises RequestsFull for a new
-    song when the list is full, and OSError when the disk refuses the write."""
+    song when the list is full (for a ``guest``, when only the hosts' places are left), and
+    OSError when the disk refuses the write."""
     song = clean(song, SONG_MAX)
     singer = clean(singer, SINGER_MAX)
     show = clean(show, SHOW_MAX)
@@ -150,7 +156,7 @@ def add(song: str, singer: str = "", show: str = "") -> dict[str, Any]:
             if show:
                 entry["show"] = show
         else:
-            if len(entries) >= MAX_REQUESTS:
+            if len(entries) >= MAX_REQUESTS - (GUEST_RESERVE if guest else 0):
                 raise RequestsFull()
             entry = {
                 "id": uuid.uuid4().hex[:12],
