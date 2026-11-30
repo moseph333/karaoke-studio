@@ -16,9 +16,11 @@ describe('ProcessingTips', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts by saying the page can be left', () => {
+  it('starts with what the studio does to a song', () => {
     render(<ProcessingTips />);
-    expect(tipText()).toMatch(/^Tip: You can leave this page/);
+    expect(tipText()).toMatch(/^Tip: Every word gets its own timing/);
+    // That the screen can be left is said for good under the tips, not in passing
+    expect(tipText()).not.toMatch(/leave this/);
   });
 
   it('moves to the next tip every 8 seconds and wraps around', () => {
@@ -29,7 +31,7 @@ describe('ProcessingTips', () => {
     const second = tipText();
     expect(second).not.toBe(first);
 
-    act(() => void vi.advanceTimersByTime(8000 * 5));
+    act(() => void vi.advanceTimersByTime(8000 * 4));
     expect(tipText()).toBe(first);
   });
 
@@ -40,7 +42,7 @@ describe('ProcessingTips', () => {
 
     fireEvent.click(next);
     const chosen = tipText();
-    expect(chosen).toMatch(/Every word gets its own timing/);
+    expect(chosen).toMatch(/Not your range\?/);
 
     act(() => void vi.advanceTimersByTime(60000));
     expect(tipText()).toBe(chosen);

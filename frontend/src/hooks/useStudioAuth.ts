@@ -20,6 +20,7 @@ import {
   AUTH_UNAUTHORIZED_EVENT,
 } from '../api';
 import { clearAdminToken } from '../utils/adminSession';
+import { clearWatchedSongs } from '../utils/readyNotice';
 
 export function useStudioAuth() {
   const [authRequired, setAuthRequired] = useState(false);
@@ -111,6 +112,7 @@ export function useStudioAuth() {
     clearAuth();
     setShowToken(null);
     clearAdminToken();
+    clearWatchedSongs();
     setCurrentUser(getAuthUser());
     setAuthToken('');
     setIsAuthenticated(false);

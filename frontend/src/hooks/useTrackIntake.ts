@@ -12,6 +12,7 @@ import { apiFetch, readApiError } from '../api';
 import { useToast } from './useToast';
 import { SEPARATION_PRESET_ORDER, offeredPresets } from '../utils/quality';
 import { loadCapabilities } from './useCapabilities';
+import { watchSong } from '../utils/readyNotice';
 
 export const SEPARATION_QUALITY_STORAGE_KEY = 'karaoke_separation_quality';
 
@@ -192,6 +193,8 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       });
       if (!res.ok) throw new Error(await readApiError(res, 'Could not start the songs'));
       const data: AlbumSongsStarted = await res.json();
+      // Each is announced when it is ready, not only the one that opens
+      data.projects.forEach((song) => watchSong(song.project_id));
       const first = data.projects[0];
       if (first) {
         setProject({

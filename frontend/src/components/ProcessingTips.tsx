@@ -14,7 +14,6 @@ import { focusRing } from './ui/variants';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 const PROCESSING_TIPS: string[] = [
-  'You can leave this page. The song keeps processing and will be waiting in your library.',
   'Every word gets its own timing. If one lands early or late, you can nudge it in the timeline.',
   'Not your range? Shift the key up or down in the Audio mix panel; the tempo stays the same.',
   'Turn the guide vocal up a little to sing along with the original singer.',
