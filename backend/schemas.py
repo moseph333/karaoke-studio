@@ -135,7 +135,12 @@ class ShowSignupsTaken(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64)
     room: str = _show_room()
-    ids: list[str] = Field(..., max_length=200)
+    ids: list[str] = Field(default_factory=list, max_length=200)
+    heard: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Sign-ups the host has learned were taken back by their singer",
+    )
 
 
 class ShowSignUp(BaseModel):
@@ -143,6 +148,13 @@ class ShowSignUp(BaseModel):
     singer: str = Field(..., max_length=TEXT_LIMITS["singer"])
     device: str = Field(..., min_length=8, max_length=64, description="The phone signing up")
     source: ShowSongSource
+
+
+class ShowGuestRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    song: str = Field(..., max_length=500, description="The song asked for, as the guest typed it")
+    singer: str = Field(default="", max_length=200, description="Who asked for it")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
 
 
 class ShowGuestSearch(BaseModel):

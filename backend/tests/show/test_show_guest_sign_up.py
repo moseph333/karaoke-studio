@@ -242,7 +242,9 @@ def test_a_sign_up_waits_for_the_host_and_does_not_touch_the_queue(client, guest
     signup = res.json()["signup"]
     assert (signup["singer"], signup["title"]) == ("Dana", "Dancing Queen")
     # The phone is told it is on its way, not that it is in the line
-    assert res.json()["line"]["pending"] == [{"singer": "Dana", "title": "Dancing Queen"}]
+    assert res.json()["line"]["pending"] == [
+        {"id": signup["id"], "singer": "Dana", "title": "Dancing Queen"}
+    ]
     assert res.json()["line"]["waiting"] == []
 
     night = _host_night(client)
@@ -273,7 +275,13 @@ def test_the_host_adds_it_to_the_queue_and_the_phone_sees_its_place(client, gues
     assert line["pending"] == []
     assert line["waiting"] == [
         {"singer": "Bo", "title": "Dancing Queen", "yours": False},
-        {"singer": "Dana", "title": "Dancing Queen", "yours": True},
+        {
+            "singer": "Dana",
+            "title": "Dancing Queen",
+            "yours": True,
+            "id": signup["id"],
+            "leaving": False,
+        },
     ]
     # Another phone sees the same line with nothing marked as its own
     theirs = guest.get(f"/api/show/line?device={OTHER_PHONE}").json()

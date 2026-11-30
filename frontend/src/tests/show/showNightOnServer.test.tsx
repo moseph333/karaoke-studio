@@ -1,7 +1,8 @@
 /**
  * The night on the server: the host screen saves its queue there, another computer finds
  * it, one screen is the host across devices, a venue whose connection drops carries on, and
- * guests' sign-ups reach the host, who adds them or turns them away.
+ * guests' sign-ups reach the host, who adds them or turns them away. A song its singer took
+ * back from their phone comes off the queue, and the host can put it back.
  */
 
 import React from 'react';
@@ -478,5 +479,134 @@ describe('sign-ups from phones', () => {
     expect(server.saves.some((save) => save.new_night === true)).toBe(true);
     // The venue's code is the same: it is on the slips
     expect(server.night.signup.code).toBe(code);
+  });
+});
+
+describe('a song its singer took back from their phone', () => {
+  const queued = (id: string, singer: string) => {
+    localStorage.setItem(
+      SHOW_QUEUE_STORAGE_KEY,
+      JSON.stringify([...loadQueue(), entry(id, singer)])
+    );
+  };
+  const loadQueue = (): ShowQueue =>
+    JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY) ?? '[]') as ShowQueue;
+  const open = async () => {
+    openHostScreen();
+    await hostScreen();
+    await pass(SAVE_DELAY_MS + 50);
+  };
+
+  it('comes off the queue, and the server is told once that is saved', async () => {
+    queued('g1', 'Dana');
+    queued('x', 'Bo');
+    await open();
+    expect(waitingSingers()).toEqual(['Dana', 'Bo']);
+
+    server.night.cancels = ['g1'];
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(waitingSingers()).toEqual(['Bo']);
+    expect(await screen.findByText('Dana took their song back')).toBeInTheDocument();
+    // Saved without them first: until then the guest's phone shows the song as leaving
+    await pass(SAVE_DELAY_MS + 50);
+    const saved = last(server.saves).queue as ShowQueue;
+    expect(saved.find((e) => e.id === 'g1')?.status).toBe('skipped');
+    expect(server.heard).toEqual([]);
+
+    await pass(HOST_BEAT_MS);
+
+    expect(server.heard).toEqual([['g1']]);
+    expect(server.night.cancels).toEqual([]);
+  });
+
+  it('can be undone by the host, who keeps the singer in the line', async () => {
+    queued('g1', 'Dana');
+    queued('x', 'Bo');
+    await open();
+    server.night.cancels = ['g1'];
+    await pass(HOST_BEAT_MS + 50);
+    expect(waitingSingers()).toEqual(['Bo']);
+
+    await user().click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(waitingSingers()).toEqual(['Dana', 'Bo']);
+    // The server naming it again, before it has been told, does not take them off again
+    await pass(HOST_BEAT_MS * 2 + SAVE_DELAY_MS);
+    expect(waitingSingers()).toEqual(['Dana', 'Bo']);
+    expect(server.heard).toEqual([['g1']]);
+  });
+
+  it('is named once, however long the server takes to hear', async () => {
+    queued('g1', 'Dana');
+    await open();
+    server.night.cancels = ['g1'];
+    await pass(HOST_BEAT_MS + 50);
+    await screen.findByText('Dana took their song back');
+
+    // The server is away: nothing is saved, so nothing is acknowledged
+    server.away = true;
+    await pass(HOST_BEAT_MS * 3);
+    server.away = false;
+    await pass(HOST_BEAT_MS * 2 + SAVE_DELAY_MS);
+
+    // The notice has run its time and was not put up again
+    expect(screen.queryByText('Dana took their song back')).not.toBeInTheDocument();
+    expect(waitingNames()).toHaveLength(0);
+    expect(server.heard).toEqual([['g1']]);
+  });
+
+  it('leaves the singer who is on stage, and one the host never had, alone', async () => {
+    localStorage.setItem(
+      SHOW_QUEUE_STORAGE_KEY,
+      JSON.stringify([entry('g1', 'Dana', 'done'), entry('x', 'Bo')])
+    );
+    await open();
+
+    server.night.cancels = ['g1', 'never-here'];
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(waitingSingers()).toEqual(['Bo']);
+    expect(screen.queryByText(/took their song back/)).not.toBeInTheDocument();
+    // Heard all the same, so the server stops naming them
+    await pass(HOST_BEAT_MS);
+    expect(server.heard).toEqual([['g1', 'never-here']]);
+  });
+
+  it('drops a sign-up that was waiting for the host from the list', async () => {
+    openHostScreen();
+    await hostScreen();
+    await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
+    await pass(SAVE_DELAY_MS + 50);
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+    expect(within(await screen.findByTestId('show-signups')).getByText('Dana')).toBeInTheDocument();
+
+    server.guestTakesBack(dana.id);
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(waitingNames()).toHaveLength(0);
+    expect(screen.queryByText(/took their song back/)).not.toBeInTheDocument();
+  });
+
+  it('takes off a sign-up the host added in the moment before hearing it was gone', async () => {
+    openHostScreen();
+    await hostScreen();
+    await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
+    await pass(SAVE_DELAY_MS + 50);
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+
+    // Taken back on the phone, and added here before the next heartbeat says so
+    server.guestTakesBack(dana.id);
+    await user().click(
+      screen.getByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+    expect(waitingSingers()).toEqual(['Dana']);
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(waitingNames()).toHaveLength(0);
+    expect(await screen.findByText('Dana took their song back')).toBeInTheDocument();
   });
 });
