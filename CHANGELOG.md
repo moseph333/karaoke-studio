@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.21.0](https://github.com/moseph333/karaoke-studio/compare/v2.20.0...v2.21.0) (2026-11-30)
+
+
+### Features
+
+* **auth:** sign out of the studio from the profile dialog ([2dfa066](https://github.com/moseph333/karaoke-studio/commit/2dfa066458029ccd34aa55b721cc2054b00c7ed3))
+* **intake:** a demo song that is ready at once ([a24f4a0](https://github.com/moseph333/karaoke-studio/commit/a24f4a0c8bce8d082b24ba03fed1d7f5d2b6ff15))
+* **intake:** say when a song is ready, wherever the studio is by then ([561b531](https://github.com/moseph333/karaoke-studio/commit/561b5314bf74612e8cd4d468f2e2002d04e512bf))
+* **library:** keep songs as favourites ([7710863](https://github.com/moseph333/karaoke-studio/commit/771086364b7bc6ac9d1830e27a574c22bb2ba7d6))
+* **show:** keep the night on the server, and take sign-ups from phones ([e8dd776](https://github.com/moseph333/karaoke-studio/commit/e8dd7762b466d802c8ce8bbb544a8c817eb44416))
+* **show:** rooms, so a second show leaves the venue's alone ([4871117](https://github.com/moseph333/karaoke-studio/commit/48711176385328e780ccc49ccf2ee04c3fe446e9))
+* **show:** sign up for a song from a phone, and slips that carry the code ([d48422b](https://github.com/moseph333/karaoke-studio/commit/d48422b87837cb7bbb97529579aa138fa5b55e8e))
+* **show:** the host screen saves the night to the server and takes sign-ups ([65c0e68](https://github.com/moseph333/karaoke-studio/commit/65c0e68e824c32d7dfc5331d5515c509be37fe0b))
+* **update:** leave an update for later while a karaoke night is on ([206b6c6](https://github.com/moseph333/karaoke-studio/commit/206b6c62bb52dfa755876564e92bb2101a12cf62))
+
+
+### Bug Fixes
+
+* **stage:** keep a backdrop that a request beside this one is sending ([ddd4577](https://github.com/moseph333/karaoke-studio/commit/ddd45775446affb942bf9683e22ccf6544b6fc83))
+
 ## [2.20.0](https://github.com/moseph333/karaoke-studio/compare/v2.19.0...v2.20.0) (2026-11-29)
 
 
