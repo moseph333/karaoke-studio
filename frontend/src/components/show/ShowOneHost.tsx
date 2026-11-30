@@ -7,6 +7,9 @@
 
 import React from 'react';
 import { Button } from '../ui';
+import { focusRing } from '../ui/variants';
+import { cn } from '../../utils/cn';
+import { newRoomName, roomUrl } from '../../utils/showRoom';
 
 export interface ShowOneHostProps {
   onTakeOver: () => void;
@@ -33,5 +36,23 @@ export const ShowOneHost: React.FC<ShowOneHostProps> = ({ onTakeOver, where = 't
     <Button variant="primary" size="lg" className="min-h-[44px]" onClick={onTakeOver}>
       Run the show here
     </Button>
+    {where === 'device' && (
+      // The way to run a show without touching the one that is on: somebody trying a song
+      // out at home while the venue is open
+      <p className="max-w-xl text-base text-theme-text-muted">
+        Not the same show?{' '}
+        <a
+          href={roomUrl(newRoomName(), window.location)}
+          data-testid="show-separate"
+          className={cn(
+            'inline-flex min-h-[44px] items-center font-semibold text-theme-text underline underline-offset-4 mouse:min-h-[32px]',
+            focusRing
+          )}
+        >
+          Run a separate show here
+        </a>
+        . It has a queue and a sign-up code of its own, and leaves the other one alone.
+      </p>
+    )}
   </main>
 );

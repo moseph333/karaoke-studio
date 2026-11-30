@@ -40,7 +40,7 @@ const SignUpCode: React.FC<{ join?: string }> = ({ join }) =>
       data-testid="stage-sign-up"
       className="absolute bottom-[4vh] right-[4vh] flex items-end gap-[2vh] text-right"
     >
-      <p className="max-w-[28vh] text-[2.4vh] font-semibold leading-tight text-theme-text">
+      <p className="max-w-[30vh] text-[2.8vh] font-semibold leading-tight text-theme-text">
         Scan to sign up from your phone
         <span className="mt-[0.6vh] block break-all text-[1.6vh] font-normal text-theme-text-muted">
           {joinUrlShown(join)}
@@ -49,7 +49,7 @@ const SignUpCode: React.FC<{ join?: string }> = ({ join }) =>
       <QrCode
         value={join}
         label="Scan to sign up from your phone"
-        className="h-[22vh] w-[22vh] shrink-0"
+        className="h-[30vh] w-[30vh] shrink-0"
       />
     </div>
   ) : null;

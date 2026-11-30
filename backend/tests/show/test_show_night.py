@@ -25,8 +25,8 @@ def _save(client, host: str, rev: int, queue: list[dict], **extra):
     return client.put("/api/show/night", json=body)
 
 
-def _stored() -> dict:
-    return json.loads(show_night.state_file().read_text(encoding="utf-8"))
+def _stored(room: str = "main") -> dict:
+    return json.loads(show_night.state_file().read_text(encoding="utf-8"))["rooms"][room]
 
 
 # --- The copy of the queue ----------------------------------------------------------------
@@ -198,3 +198,109 @@ def test_a_venues_show_sign_in_runs_the_night(monkeypatch):
     # Still nothing of the studio
     assert venue.delete("/api/project/song1").status_code == 403
     assert main_mod.projects == {}
+
+
+# --- Rooms: more than one show on a server ------------------------------------------------
+
+
+def test_a_second_show_has_a_room_of_its_own(client):
+    client.post("/api/show/host", json={"host": "bar"})
+    _save(client, "bar", 0, [_entry("a", "Dana")])
+
+    # Somebody trying a song out at home, while the venue is open
+    home = client.post("/api/show/host", json={"host": "laptop", "room": "home"}).json()
+    assert home["host_here"] is True
+    saved = _save(client, "laptop", 0, [_entry("z", "Zed")], room="home")
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["room"] == "home"
+
+    # Neither sees the other's night, and each has its host
+    venue = client.get("/api/show/night?host=bar").json()
+    assert ([e["singer"] for e in venue["queue"]], venue["host_here"]) == (["Dana"], True)
+    theirs = client.get("/api/show/night?host=laptop&room=home").json()
+    assert ([e["singer"] for e in theirs["queue"]], theirs["host_here"]) == (["Zed"], True)
+    assert client.post("/api/show/host", json={"host": "bar"}).json()["host_here"] is True
+    assert _stored("home")["queue"][0]["singer"] == "Zed"
+    assert _stored("main")["queue"][0]["singer"] == "Dana"
+
+
+def test_a_room_nobody_has_saved_is_not_kept(client):
+    client.get("/api/show/night?room=passing-by")
+    client.post("/api/show/host", json={"host": "x", "room": "passing-by"})
+
+    _save(client, "bar", 0, [])
+
+    assert list(json.loads(show_night.state_file().read_text())["rooms"]) == ["main"]
+
+
+@pytest.mark.parametrize("room", ["Home", "a room", "../etc", "x" * 33, ""])
+def test_a_room_has_a_plain_short_name(client, room):
+    assert _save(client, "bar", 0, [], room=room).status_code == 422
+    assert client.post("/api/show/host", json={"host": "bar", "room": room}).status_code == 422
+
+
+def test_each_rooms_code_leads_to_its_own_line(client):
+    def open_signup(room: str, title: str) -> str:
+        body = {
+            "host": room,
+            "rev": 0,
+            "room": room,
+            "title": title,
+            "queue": [_entry(room, f"Singer in {room}")],
+            "signup": {"open": True},
+        }
+        return client.put("/api/show/night", json=body).json()["signup"]["code"]
+
+    venue_code = open_signup("main", "Friday at the bar")
+    home_code = open_signup("home", "At home")
+    assert venue_code != home_code
+
+    phone = TestClient(app)
+    phone.headers["X-Join-Code"] = home_code
+    line = phone.get("/api/show/line").json()
+    assert (line["title"], line["waiting"][0]["singer"]) == ("At home", "Singer in home")
+
+    # A sign-up made with a room's code lands in that room and no other
+    video = {"kind": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Halo", "artist": "x"}
+    assert (
+        phone.post(
+            "/api/show/signups", json={"singer": "Guest", "device": "phone-0001", "source": video}
+        ).status_code
+        == 200
+    )
+    assert len(client.get("/api/show/night?room=home").json()["inbox"]) == 1
+    assert client.get("/api/show/night").json()["inbox"] == []
+
+
+def test_rooms_are_few_and_the_one_left_alone_longest_makes_way(client, monkeypatch):
+    monkeypatch.setattr(show_night, "MAX_ROOMS", 3)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    for room in ("main", "one", "two"):
+        clock[0] += 100
+        assert _save(client, f"host-{room}", 0, [], room=room).status_code == 200
+
+    # Their hosts have gone quiet: a fourth show takes the place of the oldest, never main's
+    clock[0] += 3600
+    assert _save(client, "host-three", 0, [], room="three").status_code == 200
+    assert sorted(json.loads(show_night.state_file().read_text())["rooms"]) == [
+        "main",
+        "three",
+        "two",
+    ]
+
+    # While every room has a host there is no room for another show
+    for room in ("two", "three"):
+        client.post("/api/show/host", json={"host": f"host-{room}", "room": room})
+    refused = _save(client, "host-four", 0, [], room="four")
+    assert refused.status_code == 409
+    assert "as many shows as it can" in refused.json()["detail"]
+
+
+def test_a_show_in_any_room_holds_an_update_back(client):
+    client.post("/api/show/host", json={"host": "bar"})
+    assert show_night.active() is False
+
+    client.post("/api/show/host", json={"host": "laptop", "room": "home", "playing": True})
+
+    assert show_night.active() is True

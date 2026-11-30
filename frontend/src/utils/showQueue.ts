@@ -6,7 +6,8 @@
  * ones `waiting` are sung in order; those `done` or `skipped` stay listed so a singer can go
  * again. The queue is kept in this browser (`localStorage`), so a reload or a closed tab
  * does not lose the night and a server that is away does not stop it; the host screen also
- * saves it to the server (`utils/showNight`), where another computer finds it.
+ * saves it to the server (`utils/showNight`), where another computer finds it. Each room
+ * (`utils/showRoom`) has a queue of its own here, as it has on the server.
  *
  * Singers take turns (`turnPlace`) unless the host turns that off: a song that joins the
  * line goes behind everybody still waiting for a turn and ahead of the songs of singers who
@@ -20,6 +21,7 @@
  */
 
 import type { StageBilling } from './stageLink';
+import { roomKey } from './showRoom';
 
 export const SHOW_QUEUE_STORAGE_KEY = 'karaoke_show_queue_v1';
 export const SHOW_TITLE_STORAGE_KEY = 'karaoke_show_title_v1';
@@ -285,7 +287,7 @@ export function restoreInterrupted(entries: ShowQueue): ShowQueue {
 /** The queue saved in this browser, picked up again (`restoreInterrupted`). */
 export function loadShowQueue(): ShowQueue {
   try {
-    const raw = window.localStorage.getItem(SHOW_QUEUE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(roomKey(SHOW_QUEUE_STORAGE_KEY));
     return restoreInterrupted(validShowQueue(raw ? JSON.parse(raw) : []));
   } catch {
     return [];
@@ -294,8 +296,8 @@ export function loadShowQueue(): ShowQueue {
 
 export function saveShowQueue(queue: ShowQueue): void {
   try {
-    window.localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(queue));
-    window.localStorage.setItem(SHOW_SAVED_AT_STORAGE_KEY, String(Date.now()));
+    window.localStorage.setItem(roomKey(SHOW_QUEUE_STORAGE_KEY), JSON.stringify(queue));
+    window.localStorage.setItem(roomKey(SHOW_SAVED_AT_STORAGE_KEY), String(Date.now()));
   } catch {
     // Storage is full or blocked: the queue lasts as long as the page does
   }
@@ -305,7 +307,7 @@ export function saveShowQueue(queue: ShowQueue): void {
  *  before it was) or cannot be read. */
 export function loadShowSavedAt(): number | null {
   try {
-    const saved = Number(window.localStorage.getItem(SHOW_SAVED_AT_STORAGE_KEY));
+    const saved = Number(window.localStorage.getItem(roomKey(SHOW_SAVED_AT_STORAGE_KEY)));
     return Number.isFinite(saved) && saved > 0 ? saved : null;
   } catch {
     return null;
@@ -319,7 +321,7 @@ export function isOldQueue(savedAt: number | null, now: number): boolean {
 
 export function loadShowTitle(): string {
   try {
-    return cleanShowTitle(window.localStorage.getItem(SHOW_TITLE_STORAGE_KEY) ?? '');
+    return cleanShowTitle(window.localStorage.getItem(roomKey(SHOW_TITLE_STORAGE_KEY)) ?? '');
   } catch {
     return DEFAULT_SHOW_TITLE;
   }
@@ -327,7 +329,7 @@ export function loadShowTitle(): string {
 
 export function saveShowTitle(title: string): void {
   try {
-    window.localStorage.setItem(SHOW_TITLE_STORAGE_KEY, cleanShowTitle(title));
+    window.localStorage.setItem(roomKey(SHOW_TITLE_STORAGE_KEY), cleanShowTitle(title));
   } catch {
     // As above
   }
@@ -336,7 +338,7 @@ export function saveShowTitle(title: string): void {
 /** Whether singers take turns. They do until the host says otherwise. */
 export function loadShowTurns(): boolean {
   try {
-    return window.localStorage.getItem(SHOW_TURNS_STORAGE_KEY) !== 'off';
+    return window.localStorage.getItem(roomKey(SHOW_TURNS_STORAGE_KEY)) !== 'off';
   } catch {
     return true;
   }
@@ -344,7 +346,7 @@ export function loadShowTurns(): boolean {
 
 export function saveShowTurns(turns: boolean): void {
   try {
-    window.localStorage.setItem(SHOW_TURNS_STORAGE_KEY, turns ? 'on' : 'off');
+    window.localStorage.setItem(roomKey(SHOW_TURNS_STORAGE_KEY), turns ? 'on' : 'off');
   } catch {
     // As above
   }

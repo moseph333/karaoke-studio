@@ -12,38 +12,18 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 
-export const JOIN_PARAM = 'join';
-/** Opens the printable sheet of sign-up slips for a code (`/?slips=CODE`). */
-export const SLIPS_PARAM = 'slips';
+export {
+  JOIN_PARAM,
+  SLIPS_PARAM,
+  joinCode,
+  joinUrl,
+  joinUrlShown,
+  slipsCode,
+  slipsUrl,
+} from './joinLink';
+
 export const JOIN_NAME_STORAGE_KEY = 'karaoke_join_name';
 export const JOIN_DEVICE_STORAGE_KEY = 'karaoke_join_device';
-const CODE = /^[A-Za-z0-9]{4,16}$/;
-
-/** The code in a guest's address, or null. */
-export function joinCode(search: string): string | null {
-  const code = new URLSearchParams(search).get(JOIN_PARAM)?.trim() ?? '';
-  return CODE.test(code) ? code.toUpperCase() : null;
-}
-
-/** The code a sheet of slips is asked for, or null. */
-export function slipsCode(search: string): string | null {
-  const code = new URLSearchParams(search).get(SLIPS_PARAM)?.trim() ?? '';
-  return CODE.test(code) ? code.toUpperCase() : null;
-}
-
-/** The address a guest opens to sign up: what the QR says. */
-export function joinUrl(code: string, location: Pick<Location, 'origin' | 'pathname'>): string {
-  return `${location.origin}${location.pathname}?${JOIN_PARAM}=${encodeURIComponent(code)}`;
-}
-
-/** The address as people read it: without the scheme. */
-export function joinUrlShown(url: string): string {
-  return url.replace(/^https?:\/\//, '');
-}
-
-export function slipsUrl(code: string, location: Pick<Location, 'origin' | 'pathname'>): string {
-  return `${location.origin}${location.pathname}?${SLIPS_PARAM}=${encodeURIComponent(code)}`;
-}
 
 let memoryDevice: string | null = null;
 
