@@ -1,0 +1,496 @@
+/**
+ * What a guest's phone opens from the venue's QR (`/?join=CODE`): signing up for a song.
+ *
+ * It stands in for the app, like a show's host screen does: there is no studio here and no
+ * sign-in, only the venue's code. The guest types their name, finds their song among the
+ * karaoke videos on YouTube or the songs the venue has made, and signs up. The sign-up goes
+ * to the host, who adds it to the line (where the venue uses tickets, when the singer hands
+ * theirs over); the page then shows the line and this phone's place in it, and keeps it up
+ * to date.
+ *
+ * The name is remembered on the phone for next time. The phone is told apart from others by
+ * a random name of its own, which says nothing about it or its owner.
+ */
+
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, Search } from 'lucide-react';
+import { Button, Field, Input, Tabs } from '../ui';
+import { Spinner } from '../ui/Spinner';
+import { formatTime, ordinal } from '../../utils/format';
+import {
+  JoinError,
+  joinDevice,
+  loadJoinName,
+  readLine,
+  readSongs,
+  saveJoinName,
+  searchVideos,
+  signUp,
+  type GuestSong,
+  type GuestVideo,
+  type ShowLine,
+} from '../../utils/showJoin';
+import type { ShowSource } from '../../utils/showQueue';
+
+/** How often the line is read again while the page is looked at. */
+export const LINE_POLL_MS = 6000;
+const NAME_MAX = 40;
+
+type SongTab = 'videos' | 'songs';
+const TABS: Array<{ id: SongTab; label: string }> = [
+  { id: 'videos', label: 'Karaoke videos' },
+  { id: 'songs', label: 'Songs made here' },
+];
+
+const NOT_IN_USE =
+  'Sign-up is not open with this code right now. When the host opens it, scan the code on the screen again.';
+
+export interface JoinAppProps {
+  code: string;
+}
+
+export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
+  const device = useMemo(joinDevice, []);
+  const [line, setLine] = useState<ShowLine | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [away, setAway] = useState(false);
+  const [name, setName] = useState(loadJoinName);
+  const [tab, setTab] = useState<SongTab>('videos');
+  const [words, setWords] = useState('');
+  const [videos, setVideos] = useState<GuestVideo[] | null>(null);
+  const [songs, setSongs] = useState<GuestSong[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ShowSource | null>(null);
+  const [sending, setSending] = useState(false);
+  // Shown until another song is looked for: the sign-up went through
+  const [signedUp, setSignedUp] = useState<string | null>(null);
+  const nameId = useId();
+  const wordsId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setLine(await readLine(code, device));
+      setEnded(false);
+      setAway(false);
+    } catch (err) {
+      if (err instanceof JoinError && err.ended) setEnded(true);
+      else setAway(true);
+    }
+  }, [code, device]);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, LINE_POLL_MS);
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refresh]);
+
+  const title = line?.title ?? 'Karaoke night';
+  useEffect(() => {
+    document.title = `Sign up · ${title}`;
+  }, [title]);
+
+  // The venue's own songs, read once the guest looks at them
+  useEffect(() => {
+    if (tab !== 'songs' || songs !== null) return;
+    let wanted = true;
+    readSongs(code).then(
+      (list) => wanted && setSongs(list),
+      () => wanted && setSongs([])
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [tab, songs, code]);
+
+  const search = async () => {
+    const typed = words.trim();
+    if (typed.length < 2 || searching) return;
+    setSearching(true);
+    setProblem(null);
+    try {
+      setVideos(await searchVideos(code, device, typed));
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const cleanName = name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+  const pick = (source: ShowSource) => {
+    setProblem(null);
+    setSignedUp(null);
+    if (!cleanName) {
+      setProblem('Type your name first, so the host can call you.');
+      nameRef.current?.focus();
+      return;
+    }
+    setPicked(source);
+  };
+
+  const send = async () => {
+    if (!picked || sending) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      saveJoinName(cleanName);
+      setLine(await signUp(code, device, cleanName, picked));
+      setSignedUp(picked.title);
+      setPicked(null);
+      setVideos(null);
+      setWords('');
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
+      if (err instanceof JoinError && err.ended) setEnded(true);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const mine = line ? line.waiting.filter((entry) => entry.yours).length + line.pending.length : 0;
+  const atLimit = line ? mine >= line.limit : false;
+  const typedSongs = words.trim().toLowerCase();
+  const shownSongs = (songs ?? []).filter(
+    (song) =>
+      !typedSongs ||
+      song.title.toLowerCase().includes(typedSongs) ||
+      song.artist.toLowerCase().includes(typedSongs)
+  );
+  const myPlace = line ? line.waiting.findIndex((entry) => entry.yours) : -1;
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
+      <header className="border-b-2 border-theme-border pb-4">
+        <p className="text-sm font-semibold text-theme-text-muted">Sign up to sing</p>
+        <h1 className="ks-display text-balance text-[44px] font-black leading-[0.9] text-theme-text">
+          {title}
+        </h1>
+      </header>
+
+      {ended ? (
+        <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
+          {NOT_IN_USE}
+        </p>
+      ) : (
+        <>
+          {away && (
+            <p role="status" className="text-sm font-semibold text-theme-warning">
+              Cannot reach the venue’s server. This page tries again by itself.
+            </p>
+          )}
+
+          {(signedUp || mine > 0) && line && (
+            <section
+              aria-labelledby="join-yours-heading"
+              data-testid="join-yours"
+              className="space-y-2 border-b-2 border-theme-border pb-5"
+            >
+              <h2 id="join-yours-heading" className="ks-display text-[28px] font-black">
+                {signedUp ? 'You are signed up' : 'Your songs'}
+              </h2>
+              {line.pending.length > 0 && (
+                <p className="text-lg text-theme-accent" data-testid="join-pending">
+                  {line.held
+                    ? 'Now tell the host. They add you to the line, and take your ticket if this venue uses them.'
+                    : 'On its way to the host. You will be in the line in a moment.'}
+                </p>
+              )}
+              {line.pending.map((entry, index) => (
+                <p key={`pending-${index}`} className="text-base text-theme-text">
+                  {entry.title}
+                  <span className="text-theme-text-muted"> · waiting for the host</span>
+                </p>
+              ))}
+              {myPlace >= 0 && (
+                <p className="text-lg text-theme-text" data-testid="join-place">
+                  {myPlace === 0 ? 'You are next.' : `You are ${ordinal(myPlace + 1)} in the line.`}
+                </p>
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="join-song-heading" className="space-y-4">
+            <h2 id="join-song-heading" className="ks-display text-[28px] font-black">
+              {mine > 0 ? 'Another song' : 'Your song'}
+            </h2>
+            {atLimit ? (
+              <p className="text-base text-theme-text-muted" data-testid="join-limit">
+                You have {line?.limit} songs waiting, which is as many as one phone can have. Sign
+                up for another once you have sung one.
+              </p>
+            ) : (
+              <>
+                <Field label="Your name" htmlFor={nameId}>
+                  <Input
+                    id={nameId}
+                    ref={nameRef}
+                    value={name}
+                    maxLength={NAME_MAX}
+                    autoComplete="given-name"
+                    placeholder="What the host calls you"
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </Field>
+
+                {picked ? (
+                  <div
+                    className="space-y-3 border-y-2 border-theme-border py-4"
+                    data-testid="join-picked"
+                  >
+                    <p className="text-sm text-theme-text-muted">You picked</p>
+                    <p className="ks-display text-[26px] leading-tight text-theme-text">
+                      {picked.title}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        className="min-h-[48px]"
+                        loading={sending}
+                        loadingLabel="Signing up"
+                        onClick={() => void send()}
+                      >
+                        Sign up as {cleanName}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="lg"
+                        className="min-h-[48px]"
+                        onClick={() => setPicked(null)}
+                      >
+                        Pick another
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Tabs
+                      items={TABS}
+                      value={tab}
+                      onChange={(next) => {
+                        setTab(next);
+                        setProblem(null);
+                      }}
+                      ariaLabel="Where the song comes from"
+                    />
+                    <form
+                      role="search"
+                      className="flex items-end gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (tab === 'videos') void search();
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <Field
+                          label={tab === 'videos' ? 'Song or artist' : 'Find in the venue’s songs'}
+                          htmlFor={wordsId}
+                        >
+                          <Input
+                            id={wordsId}
+                            value={words}
+                            autoComplete="off"
+                            enterKeyHint="search"
+                            placeholder={tab === 'videos' ? 'Dancing Queen' : 'Title or artist'}
+                            onChange={(e) => setWords(e.target.value)}
+                          />
+                        </Field>
+                      </div>
+                      {tab === 'videos' && (
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          className="min-h-[44px]"
+                          leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+                          loading={searching}
+                          loadingLabel="Searching"
+                          disabled={words.trim().length < 2}
+                        >
+                          Search
+                        </Button>
+                      )}
+                    </form>
+
+                    <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+                      {tab === 'videos' ? (
+                        videos === null ? (
+                          <p className="text-sm text-theme-text-muted">
+                            Search for the song and pick a karaoke video of it.
+                          </p>
+                        ) : videos.length === 0 ? (
+                          <p className="text-sm text-theme-text-muted">
+                            No karaoke video was found for that. Try the title alone, or ask the
+                            host.
+                          </p>
+                        ) : (
+                          <ul
+                            className="border-t border-theme-border-subtle"
+                            data-testid="join-videos"
+                          >
+                            {videos.map((video) => (
+                              <li
+                                key={video.id}
+                                className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
+                              >
+                                {video.thumbnail && (
+                                  <img
+                                    src={video.thumbnail}
+                                    alt=""
+                                    loading="lazy"
+                                    className="h-12 w-20 shrink-0 object-cover"
+                                  />
+                                )}
+                                <p className="min-w-0 flex-1">
+                                  <span className="block text-base leading-snug text-theme-text">
+                                    {video.title}
+                                  </span>
+                                  <span className="block truncate text-sm text-theme-text-muted">
+                                    {video.artist}
+                                    {video.duration ? ` · ${formatTime(video.duration)}` : ''}
+                                  </span>
+                                </p>
+                                <Button
+                                  variant="secondary"
+                                  className="min-h-[44px] shrink-0"
+                                  aria-label={`Pick the video ${video.title}`}
+                                  onClick={() =>
+                                    pick({
+                                      kind: 'youtube',
+                                      videoId: video.id,
+                                      title: video.title,
+                                      artist: video.artist,
+                                      duration: video.duration ?? null,
+                                      thumbnail: video.thumbnail ?? null,
+                                    })
+                                  }
+                                >
+                                  Pick
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        )
+                      ) : songs === null ? (
+                        <p className="flex items-center gap-2 text-sm text-theme-text-muted">
+                          <Spinner /> Reading the venue’s songs
+                        </p>
+                      ) : shownSongs.length === 0 ? (
+                        <p className="text-sm text-theme-text-muted">
+                          {songs.length === 0
+                            ? 'This venue has made no songs of its own yet. Look under Karaoke videos.'
+                            : 'None of the venue’s songs matches that. Look under Karaoke videos.'}
+                        </p>
+                      ) : (
+                        <ul
+                          className="border-t border-theme-border-subtle"
+                          data-testid="join-songs"
+                        >
+                          {shownSongs.map((song) => (
+                            <li
+                              key={song.id}
+                              className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
+                            >
+                              <p className="min-w-0 flex-1">
+                                <span className="block text-base leading-snug text-theme-text">
+                                  {song.title}
+                                </span>
+                                <span className="block truncate text-sm text-theme-text-muted">
+                                  {song.artist}
+                                  {song.duration ? ` · ${formatTime(song.duration)}` : ''}
+                                </span>
+                              </p>
+                              <Button
+                                variant="secondary"
+                                className="min-h-[44px] shrink-0"
+                                aria-label={`Pick the song ${song.title}`}
+                                onClick={() =>
+                                  pick({
+                                    kind: 'library',
+                                    projectId: song.id,
+                                    title: song.title,
+                                    artist: song.artist,
+                                    duration: song.duration ?? null,
+                                  })
+                                }
+                              >
+                                Pick
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+            {problem && (
+              <p role="alert" className="text-base text-theme-danger">
+                {problem}
+              </p>
+            )}
+          </section>
+
+          {line && (
+            <section aria-labelledby="join-line-heading" className="space-y-2">
+              <h2 id="join-line-heading" className="ks-display text-[28px] font-black">
+                The line
+              </h2>
+              {line.now && (
+                <p className="text-base text-theme-text" data-testid="join-now">
+                  <span className="text-theme-text-muted">Singing now: </span>
+                  <span className="font-semibold">{line.now.singer}</span>
+                  <span className="text-theme-text-muted"> · {line.now.title}</span>
+                </p>
+              )}
+              {line.waiting.length === 0 ? (
+                <p className="text-sm text-theme-text-muted">Nobody is waiting.</p>
+              ) : (
+                <ol className="border-t border-theme-border-subtle" data-testid="join-line">
+                  {line.waiting.map((entry, index) => (
+                    <li
+                      key={index}
+                      aria-current={entry.yours ? 'true' : undefined}
+                      className="flex items-baseline gap-3 border-b border-theme-border-subtle py-2"
+                    >
+                      <span className="ks-display w-8 shrink-0 text-[22px] tabular-nums text-theme-text-muted">
+                        {index + 1}
+                      </span>
+                      <p className="min-w-0 flex-1">
+                        <span
+                          className={
+                            entry.yours ? 'font-semibold text-theme-accent' : 'font-semibold'
+                          }
+                        >
+                          {entry.singer}
+                        </span>
+                        <span className="text-theme-text-muted"> · {entry.title}</span>
+                      </p>
+                      {entry.yours && (
+                        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-theme-accent">
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          You
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </main>
+  );
+};
