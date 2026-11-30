@@ -1,0 +1,281 @@
+/**
+ * The night on the server: the copy of a show's queue that outlasts this browser.
+ *
+ * The host screen still orders the queue and keeps it in this browser, so a night never
+ * depends on the server being reachable. It also saves the night to the server after every
+ * change (`saveNight`, on top of the revision it last saw) and reads it from there when it
+ * opens, so another computer finds the night. One screen is the host across devices: it says
+ * it is there every few seconds (`hostBeat`), which also brings the sign-ups guests left from
+ * their phones; a second screen is told the show is run elsewhere and can take it over.
+ *
+ * Every answer is read defensively: a server from before this, or one that cannot be
+ * reached, leaves the host screen working from its own copy as it always did.
+ */
+
+import { apiFetch, readApiError } from '../api';
+import { ConnectionError } from './connection';
+import {
+  cleanShowTitle,
+  restoreInterrupted,
+  validShowQueue,
+  type ShowQueue,
+  type ShowSource,
+} from './showQueue';
+
+export const SHOW_HOST_ID_STORAGE_KEY = 'karaoke_show_host_id';
+/** Which revision of the server's night this browser's queue is, and whether it has changes
+ *  the server has not taken yet. */
+export const SHOW_SYNC_STORAGE_KEY = 'karaoke_show_sync_v1';
+
+export interface ShowSignupSettings {
+  /** Guests can sign up from their phones. */
+  open: boolean;
+  /** Sign-ups join the queue by themselves, without the host adding each. */
+  auto: boolean;
+  /** The stage window shows the sign-up code between singers. */
+  on_stage: boolean;
+  /** The venue's code, in the QR; empty until sign-up has been opened once. */
+  code: string;
+}
+
+export const DEFAULT_SIGNUP: ShowSignupSettings = {
+  open: false,
+  auto: false,
+  on_stage: true,
+  code: '',
+};
+
+/** A guest's name and song, waiting for the host screen to collect it. */
+export interface ShowSignup {
+  id: string;
+  singer: string;
+  source: ShowSource;
+}
+
+export interface ShowNight {
+  rev: number;
+  title: string;
+  turns: boolean;
+  queue: ShowQueue;
+  /** When it was last saved, in seconds; 0 for a night nobody has saved. */
+  savedAt: number;
+  signup: ShowSignupSettings;
+  inbox: ShowSignup[];
+  /** Whether this screen is the host (or nobody is). */
+  hostHere: boolean;
+}
+
+/** What a heartbeat brings back. */
+export interface HostBeat {
+  hostHere: boolean;
+  rev: number | null;
+  signup: ShowSignupSettings | null;
+  inbox: ShowSignup[];
+}
+
+export type SaveResult =
+  | { ok: true; night: ShowNight | null }
+  /** `host`: another screen runs the show. `revision`: the save was made from an older
+   *  copy. `offline`: the server could not be reached. */
+  | { ok: false; reason: 'host' | 'revision' | 'offline' | 'error'; night: ShowNight | null };
+
+let memoryHostId: string | null = null;
+
+/** This browser's name as a host, the same in every tab: tabs are told apart by the tab
+ *  lock (`useShowHostLock`), devices by this. */
+export function showHostId(): string {
+  try {
+    const stored = localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY);
+    if (stored) return stored;
+  } catch {
+    // Falls through to a name for this page
+  }
+  if (!memoryHostId) {
+    memoryHostId = `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  }
+  try {
+    localStorage.setItem(SHOW_HOST_ID_STORAGE_KEY, memoryHostId);
+  } catch {
+    // Kept for this page
+  }
+  return memoryHostId;
+}
+
+export interface ShowSync {
+  rev: number;
+  dirty: boolean;
+}
+
+export function loadShowSync(): ShowSync | null {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(SHOW_SYNC_STORAGE_KEY) ?? 'null');
+    if (!stored || typeof stored !== 'object') return null;
+    const { rev, dirty } = stored as { rev?: unknown; dirty?: unknown };
+    return typeof rev === 'number' && Number.isFinite(rev) ? { rev, dirty: dirty === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveShowSync(sync: ShowSync): void {
+  try {
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify(sync));
+  } catch {
+    // The next opening then takes the server's copy, which is the safe side
+  }
+}
+
+function asSignupSettings(raw: unknown): ShowSignupSettings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  return {
+    open: value.open === true,
+    auto: value.auto === true,
+    on_stage: value.on_stage !== false,
+    code: typeof value.code === 'string' ? value.code : '',
+  };
+}
+
+function asSignups(raw: unknown): ShowSignup[] {
+  if (!Array.isArray(raw)) return [];
+  // A sign-up is a queue entry in waiting: the same checks apply
+  return validShowQueue(raw.map((item) => ({ ...(item as object), status: 'waiting' }))).map(
+    ({ id, singer, source }) => ({ id, singer, source })
+  );
+}
+
+/** A night as the server sent it, or null for an answer that is not one. */
+export function asShowNight(raw: unknown): ShowNight | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.rev !== 'number' || !Array.isArray(value.queue)) return null;
+  return {
+    rev: value.rev,
+    title: cleanShowTitle(typeof value.title === 'string' ? value.title : ''),
+    turns: value.turns !== false,
+    // A song that was on stage when its host went is waiting again, at the head of the line
+    queue: restoreInterrupted(validShowQueue(value.queue)),
+    savedAt: typeof value.saved_at === 'number' ? value.saved_at : 0,
+    signup: asSignupSettings(value.signup) ?? DEFAULT_SIGNUP,
+    inbox: asSignups(value.inbox),
+    hostHere: value.host_here !== false,
+  };
+}
+
+/** The night as the server has it, or null when it cannot be read. */
+export async function readNight(hostId: string): Promise<ShowNight | null> {
+  try {
+    const res = await apiFetch(`/api/show/night?host=${encodeURIComponent(hostId)}`);
+    if (!res.ok) return null;
+    return asShowNight(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+export interface NightToSave {
+  host: string;
+  rev: number;
+  title: string;
+  turns: boolean;
+  queue: ShowQueue;
+  signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>;
+  new_night?: boolean;
+  new_code?: boolean;
+}
+
+export async function saveNight(body: NightToSave): Promise<SaveResult> {
+  let res: Response;
+  try {
+    res = await apiFetch('/api/show/night', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    return { ok: false, reason: err instanceof ConnectionError ? 'offline' : 'error', night: null };
+  }
+  const data: unknown = await res.json().catch(() => null);
+  if (res.ok) return { ok: true, night: asShowNight(data) };
+  if (res.status === 409) {
+    const conflict = (data ?? {}) as { reason?: unknown; night?: unknown };
+    return {
+      ok: false,
+      reason: conflict.reason === 'host' ? 'host' : 'revision',
+      night: asShowNight(conflict.night),
+    };
+  }
+  // A proxy's answer for a server that is away counts as away
+  const away = res.status === 502 || res.status === 503 || res.status === 504;
+  return { ok: false, reason: away ? 'offline' : 'error', night: null };
+}
+
+/** Says this screen is there; `take` takes the show from the screen that has it. Null when
+ *  the server could not be asked. */
+export async function hostBeat(
+  hostId: string,
+  playing: boolean,
+  take = false
+): Promise<HostBeat | null> {
+  try {
+    const res = await apiFetch('/api/show/host', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host: hostId, playing, take }),
+    });
+    if (!res.ok) return null;
+    const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    return {
+      hostHere: data.host_here !== false,
+      rev: typeof data.rev === 'number' ? data.rev : null,
+      signup: asSignupSettings(data.signup),
+      inbox: asSignups(data.inbox),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Tells the server these sign-ups are dealt with. False when it could not be told. */
+export async function takeSignups(hostId: string, ids: string[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  try {
+    const res = await apiFetch('/api/show/signups/taken', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host: hostId, ids }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The reason a refused sign-in or a server error gave, for a toast. */
+export const readNightError = readApiError;
+
+/** What this browser holds of the night when the host screen opens. */
+export interface LocalNight {
+  queue: ShowQueue;
+  /** When it was last saved here, in milliseconds; null when nobody knows. */
+  savedAt: number | null;
+  sync: ShowSync | null;
+}
+
+/**
+ * Which copy of the night a host screen starts from: this browser's or the server's.
+ *
+ * This browser's when the server has none, or has the very revision this browser saved (its
+ * own copy may be ahead, with changes made while the server was away). The server's when
+ * another screen has saved since: this browser is behind. One exception: changes made here
+ * that the server never took, later than the server's last save, are a night that was run
+ * from here while the server was away, and that night is the room's.
+ */
+export function startsFromServer(server: ShowNight | null, local: LocalNight): boolean {
+  if (!server || server.rev === 0) return false;
+  if (local.sync && local.sync.rev === server.rev) return false;
+  if (local.queue.length === 0) return true;
+  const ranHereSince =
+    local.sync?.dirty === true && local.savedAt !== null && local.savedAt > server.savedAt * 1000;
+  return !ranHereSince;
+}

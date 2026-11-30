@@ -1,0 +1,443 @@
+/**
+ * The night on the server: the host screen saves its queue there, another computer finds
+ * it, one screen is the host across devices, a venue whose connection drops carries on, and
+ * guests' sign-ups reach the host, who adds them or turns them away.
+ */
+
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ShowApp } from '../../components/show/ShowApp';
+import { ToastProvider } from '../../hooks/useToast';
+import { HOST_BEAT_MS, SAVE_DELAY_MS } from '../../hooks/useShowSync';
+import { ELSEWHERE_POLL_MS } from '../../hooks/useShowNight';
+import { setAuthToken, setShowToken } from '../../api';
+import {
+  SHOW_QUEUE_STORAGE_KEY,
+  SHOW_SAVED_AT_STORAGE_KEY,
+  type ShowQueue,
+} from '../../utils/showQueue';
+import {
+  SHOW_HOST_ID_STORAGE_KEY,
+  SHOW_SYNC_STORAGE_KEY,
+  loadShowSync,
+  startsFromServer,
+  type ShowNight,
+} from '../../utils/showNight';
+import { installFakeLocks, removeFakeLocks } from '../helpers/fakeLocks';
+import { installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { VIDEO, installFakeShowServer, type FakeShowServer } from '../helpers/fakeShowServer';
+
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+const entry = (id: string, singer: string, status: ShowQueue[number]['status'] = 'waiting') => ({
+  id,
+  singer,
+  status,
+  source: VIDEO,
+});
+
+let server: FakeShowServer;
+
+beforeEach(() => {
+  installFakeLocks();
+  installFakeYouTube();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  server = installFakeShowServer((url) => {
+    if (url === '/api/auth/status') {
+      return json({ auth_required: false, authenticated: true, show: false });
+    }
+    if (url.startsWith('/api/show/videos/')) {
+      return json({ embeddable: true, status: 'none', progress: 0, url: null, downloads: true });
+    }
+    return undefined;
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  removeFakeLocks();
+  removeFakeYouTube();
+  setAuthToken(null);
+  setShowToken(null);
+});
+
+function openHostScreen() {
+  const view = render(
+    <ToastProvider>
+      <ShowApp />
+    </ToastProvider>
+  );
+  return { close: () => view.unmount() };
+}
+
+const hostScreen = () => screen.findByRole('heading', { name: 'Add a singer' });
+const waitingNames = () =>
+  within(screen.getByRole('region', { name: /^Queue/ }))
+    .queryAllByRole('listitem')
+    .map((row) => row.textContent ?? '');
+/** Who is waiting, in order, by the names these tests use. */
+const NAMES = ['Ana', 'Bo', 'Cy', 'Dana', 'Eli', 'Zed', 'New'];
+const waitingSingers = () =>
+  waitingNames().map((row) => NAMES.find((name) => row.includes(name)) ?? row);
+const last = <T,>(list: T[]): T => list[list.length - 1];
+const pass = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+async function addSinger(name: string) {
+  const typing = user();
+  await typing.type(screen.getByRole('textbox', { name: 'Singer' }), name);
+  await typing.click(screen.getByRole('tab', { name: 'Library' }));
+}
+
+describe('which copy of the night a host screen starts from', () => {
+  const night = (rev: number, savedAt = 1000): ShowNight => ({
+    rev,
+    title: 'Friday',
+    turns: true,
+    queue: [entry('a', 'Ana')],
+    savedAt,
+    signup: { open: false, auto: false, on_stage: true, code: '' },
+    inbox: [],
+    hostHere: true,
+  });
+  const here = (queue: ShowQueue, sync: { rev: number; dirty: boolean } | null, savedAt = 0) => ({
+    queue,
+    savedAt,
+    sync,
+  });
+
+  it('is this browser’s while the server has none or the same one', () => {
+    expect(startsFromServer(null, here([entry('a', 'Ana')], null))).toBe(false);
+    expect(startsFromServer(night(0), here([entry('a', 'Ana')], null))).toBe(false);
+    expect(startsFromServer(night(4), here([entry('a', 'Ana')], { rev: 4, dirty: true }))).toBe(
+      false
+    );
+  });
+
+  it('is the server’s once another screen has saved, or this browser has nothing', () => {
+    expect(startsFromServer(night(5), here([entry('a', 'Ana')], { rev: 4, dirty: false }))).toBe(
+      true
+    );
+    expect(startsFromServer(night(5), here([], null))).toBe(true);
+    expect(startsFromServer(night(5), here([entry('z', 'Zed')], null))).toBe(true);
+  });
+
+  it('is this browser’s when the night was run from here while the server was away', () => {
+    const ranHere = here([entry('a', 'Ana')], { rev: 3, dirty: true }, 2_000_000);
+
+    expect(startsFromServer(night(5, 1000), ranHere)).toBe(false);
+    // Unless the server's copy is the later one
+    expect(startsFromServer(night(5, 3000), ranHere)).toBe(true);
+  });
+});
+
+describe('the host screen and the server’s copy', () => {
+  it('saves the queue it has, and every change after, on top of the last', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    openHostScreen();
+    await hostScreen();
+
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(server.saves).toHaveLength(1);
+    expect(server.saves[0]).toMatchObject({ rev: 0, title: 'Karaoke night', turns: true });
+    expect((server.saves[0].queue as ShowQueue).map((e) => e.singer)).toEqual(['Ana']);
+    expect(loadShowSync()).toEqual({ rev: 1, dirty: false });
+
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(server.saves).toHaveLength(2);
+    expect(server.saves[1]).toMatchObject({ rev: 1, turns: false });
+    expect(server.night.rev).toBe(2);
+  });
+
+  it('opens on the night another computer left on the server', async () => {
+    server.night = {
+      ...server.night,
+      rev: 7,
+      title: 'Friday at the bar',
+      queue: [entry('a', 'Ana', 'done'), entry('b', 'Bo', 'playing'), entry('c', 'Cy')],
+      saved_at: Math.floor(Date.now() / 1000) - 60,
+    };
+    openHostScreen();
+    await hostScreen();
+
+    expect(screen.getByRole('textbox', { name: 'Name of the night' })).toHaveValue(
+      'Friday at the bar'
+    );
+    // The song that was on when that computer went is called again, ahead of who waited
+    expect(waitingSingers()).toEqual(['Bo', 'Cy']);
+    // Nothing is saved back: it is the server's own copy
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.saves).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY)!)).toHaveLength(3);
+  });
+
+  it('keeps this browser’s queue when it is the one the server has', async () => {
+    const mine = [entry('a', 'Ana'), entry('z', 'Zed')];
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(mine));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 3, dirty: false }));
+    server.night = { ...server.night, rev: 3, queue: mine, saved_at: 5 };
+    openHostScreen();
+    await hostScreen();
+
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(waitingNames()).toHaveLength(2);
+    expect(server.saves).toHaveLength(0);
+  });
+
+  it('says how old a night taken from the server is', async () => {
+    const lastWeek = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    server.night = {
+      ...server.night,
+      rev: 2,
+      queue: [entry('a', 'Ana')],
+      saved_at: Math.floor(lastWeek / 1000),
+    };
+    localStorage.setItem(SHOW_SAVED_AT_STORAGE_KEY, String(Date.now()));
+    openHostScreen();
+    await hostScreen();
+
+    expect(screen.getByTestId('show-old-queue')).toHaveTextContent(/This queue is from/);
+  });
+});
+
+describe('a venue whose connection drops', () => {
+  it('carries on from its own copy, and saves what changed when the server is back', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    openHostScreen();
+    await hostScreen();
+    await pass(SAVE_DELAY_MS + 50);
+    expect(server.saves).toHaveLength(1);
+
+    server.away = true;
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    // Not saved, and the browser knows it is ahead of the server
+    expect(server.saves).toHaveLength(1);
+    expect(loadShowSync()).toEqual({ rev: 1, dirty: true });
+    expect(screen.getByRole('heading', { name: 'Add a singer' })).toBeInTheDocument();
+
+    server.away = false;
+    await pass(HOST_BEAT_MS + 50);
+
+    await waitFor(() => expect(server.saves).toHaveLength(2));
+    expect(server.saves[1]).toMatchObject({ rev: 1, turns: false });
+    expect(loadShowSync()).toEqual({ rev: 2, dirty: false });
+  });
+
+  it('opens without the server at all', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).startsWith('/api/show/')) throw new TypeError('Failed to fetch');
+      return answer(input, init);
+    });
+    openHostScreen();
+
+    await hostScreen();
+
+    expect(waitingNames()).toHaveLength(1);
+    // Nothing about phone sign-ups is offered: there is no server copy to take them
+    expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+  });
+});
+
+describe('one host across devices', () => {
+  it('a second device is told the show is run elsewhere, and can take it', async () => {
+    server.savedElsewhere([entry('a', 'Ana'), entry('b', 'Bo')], 'Friday');
+    openHostScreen();
+
+    expect(
+      await screen.findByRole('heading', { name: 'The show is running on another screen' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add a singer' })).not.toBeInTheDocument();
+    expect(server.saves).toHaveLength(0);
+
+    await user().click(screen.getByRole('button', { name: 'Run the show here' }));
+
+    await hostScreen();
+    expect(server.beats.some((beat) => beat.take)).toBe(true);
+    expect(server.host).toBe(localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY));
+    // With the queue the other device had
+    expect(waitingNames()).toHaveLength(2);
+    expect(screen.getByRole('textbox', { name: 'Name of the night' })).toHaveValue('Friday');
+  });
+
+  it('the screen that was the host steps aside when another takes the show', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    openHostScreen();
+    await hostScreen();
+    await pass(SAVE_DELAY_MS + 50);
+
+    server.savedElsewhere([entry('a', 'Ana'), entry('n', 'New')]);
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(
+      await screen.findByRole('heading', { name: 'The show is running on another screen' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add a singer' })).not.toBeInTheDocument();
+  });
+
+  it('a screen that is waiting runs the show once the other one has gone', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    // The other device closed, and its hold on the show ran out
+    server.host = null;
+    await pass(ELSEWHERE_POLL_MS + 50);
+
+    await hostScreen();
+    expect(waitingNames()).toHaveLength(1);
+  });
+});
+
+describe('sign-ups from phones', () => {
+  const openSignUp = async () => {
+    openHostScreen();
+    await hostScreen();
+    await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
+    await pass(SAVE_DELAY_MS + 50);
+  };
+
+  it('opening sign-up shows the venue’s code as a QR and an address', async () => {
+    openHostScreen();
+    await hostScreen();
+    expect(screen.queryByTestId('show-signup-qr')).not.toBeInTheDocument();
+
+    await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    const code = server.night.signup.code;
+    expect(code).not.toBe('');
+    const address = `${window.location.origin}/?join=${code}`;
+    expect(await screen.findByTestId('show-signup-qr')).toHaveAttribute('data-qr-value', address);
+    expect(screen.getByTestId('show-signup-url')).toHaveTextContent(`/?join=${code}`);
+    expect(last(server.saves)).toMatchObject({ signup: { open: true, auto: false } });
+    expect(screen.getByRole('link', { name: 'Print slips with this code' })).toHaveAttribute(
+      'href',
+      `${window.location.origin}/?slips=${code}`
+    );
+  });
+
+  it('wait for the host, who adds a singer when handed their ticket', async () => {
+    await openSignUp();
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
+
+    await pass(HOST_BEAT_MS + 50);
+
+    const waiting = await screen.findByTestId('show-signups');
+    expect(within(waiting).getByText('Dana')).toBeInTheDocument();
+    expect(within(waiting).getByText('Eli')).toBeInTheDocument();
+    // Nobody is in the queue until the host says so
+    expect(waitingNames()).toHaveLength(0);
+
+    await user().click(
+      screen.getByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+
+    expect(waitingNames()).toHaveLength(1);
+    expect(waitingNames()[0]).toContain('Dana');
+    expect(within(screen.getByTestId('show-signups')).queryByText('Dana')).toBeNull();
+    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+    // The queue entry is the sign-up, by its id: the guest's phone finds its place by it
+    await pass(SAVE_DELAY_MS + 50);
+    expect((last(server.saves).queue as ShowQueue).map((e) => e.id)).toEqual([dana.id]);
+  });
+
+  it('can be turned away, which adds nobody', async () => {
+    await openSignUp();
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+
+    await user().click(
+      await screen.findByRole('button', { name: 'Turn away Dana: Dancing Queen' })
+    );
+
+    expect(waitingNames()).toHaveLength(0);
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+  });
+
+  it('join by themselves where the venue wants no ticket, by turns', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    await openSignUp();
+    await user().click(
+      screen.getByRole('switch', { name: /Add sign-ups to the queue by themselves/ })
+    );
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', VIDEO);
+
+    await pass(HOST_BEAT_MS + 50);
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(3));
+    expect(waitingSingers()).toEqual(['Ana', 'Dana', 'Eli']);
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    await waitFor(() => expect(server.night.inbox).toHaveLength(0));
+  });
+
+  it('are not shown twice when the server still lists one the host dealt with', async () => {
+    await openSignUp();
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+    await user().click(
+      await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+    // The acknowledgement did not get through: the server lists her again
+    server.night.inbox.push(dana);
+    server.taken.length = 0;
+
+    await pass(HOST_BEAT_MS + 50);
+
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(waitingNames()).toHaveLength(1);
+    // And the server is told again
+    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+  });
+
+  it('the TV shows the code between singers only while the host has that on', async () => {
+    await openSignUp();
+    await addSinger('Ana');
+
+    const onStage = screen.getByRole('switch', { name: 'Show the code on the TV between singers' });
+    expect(onStage).toBeChecked();
+
+    await user().click(onStage);
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(last(server.saves)).toMatchObject({ signup: { on_stage: false } });
+  });
+
+  it('a new night drops the sign-ups nobody collected', async () => {
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    // Tonight's queue: the screen does not offer a new night by itself
+    localStorage.setItem(SHOW_SAVED_AT_STORAGE_KEY, String(Date.now()));
+    await openSignUp();
+    server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+    await screen.findByTestId('show-signups');
+
+    const code = server.night.signup.code;
+    await user().click(screen.getByRole('button', { name: 'Start a new night' }));
+    await user().click(await screen.findByRole('button', { name: 'Clear the queue' }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    await waitFor(() => expect(server.night.inbox).toHaveLength(0));
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(server.saves.some((save) => save.new_night === true)).toBe(true);
+    // The venue's code is the same: it is on the slips
+    expect(server.night.signup.code).toBe(code);
+  });
+});

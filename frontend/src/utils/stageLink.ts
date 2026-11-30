@@ -76,10 +76,11 @@ export interface StageBilling {
 }
 
 export type StageScene =
-  /** Nobody is on: the night's name and who is coming up. */
-  | { kind: 'idle'; title: string; next: StageBilling[] }
+  /** Nobody is on: the night's name and who is coming up. `join` is the address guests
+   *  sign up at, drawn as a QR, while the host shows it on the TV. */
+  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string }
   /** A singer has been called and has not started. */
-  | { kind: 'upnext'; title: string; now: StageBilling; next: StageBilling[] }
+  | { kind: 'upnext'; title: string; now: StageBilling; next: StageBilling[]; join?: string }
   /** A song from the library: the stage the host's window sends (`state`, `transport`). */
   | { kind: 'lyrics' }
   /** A YouTube video in YouTube's own player. `play` tells one playing of it from the next.

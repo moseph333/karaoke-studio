@@ -5,7 +5,8 @@
  * the library or a karaoke video on YouTube. One entry at most is on stage (`playing`); the
  * ones `waiting` are sung in order; those `done` or `skipped` stay listed so a singer can go
  * again. The queue is kept in this browser (`localStorage`), so a reload or a closed tab
- * does not lose the night.
+ * does not lose the night and a server that is away does not stop it; the host screen also
+ * saves it to the server (`utils/showNight`), where another computer finds it.
  *
  * Singers take turns (`turnPlace`) unless the host turns that off: a song that joins the
  * line goes behind everybody still waiting for a turn and ahead of the songs of singers who
@@ -262,23 +263,30 @@ function isEntry(value: unknown): value is ShowEntry {
   );
 }
 
+/** The entries among whatever was stored or sent: anything else is dropped. */
+export function validShowQueue(saved: unknown): ShowQueue {
+  return Array.isArray(saved) ? saved.filter(isEntry) : [];
+}
+
 /**
- * The saved queue. An entry that was on stage when the page went is waiting again, at the
- * head of the line: the song stopped with the page.
+ * A queue as it is picked up again: an entry that was on stage when its page went is
+ * waiting again, at the head of the line. The song stopped with the page.
  */
+export function restoreInterrupted(entries: ShowQueue): ShowQueue {
+  const interrupted = entries.filter((e) => e.status === 'playing');
+  if (interrupted.length === 0) return entries;
+  const waiting = interrupted.map((e) => ({ ...e, status: 'waiting' as const }));
+  const rest = entries.filter((e) => e.status !== 'playing');
+  const firstWaiting = rest.findIndex((e) => e.status === 'waiting');
+  const at = firstWaiting < 0 ? rest.length : firstWaiting;
+  return [...rest.slice(0, at), ...waiting, ...rest.slice(at)];
+}
+
+/** The queue saved in this browser, picked up again (`restoreInterrupted`). */
 export function loadShowQueue(): ShowQueue {
   try {
     const raw = window.localStorage.getItem(SHOW_QUEUE_STORAGE_KEY);
-    const saved: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(saved)) return [];
-    const entries = saved.filter(isEntry);
-    const interrupted = entries.filter((e) => e.status === 'playing');
-    if (interrupted.length === 0) return entries;
-    const waiting = interrupted.map((e) => ({ ...e, status: 'waiting' as const }));
-    const rest = entries.filter((e) => e.status !== 'playing');
-    const firstWaiting = rest.findIndex((e) => e.status === 'waiting');
-    const at = firstWaiting < 0 ? rest.length : firstWaiting;
-    return [...rest.slice(0, at), ...waiting, ...rest.slice(at)];
+    return restoreInterrupted(validShowQueue(raw ? JSON.parse(raw) : []));
   } catch {
     return [];
   }

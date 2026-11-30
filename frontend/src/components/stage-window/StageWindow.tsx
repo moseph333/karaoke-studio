@@ -281,9 +281,11 @@ export const StageWindow: React.FC = () => {
       />
     );
   } else if (scene?.kind === 'upnext') {
-    content = <UpNextCard title={scene.title} now={scene.now} next={scene.next} />;
+    content = (
+      <UpNextCard title={scene.title} now={scene.now} next={scene.next} join={scene.join} />
+    );
   } else if (scene?.kind === 'idle') {
-    content = <ShowIdleCard title={scene.title} next={scene.next} />;
+    content = <ShowIdleCard title={scene.title} next={scene.next} join={scene.join} />;
   } else if (held && !scene) {
     content = <ShowIdleCard title={held} next={[]} />;
   } else if (state) {
