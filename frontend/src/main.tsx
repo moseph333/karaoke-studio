@@ -23,7 +23,7 @@ import { ToastProvider } from './hooks/useToast';
 import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';
-import { joinCode, slipsCode } from './utils/showJoin';
+import { joinCode, slipsCode } from './utils/joinLink';
 import { preloadDeferredScreens } from './deferredScreens';
 import './fonts.css';
 import './index.css';

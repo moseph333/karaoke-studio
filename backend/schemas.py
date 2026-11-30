@@ -46,6 +46,12 @@ class SongRequestCreate(BaseModel):
 # --- A show's night, kept on the server (services/show_night) ---------------------------
 
 SHOW_QUEUE_MAX = 500
+# A show's room: a server can run more than one show, each with a night of its own
+SHOW_ROOM = r"^[a-z0-9-]{1,32}$"
+
+
+def _show_room() -> Any:
+    return Field(default="main", pattern=SHOW_ROOM, description="The show's room")
 
 
 class ShowSongSource(BaseModel):
@@ -107,6 +113,7 @@ class ShowSignupSettings(BaseModel):
 class ShowNightSave(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64, description="The host screen saving")
+    room: str = _show_room()
     rev: int = Field(..., ge=0, description="The revision this save was made from")
     title: str = Field(default="", max_length=200)
     turns: bool = True
@@ -119,6 +126,7 @@ class ShowNightSave(BaseModel):
 class ShowHostBeat(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64)
+    room: str = _show_room()
     playing: bool = Field(default=False, description="A song is on stage now")
     take: bool = Field(default=False, description="Take the show from the screen that has it")
 
@@ -126,6 +134,7 @@ class ShowHostBeat(BaseModel):
 class ShowSignupsTaken(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64)
+    room: str = _show_room()
     ids: list[str] = Field(..., max_length=200)
 
 

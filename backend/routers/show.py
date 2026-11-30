@@ -145,23 +145,32 @@ HOST_ELSEWHERE_DETAIL = "The show is being run from another screen."
 STALE_NIGHT_DETAIL = "The queue was changed from another screen."
 
 
-def _night_conflict(reason: str, host: str) -> JSONResponse:
+ROOM = Query("main", pattern=show_night.ROOM_PATTERN, description="The show's room")
+NO_ROOM_DETAIL = (
+    "This server is running as many shows as it can. Close one that is not in use, "
+    "or run this one in the main room."
+)
+
+
+def _night_conflict(reason: str, host: str, room: str) -> JSONResponse:
     """409 with why (`reason`: `host` or `revision`) and the night as it is now, so the
     screen that was refused can show it without asking again."""
     detail = HOST_ELSEWHERE_DETAIL if reason == "host" else STALE_NIGHT_DETAIL
     return JSONResponse(
         status_code=409,
-        content={"detail": detail, "reason": reason, "night": show_night.snapshot(host)},
+        content={"detail": detail, "reason": reason, "night": show_night.snapshot(host, room)},
     )
 
 
 @router.get("/api/show/night", summary="The night as the host screen last saved it")
-def read_show_night(host: str = Query("", max_length=64, description="The screen asking")):
+def read_show_night(
+    host: str = Query("", max_length=64, description="The screen asking"), room: str = ROOM
+):
     """The queue, the night's name, whether singers take turns and the sign-up settings, with
     the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
     whether a host screen is there (`host_on`) and whether it is the one asking
     (`host_here`)."""
-    return show_night.snapshot(host or None)
+    return show_night.snapshot(host or None, room)
 
 
 @router.put("/api/show/night", summary="Save the night from the host screen")
@@ -180,11 +189,14 @@ def save_show_night(req: ShowNightSave):
             signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
             new_night=req.new_night,
             new_code=req.new_code,
+            room=req.room,
         )
     except show_night.NotHost:
-        return _night_conflict("host", req.host)
+        return _night_conflict("host", req.host, req.room)
     except show_night.StaleRevision:
-        return _night_conflict("revision", req.host)
+        return _night_conflict("revision", req.host, req.room)
+    except show_night.TooManyRooms as e:
+        raise HTTPException(status_code=409, detail=NO_ROOM_DETAIL) from e
     except OSError as e:
         logger.error(f"Could not save the show's night: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
@@ -196,7 +208,7 @@ def show_host(req: ShowHostBeat):
     saying so; `take` takes the show from the screen that has it. Answers whether this
     screen is the host (`host_here`), the night's revision, the sign-up settings and the
     sign-ups waiting to be collected (`inbox`)."""
-    return show_night.heartbeat(req.host, playing=req.playing, take=req.take)
+    return show_night.heartbeat(req.host, playing=req.playing, take=req.take, room=req.room)
 
 
 @router.post("/api/show/signups/taken", summary="Sign-ups the host has collected")
@@ -204,9 +216,11 @@ def take_show_signups(req: ShowSignupsTaken):
     """The host screen has put these sign-ups in its queue, or turned them away: they leave
     the inbox. Answers the `inbox` that is left. 409 when another screen runs the show."""
     try:
-        return {"inbox": show_night.take(req.host, req.ids)}
+        return {"inbox": show_night.take(req.host, req.ids, req.room)}
     except show_night.NotHost:
-        return _night_conflict("host", req.host)
+        return _night_conflict("host", req.host, req.room)
+    except show_night.TooManyRooms as e:
+        raise HTTPException(status_code=409, detail=NO_ROOM_DETAIL) from e
     except OSError as e:
         logger.error(f"Could not save the show's night: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
@@ -230,7 +244,8 @@ SIGNUPS_PER_PHONE = 6
 SIGNUPS_PER_ADDRESS = 60
 GUEST_RESULTS = 8
 
-guest = Depends(show_join.require_code)
+# A guest's routes: the code is checked, and says which show's room the request is for
+guest = Depends(show_join.guest_room)
 
 
 def _karaoke_query(words: str) -> str:
@@ -272,13 +287,15 @@ def _guest_source(source: ShowSongSource) -> dict:
     ).stored()
 
 
-@router.get("/api/show/line", summary="The line, as a guest sees it", dependencies=[guest])
-def show_line(device: str = Query("", max_length=64, description="The phone asking")):
+@router.get("/api/show/line", summary="The line, as a guest sees it")
+def show_line(
+    device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
+):
     """The night's name, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
     sign-ups the host has not collected yet (`pending`), and how many songs a phone may have
     waiting (`limit`). Needs the venue's code in `X-Join-Code`."""
-    return show_night.line(device)
+    return show_night.line(device, room)
 
 
 @router.get("/api/show/songs", summary="The venue's own songs, for a guest", dependencies=[guest])
@@ -333,8 +350,8 @@ def guest_search(req: ShowGuestSearch, request: Request):
     }
 
 
-@router.post("/api/show/signups", summary="Sign up for a song from a phone", dependencies=[guest])
-def guest_sign_up(req: ShowSignUp, request: Request):
+@router.post("/api/show/signups", summary="Sign up for a song from a phone")
+def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     """Leaves a guest's name and song for the host screen to collect; the host adds it to
     the queue. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
     it stands for this phone. 403 while sign-up is closed, 409 when this phone has its share
@@ -343,7 +360,7 @@ def guest_sign_up(req: ShowSignUp, request: Request):
     show_join.throttle(f"signup|address|{get_client_ip(request)}", SIGNUPS_PER_ADDRESS)
     source = _guest_source(req.source)
     try:
-        signup = show_night.sign_up(req.singer, source, req.device)
+        signup = show_night.sign_up(req.singer, source, req.device, room)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
     except show_night.SignUpClosed as e:
@@ -352,6 +369,8 @@ def guest_sign_up(req: ShowSignUp, request: Request):
         raise HTTPException(status_code=409, detail=TOO_MANY_DETAIL) from e
     except show_night.InboxFull as e:
         raise HTTPException(status_code=409, detail=INBOX_FULL_DETAIL) from e
+    except show_night.TooManyRooms as e:
+        raise HTTPException(status_code=409, detail=NO_ROOM_DETAIL) from e
     except OSError as e:
         logger.error(f"Could not save a sign-up: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
@@ -362,5 +381,5 @@ def guest_sign_up(req: ShowSignUp, request: Request):
             "singer": signup["singer"],
             "title": signup["source"]["title"],
         },
-        "line": show_night.line(req.device),
+        "line": show_night.line(req.device, room),
     }
