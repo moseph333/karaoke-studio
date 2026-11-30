@@ -15,7 +15,11 @@
 #    says so, unless an earlier call saw that commit's run failed or still going (kept in
 #    <data dir>/.update_ci_hold): then it stays until a result can be read again.
 #    --force does not skip this; UPDATE_REQUIRE_CI=0 does.
+#    While a karaoke night is on (the server's job report says "show": true) it stops
+#    here, before anything is built or paused, and leaves the update for a later run;
+#    --force goes ahead.
 # 3. Resets the checkout and builds the new image while the old container keeps serving.
+#    A night that began during the build stops it here too: the next run restarts.
 # 4. Writes <data dir>/.update_draining: the running server stops accepting new songs,
 #    uploads, renders and re-made stems (503), while editing and playback keep working.
 # 5. Waits until the server's <data dir>/.jobs_active says no job runs, the file goes stale
@@ -108,6 +112,18 @@ main() {
   # The commit the running container was built from. The checkout cannot say: it moves to
   # the new commit before the build, and stays there when the build or the restart fails
   DEPLOYED_FILE="$DATA_DIR/.update_deployed"
+
+  # Whether a karaoke night is on: the server writes "show": true into its job report while
+  # a host screen is playing songs, and for a while after the last one. A report the server
+  # has stopped rewriting says nothing about now.
+  show_is_on() {
+    [[ -f "$JOBS_FILE" ]] || return 1
+    local written now
+    written="$(stat -c %Y "$JOBS_FILE" 2>/dev/null || echo 0)"
+    now="$(date +%s)"
+    ((now - written <= STALE)) || return 1
+    grep -q '"show":[[:space:]]*true' "$JOBS_FILE"
+  }
 
   record_deployed() {
     { mkdir -p "$DATA_DIR" && printf '%s\n' "$1" >"$DEPLOYED_FILE.tmp" &&
@@ -366,6 +382,12 @@ main() {
     # A release tag created while CI ran (best effort: the commit is already here)
     git fetch --quiet --tags origin "$BRANCH" || true
   fi
+  # A karaoke night is on: a restart would stop the song in the room, so the update is left
+  # for a later run (this script runs again on its timer). --force goes ahead.
+  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+    log "A show is on; leaving the update to ${REMOTE:0:7} for a later run"
+    exit 0
+  fi
   log "Updating ${DEPLOYED:0:7} -> ${REMOTE:0:7}"
   # The commit that was checked, even if the branch moved on meanwhile
   git reset --hard --quiet "$REMOTE"
@@ -375,6 +397,13 @@ main() {
   keep_running_image
   log "Building the new image; the running container keeps serving"
   compose build
+
+  # The image took minutes to build, and a night may have begun meanwhile. Nothing has been
+  # paused yet: the next run finds the image built and restarts then
+  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+    log "A show began while the image was built; leaving the restart for a later run"
+    exit 0
+  fi
 
   mkdir -p "$DATA_DIR"
   STARTED="$(date +%s)"
