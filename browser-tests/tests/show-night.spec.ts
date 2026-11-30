@@ -1,0 +1,199 @@
+/**
+ * A night with more than one screen in it: the host screen keeps the night on the server,
+ * a guest signs up from a phone with the venue's code and nothing else, the host adds them
+ * when handed their ticket, the TV carries the code, and a second computer can take the
+ * show over or run a separate one. Each window is a browser of its own, as each device is.
+ */
+
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { LOCKED, PASSPHRASES } from './support/servers';
+import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+
+// A guest without the code, and a second host, are refused on purpose
+test.use({ baseURL: LOCKED.url, expectedProblems: /\b401\b|\b403\b|\b409\b/ });
+
+/** A device of its own: nothing of another browser's sign-in or storage. */
+async function device(browser: Browser, options: Parameters<Browser['newContext']>[0] = {}) {
+  return browser.newContext({ baseURL: LOCKED.url, ...options });
+}
+
+async function openHostScreen(context: BrowserContext, room: string, passphrase: string) {
+  const page = await context.newPage();
+  await page.goto(showAt(room));
+  const door = page.getByRole('dialog', { name: 'Run the show' });
+  await door.getByRole('textbox', { name: 'Passphrase' }).fill(passphrase);
+  await door.getByRole('button', { name: 'Open the host screen' }).click();
+  return page;
+}
+
+/** Opens sign-up on a host screen and answers the address in its QR. */
+async function openSignUp(host: Page): Promise<string> {
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  const code = host.getByTestId('show-signup-qr');
+  await expect(code).toBeVisible();
+  return (await code.getAttribute('data-qr-value')) as string;
+}
+
+async function signUpFromPhone(guest: Page, name: string, song: string): Promise<void> {
+  await guest.getByRole('textbox', { name: 'Your name' }).fill(name);
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('textbox', { name: 'Find in the venue’s songs' }).fill(song);
+  await guest.getByRole('button', { name: `Pick the song ${song}` }).click();
+  await guest.getByRole('button', { name: `Sign up as ${name}` }).click();
+}
+
+test('a guest signs up from a phone and the host adds them @everywhere', async ({ browser }) => {
+  const room = ownRoom();
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, room, PASSPHRASES.show);
+  await expect(host.getByRole('heading', { name: 'Add a singer' })).toBeVisible();
+  const address = await openSignUp(host);
+  expect(address).toMatch(/\/\?join=[A-Z0-9]{8}$/);
+
+  // The phone has no passphrase: only the address in the QR
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await expect(guest.getByTestId('join-pending')).toContainText('Now tell the host');
+  expect(await sidewaysOverflow(guest)).toBe(0);
+
+  // It waits for the host: nobody is in the queue until a ticket is handed over
+  const waiting = host.getByTestId('show-signups');
+  await expect(waiting).toContainText('Dana');
+  await expect(host.getByTestId('show-queue')).toBeHidden();
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
+  await expect(waiting).toBeHidden();
+
+  // The phone finds its place by itself
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('the code opens the line and a sign-up, and nothing of the studio', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const code = new URL(await openSignUp(host)).searchParams.get('join') as string;
+  const pocket = await device(browser);
+  const asGuest = { headers: { 'X-Join-Code': code } };
+
+  const status = async (method: 'get' | 'post' | 'put' | 'delete', path: string, data?: object) =>
+    (await pocket.request[method](path, { ...asGuest, data })).status();
+
+  expect(await status('get', '/api/show/line')).toBe(200);
+  expect(await status('get', '/api/show/songs')).toBe(200);
+  expect(await status('get', '/api/projects')).toBe(401);
+  expect(await status('get', '/api/project/demo')).toBe(401);
+  expect(await status('delete', '/api/project/demo')).toBe(401);
+  expect(await status('get', '/api/show/night')).toBe(401);
+  expect(await status('put', '/api/show/night', { host: 'x', rev: 0, queue: [] })).toBe(401);
+  expect(await status('post', '/api/show/host', { host: 'x', take: true })).toBe(401);
+  expect(await status('get', '/static/output/demo_master.wav')).toBe(401);
+  // And without the code, not even the line
+  expect((await pocket.request.get('/api/show/line')).status()).toBe(401);
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('closing sign-up shuts the phone out until it opens again', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser);
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
+
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(guest.getByTestId('join-ended')).toBeVisible({ timeout: 15_000 });
+
+  // The code is the same when it opens again: it is on the venue's slips
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(host.getByTestId('show-signup-qr')).toHaveAttribute('data-qr-value', address);
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible({ timeout: 15_000 });
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('the TV carries the sign-up code between singers', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+
+  const opening = host.waitForEvent('popup');
+  await host.getByRole('button', { name: 'Open stage window' }).click();
+  const tv = await opening;
+
+  const corner = tv.getByTestId('stage-sign-up');
+  await expect(corner).toContainText('Scan to sign up from your phone');
+  await expect(corner.locator('svg')).toHaveAttribute('data-qr-value', address);
+
+  // Switched off, the TV shows none
+  await host.getByRole('switch', { name: 'Show the code on the TV between singers' }).click();
+  await expect(corner).toBeHidden();
+
+  await bar.close();
+});
+
+test('another computer finds the night, and can take the show or run its own', async ({
+  browser,
+}) => {
+  const room = ownRoom();
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, room, PASSPHRASES.show);
+  await host.getByRole('textbox', { name: 'Singer' }).fill('Lee');
+  await host.getByRole('tab', { name: 'Library' }).click();
+  await host.getByRole('button', { name: 'Add the song Harbor Lights' }).click();
+  await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Lee');
+
+  // A second computer, signed in to the same show
+  const laptop = await device(browser);
+  const second = await openHostScreen(laptop, room, PASSPHRASES.studio);
+  await expect(
+    second.getByRole('heading', { name: 'The show is running on another screen' })
+  ).toBeVisible();
+  // It can run a show of its own instead, in a room nobody is in
+  await expect(second.getByRole('link', { name: 'Run a separate show here' })).toHaveAttribute(
+    'href',
+    /\?show=1&room=show-[a-z0-9]+$/
+  );
+
+  await second.getByRole('button', { name: 'Run the show here' }).click();
+
+  // The queue came with it, and the first screen steps aside
+  await expect(second.getByTestId('show-queue').getByRole('listitem')).toContainText('Lee');
+  await expect(
+    host.getByRole('heading', { name: 'The show is running on another screen' })
+  ).toBeVisible({ timeout: 15_000 });
+
+  await laptop.close();
+  await bar.close();
+});
+
+test('the sheet of slips carries the code on every slip', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+
+  const opening = host.waitForEvent('popup');
+  await host.getByRole('link', { name: 'Print slips with this code' }).click();
+  const sheet = await opening;
+
+  await expect(sheet.getByTestId('slip')).toHaveCount(8);
+  for (const slip of await sheet.getByTestId('slip').all()) {
+    await expect(slip.locator('svg')).toHaveAttribute('data-qr-value', address);
+  }
+  // Black on white, whatever the app's colours: it is paper
+  const paper = await sheet
+    .getByTestId('slips-sheet')
+    .evaluate((sheetBox) => getComputedStyle(sheetBox.parentElement as Element).backgroundColor);
+  expect(paper).toBe('rgb(255, 255, 255)');
+
+  await bar.close();
+});
