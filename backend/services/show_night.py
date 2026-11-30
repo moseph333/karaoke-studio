@@ -1,0 +1,454 @@
+"""The night a show is running: its queue, kept on the server.
+
+A karaoke night is run from one host screen (``/?show=1``), which orders the queue and plays
+the songs. That screen stays the one that decides: the server does not order singers or know
+how a song is going. What the server adds is a copy of the night that outlasts the browser,
+and a way in for people who are not the host:
+
+- **The night** (``<data dir>/show_night.json``): the queue, the night's name and whether
+  singers take turns, as the host screen last saved them, with a revision that goes up on
+  every save. Another computer opens the host screen and finds the night there.
+- **One host across devices.** The host screen says it is there every few seconds
+  (``heartbeat``). While one does, a second screen is told the show is run elsewhere and can
+  take it over; the first then learns it no longer is the host. A save is taken only from
+  the host, and only on top of the revision it was made from, so two screens never write
+  over each other. Who the host is lives in memory: a restart forgets it and the next
+  heartbeat says it again.
+- **Sign-ups from phones.** A guest does not change the queue. Their name and song go to an
+  inbox the host screen collects with its heartbeat, adds to the queue by its own rule
+  (singers take turns) and acknowledges (``take``). The host opens and closes sign-up; a
+  guest needs the night's code (``code_matches``), which is in the QR the host shows and is
+  replaced on a new night or when the host asks for a new one.
+- **Whether a show is on** (``active``), for an update that should not restart the server
+  under a song.
+
+One show per server: every host screen sees the same night.
+"""
+
+from __future__ import annotations
+
+import copy
+import hmac
+import json
+import logging
+import secrets
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from backend import config
+from backend.project_store import write_text_atomically
+from backend.services.show_requests import clean
+
+logger = logging.getLogger("karaoke_backend")
+
+STATE_FILE_NAME = "show_night.json"
+DEFAULT_TITLE = "Karaoke night"
+TITLE_MAX = 60
+SINGER_MAX = 40
+# A host that has not been heard from for this long is gone (its screen says it is there
+# every few seconds)
+HOST_FRESH_SEC = 15.0
+# A show counts as on while a song plays and for this long after the last one did: the
+# stretch between two singers, not a host screen left open overnight
+ACTIVE_AFTER_SONG_SEC = 20 * 60
+QUEUE_MAX = 500
+# Sign-ups the host has not collected yet. A host screen collects them within seconds, so
+# this many waiting means nobody is collecting
+INBOX_MAX = 100
+# How many songs one phone may have waiting at once, counting the ones already in the queue
+WAITING_PER_DEVICE = 3
+# Whose phone each collected sign-up came from, for the night: the latest this many
+TAKEN_KEPT = 500
+# The code in the QR: letters and digits that are not mistaken for each other when typed
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LENGTH = 8
+
+_lock = threading.RLock()
+# The night by the file it is kept in (tests give every case a data folder of its own)
+_nights: dict[str, dict[str, Any]] = {}
+# Who hosts each night, in memory only
+_hosts: dict[str, dict[str, Any]] = {}
+
+
+class NotHost(Exception):
+    """Another screen runs the show."""
+
+
+class StaleRevision(Exception):
+    """The save was made from a revision that is no longer the latest."""
+
+
+class SignUpClosed(Exception):
+    """The host is not taking sign-ups."""
+
+
+class InboxFull(Exception):
+    """Too many sign-ups are waiting to be collected."""
+
+
+class TooManyWaiting(Exception):
+    """This phone already has its share of songs waiting."""
+
+
+def state_file() -> Path:
+    return Path(config.DATA_DIR) / STATE_FILE_NAME
+
+
+def _new_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def _new_night_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def _empty() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "night": _new_night_id(),
+        "rev": 0,
+        "title": DEFAULT_TITLE,
+        "turns": True,
+        "queue": [],
+        "saved_at": 0,
+        "signup": {"open": False, "auto": True, "on_stage": True, "code": ""},
+        "inbox": [],
+        "taken": {},
+    }
+
+
+def _as_night(stored: Any) -> dict[str, Any]:
+    """What a stored file holds, as a night: anything missing or of the wrong kind is the
+    empty night's."""
+    night = _empty()
+    if not isinstance(stored, dict):
+        return night
+    if isinstance(stored.get("night"), str) and stored["night"]:
+        night["night"] = stored["night"]
+    rev = stored.get("rev")
+    if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0:
+        night["rev"] = rev
+    night["title"] = clean(stored.get("title"), TITLE_MAX) or DEFAULT_TITLE
+    if isinstance(stored.get("turns"), bool):
+        night["turns"] = stored["turns"]
+    if isinstance(stored.get("queue"), list):
+        night["queue"] = [e for e in stored["queue"] if _is_entry(e)][:QUEUE_MAX]
+    saved_at = stored.get("saved_at")
+    if isinstance(saved_at, int) and not isinstance(saved_at, bool):
+        night["saved_at"] = saved_at
+    signup = stored.get("signup")
+    if isinstance(signup, dict):
+        for key in ("open", "auto", "on_stage"):
+            if isinstance(signup.get(key), bool):
+                night["signup"][key] = signup[key]
+        if isinstance(signup.get("code"), str):
+            night["signup"]["code"] = signup["code"]
+    if isinstance(stored.get("inbox"), list):
+        night["inbox"] = [s for s in stored["inbox"] if _is_signup(s)][:INBOX_MAX]
+    if isinstance(stored.get("taken"), dict):
+        night["taken"] = {
+            str(entry): str(device) for entry, device in list(stored["taken"].items())[-TAKEN_KEPT:]
+        }
+    return night
+
+
+def _is_source(source: Any) -> bool:
+    if not isinstance(source, dict) or not isinstance(source.get("title"), str):
+        return False
+    if source.get("kind") == "library":
+        return isinstance(source.get("projectId"), str)
+    if source.get("kind") == "youtube":
+        return isinstance(source.get("videoId"), str)
+    return False
+
+
+def _is_entry(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("id"), str)
+        and isinstance(entry.get("singer"), str)
+        and entry.get("status") in ("waiting", "playing", "done", "skipped")
+        and _is_source(entry.get("source"))
+    )
+
+
+def _is_signup(signup: Any) -> bool:
+    return (
+        isinstance(signup, dict)
+        and isinstance(signup.get("id"), str)
+        and isinstance(signup.get("singer"), str)
+        and isinstance(signup.get("device"), str)
+        and _is_source(signup.get("source"))
+    )
+
+
+def _night() -> dict[str, Any]:
+    """The night as kept in memory, read from its file the first time. A file that cannot be
+    read starts an empty night: the host screen still has its own copy, and saves it."""
+    path = state_file()
+    key = str(path)
+    night = _nights.get(key)
+    if night is None:
+        try:
+            stored: Any = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            stored = None
+        except (OSError, ValueError) as e:
+            logger.warning(f"Could not read {path.name}, starting the night again: {e}")
+            stored = None
+        night = _as_night(stored)
+        _nights[key] = night
+    return night
+
+
+def _commit(night: dict[str, Any]) -> None:
+    """Writes the night and makes it the one in memory. Raises what the disk raised (OSError
+    on a full one), leaving both as they were."""
+    text = json.dumps(night, ensure_ascii=False, indent=1)
+    write_text_atomically(state_file(), text)
+    _nights[str(state_file())] = night
+
+
+def _host() -> dict[str, Any] | None:
+    """The host that is there now, or None when none has been heard from lately."""
+    host = _hosts.get(str(state_file()))
+    if host and time.time() - host["seen_at"] < HOST_FRESH_SEC:
+        return host
+    return None
+
+
+def _is_host(host_id: str) -> bool:
+    """Whether this screen may write the night: it is the host, or nobody is."""
+    host = _host()
+    return host is None or host["id"] == host_id
+
+
+def _touch(host_id: str, playing: bool | None = None) -> None:
+    key = str(state_file())
+    now = time.time()
+    previous = _hosts.get(key)
+    same = previous is not None and previous["id"] == host_id
+    host = {
+        "id": host_id,
+        "seen_at": now,
+        "playing": previous["playing"] if same and playing is None else bool(playing),
+        "sang_at": previous["sang_at"] if same else 0.0,
+    }
+    if host["playing"]:
+        host["sang_at"] = now
+    _hosts[key] = host
+
+
+def _public(night: dict[str, Any], host_id: str | None) -> dict[str, Any]:
+    host = _host()
+    return {
+        "night": night["night"],
+        "rev": night["rev"],
+        "title": night["title"],
+        "turns": night["turns"],
+        "queue": copy.deepcopy(night["queue"]),
+        "saved_at": night["saved_at"],
+        "signup": dict(night["signup"]),
+        "inbox": copy.deepcopy(night["inbox"]),
+        # Whether a host is there, and whether it is the one asking
+        "host_on": host is not None,
+        "host_here": host is None or host["id"] == host_id,
+    }
+
+
+def snapshot(host_id: str | None = None) -> dict[str, Any]:
+    """The night as a host screen reads it."""
+    with _lock:
+        return _public(_night(), host_id)
+
+
+def heartbeat(host_id: str, *, playing: bool = False, take: bool = False) -> dict[str, Any]:
+    """A host screen says it is there, and whether a song is on. It becomes the host when
+    nobody is, or when it takes the show (``take``) from the screen that has it. Answers
+    whether it is the host (``host_here``), the night's revision, and the sign-ups waiting
+    to be collected."""
+    with _lock:
+        if take or _is_host(host_id):
+            _touch(host_id, playing)
+        night = _night()
+        return {
+            "host_here": _is_host(host_id),
+            "night": night["night"],
+            "rev": night["rev"],
+            "signup": dict(night["signup"]),
+            "inbox": copy.deepcopy(night["inbox"]),
+        }
+
+
+def save(
+    host_id: str,
+    rev: int,
+    *,
+    title: str,
+    turns: bool,
+    queue: list[dict[str, Any]],
+    signup: dict[str, bool] | None = None,
+    new_night: bool = False,
+    new_code: bool = False,
+) -> dict[str, Any]:
+    """Saves the night as the host screen has it, on top of revision ``rev``.
+
+    Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
+    latest (the caller reads the night again), and OSError when the disk refuses the write.
+    ``new_night`` starts another night with it: sign-ups waiting are dropped and the code in
+    the QR is replaced, so last night's stops working. ``new_code`` only replaces the code."""
+    with _lock:
+        if not _is_host(host_id):
+            raise NotHost()
+        current = _night()
+        if rev != current["rev"]:
+            raise StaleRevision()
+        night = copy.deepcopy(current)
+        night["title"] = clean(title, TITLE_MAX) or DEFAULT_TITLE
+        night["turns"] = bool(turns)
+        night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
+        night["rev"] = current["rev"] + 1
+        night["saved_at"] = int(time.time())
+        if signup is not None:
+            for key in ("open", "auto", "on_stage"):
+                if isinstance(signup.get(key), bool):
+                    night["signup"][key] = signup[key]
+        if new_night:
+            night["night"] = _new_night_id()
+            night["inbox"] = []
+            night["taken"] = {}
+        if new_night or new_code or (night["signup"]["open"] and not night["signup"]["code"]):
+            # A code only while sign-up is open: a closed night has nothing to scan
+            night["signup"]["code"] = _new_code() if night["signup"]["open"] else ""
+        _commit(night)
+        _touch(host_id)
+        return _public(night, host_id)
+
+
+def take(host_id: str, ids: list[str]) -> list[dict[str, Any]]:
+    """The host has put these sign-ups in its queue (or turned them away): they leave the
+    inbox. Whose phone each came from is remembered for the night, so the phone can be shown
+    its place. Answers the inbox that is left. Raises NotHost and OSError as ``save`` does."""
+    with _lock:
+        if not _is_host(host_id):
+            raise NotHost()
+        current = _night()
+        wanted = set(ids)
+        gone = [s for s in current["inbox"] if s["id"] in wanted]
+        if not gone:
+            return copy.deepcopy(current["inbox"])
+        night = copy.deepcopy(current)
+        night["inbox"] = [s for s in night["inbox"] if s["id"] not in wanted]
+        taken = {**night["taken"], **{s["id"]: s["device"] for s in gone}}
+        night["taken"] = dict(list(taken.items())[-TAKEN_KEPT:])
+        _commit(night)
+        return copy.deepcopy(night["inbox"])
+
+
+# --- Guests -------------------------------------------------------------------------------
+
+
+def code_matches(candidate: str) -> bool:
+    """Whether this is the code of the night's QR. Never while sign-up is closed."""
+    with _lock:
+        signup = _night()["signup"]
+        code = signup["code"] if signup["open"] else ""
+    typed = (candidate or "").strip().upper()
+    if not code or not typed:
+        return False
+    return hmac.compare_digest(typed.encode("utf-8"), code.encode("utf-8"))
+
+
+def _waiting_of(night: dict[str, Any], device: str) -> int:
+    """How many songs this phone has waiting: not collected yet, or in the queue and not
+    sung."""
+    inbox = sum(1 for s in night["inbox"] if s["device"] == device)
+    theirs = {entry for entry, owner in night["taken"].items() if owner == device}
+    queued = sum(1 for e in night["queue"] if e["id"] in theirs and e["status"] == "waiting")
+    return inbox + queued
+
+
+def sign_up(singer: str, source: dict[str, Any], device: str) -> dict[str, Any]:
+    """A guest's name and song, left for the host screen to collect. Returns the sign-up.
+    Raises SignUpClosed, TooManyWaiting, InboxFull, ValueError for a name that is empty, and
+    OSError when the disk refuses the write."""
+    name = clean(singer, SINGER_MAX)
+    if not name:
+        raise ValueError("a sign-up needs a name")
+    with _lock:
+        current = _night()
+        if not current["signup"]["open"]:
+            raise SignUpClosed()
+        if _waiting_of(current, device) >= WAITING_PER_DEVICE:
+            raise TooManyWaiting()
+        if len(current["inbox"]) >= INBOX_MAX:
+            raise InboxFull()
+        signup = {
+            "id": f"g{uuid.uuid4().hex[:12]}",
+            "singer": name,
+            "source": source,
+            "device": device,
+            "at": int(time.time()),
+        }
+        night = copy.deepcopy(current)
+        night["inbox"].append(signup)
+        _commit(night)
+        return copy.deepcopy(signup)
+
+
+def line(device: str = "") -> dict[str, Any]:
+    """The night as a guest sees it: its name, who is on, who is waiting in order (names and
+    songs, with this phone's own marked), and this phone's sign-ups the host has not
+    collected yet."""
+    with _lock:
+        night = _night()
+        theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
+        on_stage = next((e for e in night["queue"] if e["status"] == "playing"), None)
+        return {
+            "title": night["title"],
+            "open": night["signup"]["open"],
+            "host_on": _host() is not None,
+            "now": (
+                {"singer": on_stage["singer"], "title": on_stage["source"]["title"]}
+                if on_stage
+                else None
+            ),
+            "waiting": [
+                {
+                    "singer": e["singer"],
+                    "title": e["source"]["title"],
+                    "yours": e["id"] in theirs,
+                }
+                for e in night["queue"]
+                if e["status"] == "waiting"
+            ],
+            "pending": [
+                {"singer": s["singer"], "title": s["source"]["title"]}
+                for s in night["inbox"]
+                if device and s["device"] == device
+            ],
+            "limit": WAITING_PER_DEVICE,
+        }
+
+
+# --- For the updater ----------------------------------------------------------------------
+
+
+def active() -> bool:
+    """Whether a show is on: a host screen is there and a song is playing, or one was within
+    the last twenty minutes."""
+    with _lock:
+        host = _host()
+        if host is None:
+            return False
+        return bool(host["playing"]) or time.time() - host["sang_at"] < ACTIVE_AFTER_SONG_SEC
+
+
+def forget_hosts() -> None:
+    """Forgets who hosts and what is in memory (tests start each case from the files)."""
+    with _lock:
+        _hosts.clear()
+        _nights.clear()
