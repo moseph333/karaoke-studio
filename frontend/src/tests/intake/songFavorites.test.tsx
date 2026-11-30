@@ -111,7 +111,10 @@ describe('favourites in the library', () => {
       { id: 'b', title: 'Harbor Lights', created_by: 'Sam' },
     ]);
     renderApp();
-    await screen.findByRole('tab', { name: 'Favorites 0 songs' });
+    // The rows, not the tabs: a tab is drawn with a count of 0 before the library has
+    // answered, and the heart is on a row
+    await screen.findByRole('button', { name: 'Favorite: Neon Skyline' });
+    expect(screen.getByRole('tab', { name: 'Favorites 0 songs' })).toBeInTheDocument();
     expect(heart('Neon Skyline')).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(heart('Neon Skyline'));
@@ -164,7 +167,10 @@ describe('favourites in the library', () => {
     const user = userEvent.setup();
     serve([{ id: 'a', title: 'Neon Skyline', created_by: 'Alex' }], { refuse: true });
     renderApp();
-    await screen.findByRole('tab', { name: 'Favorites 0 songs' });
+    // The rows, not the tabs: a tab is drawn with a count of 0 before the library has
+    // answered, and the heart is on a row
+    await screen.findByRole('button', { name: 'Favorite: Neon Skyline' });
+    expect(screen.getByRole('tab', { name: 'Favorites 0 songs' })).toBeInTheDocument();
 
     await user.click(heart('Neon Skyline'));
 
