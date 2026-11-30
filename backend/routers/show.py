@@ -1,17 +1,34 @@
 """Show API router: the YouTube karaoke videos a host screen queues for the stage window
-(see ``services/show_videos``) and the requests for songs the host could not find (see
-``services/show_requests``). The queue itself lives in the host's browser."""
+(see ``services/show_videos``), the requests for songs the host could not find (see
+``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
+the queue the host screen saves, which screen is the host, and the sign-ups guests leave
+from their phones with the venue's code (see ``show_join``)."""
 
 import logging
 import threading
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 
+from backend import show_join
+from backend.auth import get_client_ip
 from backend.background_jobs import run_job
-from backend.project_store import PROJECTS_LOCK, SAVE_FAILED_DETAIL, ensure_free_space
-from backend.schemas import SongRequestCreate
-from backend.services import show_requests, show_videos
+from backend.project_store import (
+    PROJECTS_LOCK,
+    SAVE_FAILED_DETAIL,
+    ensure_free_space,
+    find_project,
+)
+from backend.schemas import (
+    ShowGuestSearch,
+    ShowHostBeat,
+    ShowNightSave,
+    ShowSignUp,
+    ShowSignupsTaken,
+    ShowSongSource,
+    SongRequestCreate,
+)
+from backend.services import show_night, show_requests, show_videos
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
 
@@ -56,7 +73,9 @@ def fetch_show_video(video_id: str, bg_tasks: BackgroundTasks):
         raise HTTPException(status_code=409, detail=DOWNLOADS_OFF_DETAIL)
     if not show_videos.has_copy(vid):
         ensure_free_space()
-        ensure_not_draining()
+        # An update that is waiting for a night to end must not stop the night's own videos
+        if not show_night.active():
+            ensure_not_draining()
         if show_videos.claim_fetch(vid):
             with PROJECTS_LOCK:
                 main_mod.active_cancellations[f"{vid}{show_videos.CANCEL_SUFFIX}"] = (
@@ -118,3 +137,230 @@ def remove_song_request(request_id: str):
     if not removed:
         raise HTTPException(status_code=404, detail="That request is not on the list.")
     return {"requests": show_requests.listing()}
+
+
+# --- The night: the host screen's copy of the queue, and which screen is the host ----------
+
+HOST_ELSEWHERE_DETAIL = "The show is being run from another screen."
+STALE_NIGHT_DETAIL = "The queue was changed from another screen."
+
+
+def _night_conflict(reason: str, host: str) -> JSONResponse:
+    """409 with why (`reason`: `host` or `revision`) and the night as it is now, so the
+    screen that was refused can show it without asking again."""
+    detail = HOST_ELSEWHERE_DETAIL if reason == "host" else STALE_NIGHT_DETAIL
+    return JSONResponse(
+        status_code=409,
+        content={"detail": detail, "reason": reason, "night": show_night.snapshot(host)},
+    )
+
+
+@router.get("/api/show/night", summary="The night as the host screen last saved it")
+def read_show_night(host: str = Query("", max_length=64, description="The screen asking")):
+    """The queue, the night's name, whether singers take turns and the sign-up settings, with
+    the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
+    whether a host screen is there (`host_on`) and whether it is the one asking
+    (`host_here`)."""
+    return show_night.snapshot(host or None)
+
+
+@router.put("/api/show/night", summary="Save the night from the host screen")
+def save_show_night(req: ShowNightSave):
+    """Saves the queue, the night's name and its settings on top of revision `rev`, and
+    answers the night with its new revision. 409 with `reason: "host"` when another screen
+    runs the show and `reason: "revision"` when `rev` is not the latest, each with the night
+    as it is; 507 on a full disk."""
+    try:
+        return show_night.save(
+            req.host,
+            req.rev,
+            title=req.title,
+            turns=req.turns,
+            queue=[entry.stored() for entry in req.queue],
+            signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
+            new_night=req.new_night,
+            new_code=req.new_code,
+        )
+    except show_night.NotHost:
+        return _night_conflict("host", req.host)
+    except show_night.StaleRevision:
+        return _night_conflict("revision", req.host)
+    except OSError as e:
+        logger.error(f"Could not save the show's night: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+
+
+@router.post("/api/show/host", summary="A host screen says it is there")
+def show_host(req: ShowHostBeat):
+    """Sent every few seconds by the screen that runs the show. It is the host while it keeps
+    saying so; `take` takes the show from the screen that has it. Answers whether this
+    screen is the host (`host_here`), the night's revision, the sign-up settings and the
+    sign-ups waiting to be collected (`inbox`)."""
+    return show_night.heartbeat(req.host, playing=req.playing, take=req.take)
+
+
+@router.post("/api/show/signups/taken", summary="Sign-ups the host has collected")
+def take_show_signups(req: ShowSignupsTaken):
+    """The host screen has put these sign-ups in its queue, or turned them away: they leave
+    the inbox. Answers the `inbox` that is left. 409 when another screen runs the show."""
+    try:
+        return {"inbox": show_night.take(req.host, req.ids)}
+    except show_night.NotHost:
+        return _night_conflict("host", req.host)
+    except OSError as e:
+        logger.error(f"Could not save the show's night: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+
+
+# --- Guests: signing up from a phone with the venue's code ----------------------------------
+
+CLOSED_DETAIL = "Sign-up is closed at the moment. Ask the host."
+TOO_MANY_DETAIL = (
+    f"You have {show_night.WAITING_PER_DEVICE} songs waiting already. "
+    "Sign up for another once you have sung one."
+)
+INBOX_FULL_DETAIL = "A lot of sign-ups are waiting for the host. Try again in a few minutes."
+NO_NAME_DETAIL = "Type your name."
+SONG_GONE_DETAIL = "That song is not here any more. Pick another."
+SEARCH_FAILED_DETAIL = "The search did not answer. Try again in a moment."
+YOUTUBE_THUMBNAIL = "https://i.ytimg.com/"
+SEARCHES_PER_PHONE = 12
+SEARCHES_PER_ADDRESS = 90
+SIGNUPS_PER_PHONE = 6
+SIGNUPS_PER_ADDRESS = 60
+GUEST_RESULTS = 8
+
+guest = Depends(show_join.require_code)
+
+
+def _karaoke_query(words: str) -> str:
+    return words if "karaoke" in words.lower() else f"{words} karaoke"
+
+
+def _guest_source(source: ShowSongSource) -> dict:
+    """The song a guest picked, as a queue entry holds it. A library song is read from the
+    library, not from what the phone sent; a video keeps the phone's title, cleaned, and a
+    picture only when it is YouTube's own."""
+    if source.kind == "library":
+        proj = find_project(source.project_id or "")
+        if not proj or proj.get("status") != "ready":
+            raise HTTPException(status_code=404, detail=SONG_GONE_DETAIL)
+        return ShowSongSource(
+            kind="library",
+            projectId=str(proj.get("id") or source.project_id),
+            title=str(proj.get("title") or "Song")[:300],
+            artist=str(proj.get("artist") or "")[:300],
+            duration=proj.get("duration")
+            if isinstance(proj.get("duration"), int | float)
+            else None,
+            thumbnail=proj.get("thumbnail_url")
+            if isinstance(proj.get("thumbnail_url"), str)
+            else None,
+        ).stored()
+    video_id = _video_id(source.video_id or "")
+    title = show_requests.clean(source.title, 300)
+    if not title:
+        raise HTTPException(status_code=422, detail="That video has no title.")
+    picture = source.thumbnail if (source.thumbnail or "").startswith(YOUTUBE_THUMBNAIL) else None
+    return ShowSongSource(
+        kind="youtube",
+        videoId=video_id,
+        title=title,
+        artist=show_requests.clean(source.artist, 300),
+        duration=source.duration,
+        thumbnail=picture,
+    ).stored()
+
+
+@router.get("/api/show/line", summary="The line, as a guest sees it", dependencies=[guest])
+def show_line(device: str = Query("", max_length=64, description="The phone asking")):
+    """The night's name, whether sign-up is `open`, who is on (`now`), who is `waiting` in
+    order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
+    sign-ups the host has not collected yet (`pending`), and how many songs a phone may have
+    waiting (`limit`). Needs the venue's code in `X-Join-Code`."""
+    return show_night.line(device)
+
+
+@router.get("/api/show/songs", summary="The venue's own songs, for a guest", dependencies=[guest])
+def show_songs():
+    """The finished songs of the library: `id`, `title`, `artist` and `duration` of each, by
+    title. Nothing else of a song, and nothing about who made it."""
+    import backend.main as main_mod
+
+    with PROJECTS_LOCK:
+        songs = [
+            {
+                "id": str(proj.get("id") or key),
+                "title": str(proj.get("title") or "Song"),
+                "artist": str(proj.get("artist") or ""),
+                "duration": proj.get("duration"),
+            }
+            for key, proj in main_mod.projects.items()
+            if proj.get("status") == "ready"
+        ]
+    return {"songs": sorted(songs, key=lambda song: (song["title"].casefold(), song["id"]))}
+
+
+@router.post("/api/show/search", summary="Karaoke videos for a guest", dependencies=[guest])
+def guest_search(req: ShowGuestSearch, request: Request):
+    """Karaoke videos on YouTube for the typed song ("karaoke" is added to the words), as the
+    host screen finds them: `results`, each an `id`, `title`, `artist` (the channel),
+    `duration` and `thumbnail`. A phone and an address may each search only so often."""
+    import backend.main as main_mod
+
+    words = show_requests.clean(req.query, 120)
+    if len(words) < 2:
+        raise HTTPException(status_code=422, detail="Type the song to look for.")
+    show_join.throttle(f"search|phone|{req.device}", SEARCHES_PER_PHONE)
+    show_join.throttle(f"search|address|{get_client_ip(request)}", SEARCHES_PER_ADDRESS)
+    try:
+        found = main_mod.downloader.search_tracks(_karaoke_query(words), limit=GUEST_RESULTS)
+    except Exception as e:
+        logger.exception("A guest's search failed")
+        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
+    return {
+        "results": [
+            {
+                "id": str(video["id"]),
+                "title": str(video.get("title") or ""),
+                "artist": str(video.get("artist") or ""),
+                "duration": video.get("duration"),
+                "thumbnail": video.get("thumbnail"),
+            }
+            for video in found or []
+            if video.get("id") and video.get("title")
+        ]
+    }
+
+
+@router.post("/api/show/signups", summary="Sign up for a song from a phone", dependencies=[guest])
+def guest_sign_up(req: ShowSignUp, request: Request):
+    """Leaves a guest's name and song for the host screen to collect; the host adds it to
+    the queue. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
+    it stands for this phone. 403 while sign-up is closed, 409 when this phone has its share
+    of songs waiting or too many sign-ups wait for the host, 404 for a song that is gone."""
+    show_join.throttle(f"signup|phone|{req.device}", SIGNUPS_PER_PHONE)
+    show_join.throttle(f"signup|address|{get_client_ip(request)}", SIGNUPS_PER_ADDRESS)
+    source = _guest_source(req.source)
+    try:
+        signup = show_night.sign_up(req.singer, source, req.device)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
+    except show_night.SignUpClosed as e:
+        raise HTTPException(status_code=403, detail=CLOSED_DETAIL) from e
+    except show_night.TooManyWaiting as e:
+        raise HTTPException(status_code=409, detail=TOO_MANY_DETAIL) from e
+    except show_night.InboxFull as e:
+        raise HTTPException(status_code=409, detail=INBOX_FULL_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save a sign-up: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    logger.info(f"A guest signed up: {signup['singer']} for {signup['source']['title']}")
+    return {
+        "signup": {
+            "id": signup["id"],
+            "singer": signup["singer"],
+            "title": signup["source"]["title"],
+        },
+        "line": show_night.line(req.device),
+    }

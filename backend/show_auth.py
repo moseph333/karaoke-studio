@@ -58,6 +58,10 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_POST, re.compile(r"/api/show/videos/[^/]+/fetch")),
     # The songs it could not find: it reads the list and adds to it, and removes nothing
     (_READ | _POST, re.compile(r"/api/show/requests")),
+    # The night itself: the queue it runs, that it is the host, the sign-ups it collects
+    (_READ | frozenset({"PUT"}), re.compile(r"/api/show/night")),
+    (_POST, re.compile(r"/api/show/host")),
+    (_POST, re.compile(r"/api/show/signups/taken")),
 )
 
 

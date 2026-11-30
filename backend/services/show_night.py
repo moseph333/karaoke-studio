@@ -15,10 +15,13 @@ and a way in for people who are not the host:
   over each other. Who the host is lives in memory: a restart forgets it and the next
   heartbeat says it again.
 - **Sign-ups from phones.** A guest does not change the queue. Their name and song go to an
-  inbox the host screen collects with its heartbeat, adds to the queue by its own rule
-  (singers take turns) and acknowledges (``take``). The host opens and closes sign-up; a
-  guest needs the night's code (``code_matches``), which is in the QR the host shows and is
-  replaced on a new night or when the host asks for a new one.
+  inbox the host screen collects with its heartbeat. The host adds each to the queue by its
+  own rule (singers take turns), by hand once the singer has handed over their ticket, or
+  by itself where the venue wants no ticket (``signup.auto``), and acknowledges it
+  (``take``). The host opens and closes sign-up; a guest needs the venue's code
+  (``code_matches``), which is in the QR the host shows. The code stays the same from night
+  to night, so it can be printed on the venue's paper slips and photocopied; the host asks
+  for a new one when the old one has got about.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
 
@@ -114,7 +117,9 @@ def _empty() -> dict[str, Any]:
         "turns": True,
         "queue": [],
         "saved_at": 0,
-        "signup": {"open": False, "auto": True, "on_stage": True, "code": ""},
+        # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
+        # over) unless the venue lets them straight in; the code is made when first needed
+        "signup": {"open": False, "auto": False, "on_stage": True, "code": ""},
         "inbox": [],
         "taken": {},
     }
@@ -298,8 +303,8 @@ def save(
 
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
     latest (the caller reads the night again), and OSError when the disk refuses the write.
-    ``new_night`` starts another night with it: sign-ups waiting are dropped and the code in
-    the QR is replaced, so last night's stops working. ``new_code`` only replaces the code."""
+    ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
+    replaces the code in the QR, so slips and screens showing the old one stop working."""
     with _lock:
         if not _is_host(host_id):
             raise NotHost()
@@ -320,9 +325,8 @@ def save(
             night["night"] = _new_night_id()
             night["inbox"] = []
             night["taken"] = {}
-        if new_night or new_code or (night["signup"]["open"] and not night["signup"]["code"]):
-            # A code only while sign-up is open: a closed night has nothing to scan
-            night["signup"]["code"] = _new_code() if night["signup"]["open"] else ""
+        if new_code or (night["signup"]["open"] and not night["signup"]["code"]):
+            night["signup"]["code"] = _new_code()
         _commit(night)
         _touch(host_id)
         return _public(night, host_id)
@@ -352,7 +356,8 @@ def take(host_id: str, ids: list[str]) -> list[dict[str, Any]]:
 
 
 def code_matches(candidate: str) -> bool:
-    """Whether this is the code of the night's QR. Never while sign-up is closed."""
+    """Whether this is the code in the venue's QR. Never while sign-up is closed: the code
+    is the same every week, and between nights it opens nothing."""
     with _lock:
         signup = _night()["signup"]
         code = signup["code"] if signup["open"] else ""
