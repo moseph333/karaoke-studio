@@ -157,6 +157,48 @@ def test_a_new_thumbnail_replaces_the_cached_still(client, art_project, ffmpeg_r
     assert client.get(f"/api/project/{pid}/backdrop", headers=held).status_code == 200
 
 
+def test_a_still_a_request_beside_this_one_just_made_is_left_for_it_to_send(
+    client, art_project, monkeypatch
+):
+    """Two first requests for one backdrop render it at once. The one that finishes second
+    used to clear the first one's WebP away as "stale" and make it again, cutting off the
+    response that was sending it."""
+    during_render: list = []
+
+    def run(cmd, *args, **kwargs):
+        Path(cmd[-1]).write_bytes(STILL)
+        for step in during_render:
+            step()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(vr.subprocess, "run", run)
+    url = f"/api/project/{art_project['id']}/backdrop"
+    assert client.get(url).status_code == 200
+    [name] = _backdrops()
+    target = main_mod.OUTPUT_DIR / name
+    picture = target.read_bytes()
+    target.unlink()
+
+    # Asked for again with nothing kept. While FFmpeg draws the still, the request beside
+    # this one finishes: its WebP is there, and it is being sent
+    during_render.append(lambda: target.write_bytes(picture))
+    removed: list[str] = []
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        removed.append(self.name)
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    res = client.get(url)
+
+    assert res.status_code == 200
+    assert res.content == picture
+    assert name not in removed
+    assert _backdrops() == [name]
+
+
 def test_songs_without_cover_art_and_bad_requests(client, art_project, ffmpeg_runs):
     pid = art_project["id"]
     assert client.get(f"/api/project/{pid}/backdrop", params={"aspect": "4:3"}).status_code == 422

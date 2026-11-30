@@ -1008,10 +1008,12 @@ def get_project_backdrop(
             scratch.unlink(missing_ok=True)
             logger.warning(f"Could not prepare the backdrop for {project_id}: {exc}")
             raise HTTPException(status_code=500, detail="Could not prepare the cover art") from exc
-        # Stills made for an earlier thumbnail are never served again (another request's
-        # unfinished scratch file is left alone)
+        # Stills made for an earlier thumbnail are never served again. Another request's
+        # unfinished scratch file is left alone, and so is this still's own WebP: a request
+        # beside this one may have made it meanwhile and be sending it now, and deleting it
+        # under that response cut the picture off (the browser's ERR_CONTENT_LENGTH_MISMATCH)
         for stale in output_dir.glob(f"{prefix}*"):
-            if stale != still and ".tmp." not in stale.name:
+            if stale not in (still, target) and ".tmp." not in stale.name:
                 stale.unlink(missing_ok=True)
     if not target.is_file():
         # FFmpeg writes the still as a PNG of the whole frame; the browser is sent a WebP a
@@ -1026,7 +1028,9 @@ def get_project_backdrop(
                 return FileResponse(
                     still, media_type="image/png", headers={"Cache-Control": "no-cache"}
                 )
-        still.unlink(missing_ok=True)
+    # Only the WebP is kept, also when a request beside this one made it while this one's
+    # PNG was being drawn
+    still.unlink(missing_ok=True)
     return kept_file_response(request, target, "image/webp", "no-cache")
 
 
