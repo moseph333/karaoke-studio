@@ -43,6 +43,105 @@ class SongRequestCreate(BaseModel):
     show: str | None = Field(None, max_length=200, description="The name of the night")
 
 
+# --- A show's night, kept on the server (services/show_night) ---------------------------
+
+SHOW_QUEUE_MAX = 500
+
+
+class ShowSongSource(BaseModel):
+    """What a queue entry sings: a song from the library or a karaoke video on YouTube. The
+    names are the host screen's own (`projectId`, `videoId`): the queue is its data."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    kind: Literal["library", "youtube"]
+    project_id: str | None = Field(default=None, alias="projectId", max_length=200)
+    video_id: str | None = Field(default=None, alias="videoId", max_length=20)
+    title: str = Field(..., max_length=TEXT_LIMITS["title"])
+    artist: str = Field(default="", max_length=TEXT_LIMITS["artist"])
+    duration: float | None = Field(default=None, ge=0, le=86400)
+    thumbnail: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _names_its_song(self) -> "ShowSongSource":
+        if self.kind == "library" and not self.project_id:
+            raise ValueError("A library song needs its projectId")
+        if self.kind == "youtube" and not self.video_id:
+            raise ValueError("A karaoke video needs its videoId")
+        return self
+
+    def stored(self) -> dict:
+        """As a queue entry holds it: only the id of its own kind."""
+        source = self.model_dump(by_alias=True, exclude_none=True)
+        source.pop("videoId" if self.kind == "library" else "projectId", None)
+        return source
+
+
+class ShowQueueEntry(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(..., min_length=1, max_length=64)
+    singer: str = Field(..., min_length=1, max_length=TEXT_LIMITS["singer"])
+    source: ShowSongSource
+    status: Literal["waiting", "playing", "done", "skipped"]
+
+    def stored(self) -> dict:
+        return {
+            "id": self.id,
+            "singer": self.singer,
+            "source": self.source.stored(),
+            "status": self.status,
+        }
+
+
+class ShowSignupSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    open: bool | None = Field(default=None, description="Guests can sign up from their phones")
+    auto: bool | None = Field(
+        default=None,
+        description="Sign-ups join the queue by themselves, without the host adding each",
+    )
+    on_stage: bool | None = Field(
+        default=None, description="The stage window shows the sign-up code between singers"
+    )
+
+
+class ShowNightSave(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    host: str = Field(..., min_length=1, max_length=64, description="The host screen saving")
+    rev: int = Field(..., ge=0, description="The revision this save was made from")
+    title: str = Field(default="", max_length=200)
+    turns: bool = True
+    queue: list[ShowQueueEntry] = Field(default_factory=list, max_length=SHOW_QUEUE_MAX)
+    signup: ShowSignupSettings | None = None
+    new_night: bool = Field(default=False, description="Start another night with this save")
+    new_code: bool = Field(default=False, description="Replace the sign-up code")
+
+
+class ShowHostBeat(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    host: str = Field(..., min_length=1, max_length=64)
+    playing: bool = Field(default=False, description="A song is on stage now")
+    take: bool = Field(default=False, description="Take the show from the screen that has it")
+
+
+class ShowSignupsTaken(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    host: str = Field(..., min_length=1, max_length=64)
+    ids: list[str] = Field(..., max_length=200)
+
+
+class ShowSignUp(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    singer: str = Field(..., max_length=TEXT_LIMITS["singer"])
+    device: str = Field(..., min_length=8, max_length=64, description="The phone signing up")
+    source: ShowSongSource
+
+
+class ShowGuestSearch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    query: str = Field(..., max_length=120)
+    device: str = Field(..., min_length=8, max_length=64)
+
+
 class AdminLoginRequest(BaseModel):
     password: str = Field(..., max_length=256, description="The server's admin passphrase")
 
