@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from backend import config, show_auth
+from backend import config, show_auth, show_join
 from backend.auth import authenticate_request, get_client_ip, log_credential_rejection
 from backend.http_delivery import cache_control_for
 from backend.logging_setup import request_id_var
@@ -123,6 +123,30 @@ class PassphraseAuth:
                         )
                         await refused(scope, receive, send)
                         return
+                    # A guest in the room, with the code from the venue's QR: it signs up
+                    # for a song and reads the line, nothing else
+                    if show_join.allows(scope["method"], path):
+                        try:
+                            guest = show_join.holds_code(request)
+                        except HTTPException as exc:
+                            limited = JSONResponse(
+                                status_code=exc.status_code,
+                                content={"detail": exc.detail},
+                                headers=exc.headers,
+                            )
+                            await limited(scope, receive, send)
+                            return
+                        if guest:
+                            await self.app(scope, receive, send)
+                            return
+                        if show_join.presented(request):
+                            # A code that is not in use says so; it is not a studio sign-in
+                            # that ended
+                            ended = JSONResponse(
+                                status_code=403, content={"detail": show_join.ENDED_DETAIL}
+                            )
+                            await ended(scope, receive, send)
+                            return
                     if _presents_credentials(request):
                         log_credential_rejection(get_client_ip(request))
                     response = JSONResponse(

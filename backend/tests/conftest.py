@@ -182,15 +182,23 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
                 monkeypatch.setattr(route.app, "directory", str(test_backgrounds))
                 monkeypatch.setattr(route.app, "all_directories", [str(test_backgrounds)])
 
+    # Who hosts a show, and what guests have asked for lately, are kept in memory
+    from backend import show_join
+    from backend.services import show_night
+
     projects.clear()
     active_cancellations.clear()
     clear_all_login_failures()
+    show_night.forget_hosts()
+    show_join.forget()
 
     yield
 
     projects.clear()
     active_cancellations.clear()
     clear_all_login_failures()
+    show_night.forget_hosts()
+    show_join.forget()
 
 
 @pytest.fixture
