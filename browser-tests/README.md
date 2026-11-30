@@ -24,7 +24,8 @@ port 8811 and one behind a studio, a show and an owner passphrase on port 8812, 
 fresh demo library, and one with no songs at all on port 8813 (`EMPTY_LIBRARY=1`), as a
 studio is on its first day; each has a temporary data folder. Tests that add to a library
 (the demo song, a favourite) use the third, so the songs the other tests count stay as they
-are. Locally it uses studios already listening on those
+are. A show's night is kept on the server, one per room with one host screen, so a test that
+opens a host screen opens it in a room of its own: `page.goto(showAt())`. Locally it uses studios already listening on those
 ports, so start them once with `sh serve.sh 8811` to save the start-up on every run (after
 rebuilding the frontend nothing needs restarting: the server reads `frontend/dist` per
 request).

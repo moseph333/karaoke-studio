@@ -6,7 +6,7 @@
 
 import type { Page } from '@playwright/test';
 import { LOCKED, PASSPHRASES, SONG } from './support/servers';
-import { brokenPictures, expect, player, test } from './support/fixtures';
+import { ownRoom, showAt, brokenPictures, expect, player, test } from './support/fixtures';
 
 // Until somebody signs in the studio's requests are answered 401, which is the point
 test.use({ baseURL: LOCKED.url, expectedProblems: /\b401\b/ });
@@ -20,12 +20,15 @@ async function signInToStudio(page: Page): Promise<void> {
   await expect(welcome).toBeHidden();
 }
 
-async function signInToShow(page: Page, passphrase: string): Promise<void> {
-  await page.goto('/?show=1');
+/** Signs in to the host screen of a show of this test's own, and answers its room. */
+async function signInToShow(page: Page, passphrase: string): Promise<string> {
+  const room = ownRoom();
+  await page.goto(showAt(room));
   const door = page.getByRole('dialog', { name: 'Run the show' });
   await door.getByRole('textbox', { name: 'Passphrase' }).fill(passphrase);
   await door.getByRole('button', { name: 'Open the host screen' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/host screen/i);
+  return room;
 }
 
 test.describe('the studio passphrase @everywhere', () => {
@@ -83,11 +86,12 @@ test.describe('the show passphrase', () => {
   test.use({ expectedProblems: /\b401\b|\b403\b/ });
 
   test('opens the host screen and nothing else @everywhere', async ({ page }) => {
-    await signInToShow(page, PASSPHRASES.show);
+    const room = await signInToShow(page, PASSPHRASES.show);
 
     // No way back to the songs for a venue, and the app's own address is the host screen
+    // (of this test's show: the address keeps its room, and names no show)
     await expect(page.getByRole('link', { name: 'Back to the songs' })).toBeHidden();
-    await page.goto('/');
+    await page.goto(`/?room=${room}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/host screen/i);
   });
 

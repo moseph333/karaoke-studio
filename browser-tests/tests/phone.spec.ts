@@ -5,7 +5,7 @@
 
 import type { Page } from '@playwright/test';
 import { SONG } from './support/servers';
-import { expect, headline, openSong, sidewaysOverflow, test } from './support/fixtures';
+import { showAt, expect, headline, openSong, sidewaysOverflow, test } from './support/fixtures';
 
 interface SmallControl {
   what: string;
@@ -132,7 +132,7 @@ test.describe('on a phone @phone', () => {
   });
 
   test('the host screen of a show fits a phone', async ({ page }) => {
-    await page.goto('/?show=1');
+    await page.goto(showAt());
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/host screen/i);
 
     expect(await sidewaysOverflow(page)).toBe(0);
