@@ -204,6 +204,34 @@ def test_the_job_count_names_each_kind():
     assert time.time() - written["updated_at"] < 5
 
 
+def test_a_show_that_is_on_is_in_the_job_report(client):
+    assert update_drain.active_jobs() == {"count": 0, "kinds": {}, "show": False}
+
+    # A host screen with a song on stage
+    client.post("/api/show/host", json={"host": "bar", "playing": True})
+
+    assert update_drain.active_jobs() == {"count": 1, "kinds": {"show": 1}, "show": True}
+    update_drain.write_jobs_active()
+    report = update_drain.jobs_file().read_text(encoding="utf-8")
+    # As the host script reads it, with grep
+    assert '"show": true' in report
+
+
+def test_a_shows_video_is_still_fetched_while_an_update_waits_for_the_show(
+    client, monkeypatch, draining
+):
+    from backend.services import show_videos
+
+    monkeypatch.setattr(show_videos, "run_fetch", lambda _video_id: None)
+    video = "dQw4w9WgXcQ"
+
+    # No show: a copy is a new job like any other, and waits for the update
+    assert client.post(f"/api/show/videos/{video}/fetch").status_code == 503
+
+    client.post("/api/show/host", json={"host": "bar", "playing": True})
+    assert client.post(f"/api/show/videos/{video}/fetch").status_code == 200
+
+
 def test_a_job_reports_itself_while_it_runs_and_clears_when_it_ends():
     seen: list[int] = []
 
