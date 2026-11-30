@@ -1,0 +1,226 @@
+/**
+ * Signing up for a song from a phone: the address in the venue's QR, and what a guest's page
+ * asks the server (`/?join=CODE`).
+ *
+ * The code is all a guest holds. It is sent in `X-Join-Code` and opens the line, the song
+ * lists and a sign-up, nothing of the studio. A sign-up does not join the queue by itself:
+ * the host screen collects it and the host adds it, once the singer has handed over their
+ * ticket where the venue uses them.
+ */
+
+import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
+import { formatApiDetail } from '../api';
+import type { ShowSource } from './showQueue';
+
+export const JOIN_PARAM = 'join';
+/** Opens the printable sheet of sign-up slips for a code (`/?slips=CODE`). */
+export const SLIPS_PARAM = 'slips';
+export const JOIN_NAME_STORAGE_KEY = 'karaoke_join_name';
+export const JOIN_DEVICE_STORAGE_KEY = 'karaoke_join_device';
+const CODE = /^[A-Za-z0-9]{4,16}$/;
+
+/** The code in a guest's address, or null. */
+export function joinCode(search: string): string | null {
+  const code = new URLSearchParams(search).get(JOIN_PARAM)?.trim() ?? '';
+  return CODE.test(code) ? code.toUpperCase() : null;
+}
+
+/** The code a sheet of slips is asked for, or null. */
+export function slipsCode(search: string): string | null {
+  const code = new URLSearchParams(search).get(SLIPS_PARAM)?.trim() ?? '';
+  return CODE.test(code) ? code.toUpperCase() : null;
+}
+
+/** The address a guest opens to sign up: what the QR says. */
+export function joinUrl(code: string, location: Pick<Location, 'origin' | 'pathname'>): string {
+  return `${location.origin}${location.pathname}?${JOIN_PARAM}=${encodeURIComponent(code)}`;
+}
+
+/** The address as people read it: without the scheme. */
+export function joinUrlShown(url: string): string {
+  return url.replace(/^https?:\/\//, '');
+}
+
+export function slipsUrl(code: string, location: Pick<Location, 'origin' | 'pathname'>): string {
+  return `${location.origin}${location.pathname}?${SLIPS_PARAM}=${encodeURIComponent(code)}`;
+}
+
+let memoryDevice: string | null = null;
+
+/** This phone's name to the server: how its own sign-ups are told from other people's. It
+ *  says nothing about the phone or its owner. */
+export function joinDevice(): string {
+  try {
+    const stored = localStorage.getItem(JOIN_DEVICE_STORAGE_KEY);
+    if (stored && stored.length >= 8) return stored;
+  } catch {
+    // Falls through to a name for this page
+  }
+  if (!memoryDevice) {
+    memoryDevice = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  }
+  try {
+    localStorage.setItem(JOIN_DEVICE_STORAGE_KEY, memoryDevice);
+  } catch {
+    // Kept for this page
+  }
+  return memoryDevice;
+}
+
+export function loadJoinName(): string {
+  try {
+    return localStorage.getItem(JOIN_NAME_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveJoinName(name: string): void {
+  try {
+    localStorage.setItem(JOIN_NAME_STORAGE_KEY, name);
+  } catch {
+    // Typed again next time
+  }
+}
+
+export interface LineEntry {
+  singer: string;
+  title: string;
+  yours?: boolean;
+}
+
+/** The night as a guest sees it. */
+export interface ShowLine {
+  title: string;
+  open: boolean;
+  hostOn: boolean;
+  now: LineEntry | null;
+  waiting: LineEntry[];
+  /** This phone's sign-ups the host has not added yet. */
+  pending: LineEntry[];
+  /** How many songs a phone may have waiting. */
+  limit: number;
+}
+
+export interface GuestVideo {
+  id: string;
+  title: string;
+  artist: string;
+  duration?: number | null;
+  thumbnail?: string | null;
+}
+
+export interface GuestSong {
+  id: string;
+  title: string;
+  artist: string;
+  duration?: number | null;
+}
+
+/** What went wrong, in words for the guest; `ended` when the code itself is not in use. */
+export class JoinError extends Error {
+  constructor(
+    message: string,
+    readonly ended = false
+  ) {
+    super(message);
+  }
+}
+
+const AWAY = 'Cannot reach the venue’s server. Check your connection and try again.';
+
+async function ask<T>(code: string, path: string, init: RequestInit = {}): Promise<T> {
+  const sentAt = performance.now();
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      // No cookies: a guest's page holds no sign-in, and must not send a studio's
+      credentials: 'omit',
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        'X-Join-Code': code,
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    noteNoAnswer();
+    throw new JoinError(new ConnectionError(err).message || AWAY);
+  }
+  if (res.status === 502 || res.status === 504) noteNoAnswer();
+  else noteAnswer(sentAt);
+  const data: unknown = await res.json().catch(() => null);
+  if (res.ok) return data as T;
+  const detail = formatApiDetail((data as { detail?: unknown } | null)?.detail, AWAY);
+  // 401: no code, or a studio that never opened sign-up. 403 on the line: the code is not
+  // in use (any more)
+  const ended = res.status === 401 || (res.status === 403 && path.startsWith('/api/show/line'));
+  throw new JoinError(
+    ended ? 'This sign-up code is not in use. Scan the code on the screen again.' : detail,
+    ended
+  );
+}
+
+function asLine(raw: unknown): ShowLine {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const entries = (list: unknown): LineEntry[] =>
+    Array.isArray(list)
+      ? list
+          .filter((item): item is LineEntry =>
+            Boolean(item && typeof (item as LineEntry).singer === 'string')
+          )
+          .map((item) => ({
+            singer: item.singer,
+            title: String(item.title ?? ''),
+            yours: item.yours === true,
+          }))
+      : [];
+  const now = value.now as LineEntry | null | undefined;
+  return {
+    title: typeof value.title === 'string' && value.title ? value.title : 'Karaoke night',
+    open: value.open === true,
+    hostOn: value.host_on === true,
+    now:
+      now && typeof now.singer === 'string'
+        ? { singer: now.singer, title: String(now.title ?? '') }
+        : null,
+    waiting: entries(value.waiting),
+    pending: entries(value.pending),
+    limit: typeof value.limit === 'number' ? value.limit : 3,
+  };
+}
+
+export async function readLine(code: string, device: string): Promise<ShowLine> {
+  return asLine(await ask(code, `/api/show/line?device=${encodeURIComponent(device)}`));
+}
+
+export async function searchVideos(
+  code: string,
+  device: string,
+  query: string
+): Promise<GuestVideo[]> {
+  const data = await ask<{ results?: GuestVideo[] }>(code, '/api/show/search', {
+    method: 'POST',
+    body: JSON.stringify({ query, device }),
+  });
+  return Array.isArray(data?.results) ? data.results : [];
+}
+
+export async function readSongs(code: string): Promise<GuestSong[]> {
+  const data = await ask<{ songs?: GuestSong[] }>(code, '/api/show/songs');
+  return Array.isArray(data?.songs) ? data.songs : [];
+}
+
+/** Leaves a sign-up for the host and answers the line as it now stands for this phone. */
+export async function signUp(
+  code: string,
+  device: string,
+  singer: string,
+  source: ShowSource
+): Promise<ShowLine> {
+  const data = await ask<{ line?: unknown }>(code, '/api/show/signups', {
+    method: 'POST',
+    body: JSON.stringify({ singer, device, source }),
+  });
+  return asLine(data?.line);
+}
