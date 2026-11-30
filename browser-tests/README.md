@@ -19,9 +19,12 @@ npx playwright test tests/show.spec.ts --project=chromium --headed
 npm run report                               # the last run's HTML report (CI keeps one too)
 ```
 
-`npm test` starts two studios itself (`serve.sh`) and stops them afterwards: an open one on
+`npm test` starts three studios itself (`serve.sh`) and stops them afterwards: an open one on
 port 8811 and one behind a studio, a show and an owner passphrase on port 8812, each over a
-fresh demo library in a temporary folder. Locally it uses studios already listening on those
+fresh demo library, and one with no songs at all on port 8813 (`EMPTY_LIBRARY=1`), as a
+studio is on its first day; each has a temporary data folder. Tests that add to a library
+(the demo song, a favourite) use the third, so the songs the other tests count stay as they
+are. Locally it uses studios already listening on those
 ports, so start them once with `sh serve.sh 8811` to save the start-up on every run (after
 rebuilding the frontend nothing needs restarting: the server reads `frontend/dist` per
 request).
@@ -41,6 +44,7 @@ be the `@playwright/test` version in `package.json`:
 sh serve.sh 8811 &                        # the open studio
 APP_PASSWORD=browser-tests-studio SHOW_PASSWORD=browser-tests-show \
   ADMIN_PASSWORD=browser-tests-owner sh serve.sh 8812 &   # the locked one
+EMPTY_LIBRARY=1 sh serve.sh 8813 &        # the one with no songs
 podman run --rm --network host --security-opt label=disable -v "$PWD:/work" -w /work \
   mcr.microsoft.com/playwright:v1.65.1-noble \
   npx playwright test --project=webkit --project=webkit-phone

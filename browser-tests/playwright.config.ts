@@ -2,13 +2,14 @@
  * Real-browser tests of Karaoke Studio: what jsdom cannot see (layout, real audio, two
  * windows talking, cookies on media requests, the service worker, other browser engines).
  *
- * Two studios are started from the built frontend, each over a fresh demo library
- * (serve.sh): an open one, and a locked one with a studio, a show and an owner passphrase.
+ * Three studios are started from the built frontend (serve.sh): an open one and a locked one
+ * (a studio, a show and an owner passphrase), each over a fresh demo library, and one with
+ * no songs at all, where the tests that add to a library do it.
  * Run `npm test` here after `(cd ../frontend && npm run build)`; see README.md.
  */
 
 import { defineConfig, devices } from '@playwright/test';
-import { LOCKED, OPEN, PASSPHRASES } from './tests/support/servers';
+import { FRESH, LOCKED, OPEN, PASSPHRASES } from './tests/support/servers';
 
 const CI = Boolean(process.env.CI);
 // A branded browser already on this computer instead of a downloaded one, e.g.
@@ -56,6 +57,12 @@ export default defineConfig({
       APP_PASSWORD: PASSPHRASES.studio,
       SHOW_PASSWORD: PASSPHRASES.show,
       ADMIN_PASSWORD: PASSPHRASES.owner,
+    }),
+    server(FRESH.port, {
+      APP_PASSWORD: '',
+      SHOW_PASSWORD: '',
+      ADMIN_PASSWORD: '',
+      EMPTY_LIBRARY: '1',
     }),
   ],
   projects: [
