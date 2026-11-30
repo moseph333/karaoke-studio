@@ -6,7 +6,8 @@
  * change (`saveNight`, on top of the revision it last saw) and reads it from there when it
  * opens, so another computer finds the night. One screen is the host across devices: it says
  * it is there every few seconds (`hostBeat`), which also brings the sign-ups guests left from
- * their phones; a second screen is told the show is run elsewhere and can take it over.
+ * their phones; a second screen is told the show is run elsewhere and can take it over, or
+ * run a separate show in a room of its own (`utils/showRoom`): every request names its room.
  *
  * Every answer is read defensively: a server from before this, or one that cannot be
  * reached, leaves the host screen working from its own copy as it always did.
@@ -14,6 +15,7 @@
 
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
+import { roomKey, showRoom } from './showRoom';
 import {
   cleanShowTitle,
   restoreInterrupted,
@@ -108,7 +110,9 @@ export interface ShowSync {
 
 export function loadShowSync(): ShowSync | null {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(SHOW_SYNC_STORAGE_KEY) ?? 'null');
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(roomKey(SHOW_SYNC_STORAGE_KEY)) ?? 'null'
+    );
     if (!stored || typeof stored !== 'object') return null;
     const { rev, dirty } = stored as { rev?: unknown; dirty?: unknown };
     return typeof rev === 'number' && Number.isFinite(rev) ? { rev, dirty: dirty === true } : null;
@@ -119,7 +123,7 @@ export function loadShowSync(): ShowSync | null {
 
 export function saveShowSync(sync: ShowSync): void {
   try {
-    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify(sync));
+    localStorage.setItem(roomKey(SHOW_SYNC_STORAGE_KEY), JSON.stringify(sync));
   } catch {
     // The next opening then takes the server's copy, which is the safe side
   }
@@ -165,7 +169,9 @@ export function asShowNight(raw: unknown): ShowNight | null {
 /** The night as the server has it, or null when it cannot be read. */
 export async function readNight(hostId: string): Promise<ShowNight | null> {
   try {
-    const res = await apiFetch(`/api/show/night?host=${encodeURIComponent(hostId)}`);
+    const res = await apiFetch(
+      `/api/show/night?host=${encodeURIComponent(hostId)}&room=${encodeURIComponent(showRoom())}`
+    );
     if (!res.ok) return null;
     return asShowNight(await res.json());
   } catch {
@@ -190,7 +196,7 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
     res = await apiFetch('/api/show/night', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, room: showRoom() }),
     });
   } catch (err) {
     return { ok: false, reason: err instanceof ConnectionError ? 'offline' : 'error', night: null };
@@ -221,7 +227,7 @@ export async function hostBeat(
     const res = await apiFetch('/api/show/host', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: hostId, playing, take }),
+      body: JSON.stringify({ host: hostId, room: showRoom(), playing, take }),
     });
     if (!res.ok) return null;
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -243,7 +249,7 @@ export async function takeSignups(hostId: string, ids: string[]): Promise<boolea
     const res = await apiFetch('/api/show/signups/taken', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: hostId, ids }),
+      body: JSON.stringify({ host: hostId, room: showRoom(), ids }),
     });
     return res.ok;
   } catch {

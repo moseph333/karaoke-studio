@@ -53,6 +53,7 @@ import {
   type ShowSource,
 } from '../../utils/showQueue';
 import { joinUrl } from '../../utils/showJoin';
+import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
 import type { ShowSignup } from '../../utils/showNight';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
@@ -122,6 +123,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [titleText, setTitleText] = useState(() => opening?.title ?? loadShowTitle());
   const title = cleanShowTitle(titleText);
   const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
+  // A show that is not the venue's own says so, with the way back to that one
+  const [room] = useState(() => showRoom());
   const titleId = useId();
   const { toast } = useToast();
 
@@ -339,6 +342,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               onBlur={() => setTitleText(title)}
             />
           </div>
+          {room !== MAIN_ROOM && (
+            <p data-testid="show-room" className="text-sm text-theme-text-muted">
+              A separate show ({room}).{' '}
+              <a
+                href={roomUrl(MAIN_ROOM, window.location)}
+                className="inline-flex min-h-[44px] items-center font-semibold text-theme-text underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-focus mouse:min-h-[32px]"
+              >
+                Go to the main show
+              </a>
+            </p>
+          )}
           {stage.canOpen && (
             <div className="ml-auto flex items-center gap-3">
               <p role="status" className="text-sm text-theme-text-muted">

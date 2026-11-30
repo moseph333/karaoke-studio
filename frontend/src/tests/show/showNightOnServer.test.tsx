@@ -57,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   removeFakeLocks();
@@ -300,6 +301,44 @@ describe('one host across devices', () => {
 
     await hostScreen();
     expect(waitingNames()).toHaveLength(1);
+  });
+});
+
+describe('more than one show on a server', () => {
+  it('offers a separate show where another screen runs this one', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    const separate = screen.getByRole('link', { name: 'Run a separate show here' });
+
+    // A room of its own, which leaves the other show alone
+    expect(separate.getAttribute('href')).toMatch(/^\/\?show=1&room=show-[a-z0-9]+$/);
+    expect(server.saves).toHaveLength(0);
+  });
+
+  it('runs in the room its address names, with a queue of its own in the browser', async () => {
+    window.history.replaceState(null, '', '/?show=1&room=home');
+    // The venue's own queue, in this same browser, is not this room's
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    openHostScreen();
+    await hostScreen();
+
+    expect(waitingNames()).toHaveLength(0);
+    expect(screen.getByTestId('show-room')).toHaveTextContent('A separate show (home).');
+    expect(screen.getByRole('link', { name: 'Go to the main show' })).toHaveAttribute(
+      'href',
+      '/?show=1'
+    );
+
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(last(server.saves)).toMatchObject({ room: 'home', turns: false });
+    expect(server.beats.every((beat) => beat.room === 'home')).toBe(true);
+    expect(localStorage.getItem(`${SHOW_QUEUE_STORAGE_KEY}:home`)).toBe('[]');
+    expect(JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY)!)).toHaveLength(1);
+    expect(localStorage.getItem(`${SHOW_SYNC_STORAGE_KEY}:home`)).not.toBeNull();
   });
 });
 

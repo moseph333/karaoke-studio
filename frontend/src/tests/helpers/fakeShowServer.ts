@@ -35,7 +35,7 @@ export interface FakeShowServer {
   /** Every save the server took, in order. */
   saves: Array<Record<string, unknown>>;
   /** What each heartbeat said. */
-  beats: Array<{ host: string; playing: boolean; take: boolean }>;
+  beats: Array<{ host: string; room: unknown; playing: boolean; take: boolean }>;
   /** The ids each acknowledgement named. */
   taken: string[][];
   /** A guest's phone leaves a sign-up. */
@@ -128,7 +128,12 @@ export function installFakeShowServer(
       }
       if (url === '/api/show/host') {
         const host = String(body.host);
-        server.beats.push({ host, playing: body.playing === true, take: body.take === true });
+        server.beats.push({
+          host,
+          room: body.room,
+          playing: body.playing === true,
+          take: body.take === true,
+        });
         if (body.take === true || server.host === null) server.host = host;
         return json({
           host_here: server.host === host,

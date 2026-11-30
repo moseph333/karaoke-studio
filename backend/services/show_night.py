@@ -25,7 +25,12 @@ and a way in for people who are not the host:
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
 
-One show per server: every host screen sees the same night.
+A server can run more than one show: each is a **room** with a night of its own (its queue,
+its host, its sign-up code). A venue's host screen is in the room ``main``; a second show,
+somebody trying a song out at home while the venue is open, opens a room of its own and
+touches nothing of the venue's. All rooms are kept in the one file. Rooms are few: past
+``MAX_ROOMS`` the one left alone longest makes way for a new one, never ``main`` and never
+one whose host is there.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import copy
 import hmac
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -69,11 +75,16 @@ TAKEN_KEPT = 500
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 
+MAIN_ROOM = "main"
+ROOM_PATTERN = r"^[a-z0-9-]{1,32}$"
+MAX_ROOMS = 200
+
 _lock = threading.RLock()
-# The night by the file it is kept in (tests give every case a data folder of its own)
-_nights: dict[str, dict[str, Any]] = {}
-# Who hosts each night, in memory only
-_hosts: dict[str, dict[str, Any]] = {}
+# Every room's night, by the file they are kept in (tests give every case a data folder of
+# its own)
+_rooms: dict[str, dict[str, dict[str, Any]]] = {}
+# Who hosts each room's night, in memory only: (file, room) -> host
+_hosts: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 class NotHost(Exception):
@@ -94,6 +105,10 @@ class InboxFull(Exception):
 
 class TooManyWaiting(Exception):
     """This phone already has its share of songs waiting."""
+
+
+class TooManyRooms(Exception):
+    """Every room is in use by a host: there is no room for another show."""
 
 
 def state_file() -> Path:
@@ -190,49 +205,77 @@ def _is_signup(signup: Any) -> bool:
     )
 
 
-def _night() -> dict[str, Any]:
-    """The night as kept in memory, read from its file the first time. A file that cannot be
-    read starts an empty night: the host screen still has its own copy, and saves it."""
+def _all_rooms() -> dict[str, dict[str, Any]]:
+    """Every room's night as kept in memory, read from the file the first time. A file that
+    cannot be read starts with no rooms: a host screen still has its own copy, and saves it."""
     path = state_file()
     key = str(path)
-    night = _nights.get(key)
-    if night is None:
+    rooms = _rooms.get(key)
+    if rooms is None:
         try:
             stored: Any = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             stored = None
         except (OSError, ValueError) as e:
-            logger.warning(f"Could not read {path.name}, starting the night again: {e}")
+            logger.warning(f"Could not read {path.name}, starting the nights again: {e}")
             stored = None
-        night = _as_night(stored)
-        _nights[key] = night
-    return night
+        kept = stored.get("rooms") if isinstance(stored, dict) else None
+        rooms = {}
+        if isinstance(kept, dict):
+            for name, night in list(kept.items())[:MAX_ROOMS]:
+                if isinstance(name, str) and re.fullmatch(ROOM_PATTERN, name):
+                    rooms[name] = _as_night(night)
+        _rooms[key] = rooms
+    return rooms
 
 
-def _commit(night: dict[str, Any]) -> None:
-    """Writes the night and makes it the one in memory. Raises what the disk raised (OSError
-    on a full one), leaving both as they were."""
-    text = json.dumps(night, ensure_ascii=False, indent=1)
+def _night(room: str) -> dict[str, Any]:
+    """The room's night. A room nobody has saved yet is an empty night, and is not a room
+    until it is saved."""
+    return _all_rooms().get(room) or _empty()
+
+
+def _make_way(rooms: dict[str, dict[str, Any]]) -> None:
+    """Past MAX_ROOMS, the room left alone longest goes: never ``main``, never one whose host
+    is there. Raises TooManyRooms when every room has a host."""
+    path = str(state_file())
+    idle = [
+        name for name in rooms if name != MAIN_ROOM and _fresh(_hosts.get((path, name))) is None
+    ]
+    if not idle:
+        raise TooManyRooms()
+    del rooms[min(idle, key=lambda name: rooms[name]["saved_at"])]
+
+
+def _commit(room: str, night: dict[str, Any]) -> None:
+    """Writes the room's night with the others and makes it the one in memory. Raises what
+    the disk raised (OSError on a full one), leaving both as they were."""
+    rooms = dict(_all_rooms())
+    if room not in rooms and len(rooms) >= MAX_ROOMS:
+        _make_way(rooms)
+    rooms[room] = night
+    text = json.dumps({"version": 2, "rooms": rooms}, ensure_ascii=False, indent=1)
     write_text_atomically(state_file(), text)
-    _nights[str(state_file())] = night
+    _rooms[str(state_file())] = rooms
 
 
-def _host() -> dict[str, Any] | None:
-    """The host that is there now, or None when none has been heard from lately."""
-    host = _hosts.get(str(state_file()))
-    if host and time.time() - host["seen_at"] < HOST_FRESH_SEC:
-        return host
-    return None
+def _fresh(host: dict[str, Any] | None) -> dict[str, Any] | None:
+    return host if host and time.time() - host["seen_at"] < HOST_FRESH_SEC else None
 
 
-def _is_host(host_id: str) -> bool:
-    """Whether this screen may write the night: it is the host, or nobody is."""
-    host = _host()
+def _host(room: str) -> dict[str, Any] | None:
+    """The room's host that is there now, or None when none has been heard from lately."""
+    return _fresh(_hosts.get((str(state_file()), room)))
+
+
+def _is_host(room: str, host_id: str) -> bool:
+    """Whether this screen may write the room's night: it is the host, or nobody is."""
+    host = _host(room)
     return host is None or host["id"] == host_id
 
 
-def _touch(host_id: str, playing: bool | None = None) -> None:
-    key = str(state_file())
+def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
+    key = (str(state_file()), room)
     now = time.time()
     previous = _hosts.get(key)
     same = previous is not None and previous["id"] == host_id
@@ -247,9 +290,10 @@ def _touch(host_id: str, playing: bool | None = None) -> None:
     _hosts[key] = host
 
 
-def _public(night: dict[str, Any], host_id: str | None) -> dict[str, Any]:
-    host = _host()
+def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, Any]:
+    host = _host(room)
     return {
+        "room": room,
         "night": night["night"],
         "rev": night["rev"],
         "title": night["title"],
@@ -264,23 +308,25 @@ def _public(night: dict[str, Any], host_id: str | None) -> dict[str, Any]:
     }
 
 
-def snapshot(host_id: str | None = None) -> dict[str, Any]:
-    """The night as a host screen reads it."""
+def snapshot(host_id: str | None = None, room: str = MAIN_ROOM) -> dict[str, Any]:
+    """The room's night as a host screen reads it."""
     with _lock:
-        return _public(_night(), host_id)
+        return _public(room, _night(room), host_id)
 
 
-def heartbeat(host_id: str, *, playing: bool = False, take: bool = False) -> dict[str, Any]:
+def heartbeat(
+    host_id: str, *, playing: bool = False, take: bool = False, room: str = MAIN_ROOM
+) -> dict[str, Any]:
     """A host screen says it is there, and whether a song is on. It becomes the host when
     nobody is, or when it takes the show (``take``) from the screen that has it. Answers
     whether it is the host (``host_here``), the night's revision, and the sign-ups waiting
     to be collected."""
     with _lock:
-        if take or _is_host(host_id):
-            _touch(host_id, playing)
-        night = _night()
+        if take or _is_host(room, host_id):
+            _touch(room, host_id, playing)
+        night = _night(room)
         return {
-            "host_here": _is_host(host_id),
+            "host_here": _is_host(room, host_id),
             "night": night["night"],
             "rev": night["rev"],
             "signup": dict(night["signup"]),
@@ -298,17 +344,19 @@ def save(
     signup: dict[str, bool] | None = None,
     new_night: bool = False,
     new_code: bool = False,
+    room: str = MAIN_ROOM,
 ) -> dict[str, Any]:
     """Saves the night as the host screen has it, on top of revision ``rev``.
 
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
-    latest (the caller reads the night again), and OSError when the disk refuses the write.
+    latest (the caller reads the night again), TooManyRooms when this would be one room too
+    many, and OSError when the disk refuses the write.
     ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
     replaces the code in the QR, so slips and screens showing the old one stop working."""
     with _lock:
-        if not _is_host(host_id):
+        if not _is_host(room, host_id):
             raise NotHost()
-        current = _night()
+        current = _night(room)
         if rev != current["rev"]:
             raise StaleRevision()
         night = copy.deepcopy(current)
@@ -327,19 +375,19 @@ def save(
             night["taken"] = {}
         if new_code or (night["signup"]["open"] and not night["signup"]["code"]):
             night["signup"]["code"] = _new_code()
-        _commit(night)
-        _touch(host_id)
-        return _public(night, host_id)
+        _commit(room, night)
+        _touch(room, host_id)
+        return _public(room, night, host_id)
 
 
-def take(host_id: str, ids: list[str]) -> list[dict[str, Any]]:
+def take(host_id: str, ids: list[str], room: str = MAIN_ROOM) -> list[dict[str, Any]]:
     """The host has put these sign-ups in its queue (or turned them away): they leave the
     inbox. Whose phone each came from is remembered for the night, so the phone can be shown
     its place. Answers the inbox that is left. Raises NotHost and OSError as ``save`` does."""
     with _lock:
-        if not _is_host(host_id):
+        if not _is_host(room, host_id):
             raise NotHost()
-        current = _night()
+        current = _night(room)
         wanted = set(ids)
         gone = [s for s in current["inbox"] if s["id"] in wanted]
         if not gone:
@@ -348,23 +396,36 @@ def take(host_id: str, ids: list[str]) -> list[dict[str, Any]]:
         night["inbox"] = [s for s in night["inbox"] if s["id"] not in wanted]
         taken = {**night["taken"], **{s["id"]: s["device"] for s in gone}}
         night["taken"] = dict(list(taken.items())[-TAKEN_KEPT:])
-        _commit(night)
+        _commit(room, night)
         return copy.deepcopy(night["inbox"])
 
 
 # --- Guests -------------------------------------------------------------------------------
 
 
-def code_matches(candidate: str) -> bool:
-    """Whether this is the code in the venue's QR. Never while sign-up is closed: the code
-    is the same every week, and between nights it opens nothing."""
+def room_of_code(candidate: str) -> str | None:
+    """The room whose sign-up code this is, or None. Never a room whose sign-up is closed: a
+    code is the same every week, and between nights it opens nothing."""
+    typed = (candidate or "").strip().upper().encode("utf-8")
+    if not typed:
+        return None
     with _lock:
-        signup = _night()["signup"]
-        code = signup["code"] if signup["open"] else ""
-    typed = (candidate or "").strip().upper()
-    if not code or not typed:
-        return False
-    return hmac.compare_digest(typed.encode("utf-8"), code.encode("utf-8"))
+        codes = [
+            (name, night["signup"]["code"])
+            for name, night in _all_rooms().items()
+            if night["signup"]["open"] and night["signup"]["code"]
+        ]
+    found = None
+    # Every room is compared, whichever matches: how long this takes says nothing
+    for name, code in codes:
+        if hmac.compare_digest(typed, code.encode("utf-8")):
+            found = name
+    return found
+
+
+def code_matches(candidate: str) -> bool:
+    """Whether this is the sign-up code of a room that has sign-up open."""
+    return room_of_code(candidate) is not None
 
 
 def _waiting_of(night: dict[str, Any], device: str) -> int:
@@ -376,7 +437,9 @@ def _waiting_of(night: dict[str, Any], device: str) -> int:
     return inbox + queued
 
 
-def sign_up(singer: str, source: dict[str, Any], device: str) -> dict[str, Any]:
+def sign_up(
+    singer: str, source: dict[str, Any], device: str, room: str = MAIN_ROOM
+) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
     Raises SignUpClosed, TooManyWaiting, InboxFull, ValueError for a name that is empty, and
     OSError when the disk refuses the write."""
@@ -384,7 +447,7 @@ def sign_up(singer: str, source: dict[str, Any], device: str) -> dict[str, Any]:
     if not name:
         raise ValueError("a sign-up needs a name")
     with _lock:
-        current = _night()
+        current = _night(room)
         if not current["signup"]["open"]:
             raise SignUpClosed()
         if _waiting_of(current, device) >= WAITING_PER_DEVICE:
@@ -400,16 +463,16 @@ def sign_up(singer: str, source: dict[str, Any], device: str) -> dict[str, Any]:
         }
         night = copy.deepcopy(current)
         night["inbox"].append(signup)
-        _commit(night)
+        _commit(room, night)
         return copy.deepcopy(signup)
 
 
-def line(device: str = "") -> dict[str, Any]:
+def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     """The night as a guest sees it: its name, who is on, who is waiting in order (names and
     songs, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``)."""
     with _lock:
-        night = _night()
+        night = _night(room)
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
         on_stage = next((e for e in night["queue"] if e["status"] == "playing"), None)
         return {
@@ -417,7 +480,7 @@ def line(device: str = "") -> dict[str, Any]:
             "open": night["signup"]["open"],
             # Whether a sign-up waits for the host to add it (a ticket is handed over)
             "held": not night["signup"]["auto"],
-            "host_on": _host() is not None,
+            "host_on": _host(room) is not None,
             "now": (
                 {"singer": on_stage["singer"], "title": on_stage["source"]["title"]}
                 if on_stage
@@ -445,17 +508,20 @@ def line(device: str = "") -> dict[str, Any]:
 
 
 def active() -> bool:
-    """Whether a show is on: a host screen is there and a song is playing, or one was within
-    the last twenty minutes."""
+    """Whether a show is on in any room: a host screen is there and a song is playing, or one
+    was within the last twenty minutes."""
+    now = time.time()
+    path = str(state_file())
     with _lock:
-        host = _host()
-        if host is None:
-            return False
-        return bool(host["playing"]) or time.time() - host["sang_at"] < ACTIVE_AFTER_SONG_SEC
+        return any(
+            host["playing"] or now - host["sang_at"] < ACTIVE_AFTER_SONG_SEC
+            for (file, _room), host in _hosts.items()
+            if file == path and _fresh(host)
+        )
 
 
 def forget_hosts() -> None:
     """Forgets who hosts and what is in memory (tests start each case from the files)."""
     with _lock:
         _hosts.clear()
-        _nights.clear()
+        _rooms.clear()

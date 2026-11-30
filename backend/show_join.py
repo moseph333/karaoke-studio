@@ -5,7 +5,8 @@ the venue's paper slips) and signs up from their phone. The QR carries a short c
 ``X-Join-Code``. It opens only what a guest does (``ALLOWED``): reading the line, looking for
 a song among the karaoke videos and the venue's own songs, and leaving a sign-up for the host
 to collect. It opens nothing of the studio and nothing of the host screen, and it only works
-while the host has sign-up open (``show_night.code_matches``).
+while the host has sign-up open. The code also says which show it is for: each room has its
+own (``show_night.room_of_code``).
 
 The code is short, so guesses at it are counted per address and refused past a limit. The
 limit is far more generous than the passphrases': a bar's phones often share one address,
@@ -97,18 +98,21 @@ def holds_code(request: Request) -> bool:
         raise HTTPException(
             status_code=429, detail=BUSY_DETAIL, headers={"Retry-After": str(int(WINDOW_SEC))}
         )
-    if show_night.code_matches(code):
+    if show_night.room_of_code(code) is not None:
         return True
     throttle(key, WRONG_CODES_PER_WINDOW + 1)
     return False
 
 
-def require_code(request: Request) -> None:
-    """For a guest's routes: 403 without the code. The passphrase middleware has let the
-    request through already where there is a passphrase; on a studio without one this is the
-    only check, so a sign-up still needs the QR."""
-    if not holds_code(request):
+def guest_room(request: Request) -> str:
+    """For a guest's routes: the room the request's code belongs to, and 403 without one.
+    The passphrase middleware has let the request through already where there is a
+    passphrase; on a studio without one this is the only check, so a sign-up still needs
+    the QR."""
+    room = show_night.room_of_code(presented(request)) if holds_code(request) else None
+    if room is None:
         raise HTTPException(status_code=403, detail=ENDED_DETAIL)
+    return room
 
 
 def forget() -> None:
