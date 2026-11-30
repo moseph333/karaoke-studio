@@ -406,8 +406,8 @@ def sign_up(singer: str, source: dict[str, Any], device: str) -> dict[str, Any]:
 
 def line(device: str = "") -> dict[str, Any]:
     """The night as a guest sees it: its name, who is on, who is waiting in order (names and
-    songs, with this phone's own marked), and this phone's sign-ups the host has not
-    collected yet."""
+    songs, with this phone's own marked), this phone's sign-ups the host has not collected
+    yet, and whether a sign-up waits for the host to add it (``held``)."""
     with _lock:
         night = _night()
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
@@ -415,6 +415,8 @@ def line(device: str = "") -> dict[str, Any]:
         return {
             "title": night["title"],
             "open": night["signup"]["open"],
+            # Whether a sign-up waits for the host to add it (a ticket is handed over)
+            "held": not night["signup"]["auto"],
             "host_on": _host() is not None,
             "now": (
                 {"singer": on_stage["singer"], "title": on_stage["source"]["title"]}

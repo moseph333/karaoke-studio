@@ -93,6 +93,9 @@ export interface LineEntry {
 export interface ShowLine {
   title: string;
   open: boolean;
+  /** A sign-up waits for the host to add it (the venue takes a ticket), rather than joining
+   *  the line by itself. */
+  held: boolean;
   hostOn: boolean;
   now: LineEntry | null;
   waiting: LineEntry[];
@@ -179,6 +182,7 @@ function asLine(raw: unknown): ShowLine {
   return {
     title: typeof value.title === 'string' && value.title ? value.title : 'Karaoke night',
     open: value.open === true,
+    held: value.held !== false,
     hostOn: value.host_on === true,
     now:
       now && typeof now.singer === 'string'

@@ -164,6 +164,8 @@ def test_the_line_names_who_is_on_and_who_is_waiting(client, guest):
 
     assert line["title"] == "Friday"
     assert line["open"] is True
+    # Sign-ups wait for the host here: the phone tells its owner to go and see them
+    assert line["held"] is True
     assert line["now"] == {"singer": "Bo", "title": "Dancing Queen"}
     assert line["waiting"] == [{"singer": "Cy", "title": "Jolene", "yours": False}]
     assert line["pending"] == []
