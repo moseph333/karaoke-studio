@@ -56,6 +56,8 @@ import { cn } from './utils/cn';
 import { hasVocalLevels } from './utils/vocalLevels';
 import { isFavorite, saveFavorite } from './utils/favorites';
 import { requestDemoSong } from './utils/demoSong';
+import { stillBeingMade, watchSong } from './utils/readyNotice';
+import { useReadyNotice } from './hooks/useReadyNotice';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
@@ -78,6 +80,8 @@ export const AppContent: React.FC = () => {
   const { project, setProject, isReconnecting, retryPolling } = useProjectPolling(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isLyricsDirty, setIsLyricsDirty] = useState(false);
+  // Read by handlers defined before the chord history: whether edits are waiting to be saved
+  const unsavedEditsRef = useRef(false);
   const [showStudioDeleteModal, setShowStudioDeleteModal] = useState(false);
   const [showStudioEditModal, setShowStudioEditModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -326,8 +330,36 @@ export const AppContent: React.FC = () => {
   // First finished song in this browser: the studio shows its getting-started steps
   const firstSong = useFirstSongGuide();
 
-  // The tab title names the open song (and its progress while it is processed)
-  const title = pageTitle(project);
+  // A song that is being made is waited for from here on: wherever the studio is when it
+  // ends, in the library, in another song or behind another tab, it says so
+  const beingMadeId = project && stillBeingMade(project.status) ? project.id : undefined;
+  useEffect(() => {
+    if (beingMadeId) watchSong(beingMadeId);
+  }, [beingMadeId]);
+  const openAwaitedSong = useCallback(
+    (songId: string) => {
+      if (
+        unsavedEditsRef.current &&
+        !window.confirm('You have unsaved lyric timing edits. Discard them and open the song?')
+      ) {
+        return;
+      }
+      fetchAndOpenProject(songId);
+    },
+    [fetchAndOpenProject]
+  );
+  const readyNotice = useReadyNotice({
+    openSongId: project?.id,
+    enabled: !showAuthModal,
+    onOpenSong: openAwaitedSong,
+    onOpenSongFinished: retryPolling,
+  });
+
+  // The tab title names the open song (and its progress while it is processed), or the
+  // song that ended while the tab was in the background, until it is looked at
+  const title = readyNotice.tabNote
+    ? `${readyNotice.tabNote} · Karaoke Studio`
+    : pageTitle(project);
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -594,6 +626,7 @@ export const AppContent: React.FC = () => {
   // Signing out leaves nothing of this person's on the screen behind the gate: the open song
   // closes first (after asking about edits that were not saved)
   const hasUnsavedEdits = isLyricsDirty || chordHistory.isDirty;
+  unsavedEditsRef.current = hasUnsavedEdits;
   const handleSignOut = async () => {
     if (
       hasUnsavedEdits &&
@@ -803,6 +836,8 @@ export const AppContent: React.FC = () => {
                       : () => void intake.handleSelectTrack(retryInput(project), undefined, project)
                 }
                 isRetrying={intake.loading}
+                onTryDemo={openDemoSong}
+                isOpeningDemo={openingDemo}
               />
             ) : (
               <Suspense fallback={<StudioSkeleton />}>

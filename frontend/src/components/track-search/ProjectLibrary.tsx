@@ -42,6 +42,7 @@ import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { coverArt } from '../../utils/coverArt';
 import { isFavorite, saveFavorite } from '../../utils/favorites';
+import { SONG_FINISHED_EVENT, stillBeingMade } from '../../utils/readyNotice';
 import { formatTime } from '../../utils/format';
 import { openShow } from '../../utils/stageWindowOpen';
 import { useToast } from '../../hooks/useToast';
@@ -82,6 +83,9 @@ const TAB_HEADINGS: Record<LibraryTab, string> = {
   favorites: 'Favorites',
   community: 'Community Library',
 };
+
+/** How often the library is read again while one of its songs is being made. */
+export const LIBRARY_REFRESH_MS = 5000;
 
 const controlCls =
   'min-h-[44px] border border-theme-border bg-theme-bg text-base mouse:min-h-[36px] mouse:text-sm text-theme-text focus:border-theme-accent focus:outline-none';
@@ -171,14 +175,20 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     setEditingProject(null);
   };
 
-  const fetchLibrary = async () => {
-    setLoadingLibrary(true);
-    setLibraryError(null);
+  // `quiet`: the list is brought up to date behind what is shown, with no placeholder rows
+  // and no error in place of the songs when the server does not answer
+  const fetchLibrary = async ({ quiet = false }: { quiet?: boolean } = {}) => {
+    if (!quiet) {
+      setLoadingLibrary(true);
+      setLibraryError(null);
+    }
     try {
       // Card-sized entries only; a song is fetched in full when it is opened
       const res = await apiFetch('/api/projects?scope=all&summary=1');
       if (!res.ok) {
-        setLibraryError(await readApiError(res, 'The server could not list your songs.'));
+        if (!quiet) {
+          setLibraryError(await readApiError(res, 'The server could not list your songs.'));
+        }
       } else {
         const data: Record<string, ProjectState> = await res.json();
         // Deduplicate projects by ID
@@ -192,16 +202,34 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
         setLoadedOnce(true);
       }
     } catch (e) {
+      if (quiet) return;
       console.error('Failed to load project library', e);
       setLibraryError('Could not reach the server to load your songs.');
     } finally {
-      setLoadingLibrary(false);
+      if (!quiet) setLoadingLibrary(false);
     }
   };
 
   useEffect(() => {
     fetchLibrary();
   }, [authToken]);
+
+  // A song that is still being made moves along in its row by itself, and turns into a
+  // finished song there, instead of holding the percent it had when the library loaded
+  const anyBeingMade = libraryProjects.some((p) => stillBeingMade(p.status));
+  useEffect(() => {
+    if (!anyBeingMade) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void fetchLibrary({ quiet: true });
+    }, LIBRARY_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [anyBeingMade]);
+  // A song this browser was waiting for has ended: show it as it is now
+  useEffect(() => {
+    const refresh = () => void fetchLibrary({ quiet: true });
+    window.addEventListener(SONG_FINISHED_EVENT, refresh);
+    return () => window.removeEventListener(SONG_FINISHED_EVENT, refresh);
+  }, []);
 
   const myProjects = useMemo(
     () =>
@@ -369,7 +397,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
           <Button
             variant="ghost"
             size="sm"
-            onClick={fetchLibrary}
+            onClick={() => void fetchLibrary()}
             leftIcon={
               <RefreshCw
                 className={cn('h-4 w-4', loadingLibrary && 'animate-spin')}

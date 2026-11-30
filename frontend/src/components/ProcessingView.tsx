@@ -5,7 +5,8 @@
  * The screen a song is made on: its name, how far along it is as one large numeral over a
  * bar, the step it is on in plain words with the server's detail under it, the time so far
  * and left, the four steps as a numbered line, what to expect of the result, a tip for the
- * wait, and a two-step cancel. Nothing is said while things work; a notice appears only
+ * wait, what happens when it is ready (`ReadyNoticeControl`) with the demo song to open
+ * meanwhile, and a two-step cancel. Nothing is said while things work; a notice appears only
  * when the server has gone quiet or the connection is lost (with Retry). Also renders the
  * cancelled and failed end states: what happened in plain words (`utils/processingErrors`),
  * the raw error under "Technical details", and a button that starts the song again.
@@ -19,6 +20,7 @@ import { ProgressBar } from './ui/Progress';
 import { InlineConfirm } from './ui/InlineConfirm';
 import { ProcessingExpectations } from './ProcessingExpectations';
 import { ProcessingTips } from './ProcessingTips';
+import { ReadyNoticeControl } from './ReadyNoticeControl';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
@@ -84,6 +86,9 @@ export interface ProcessingViewProps {
   onRetry?: () => void;
   /** The retry request is on its way. */
   isRetrying?: boolean;
+  /** Opens the demo song, something to try while this one is made. */
+  onTryDemo?: () => void;
+  isOpeningDemo?: boolean;
 }
 
 const endHeadingCls =
@@ -97,6 +102,8 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isReconnecting: isReconnectingProp,
   onRetry,
   isRetrying = false,
+  onTryDemo,
+  isOpeningDemo = false,
 }) => {
   // Advances the quiet-server check between polls (only while processing)
   const now = useNow(1000, project.status !== 'cancelled' && project.status !== 'error');
@@ -330,6 +337,21 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         <ProcessingExpectations />
         <div className="space-y-4">
           <ProcessingTips />
+          <div className="space-y-3 border-t border-theme-border-subtle pt-4">
+            <ReadyNoticeControl />
+            {onTryDemo && (
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="processing-try-demo-song"
+                onClick={onTryDemo}
+                loading={isOpeningDemo}
+                className="min-h-[44px]"
+              >
+                Try the demo song while you wait
+              </Button>
+            )}
+          </div>
           <InlineConfirm
             message="Cancel separation? In-progress work will be lost."
             confirmLabel="Confirm Cancel"

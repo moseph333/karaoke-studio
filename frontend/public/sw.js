@@ -89,3 +89,18 @@ self.addEventListener('fetch', (event) => {
   }
   // Everything else (/api, /static, fonts, icons, the manifest) goes to the network untouched
 });
+
+// A "ready to sing" notice this worker drew for the page (utils/readyNotice): pressing it
+// brings a studio window forward and tells it which song to open, or opens one on the song
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification.data || {};
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pages) => {
+      const page = pages.find((client) => new URL(client.url).origin === self.location.origin);
+      if (!page) return self.clients.openWindow(data.url || '/');
+      page.postMessage({ type: 'karaoke-open-song', song: data.song });
+      return page.focus();
+    })
+  );
+});
