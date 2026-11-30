@@ -2,7 +2,8 @@
  * A night with more than one screen in it: the host screen keeps the night on the server,
  * a guest signs up from a phone with the venue's code and nothing else, the host adds them
  * when handed their ticket, the TV carries the code, and a second computer can take the
- * show over or run a separate one. Each window is a browser of its own, as each device is.
+ * show over or run a separate one. A guest takes their song back from the phone, and asks
+ * for one no search finds. Each window is a browser of its own, as each device is.
  */
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
@@ -93,8 +94,111 @@ test('the code opens the line and a sign-up, and nothing of the studio', async (
   expect(await status('put', '/api/show/night', { host: 'x', rev: 0, queue: [] })).toBe(401);
   expect(await status('post', '/api/show/host', { host: 'x', take: true })).toBe(401);
   expect(await status('get', '/static/output/demo_master.wav')).toBe(401);
+  // It takes back only a song of the phone's own, and the list of songs asked for is the
+  // host's and the owner's to read
+  expect(await status('delete', '/api/show/signups/nobodys?device=phone-0001')).toBe(404);
+  expect(await status('get', '/api/show/requests')).toBe(401);
+  expect(await status('delete', '/api/show/requests/any')).toBe(401);
   // And without the code, not even the line
   expect((await pocket.request.get('/api/show/line')).status()).toBe(401);
+
+  await pocket.close();
+  await bar.close();
+});
+
+/** Presses Take back on the guest's song and says yes when asked once more. */
+async function takeBackFromPhone(guest: Page, song: string): Promise<void> {
+  await guest.getByRole('button', { name: `Take back: ${song}` }).click();
+  await expect(guest.getByTestId('join-take-back-ask')).toBeVisible();
+  // The question fits a phone's width
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  await guest.getByRole('button', { name: 'Yes, take it back' }).click();
+}
+
+test('a guest takes back a sign-up the host has not added yet', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  const waiting = host.getByTestId('show-signups');
+  await expect(waiting).toContainText('Dana');
+
+  await takeBackFromPhone(guest, 'Harbor Lights');
+
+  // Gone from the phone at once, and from the host's list with its next heartbeat
+  await expect(guest.getByTestId('join-took-back')).toContainText('Harbor Lights');
+  await expect(guest.getByTestId('join-yours')).toBeHidden();
+  await expect(waiting).toBeHidden({ timeout: 15_000 });
+  await expect(host.getByTestId('show-queue')).toBeHidden();
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('a guest takes back a song that is in the queue, and the host can keep them in @everywhere', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+
+  await takeBackFromPhone(guest, 'Harbor Lights');
+
+  // The host screen takes the singer off and says so; the phone's song is gone
+  await expect(host.getByText('Dana took their song back')).toBeVisible({ timeout: 15_000 });
+  await expect(host.getByTestId('show-queue')).toBeHidden();
+  await expect(guest.getByTestId('join-yours')).toBeHidden({ timeout: 15_000 });
+
+  // The host can keep the singer in: the phone has its place again
+  await host.getByRole('button', { name: 'Undo' }).click();
+  await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('a guest asks for a song no search finds, and the owner sees it', async ({ browser }) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  // The server would search YouTube for it: here nothing is found
+  await pocket.route('**/api/show/search', (route) => route.fulfill({ json: { results: [] } }));
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  const song = `Nobody has this ${ownRoom()}`;
+
+  await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await guest.getByRole('textbox', { name: 'Song or artist' }).fill(song);
+  await guest.getByRole('button', { name: 'Search' }).click();
+  await guest.getByRole('button', { name: 'Ask for it' }).click();
+
+  await expect(guest.getByTestId('join-asked')).toContainText(`asked for “${song}”`);
+  await expect(guest.getByTestId('join-asked')).toContainText('It will not be here tonight');
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  // Nobody joined the line by it
+  await expect(guest.getByTestId('join-yours')).toBeHidden();
+  await expect(host.getByTestId('show-signups')).toBeHidden();
+
+  // The owner finds it among the songs asked for, with who asked and at which night
+  const asStudio = { headers: { 'X-App-Password': PASSPHRASES.studio } };
+  const listed = (await (await bar.request.get('/api/show/requests', asStudio)).json()) as {
+    requests: Array<{ id: string; song: string; singers: string[]; count: number }>;
+  };
+  const request = listed.requests.find((entry) => entry.song === song);
+  expect(request).toMatchObject({ singers: ['Dana'], count: 1 });
+  // The studio is shared by every test: the list is left as it was found
+  await bar.request.delete(`/api/show/requests/${request?.id}`, asStudio);
 
   await pocket.close();
   await bar.close();
