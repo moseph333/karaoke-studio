@@ -5,7 +5,7 @@
 
 import type { Page } from '@playwright/test';
 import { SONG } from './support/servers';
-import { expect, test } from './support/fixtures';
+import { expect, showAt, test } from './support/fixtures';
 
 const showTime = (page: Page): Promise<number> =>
   page.getByTestId('show-audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
@@ -17,7 +17,7 @@ async function addSinger(page: Page, singer: string, song: string): Promise<void
 }
 
 test('the host screen opens with an empty night @everywhere', async ({ page }) => {
-  await page.goto('/?show=1');
+  await page.goto(showAt());
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/host screen/i);
   await expect(page.getByRole('region', { name: 'Nobody is on' })).toBeVisible();
@@ -25,7 +25,7 @@ test('the host screen opens with an empty night @everywhere', async ({ page }) =
 });
 
 test('singers queue by turns and the queue survives a reload @everywhere', async ({ page }) => {
-  await page.goto('/?show=1');
+  await page.goto(showAt());
 
   await addSinger(page, 'Dana', SONG.title);
   await addSinger(page, 'Lee', 'Harbor Lights');
@@ -44,7 +44,7 @@ test('singers queue by turns and the queue survives a reload @everywhere', async
 });
 
 test('a night: add a singer, open the TV, start the song, end it', async ({ page }) => {
-  await page.goto('/?show=1');
+  await page.goto(showAt());
   await addSinger(page, 'Dana', SONG.title);
   await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Dana');
 

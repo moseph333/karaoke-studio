@@ -6,7 +6,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { LOCKED } from './support/servers';
-import { expect, headline, openSong, test } from './support/fixtures';
+import { showAt, expect, headline, openSong, test } from './support/fixtures';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const LABEL_IN_NAME = 'label-content-name-mismatch';
@@ -107,7 +107,7 @@ test.describe('accessibility', () => {
   });
 
   test('the host screen of a show, with a queue', async ({ page }) => {
-    await page.goto('/?show=1');
+    await page.goto(showAt());
     await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
     await page.getByRole('tab', { name: 'Library' }).click();
     await page.getByRole('button', { name: 'Add the song Neon Skyline' }).click();

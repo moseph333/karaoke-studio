@@ -22,6 +22,11 @@ interface Fixtures {
 const GAVE_UP =
   /ERR_ABORTED|NS_BINDING_ABORTED|NS_ERROR_ABORT|NS_ERROR_PARSED_DATA_CACHED|cancelled|Load cannot follow/i;
 
+// WebKit words a request the page left behind (a reload, another address) as one that failed
+// "access control checks", and reports it as an error of the page. A request to the studio
+// itself is to the page's own origin and cannot fail those checks, so that is all it means
+const LEFT_BEHIND = /127\.0\.0\.1:\d+\/\S* due to access control checks/;
+
 function watch(context: BrowserContext, problems: string[]): void {
   const origin = (url: string) => {
     try {
@@ -33,9 +38,13 @@ function watch(context: BrowserContext, problems: string[]): void {
   const studio = (url: string) => /^http:\/\/127\.0\.0\.1:\d+$/.test(origin(url));
   const path = (url: string) => url.replace(/^http:\/\/127\.0\.0\.1:\d+/, '');
 
-  context.on('weberror', (error) => problems.push(`page error: ${error.error().message}`));
+  context.on('weberror', (error) => {
+    const { message } = error.error();
+    if (!LEFT_BEHIND.test(message)) problems.push(`page error: ${message}`);
+  });
   context.on('console', (message) => {
-    if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
+    if (message.type() !== 'error' || LEFT_BEHIND.test(message.text())) return;
+    problems.push(`console error: ${message.text()}`);
   });
   context.on('response', (response) => {
     if (response.status() >= 400 && studio(response.url())) {
@@ -64,6 +73,16 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/**
+ * A show of a test's own. The server keeps a show's night per room, and one screen is its
+ * host: tests run side by side against the same studios, so each runs its show in a room
+ * nobody else is in.
+ */
+export const ownRoom = (): string => `t${Math.random().toString(36).slice(2, 10)}`;
+
+/** The address of the host screen of a room (a new room of this test's own by default). */
+export const showAt = (room: string = ownRoom()): string => `/?show=1&room=${room}`;
 
 /** Opens the demo song in the studio and waits for its stage and timeline. */
 export async function openSong(page: Page, id: string = SONG.id): Promise<void> {
