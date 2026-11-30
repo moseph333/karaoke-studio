@@ -158,10 +158,12 @@ class Install:
     def compose_calls(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
 
-    def write_jobs(self, count: int) -> None:
+    def write_jobs(self, count: int, show: bool = False) -> None:
+        """The server's job report, as update_drain writes it (json.dumps)."""
         self.data.mkdir(exist_ok=True)
         tmp = self.data / ".jobs_active.tmp"
-        tmp.write_text(f'{{"count": {count}, "kinds": {{}}, "updated_at": {time.time()}}}')
+        report = {"count": count, "kinds": {}, "show": show, "updated_at": time.time()}
+        tmp.write_text(json.dumps(report))
         os.replace(tmp, self.data / ".jobs_active")
 
 
@@ -275,6 +277,77 @@ def test_a_server_without_the_job_report_is_updated_at_once(install):
 
     assert res.returncode == 0, res.stderr
     assert "does not report its jobs" in res.stdout
+
+
+def test_a_show_that_is_on_leaves_the_update_for_a_later_run(install):
+    install.push_new_commit()
+    install.write_jobs(1, show=True)
+
+    res = install.run()
+
+    assert res.returncode == 0, res.stderr
+    assert "A show is on" in res.stdout
+    # Nothing was built, paused or restarted, and the checkout did not move
+    assert install.compose_calls() == []
+    assert not (install.data / ".update_draining").exists()
+    assert (install.checkout / "app.txt").read_text() == "v1\n"
+
+    # The night over, the next run updates
+    with FakeServer(install, count=0):
+        after = install.run()
+    assert after.returncode == 0, after.stderr
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert (install.checkout / "app.txt").read_text() == "v2\n"
+
+
+def test_force_updates_during_a_show(install):
+    install.push_new_commit()
+    install.write_jobs(0, show=True)
+
+    res = install.run("--force", UPDATE_DRAIN_MAX_SEC="0")
+
+    assert res.returncode == 0, res.stderr
+    assert "A show is on" not in res.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+
+
+def test_a_report_the_server_stopped_writing_says_nothing_about_a_show(install):
+    install.push_new_commit()
+    install.write_jobs(1, show=True)
+    old = time.time() - 600
+    os.utime(install.data / ".jobs_active", (old, old))
+
+    res = install.run()
+
+    assert res.returncode == 0, res.stderr
+    assert "A show is on" not in res.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+
+
+def test_a_show_that_begins_during_the_build_holds_the_restart_back(install):
+    install.push_new_commit()
+    # The fake compose's build is when the night begins
+    build = install.compose.read_text()
+    report = '{"count": 1, "kinds": {"show": 1}, "show": true}'
+    begins = f"[[ \"$1\" == build ]] && printf '%s' '{report}' > \"{install.data}/.jobs_active\"\n"
+    head, last_line, _ = build.rpartition("exit 0\n")
+    install.data.mkdir(exist_ok=True)
+    install.compose.write_text(head + begins + last_line)
+
+    res = install.run()
+
+    assert res.returncode == 0, res.stderr
+    assert "A show began while the image was built" in res.stdout
+    assert install.compose_calls() == ["build marker=absent"]
+    assert not (install.data / ".update_draining").exists()
+
+    # The image is built; the run after the night restarts onto it
+    install.compose.write_text(build)
+    with FakeServer(install, count=0):
+        after = install.run()
+    assert after.returncode == 0, after.stderr
+    assert install.compose_calls()[-1] == "up -d marker=present"
+    assert (install.checkout / "app.txt").read_text() == "v2\n"
 
 
 def test_a_failed_build_keeps_the_old_container_and_pauses_nothing(install):

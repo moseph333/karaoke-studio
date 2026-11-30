@@ -14,6 +14,11 @@ share (the same way ``.update_requested`` works):
   removes it when it ends), rewritten when a job starts or ends and by a heartbeat thread.
   The host restarts the container once the count is 0, the file goes stale (the server is not
   answering) or its deadline passes.
+
+A karaoke night that is on (``services/show_night.active``: a host screen is playing songs)
+is in that report too, as ``"show": true`` and one more in the count. A restart would stop the
+song in the room, so the host script leaves an update for a later run while it reads that,
+and a show that starts while an update is already waiting holds the restart back like a job.
 """
 
 import json
@@ -113,13 +118,19 @@ def _job_kind(key: str) -> str:
 def active_jobs() -> dict[str, Any]:
     """How many long jobs this process runs or has queued, by kind."""
     import backend.main as main_mod
+    from backend.services import show_night
 
     keys = [str(key) for key in list(main_mod.active_cancellations)]
     kinds: dict[str, int] = {}
     for key in keys:
         kind = _job_kind(key)
         kinds[kind] = kinds.get(kind, 0) + 1
-    return {"count": len(keys), "kinds": kinds}
+    # A night that is on counts as a job of its own: nothing registers it, the host screen
+    # says so every few seconds
+    show = show_night.active()
+    if show:
+        kinds["show"] = 1
+    return {"count": len(keys) + (1 if show else 0), "kinds": kinds, "show": show}
 
 
 def write_jobs_active() -> None:
