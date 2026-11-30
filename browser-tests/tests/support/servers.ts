@@ -1,6 +1,6 @@
 /**
- * The two studios the tests run against (playwright.config.ts starts both) and what the
- * demo library holds (backend/tools/seed_demo.py).
+ * The studios the tests run against (playwright.config.ts starts them) and what the demo
+ * library holds (backend/tools/seed_demo.py).
  */
 
 const at = (port: number) => ({ port, url: `http://127.0.0.1:${port}` });
@@ -9,6 +9,8 @@ const at = (port: number) => ({ port, url: `http://127.0.0.1:${port}` });
 export const OPEN = at(8811);
 /** A studio, a show and an owner passphrase, as a hosted studio has. */
 export const LOCKED = at(8812);
+/** No passphrase and no songs: a studio on its first day, where the demo song is made. */
+export const FRESH = at(8813);
 
 export const PASSPHRASES = {
   studio: 'browser-tests-studio',

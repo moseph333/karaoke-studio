@@ -5,6 +5,8 @@
 #
 #   sh browser-tests/serve.sh 8811
 #
+# EMPTY_LIBRARY=1 starts it with no songs at all, as a studio is on its first day.
+#
 # Which Python runs it: $PYTHON, else the repo's venv, else python3. The passphrases and
 # every other option come from the environment (playwright.config.ts sets them), so a
 # developer's own .env never decides what the tests run against.
@@ -37,7 +39,9 @@ trap cleanup EXIT
 trap 'exit 0' INT TERM
 export KARAOKE_DATA_DIR="$DATA"
 
-"$PY" -m backend.tools.seed_demo
+if [ "${EMPTY_LIBRARY:-}" != "1" ]; then
+  "$PY" -m backend.tools.seed_demo
+fi
 "$PY" -m uvicorn backend.main:app --host 127.0.0.1 --port "$PORT" --log-level warning &
 SERVER=$!
 wait "$SERVER"
