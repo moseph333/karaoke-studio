@@ -237,4 +237,29 @@ describe('useMicPitch', () => {
     tick(3);
     expect(readings).toHaveLength(1);
   });
+  it('lets the microphone go when it was given but cannot be listened to', async () => {
+    const { result } = setup();
+    const Context = window.AudioContext;
+    const closed = vi.fn(() => Promise.resolve());
+    window.AudioContext = class extends (Context as unknown as new () => AudioContext) {
+      constructor() {
+        super();
+        this.createAnalyser = () => {
+          throw new Error('no analyser');
+        };
+        this.close = closed;
+      }
+    } as unknown as typeof AudioContext;
+    try {
+      await start(result);
+    } finally {
+      window.AudioContext = Context;
+    }
+
+    // The browser's recording light goes out: the track is stopped, the context closed
+    expect(mic.tracks).toHaveLength(1);
+    expect(mic.tracks[0].stop).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('unavailable');
+  });
 });

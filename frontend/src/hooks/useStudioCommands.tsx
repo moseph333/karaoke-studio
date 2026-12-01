@@ -648,8 +648,14 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
     const cached = cache.current;
     if (cached && Date.now() - cached.at < SONG_CACHE_MS) return Promise.resolve(cached.songs);
     if (!inFlight.current) {
-      inFlight.current = apiFetch('/api/projects?scope=all')
-        .then((res) => (res.ok ? res.json() : {}))
+      // Card-sized entries: the palette shows a title, an artist and a status, and a picked
+      // song is fetched in full when it opens
+      inFlight.current = apiFetch('/api/projects?scope=all&summary=1')
+        .then((res) => {
+          // Not kept: an answer that is no song list would hide every song for half a minute
+          if (!res.ok) throw new Error(`The song list was not sent (${res.status})`);
+          return res.json();
+        })
         .then((data: Record<string, ProjectState>) => {
           // The API lists projects under every alias; keep one entry per id
           const byId = new Map<string, ProjectState>();

@@ -135,24 +135,28 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   return (
     <Suspense fallback={null}>
       {/* Export & YouTube Package Modal */}
+      {/* A dialog that fails (its chunk cannot load, or it throws while drawing) closes
+          instead of taking the studio, and any unsaved edits, down with it */}
       {project && exportOpened && (
-        <ExportModal
-          project={project}
-          isOpen={isExportOpen}
-          onClose={onCloseExport}
-          onCancelRender={onCancelRender}
-          onStartRender={onStartRender}
-          selectedTheme={selectedTheme}
-          aspectRatio={aspectRatio}
-          activeSemitones={activeSemitones}
-          syncMode={syncMode}
-          onSyncModeChange={onSyncModeChange}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          singer2Color={singer2Color}
-          bothColor={bothColor}
-          fontSizeScale={fontSizeScale}
-        />
+        <ErrorBoundary fallback={() => null} resetKey={isExportOpen} onError={onCloseExport}>
+          <ExportModal
+            project={project}
+            isOpen={isExportOpen}
+            onClose={onCloseExport}
+            onCancelRender={onCancelRender}
+            onStartRender={onStartRender}
+            selectedTheme={selectedTheme}
+            aspectRatio={aspectRatio}
+            activeSemitones={activeSemitones}
+            syncMode={syncMode}
+            onSyncModeChange={onSyncModeChange}
+            primaryColor={primaryColor}
+            secondaryColor={secondaryColor}
+            singer2Color={singer2Color}
+            bothColor={bothColor}
+            fontSizeScale={fontSizeScale}
+          />
+        </ErrorBoundary>
       )}
 
       {/* Shared Studio Passphrase & Friend Profile Modal */}
@@ -214,23 +218,31 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
 
       {/* Re-make the stems at another quality */}
       {project && quality && reseparateOpened && (
-        <ReseparateDialog
-          isOpen={quality.isReseparateOpen}
-          onClose={quality.closeReseparate}
-          project={project}
-          hasUnsavedLyricEdits={hasUnsavedLyricEdits}
-          onSubmit={quality.startReseparation}
-        />
+        <ErrorBoundary
+          fallback={() => null}
+          resetKey={quality.isReseparateOpen}
+          onError={quality.closeReseparate}
+        >
+          <ReseparateDialog
+            isOpen={quality.isReseparateOpen}
+            onClose={quality.closeReseparate}
+            project={project}
+            hasUnsavedLyricEdits={hasUnsavedLyricEdits}
+            onSubmit={quality.startReseparation}
+          />
+        </ErrorBoundary>
       )}
 
       {/* What looks off about the open song, and the tool that fixes each thing */}
       {project && checkupOpened && onCloseCheckup && onGuideAction && (
-        <SongCheckupDialog
-          isOpen={showCheckup && project.status === 'ready'}
-          onClose={onCloseCheckup}
-          project={project}
-          onAction={onGuideAction}
-        />
+        <ErrorBoundary fallback={() => null} resetKey={showCheckup} onError={onCloseCheckup}>
+          <SongCheckupDialog
+            isOpen={showCheckup && project.status === 'ready'}
+            onClose={onCloseCheckup}
+            project={project}
+            onAction={onGuideAction}
+          />
+        </ErrorBoundary>
       )}
     </Suspense>
   );

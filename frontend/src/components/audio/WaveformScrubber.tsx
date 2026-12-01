@@ -150,6 +150,7 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
 
     async function extractPeaks() {
       if (!targetUrl) return;
+      let audioCtx: AudioContext | undefined;
       try {
         const response = await fetch(targetUrl, {
           signal: abortController.signal,
@@ -159,12 +160,9 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
         const arrayBuffer = await response.arrayBuffer();
         if (isCancelled) return;
 
-        const audioCtx = new AudioContextClass();
+        audioCtx = new AudioContextClass();
         const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-        if (isCancelled) {
-          audioCtx.close().catch(() => {});
-          return;
-        }
+        if (isCancelled) return;
 
         const channelData = audioBuffer.getChannelData(0);
         const step = Math.floor(channelData.length / BAR_COUNT);
@@ -184,9 +182,12 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
         if (!isCancelled) {
           setDecodedPeaks(peaks);
         }
-        audioCtx.close().catch(() => {});
       } catch {
         // Fallback gracefully to Mode A
+      } finally {
+        // Also when the audio could not be decoded: a browser allows a page only a few
+        // contexts, and one was left open for every song whose file it could not read
+        void audioCtx?.close().catch(() => {});
       }
     }
 

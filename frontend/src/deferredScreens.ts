@@ -135,6 +135,33 @@ export const GuideTour = deferred(guide, (m) => m.GuideTour);
 // The owner's page, opened over the library or a song: a failure only leaves it closed
 export const ServerSettingsDialog = deferred(admin, (m) => m.ServerSettingsDialog);
 
+// The pages that take the app's place (main.tsx mounts one of them, or App): a stage window,
+// a show's host screen, a guest's sign-up page and the printable slips. Each is the whole
+// page with nothing to lose, opened on whatever network the room has (a guest scans a QR on
+// a venue's Wi-Fi), so a fetch that fails is tried again and a file that is gone reloads the
+// page. Never preloaded: a visitor to the studio does not need them.
+const page = { reloadOnFailure: true };
+export const StageWindow = deferred(
+  chunk(() => import('./components/stage-window/StageWindow')),
+  (m) => m.StageWindow,
+  page
+);
+export const ShowApp = deferred(
+  chunk(() => import('./components/show/ShowApp')),
+  (m) => m.ShowApp,
+  page
+);
+export const JoinApp = deferred(
+  chunk(() => import('./components/join/JoinApp')),
+  (m) => m.JoinApp,
+  page
+);
+export const SlipsSheet = deferred(
+  chunk(() => import('./components/join/SlipsSheet')),
+  (m) => m.SlipsSheet,
+  page
+);
+
 /** Fetches every deferred chunk now; resolves when all have arrived. */
 export function loadDeferredScreens(): Promise<void> {
   return Promise.all([studio.load(), help.load(), palette.load(), guide.load(), admin.load()]).then(
