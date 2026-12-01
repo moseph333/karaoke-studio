@@ -30,11 +30,37 @@ from backend.services.ass_generator import (
     generate_ass_subtitles,
     safe_time,
 )
+from backend.services.process_watchdog import ProcessWatchdog, duration_text
 
 logger = logging.getLogger(__name__)
 
 
 DEFAULT_BACKGROUND_COLOR = "0x0f111a"
+# A local render is stopped when it runs longer than RENDER_TIMEOUT_SEC or reports no
+# progress for RENDER_STALL_SEC (FFmpeg reports about twice a second while it encodes), so a
+# hung FFmpeg gives its job slot back. 0 switches a limit off
+RENDER_TIMEOUT_SEC = 14400.0
+RENDER_STALL_SEC = 600.0
+
+
+def _render_limit(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, ""))
+    except ValueError:
+        return default
+    if value < 0:
+        return default
+    return value if value > 0 else float("inf")
+
+
+def render_timeout_seconds() -> float:
+    return _render_limit("RENDER_TIMEOUT_SEC", RENDER_TIMEOUT_SEC)
+
+
+def render_stall_seconds() -> float:
+    return _render_limit("RENDER_STALL_SEC", RENDER_STALL_SEC)
+
+
 # Theme fonts shipped with the app (e.g. Sora for Afterglow) so renders match the stage
 FONTS_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 
@@ -685,9 +711,20 @@ class VideoRenderer:
         stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
         stderr_thread.start()
         progress = RenderProgress(job.duration, progress_callback)
+        # Stops FFmpeg on a cancel, at the time limit, or when it stops reporting: the loop
+        # below only looks at the cancel when FFmpeg prints a line, and a hung one never does
+        watchdog = ProcessWatchdog(
+            process,
+            cancel_event,
+            render_timeout_seconds(),
+            render_stall_seconds(),
+            label="video render",
+        )
+        watchdog.start()
 
         try:
             for line in process.stdout:
+                watchdog.touch()
                 if cancel_event and cancel_event.is_set():
                     logger.warning("Video rendering cancelled by user.")
                     raise RuntimeError("Video rendering was cancelled by user")
@@ -696,6 +733,7 @@ class VideoRenderer:
             process.wait()
 
         finally:
+            watchdog.halt()
             # Also on a cancel or a failing progress callback: never leave FFmpeg running
             if process.poll() is None:
                 try:
@@ -719,6 +757,17 @@ class VideoRenderer:
                     pass
             stderr_thread.join(timeout=1.0)
 
+        if watchdog.reason == "cancelled":
+            raise RuntimeError("Video rendering was cancelled by user")
+        if watchdog.reason == "timeout":
+            limit = duration_text(watchdog.timeout_s)
+            raise RuntimeError(f"The video render was stopped after {limit} (RENDER_TIMEOUT_SEC)")
+        if watchdog.reason == "stalled":
+            limit = duration_text(watchdog.stall_s)
+            raise RuntimeError(
+                f"The video render was stopped: FFmpeg reported no progress for {limit} "
+                "(RENDER_STALL_SEC)"
+            )
         if process.returncode != 0:
             stderr_out = "".join(stderr_lines).strip()
             logger.error(f"Video rendering failed: {stderr_out}")
