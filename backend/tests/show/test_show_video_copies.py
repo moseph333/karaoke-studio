@@ -194,3 +194,16 @@ def test_downloads_are_on_unless_switched_off(monkeypatch, value, enabled):
 
 def test_a_fetch_is_named_among_the_jobs_an_update_waits_for():
     assert update_drain._job_kind(f"{VIDEO_ID}_show_video") == "show video"
+
+
+def test_only_the_newest_failed_fetches_are_remembered():
+    for n in range(show_videos.FAILED_KEPT + 5):
+        show_videos._note_failed(f"video{n:06d}", "could not be fetched")
+    show_videos.claim_fetch("fetching000")
+
+    with show_videos._lock:
+        failed = [vid for vid, job in show_videos._jobs.items() if job["status"] == "failed"]
+    assert len(failed) == show_videos.FAILED_KEPT
+    assert failed[0] == "video000005" and failed[-1] == f"video{show_videos.FAILED_KEPT + 4:06d}"
+    # A fetch that is running is never one of those dropped
+    assert show_videos._jobs["fetching000"]["status"] == "fetching"

@@ -47,6 +47,7 @@ OEMBED_TIMEOUT_SEC = 6.0
 EMBED_KNOWN_TTL_SEC = 3600.0
 EMBED_UNKNOWN_TTL_SEC = 60.0
 EMBED_CACHE_ENTRIES = 512
+FAILED_KEPT = 256
 # One fetch at a time: each is a download and an FFmpeg remux
 FETCH_SEMAPHORE = threading.Semaphore(1)
 # H.264 with AAC where YouTube has them (every browser plays that), else the best picture up
@@ -307,6 +308,18 @@ def evict(keep: str | None = None) -> list[str]:
     return removed
 
 
+def _note_failed(video_id: str, error: str) -> None:
+    """Remembers why a fetch failed, for the host screen to show. Only the newest
+    FAILED_KEPT are kept: a failure is remembered until the video is fetched again, and
+    most never are."""
+    with _lock:
+        _jobs.pop(video_id, None)
+        failed = [vid for vid, job in _jobs.items() if job.get("status") == "failed"]
+        for oldest in failed[: max(0, len(failed) - FAILED_KEPT + 1)]:
+            del _jobs[oldest]
+        _jobs[video_id] = {"status": "failed", "progress": 0, "error": error}
+
+
 def run_fetch(video_id: str) -> None:
     """The background job behind ``POST /api/show/videos/{id}/fetch``: downloads the video,
     moves it into place and trims the folder. The route claimed the fetch and registered its
@@ -325,12 +338,10 @@ def run_fetch(video_id: str) -> None:
         with _lock:
             _jobs.pop(video_id, None)
     except UnusableLink as exc:
-        with _lock:
-            _jobs[video_id] = {"status": "failed", "progress": 0, "error": str(exc)}
+        _note_failed(video_id, str(exc))
     except Exception:
         logger.exception(f"Fetching show video {video_id} failed")
-        with _lock:
-            _jobs[video_id] = {"status": "failed", "progress": 0, "error": FETCH_FAILED_DETAIL}
+        _note_failed(video_id, FETCH_FAILED_DETAIL)
     finally:
         _remove_partials(video_id)
         if event is not None:

@@ -137,6 +137,8 @@ def ensure_vocal_range(
     """The song's vocal range and key: the stored analysis, else analysed from `source`
     (default its vocal stem) and stored. With `force`, analysed and stored again. Raises
     StemMissing when there is no usable vocal stem."""
+    # Before the lock: a lock is kept per id asked for, and an unknown id is not a song
+    get_project_or_404(project_id)
     with _analysis_lock("vocal_range", project_id):
         proj = get_project_or_404(project_id)
         if not force and proj.get("vocal_range"):
@@ -160,6 +162,7 @@ def ensure_melody(project_id: str) -> dict[str, Any]:
     give an empty melody, which is not kept."""
     import backend.main as main_mod
 
+    get_project_or_404(project_id)  # before the lock, as in ensure_vocal_range
     with _analysis_lock("melody", project_id):
         vocals = get_project_or_404(project_id).get("vocals_path")
         if not usable_file(vocals):

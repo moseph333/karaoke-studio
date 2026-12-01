@@ -347,3 +347,22 @@ def test_a_save_being_written_does_not_keep_readers_waiting(client, monkeypatch)
     # Answered from the night as it was until the write was done
     assert answers == [False, "main", "Friday"]
     assert show_night.snapshot()["title"] == "Saturday"
+
+
+def test_hosts_long_gone_are_forgotten_once_there_are_many(client, monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    for n in range(show_night.MAX_ROOMS):
+        show_night.heartbeat(f"host-{n}", room=f"room-{n}")
+    assert len(show_night._hosts) == show_night.MAX_ROOMS
+
+    # A host that sang a moment ago is still asked about; the rest left long ago
+    clock[0] += show_night.ACTIVE_AFTER_SONG_SEC - 60
+    show_night.heartbeat("host-0", playing=True, room="room-0")
+    clock[0] += 120
+    show_night.heartbeat("newcomer", room="another-room")
+
+    assert {room for _file, room in show_night._hosts} == {"room-0", "another-room"}
+    # The song it sang still counts when it is heard from again
+    show_night.heartbeat("host-0", room="room-0")
+    assert show_night.active()

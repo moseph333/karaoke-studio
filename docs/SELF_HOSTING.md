@@ -153,6 +153,7 @@ cp .env.example .env
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `FFMPEG_PRESET` | `veryfast` | libx264 preset for MP4 exports (slower presets make smaller files) |
+| `RENDER_TIMEOUT_SEC` / `RENDER_STALL_SEC` | `14400` / `600` | Stop a render on this server that runs too long or whose FFmpeg reports no progress (`0` switches a limit off) |
 | `RENDER_REMOTE` | *(empty)* | `modal` renders exports on a Modal cloud CPU (deploy `gpu/modal_app.py` first) |
 | `RENDER_REMOTE_QUEUE_SEC` | `120` | Longest wait for a cloud CPU before rendering here |
 | `RENDER_REMOTE_TIMEOUT_SEC` | `3600` | Stop a cloud render that runs longer than this |

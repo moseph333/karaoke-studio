@@ -323,6 +323,11 @@ def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
     if host["playing"]:
         host["sang_at"] = now
     _hosts[key] = host
+    if len(_hosts) > MAX_ROOMS:
+        # Screens long gone, in rooms nobody may ever have saved: nothing asks about a host
+        # not heard from for longer than a show counts as on after its last song
+        for gone in [k for k, h in _hosts.items() if now - h["seen_at"] > ACTIVE_AFTER_SONG_SEC]:
+            del _hosts[gone]
 
 
 def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, Any]:

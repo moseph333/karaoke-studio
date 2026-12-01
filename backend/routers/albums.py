@@ -99,7 +99,7 @@ def make_album_songs(project_id: str, req: AlbumSongsRequest, bg_tasks: Backgrou
     ensure_not_draining()
 
     started: list[dict] = []
-    to_run: list[str] = []
+    to_run: list[tuple[str, str]] = []
     with PROJECTS_LOCK:
         proj = get_project_or_404(project_id)
         album = _album_of(proj)
@@ -159,11 +159,12 @@ def make_album_songs(project_id: str, req: AlbumSongsRequest, bg_tasks: Backgrou
                 song["separation_quality"] = quality
             main_mod.active_cancellations[pid] = threading.Event()
             main_mod.projects[pid] = song
-            to_run.append(pid)
+            to_run.append((pid, song.get("url") or pid))
             started.append({"project_id": pid, "number": pick.number, "status": "queued"})
         save_projects()
-    for pid in to_run:
-        url = main_mod.projects[pid].get("url") or pid
+    # The links were read with the lock held: a song deleted since then must not stop the
+    # ones after it from being queued (its own job finds it gone and ends)
+    for pid, url in to_run:
         bg_tasks.add_task(run_job, main_mod.run_pipeline, pid, url, None)
     return {"projects": started}
 

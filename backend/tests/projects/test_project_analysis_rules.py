@@ -567,3 +567,15 @@ def test_key_recommendation_reports_an_analysis_failure_as_a_500(
 
     assert res.status_code == 500
     assert "Failed to analyze vocal range" in res.json()["detail"]
+
+
+@pytest.mark.parametrize("route", ["vocal-range", "melody"])
+def test_asking_about_a_song_that_does_not_exist_keeps_no_lock_for_it(client, route):
+    from backend import project_analysis
+
+    before = dict(project_analysis._ANALYSIS_LOCKS)
+
+    for n in range(5):
+        assert client.get(f"/api/project/nobody-{n}/{route}").status_code == 404
+
+    assert before == project_analysis._ANALYSIS_LOCKS
