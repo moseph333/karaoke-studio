@@ -152,7 +152,7 @@ def test_the_client_and_the_function_agree_on_the_result_keys():
 
     function = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text(encoding="utf-8")
     worker = (PROJECT_ROOT / "backend" / "workers" / "song_loop_worker.py").read_text()
-    assert f'FUNCTION_NAME = "{remote_song_loop.FUNCTION_NAME}"' and "def song_loop(" in function
+    assert f"def {remote_song_loop.FUNCTION_NAME}(" in function
     for key in remote_song_loop.RESULT_KEYS:
         assert f'"{key}"' in function or f'"{key}"' in worker
 

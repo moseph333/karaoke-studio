@@ -6,10 +6,17 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+# No concurrency group that cancels: the host's updater reads a cancelled run on main as
+# failed and holds the deploy (scripts/update_when_idle.sh)
+
 jobs:
   backend:
     name: Backend Quality Gates
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -32,10 +39,10 @@ jobs:
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
 
       - name: Run Ruff Lint
-        run: ruff check backend
+        run: ruff check backend gpu
 
       - name: Run Ruff Format Check
-        run: ruff format --check backend
+        run: ruff format --check backend gpu
 
       - name: Run pytest test suite
         run: pytest
@@ -45,6 +52,7 @@ jobs:
   frontend:
     name: Frontend Quality Gates
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
