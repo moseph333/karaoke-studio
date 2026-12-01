@@ -14,7 +14,7 @@
  * which signs in and has no library to edit.
  */
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { getAuthToken, getShowToken } from './api';
@@ -24,7 +24,13 @@ import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';
 import { joinCode, slipsCode } from './utils/joinLink';
-import { preloadDeferredScreens } from './deferredScreens';
+import {
+  JoinApp,
+  preloadDeferredScreens,
+  ShowApp,
+  SlipsSheet,
+  StageWindow,
+} from './deferredScreens';
 import './fonts.css';
 import './index.css';
 
@@ -41,18 +47,6 @@ const isShow =
   !isStageWindow &&
   !isGuestPage &&
   (isShowUrl(window.location.search) || (Boolean(getShowToken()) && !getAuthToken()));
-const StageWindow = lazy(() =>
-  import('./components/stage-window/StageWindow').then((m) => ({ default: m.StageWindow }))
-);
-const ShowApp = lazy(() =>
-  import('./components/show/ShowApp').then((m) => ({ default: m.ShowApp }))
-);
-const JoinApp = lazy(() =>
-  import('./components/join/JoinApp').then((m) => ({ default: m.JoinApp }))
-);
-const SlipsSheet = lazy(() =>
-  import('./components/join/SlipsSheet').then((m) => ({ default: m.SlipsSheet }))
-);
 
 // Before React mounts: the browser can offer installation as soon as the page loads
 if (!isStageWindow && !isGuestPage) startInstallPromptCapture();

@@ -123,16 +123,28 @@ export function useMicPitch({ enabled }: UseMicPitchOptions): UseMicPitchReturn 
         const AudioContextClass =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const context = new AudioContextClass();
-        const analyser = context.createAnalyser();
-        analyser.fftSize = MIC_WINDOW;
-        analyser.smoothingTimeConstant = 0;
-        context.createMediaStreamSource(stream).connect(analyser);
-        // Heard by nobody: a graph that reaches no output is not run by every browser
-        const silent = context.createGain();
-        silent.gain.value = 0;
-        analyser.connect(silent);
-        silent.connect(context.destination);
+        let context: AudioContext | undefined;
+        let analyser: AnalyserNode;
+        try {
+          context = new AudioContextClass();
+          analyser = context.createAnalyser();
+          analyser.fftSize = MIC_WINDOW;
+          analyser.smoothingTimeConstant = 0;
+          context.createMediaStreamSource(stream).connect(analyser);
+          // Heard by nobody: a graph that reaches no output is not run by every browser
+          const silent = context.createGain();
+          silent.gain.value = 0;
+          analyser.connect(silent);
+          silent.connect(context.destination);
+        } catch {
+          // The microphone was given and then could not be listened to (no more audio
+          // contexts, say). Nothing holds the stream yet, so nothing else would let it go,
+          // and the browser would show the page as recording until the tab closed
+          stream.getTracks().forEach((track) => track.stop());
+          void context?.close().catch(() => {});
+          setStatus('unavailable');
+          return;
+        }
         void Promise.resolve(context.resume?.()).catch(() => {});
 
         const buffer = new Float32Array(MIC_WINDOW);

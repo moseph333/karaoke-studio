@@ -92,4 +92,44 @@ describe('opening a song from the command palette', () => {
       screen.getByRole('heading', { level: 1, name: /Turn Any Song Into Karaoke/i })
     ).toBeInTheDocument();
   });
+  it('asks for the song list as card-sized entries, not every song in full', async () => {
+    const user = userEvent.setup();
+    serve(() => json(songWith('Newwords')));
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: /Turn Any Song Into Karaoke/i });
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await user.type(screen.getByRole('combobox', { name: /search commands/i }), 'Paper');
+    await screen.findByRole('option', { name: /Paper Lanterns/ });
+
+    const asked = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([input]) => String(input))
+      .filter((url) => url.includes('/api/projects?scope=all'));
+    expect(asked.length).toBeGreaterThan(0);
+    asked.forEach((url) => expect(url).toContain('summary=1'));
+  });
+
+  it('asks again after an answer that was no song list, instead of listing no songs', async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      if (url.includes('/api/projects?scope=all')) {
+        return failing ? json({ detail: 'busy' }, 503) : json({ song1: songWith('Oldwords') });
+      }
+      if (url.includes('/api/projects')) return json({});
+      return json({});
+    });
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: /Turn Any Song Into Karaoke/i });
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const box = screen.getByRole('combobox', { name: /search commands/i });
+    await user.type(box, 'Pap');
+    failing = false;
+    await user.type(box, 'er');
+
+    expect(await screen.findByRole('option', { name: /Paper Lanterns/ })).toBeInTheDocument();
+  });
 });
