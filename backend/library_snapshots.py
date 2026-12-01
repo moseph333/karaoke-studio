@@ -9,7 +9,7 @@ then once a day, only if the library changed since the last one, and the newest
 LIBRARY_SNAPSHOT_DAYS are kept (14 by default; 0 makes none and removes none).
 
 Nothing reads a snapshot back by itself: restoring one is the owner's decision, made with the
-server stopped (the README says how). The store is replaced in one step on every save, so the
+server stopped (docs/SELF_HOSTING.md says how). The store is replaced in one step on every save, so the
 copy is read without ``PROJECTS_LOCK`` and is always one whole save.
 """
 
