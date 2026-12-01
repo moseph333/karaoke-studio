@@ -154,6 +154,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     reset_ffmpeg_probe()
     # Progress saves are throttled against the previous write; start every test unthrottled
     monkeypatch.setattr(project_store, "_last_save_at", 0.0)
+    monkeypatch.setattr(project_store, "_merged", None)
     # Demucs commands must not depend on which Demucs version is installed; tests that cover
     # the 4.1 quality flags switch them on themselves
     monkeypatch.setattr(separator_service, "demucs_supports_quality_flags", lambda: False)

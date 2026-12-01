@@ -354,7 +354,9 @@ def test_a_reload_during_the_cleanup_does_not_bring_the_deleted_song_back(
     reloaded: list[bool] = []
 
     def cleanup_after_a_reload(*args, **kwargs):
-        # What a project list or a lookup miss does while the delete removes the files
+        # What a project list or a lookup miss does while the delete removes the files, when
+        # it reads the file (an unchanged file is not read twice, so forget it was merged)
+        monkeypatch.setattr(project_store, "_merged", None)
         merge_disk_projects(main_mod.projects)
         reloaded.append(song in main_mod.projects)
         return real_cleanup(*args, **kwargs)

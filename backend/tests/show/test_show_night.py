@@ -3,6 +3,7 @@ one host across devices, and what the update drain is told about a show that is 
 
 import errno
 import json
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -304,3 +305,45 @@ def test_a_show_in_any_room_holds_an_update_back(client):
     client.post("/api/show/host", json={"host": "laptop", "room": "home", "playing": True})
 
     assert show_night.active() is True
+
+
+def test_a_save_being_written_does_not_keep_readers_waiting(client, monkeypatch):
+    """GET /api/health and a guest's passphrase check read the nights on the event loop: a
+    disk that is slow to take a save must not hold them."""
+    show_night.heartbeat("host-a")
+    opened = show_night.save(
+        "host-a", 0, title="Friday", turns=True, queue=[], signup={"open": True}
+    )
+    code = opened["signup"]["code"]
+    writing = threading.Event()
+    written = threading.Event()
+    real_write = show_night.write_text_atomically
+
+    def slow_write(path, text):
+        writing.set()
+        assert written.wait(5)
+        real_write(path, text)
+
+    monkeypatch.setattr(show_night, "write_text_atomically", slow_write)
+    saver = threading.Thread(
+        target=lambda: show_night.save("host-a", 1, title="Saturday", turns=True, queue=[])
+    )
+    saver.start()
+    assert writing.wait(5)
+    answers: list = []
+    reader = threading.Thread(
+        target=lambda: answers.extend(
+            [show_night.active(), show_night.room_of_code(code), show_night.snapshot()["title"]]
+        )
+    )
+    reader.start()
+    reader.join(2)
+    stuck = reader.is_alive()
+    written.set()
+    saver.join(5)
+    reader.join(5)
+
+    assert not stuck
+    # Answered from the night as it was until the write was done
+    assert answers == [False, "main", "Friday"]
+    assert show_night.snapshot()["title"] == "Saturday"
