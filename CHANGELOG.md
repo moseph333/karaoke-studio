@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.22.0](https://github.com/moseph333/karaoke-studio/compare/v2.21.0...v2.22.0) (2026-12-01)
+
+
+### Features
+
+* **show:** guests take a sign-up back and ask for a song from their phones ([91f028d](https://github.com/moseph333/karaoke-studio/commit/91f028d208f6071913346891df008770627985df))
+
+
+### Bug Fixes
+
+* **render:** stop a render on this server that hangs, and let a cancel reach it ([3e29305](https://github.com/moseph333/karaoke-studio/commit/3e293054073b850303c153fca335f621dc6ea77d))
+* **server:** keep answering while a show's night is saved, and read the library file only when it changed ([715492a](https://github.com/moseph333/karaoke-studio/commit/715492ac9b4762c52417e660a5e1a3c0105db005))
+* **studio:** let the microphone go when it cannot be listened to, keep the studio up when a dialog fails, and ask the palette's songs as summaries ([c95ea2d](https://github.com/moseph333/karaoke-studio/commit/c95ea2d5f54fe1aef652ec0bf5428b8e105cb767))
+* **update:** go back when compose cannot start the update, and never restart under a show that began during the wait ([0db89bf](https://github.com/moseph333/karaoke-studio/commit/0db89bf1e3c1082d215846919b599a327e313083))
+
 ## [2.21.0](https://github.com/moseph333/karaoke-studio/compare/v2.20.0...v2.21.0) (2026-11-30)
 
 
