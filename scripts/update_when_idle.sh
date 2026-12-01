@@ -23,14 +23,16 @@
 # 4. Writes <data dir>/.update_draining: the running server stops accepting new songs,
 #    uploads, renders and re-made stems (503), while editing and playback keep working.
 # 5. Waits until the server's <data dir>/.jobs_active says no job runs, the file goes stale
-#    (the server is not answering), or UPDATE_DRAIN_MAX_SEC (default 2700 s) passes.
+#    (the server is not answering), or UPDATE_DRAIN_MAX_SEC (default 2700 s) passes. A night
+#    that begins during the wait ends it: new jobs are let in again and a later run restarts.
 # 6. Recreates the container. The new server removes the marker when it starts; this script
 #    also removes it on exit, so a failed build never leaves new jobs paused.
 # 7. Waits for Docker to call the new container healthy (UPDATE_HEALTH_WAIT_SEC, default
 #    180 s; 0 skips this). If it does not come up, the script shows its last log lines, puts
 #    the checkout and the image back as they were, starts the old version again and exits 1.
 #    The commit is then written to <data dir>/.update_failed and left alone until a newer
-#    commit arrives or --force asks for it again.
+#    commit arrives or --force asks for it again. A start that compose itself refuses goes
+#    back the same way, but the commit is not marked: the next call tries it again.
 #
 # Only one update runs at a time (a lock on <data dir>/.update_lock, where flock is
 # installed): a second call made while one is building or waiting leaves it to finish.
@@ -433,6 +435,12 @@ main() {
       REASON="no jobs are running"
       break
     fi
+    # A night that began while jobs were waited for: its song is not a job to interrupt at
+    # the limit. Leaving takes the pause off (the trap above); a later run restarts
+    if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+      log "A show began while jobs were waited for; leaving the restart for a later run"
+      exit 0
+    fi
     if ((ELAPSED >= MAX_WAIT)); then
       REASON="waited ${ELAPSED}s, the limit; ${COUNT:-some} job(s) will be interrupted"
       break
@@ -445,8 +453,11 @@ main() {
   done
 
   log "Restarting: $REASON"
-  compose up -d
-  if came_up; then
+  # A start compose itself refuses (a port taken, a compose file it cannot read) may have
+  # stopped the old container already, so it takes the way back too
+  UP_FAILED=0
+  compose up -d || UP_FAILED=1
+  if ((UP_FAILED == 0)) && came_up; then
     record_deployed "$REMOTE"
     rm -f "$FAILED_FILE"
     # The image this update replaced has only the name given to it above; removing that
@@ -456,19 +467,31 @@ main() {
     return 0
   fi
 
-  log "${REMOTE:0:7} did not come up: $HEALTH_NOTE. The container's last lines:"
-  show_container_log
-  if [[ -z "$OLD_IMAGE" ]]; then
-    # Nothing ran before it, so it is what is deployed, such as it is
-    record_deployed "$REMOTE"
-    log "There is no earlier image to go back to; the container is left as it is"
-    exit 1
-  fi
-  { printf '%s\n' "$REMOTE" >"$FAILED_FILE.tmp" && mv "$FAILED_FILE.tmp" "$FAILED_FILE"; } \
-    2>/dev/null || log "Could not write $FAILED_FILE; the next call will try ${REMOTE:0:7} again"
-  log "Going back to ${DEPLOYED:0:7}"
-  BAD_IMAGE="$(docker_cli inspect --format '{{.Image}}' "$(service_container)" 2>/dev/null)" ||
+  if ((UP_FAILED)); then
+    # Nothing says the commit is at fault, so it is not marked: the next call tries it again
+    log "Compose could not start ${REMOTE:0:7}"
+    if [[ -z "$OLD_IMAGE" ]]; then
+      log "There is no earlier image to go back to; the next call tries again"
+      exit 1
+    fi
+    log "Going back to ${DEPLOYED:0:7}"
+    # The container may still be the old one, so its image is not one to remove
     BAD_IMAGE=""
+  else
+    log "${REMOTE:0:7} did not come up: $HEALTH_NOTE. The container's last lines:"
+    show_container_log
+    if [[ -z "$OLD_IMAGE" ]]; then
+      # Nothing ran before it, so it is what is deployed, such as it is
+      record_deployed "$REMOTE"
+      log "There is no earlier image to go back to; the container is left as it is"
+      exit 1
+    fi
+    { printf '%s\n' "$REMOTE" >"$FAILED_FILE.tmp" && mv "$FAILED_FILE.tmp" "$FAILED_FILE"; } \
+      2>/dev/null || log "Could not write $FAILED_FILE; the next call will try ${REMOTE:0:7} again"
+    log "Going back to ${DEPLOYED:0:7}"
+    BAD_IMAGE="$(docker_cli inspect --format '{{.Image}}' "$(service_container)" 2>/dev/null)" ||
+      BAD_IMAGE=""
+  fi
   # The old compose file with the old image: the new commit may have changed either
   if ! git reset --hard --quiet "$DEPLOYED"; then
     log "Could not move the checkout back to ${DEPLOYED:0:7}; going back with the files as they are"
@@ -484,8 +507,12 @@ main() {
   # The image that did not come up has no name now and no container; a fix builds its own
   [[ -z "$BAD_IMAGE" ]] || docker_cli rmi "$BAD_IMAGE" >/dev/null 2>&1 || true
   if came_up; then
-    log "Back on ${DEPLOYED:0:7}, which is serving again. ${REMOTE:0:7} is left alone until a" \
-      "newer commit arrives or --force asks for it"
+    if ((UP_FAILED)); then
+      log "Back on ${DEPLOYED:0:7}, which is serving again. The next call tries ${REMOTE:0:7} again"
+    else
+      log "Back on ${DEPLOYED:0:7}, which is serving again. ${REMOTE:0:7} is left alone until a" \
+        "newer commit arrives or --force asks for it"
+    fi
   else
     log "The old version did not come up either: $HEALTH_NOTE. The container's last lines:"
     show_container_log

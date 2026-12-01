@@ -350,6 +350,38 @@ def test_a_show_that_begins_during_the_build_holds_the_restart_back(install):
     assert (install.checkout / "app.txt").read_text() == "v2\n"
 
 
+def test_a_show_that_begins_while_jobs_are_waited_for_is_not_interrupted(install):
+    install.push_new_commit()
+
+    with FakeServer(install, count=1) as server:
+        # The night begins once the pause is on: the server's next reports say so
+        beat = server.install.write_jobs
+        begun = threading.Event()
+        server.install.write_jobs = lambda count: beat(count, show=begun.is_set())
+        threading.Timer(1.0, begun.set).start()
+        res = install.run(UPDATE_DRAIN_MAX_SEC="3")
+
+    assert res.returncode == 0, res.stderr
+    assert "A show began while jobs were waited for" in res.stdout
+    assert "will be interrupted" not in res.stdout
+    # Built and paused, never restarted, and new jobs are let in again
+    assert install.compose_calls() == ["build marker=absent"]
+    assert not (install.data / ".update_draining").exists()
+
+
+def test_force_does_not_stop_waiting_for_a_show(install):
+    install.push_new_commit()
+
+    with FakeServer(install, count=1) as server:
+        beat = server.install.write_jobs
+        server.install.write_jobs = lambda count: beat(count, show=True)
+        res = install.run("--force", UPDATE_DRAIN_MAX_SEC="1")
+
+    assert res.returncode == 0, res.stderr
+    assert "will be interrupted" in res.stdout
+    assert install.compose_calls()[-1] == "up -d marker=present"
+
+
 def test_a_failed_build_keeps_the_old_container_and_pauses_nothing(install):
     install.push_new_commit()
 
@@ -387,6 +419,43 @@ def test_an_update_whose_restart_failed_is_tried_again_by_the_next_call(install)
 
     assert res.returncode == 0, res.stderr
     assert install.compose_calls()[-2:] == ["build marker=absent", "up -d marker=present"]
+
+
+def test_a_start_compose_refuses_puts_the_old_version_back(install):
+    old_sha = _git(install.checkout, "rev-parse", "HEAD")
+    new_sha = install.push_new_commit()
+    install.with_container(new="running healthy 0")
+    # Only the first start is refused: the one that goes back works
+    script = install.compose.read_text()
+    once = f'"{install.docker_state}/up_refused"'
+    install.compose.write_text(
+        script.replace(
+            '[[ "$1" == up && -n "${FAIL_UP:-}" ]] && exit 1\n',
+            f'if [[ "$1" == up && ! -f {once} ]]; then touch {once}; exit 1; fi\n',
+        )
+    )
+
+    res = install.run()
+
+    assert res.returncode == 1
+    assert f"Compose could not start {new_sha[:7]}" in res.stdout
+    assert f"Back on {old_sha[:7]}, which is serving again" in res.stdout
+    assert install.deployed() == "v1"
+    assert f"tag {ROLLBACK_IMAGE} {SERVICE_IMAGE}" in install.docker_calls()
+    assert install.compose_calls() == [
+        "build marker=absent",
+        "up -d marker=present",
+        "up -d marker=present",
+    ]
+    # The container that is running may be the old one: no image is removed
+    assert not [call for call in install.docker_calls() if call.startswith("rmi")]
+    # Nothing says the commit is at fault, so the next call tries it again
+    assert not (install.data / ".update_failed").exists()
+    assert not (install.data / ".update_draining").exists()
+
+    again = install.run()
+    assert again.returncode == 0, again.stderr
+    assert (install.data / ".update_deployed").read_text().strip() == new_sha
 
 
 def test_a_finished_update_is_not_repeated(install):
