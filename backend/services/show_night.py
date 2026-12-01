@@ -88,7 +88,13 @@ MAIN_ROOM = "main"
 ROOM_PATTERN = r"^[a-z0-9-]{1,32}$"
 MAX_ROOMS = 200
 
+# Guards what is in memory. Never held while the file is written: the passphrase check for a
+# guest's request and GET /api/health ask it on the event loop (room_of_code, active), where
+# waiting for a disk would stop the whole server answering
 _lock = threading.RLock()
+# One change at a time, from reading a night to having it on the disk and in memory: taken
+# before _lock by everything that calls _commit
+_write_lock = threading.Lock()
 # Every room's night, by the file they are kept in (tests give every case a data folder of
 # its own)
 _rooms: dict[str, dict[str, dict[str, Any]]] = {}
@@ -269,14 +275,23 @@ def _make_way(rooms: dict[str, dict[str, Any]]) -> None:
 
 def _commit(room: str, night: dict[str, Any]) -> None:
     """Writes the room's night with the others and makes it the one in memory. Raises what
-    the disk raised (OSError on a full one), leaving both as they were."""
+    the disk raised (OSError on a full one), leaving both as they were.
+
+    Call it with _write_lock and then _lock held. _lock is let go of for the write itself,
+    so readers are answered from the nights as they were; no other change can come between,
+    since _write_lock is kept. Who hosts may have changed by the time it returns."""
     rooms = dict(_all_rooms())
     if room not in rooms and len(rooms) >= MAX_ROOMS:
         _make_way(rooms)
     rooms[room] = night
+    path = state_file()
     text = json.dumps({"version": 2, "rooms": rooms}, ensure_ascii=False, indent=1)
-    write_text_atomically(state_file(), text)
-    _rooms[str(state_file())] = rooms
+    _lock.release()
+    try:
+        write_text_atomically(path, text)
+    finally:
+        _lock.acquire()
+    _rooms[str(path)] = rooms
 
 
 def _fresh(host: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -374,7 +389,7 @@ def save(
     many, and OSError when the disk refuses the write.
     ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
     replaces the code in the QR, so slips and screens showing the old one stop working."""
-    with _lock:
+    with _write_lock, _lock:
         if not _is_host(room, host_id):
             raise NotHost()
         current = _night(room)
@@ -411,7 +426,7 @@ def take(
     they leave ``cancels``. The two are told apart because a host may collect a sign-up that
     was taken back a moment before, and must still hear of that. Answers the inbox that is
     left. Raises NotHost and OSError as ``save`` does."""
-    with _lock:
+    with _write_lock, _lock:
         if not _is_host(room, host_id):
             raise NotHost()
         current = _night(room)
@@ -476,7 +491,7 @@ def sign_up(
     name = clean(singer, SINGER_MAX)
     if not name:
         raise ValueError("a sign-up needs a name")
-    with _lock:
+    with _write_lock, _lock:
         current = _night(room)
         if not current["signup"]["open"]:
             raise SignUpClosed()
@@ -505,7 +520,7 @@ def take_back(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
     Raises NotTheirs for a song this phone has not got waiting (another phone's, one that
     was sung or taken off, one that never was), OnStage for the one being sung, and OSError
     when the disk refuses the write."""
-    with _lock:
+    with _write_lock, _lock:
         current = _night(room)
         pending = any(s["id"] == signup_id and s["device"] == device for s in current["inbox"])
         if not pending:

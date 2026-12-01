@@ -199,6 +199,8 @@ def save_projects(*, strict: bool = False) -> bool:
                 backup_every=BACKUP_REFRESH_SEC,
             )
             _last_save_at = time.monotonic()
+            # Memory is what was just written, so the file holds nothing it lacks
+            _note_merged(projs, store_file)
             return True
         except Exception as e:
             # An OSError (usually a full disk) says it all, and throttled progress saves retry
@@ -281,15 +283,48 @@ def save_projects_throttled():
 projects: dict[str, dict[str, Any]] = load_projects()
 
 
+# The library last merged from the disk and the file as it was then: (the dict, the file's
+# path, its inode, size and time of change). While both are the same, the file holds nothing
+# memory lacks, and reading it again would parse the whole library to add nothing
+_merged: tuple[dict[str, Any], str, int, int, int] | None = None
+
+
+def _store_signature(store_file: Path) -> tuple[str, int, int, int] | None:
+    try:
+        stat = store_file.stat()
+    except OSError:
+        return None  # no file: load_projects may still find the backup
+    return (str(store_file), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
+def _note_merged(projs: dict[str, Any], store_file: Path) -> None:
+    global _merged
+    signature = _store_signature(store_file)
+    _merged = (projs, *signature) if signature else None
+
+
 def merge_disk_projects(projs: dict[str, dict[str, Any]]) -> None:
     """Add projects that exist on disk but not in memory.
 
     Projects already in memory are kept as they are: memory holds their newest state
     (progress reaches the disk at most once a second), and request handlers and jobs may
-    still hold those dicts, so replacing them would lose their writes."""
+    still hold those dicts, so replacing them would lose their writes.
+
+    The file is read only when it changed since it was last merged into this library or
+    written from it: a lookup of a song that does not exist costs a stat, not a parse of
+    every song with the lock held."""
+    global _merged
+    import backend.main as main_mod
+
+    store_file = getattr(main_mod, "PROJECTS_STORE_FILE", PROJECTS_STORE_FILE)
     with PROJECTS_LOCK:
+        # Read before the file is: a change during the load is then merged by the next call
+        signature = _store_signature(store_file)
+        if signature and _merged is not None and _merged[0] is projs and _merged[1:] == signature:
+            return
         for pid, proj in load_projects().items():
             projs.setdefault(pid, proj)
+        _merged = (projs, *signature) if signature else None
 
 
 def find_project(project_id: str) -> dict[str, Any] | None:
