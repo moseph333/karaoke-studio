@@ -1,0 +1,251 @@
+# Running a server
+
+How to install Karaoke Studio, keep a shared server up to date, choose models and set every option. The [README](../README.md#quick-start) has the short version.
+
+## Install
+
+### One-command local launch
+
+```bash
+./run.sh
+```
+
+Checks FFmpeg, creates the Python environment, installs dependencies (CPU PyTorch by default), builds the frontend if needed, starts the server on port `8000` and opens your browser. Set `INSTALL_ML_EXTRAS=1` to also install the RoFormer extras for Balanced and Best, and `TORCH_INDEX_URL` to pick another PyTorch build (for example CUDA):
+
+```bash
+INSTALL_ML_EXTRAS=1 ./run.sh
+```
+
+### Docker Compose
+
+```bash
+docker compose up -d
+```
+
+The image includes the ML extras (build with `--build-arg INSTALL_ML_EXTRAS=0` for a smaller, Fast-only image). Model weights live in the `karaoke-models` volume, so they download once and survive rebuilds. To expose the app through a Cloudflare Tunnel, set `CLOUDFLARE_TUNNEL_TOKEN` in `.env` and run:
+
+```bash
+docker compose --profile tunnel up -d
+```
+
+### Updating a shared server
+
+To update a shared instance without cutting off anyone's song import or render, run `scripts/update_when_idle.sh` from the checkout (from cron or a systemd timer, say) instead of `git pull && docker compose up -d --build`. It builds the new image while the old container keeps serving, then pauses new songs, uploads, renders and re-made stems (everyone sees a notice; editing and playback keep working), waits until the running jobs finish or `UPDATE_DRAIN_MAX_SEC` passes, and only then recreates the container. If the build or the restart fails, the old container keeps serving and the next run tries again, until a fix is pushed. `--force` rebuilds without a new commit.
+
+After the restart the script waits for Docker to call the new container healthy (`UPDATE_HEALTH_WAIT_SEC`). If it is not by then, or keeps dying and being restarted, the script prints the container's last log lines, puts the checkout and the old image back, starts the old version again and exits 1. That commit is then left alone until a newer one arrives or `--force` asks for it again, so a version that cannot start takes the server down for a few minutes once, not on every run. An update that comes up removes the image it replaced. Only one update runs at a time: a call made while another is building or waiting leaves it to finish.
+
+When the checkout's origin is on GitHub, the script moves to a new commit only once that commit's CI run has passed. A failed run keeps the install on the version it is running, and a run that is still going is waited for (`UPDATE_CI_WAIT_SEC`), then left for the next call. A commit whose run was seen failed or still going stays held back on later calls that cannot read a result. Otherwise, if there is no result to read (GitHub's API cannot be reached, or the commit has no CI run), the update goes ahead and the log says so. `UPDATE_REQUIRE_CI=0` turns the check off; `--force` does not.
+
+### Manual development setup
+
+```bash
+# Backend (port 8000)
+python3 -m venv venv
+source venv/bin/activate
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-ml.txt  # optional
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Frontend (proxies API requests to localhost:8000)
+cd frontend
+npm install
+npm run dev
+```
+
+## System requirements
+
+- **OS**: Linux, macOS, or Windows (WSL2)
+- **Python**: 3.10+ (3.12 recommended)
+- **Node.js**: 18+
+- **FFmpeg**: with `libass` (subtitle burn-in) and ideally `rubberband` (high-quality pitch shifting in renders)
+- **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.
+- **GPU**: optional. Best separation and neural alignment are much faster on one.
+
+## Models and licences
+
+Nothing is downloaded until it is first needed. Downloads go to persistent model folders (Docker: the `/models` volume).
+
+| Model | Used for | Size | Licence | Folder |
+| :--- | :--- | :--- | :--- | :--- |
+| Demucs `htdemucs` | Fast | about 80 MB | MIT | `TORCH_HOME` |
+| Mel-Band RoFormer | Balanced, Best | about 0.9 GB | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
+| BS-RoFormer | Best | about 0.6 GB | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
+| Mel-Band RoFormer Karaoke | splitting lead and backing vocals, on request | see the model card | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
+| BS-RoFormer Male-Female | splitting a male and a female voice, on request | see the model card | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
+| MMS forced aligner | neural lyric alignment | about 1.2 GB | **CC-BY-NC 4.0 (non-commercial)** | `ALIGNMENT_MODEL_DIR` |
+| Qwen3 4B | writing a song loop's scene from the lyrics, on the cloud GPU only | about 8 GB | Apache 2.0 | Modal volume `karaoke-models` |
+| Wan 2.2 TI2V 5B | drawing a song loop, on the cloud GPU only | tens of GB | Apache 2.0 | Modal volume `karaoke-models` |
+| LTX-Video 0.9.7 distilled | drawing a song loop when `SONG_LOOP_MODEL=ltx`, on the cloud GPU only | tens of GB | **LTXV Open Weights License (free under $10M yearly revenue, not open source)** | Modal volume `karaoke-models` |
+
+- Review the model licences before any commercial use. The MMS aligner is for non-commercial use only. Set `ALIGNMENT_ENGINE=dsp` to never use it.
+- The song loop models never run on your server and are never downloaded to it: they load into the Modal volume the first time a loop is made with them, which makes that first loop slow.
+- To prefetch everything (for example while building an image, or for an offline server), run:
+
+  ```bash
+  python -m backend.tools.fetch_models --separation all --vocal-parts all --alignment
+  ```
+
+  Then set `SEPARATION_ALLOW_DOWNLOAD=0` and `ALIGNMENT_ALLOW_DOWNLOAD=0` so the server never downloads at run time.
+- `GET /api/capabilities` reports what the server can run right now and why not; the intake picker, the vocal split buttons and the re-align dialogs use it.
+
+## Configuration
+
+Copy `.env.example` to `.env`; it documents every setting.
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `8000` | Port for the web UI and API |
+| `APP_PASSWORD` | *(empty)* | Optional shared passphrase (`HttpOnly` cookie session). Leave blank for open local access. |
+| `ADMIN_PASSWORD` | *(empty)* | The owner's passphrase for the [Server settings](SELF_HOSTING.md#server-settings) page, asked for on top of `APP_PASSWORD`. Empty turns the page off: no server setting can be changed from the studio. |
+| `SHOW_PASSWORD` | *(empty)* | A passphrase that only runs [a karaoke night](FEATURES.md#a-karaoke-night): it opens the host screen, reads the songs and plays them, and can change or delete nothing. For a venue's host, in place of `APP_PASSWORD`. Empty: the host screen takes `APP_PASSWORD` only. |
+| `SESSION_SECRET` | *(empty)* | Server secret session tokens are signed with, together with the passphrase. Empty uses a random secret the server creates in `<data dir>/.session_secret` on first sign-in. Changing either signs everyone out. |
+| `SELF_UPDATE` | *(off)* | `1` where a host service applies updates written to `<data dir>/.update_requested` (as on the homelab). The studio then shows an **Update now** toast when GitHub's `main` is ahead of the running build. |
+| `UPDATE_DRAIN_MAX_SEC` | `2700` | How long `scripts/update_when_idle.sh` waits for running jobs before it restarts the server anyway (jobs still running then are interrupted). New jobs stay paused while it waits. |
+| `UPDATE_HEALTH_WAIT_SEC` | `180` | How long `scripts/update_when_idle.sh` waits for Docker to call the updated container healthy before it puts the old version back. `0` skips the check and never goes back. |
+| `UPDATE_REQUIRE_CI` | `1` | `scripts/update_when_idle.sh` moves to a new commit only once its CI run on GitHub has passed. `0` updates without asking. |
+| `UPDATE_CI_WAIT_SEC` | `900` | How long the script waits for a CI run that is still going before it leaves the update for its next call. |
+| `UPDATE_CI_TOKEN` | *(empty)* | GitHub token the script reads the CI result with. Only a private repository needs one (read access to Actions); without it GitHub answers 404 and the update goes ahead unchecked. |
+| `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `5` / `60.0` | Wrong passphrases allowed per IP and window, at login or in a header or cookie on any route (each distinct value counts once per window), before HTTP `429`. A client over the limit gets `429` even with valid credentials. |
+| `FORWARDED_TRUSTED_HOPS` | `1` | Reverse proxies in front of the app that append to `X-Forwarded-For`; the rate limit keys on the entry this many places from the end. `2` for cloudflared in front of Nginx Proxy Manager, but only if Nginx Proxy Manager gets traffic from cloudflared alone: a client that reaches it directly (on the LAN, say) can pick its own rate-limit key with a forged header, so use `1` there. `0` to ignore the header and use the socket address. |
+| `MAX_JSON_BODY_MB` | `16` | Largest request body outside the upload routes (which keep their own limits plus 1 MB); larger bodies get HTTP `413` before they are read. |
+| `PAGE_CONTENT_SECURITY_POLICY` | *(built in)* | The `Content-Security-Policy` sent with the studio's pages. The built-in one runs script only from this server and YouTube's player (a show's karaoke videos), so text in a title or a lyric can never run as script. Set a policy of your own to replace it, or `off` to send none. |
+| `ALLOWED_HOSTS` | *(empty)* | Comma-separated host names the server answers to (`*.example.com` matches subdomains); other `Host` headers get HTTP `400`. Empty answers any host. Set it on an install without a passphrase to stop DNS rebinding, where a website points its own name at the server. `localhost`, `127.0.0.1` and `::1` always work. |
+| `MAX_CONCURRENT_JOBS` | `2` | Separations, re-separations, re-alignments and renders running at once |
+| `PREVIEW_AUDIO_FORMAT` | `wav` | What the studio streams: the WAV master, or `aac` for a 160 kbps `.m4a` copy (about 5 MB instead of 40 MB for a 4-minute song; each new mix takes a few seconds longer). Exports and videos always use the WAV. |
+| `MIX_CACHE_PER_SONG` | `6` | Key and guide mixes kept per song (each about 40 MB for a 4-minute song, plus its `.m4a` copy); the least recently used are deleted first and the current mix is always kept. The vocals practice plays at a changed key count as mixes. Applied after each remix and re-separation, and to every song when the server starts. `0` keeps every mix. |
+| `KARAOKE_DATA_DIR` | `./workspace_data` | Audio, stems, renders and `projects.json` |
+| `MAX_SONG_MINUTES` | `60` | The longest recording a pasted link may download, in minutes. A longer video is refused before anything is downloaded, as is a live stream; `0` lifts the length limit. Uploaded files have their own size limit. |
+| `MAX_ALBUM_MINUTES` | `120` | The longest whole-album recording a pasted link may download to pick songs from, in minutes (kept compressed; each picked song is cut out of it). A longer album is refused before anything is downloaded; `0` lifts the limit. |
+| `SONG_SEARCH_SOURCES` | `deezer,itunes,suggest` | The services the song search asks, comma-separated: `deezer` and `itunes` are the music catalogs the songs come from, `suggest` is YouTube's search suggestions, used to respell a misspelled search. Each search sends the typed words to the ones listed. `none` turns the catalog search off: the studio then lists YouTube uploads, as it does when no catalog answers. |
+| `SHOW_VIDEO_DOWNLOADS` | `1` | In a show, a YouTube karaoke video whose uploader does not allow embedding is downloaded and played from the server's copy. `0` turns that off: such videos then cannot be played. |
+| `SHOW_VIDEO_CACHE_GB` | `3` | How many gigabytes of those copies are kept (`<data dir>/show_videos`). Past it the least recently used are removed; `0` removes the limit. |
+| `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
+| `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) kept in `<data dir>/snapshots`, the newest this many. One is made when the server starts and then once a day, only if the library changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
+| `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507`; edits are never blocked. `0` turns the check off. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
+| `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
+
+**Stem separation**
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `SEPARATION_QUALITY` | `balanced` | Default preset for new songs: `fast`, `balanced` or `best` |
+| `SEPARATION_PRESETS` | `fast,balanced,best` | The presets the server offers, comma-separated. Fast is always offered, since the others fall back to it. A preset left out is not listed in the studio, is refused when asked for, is skipped as a fallback and is never the default; a song that asked for it earlier gets the best preset still offered below it. |
+| `SEPARATION_ALLOW_DOWNLOAD` | `1` | Download RoFormer weights on first use |
+| `AUDIO_SEPARATOR_MODEL_DIR` | `<data dir>/models/audio-separator` | Where RoFormer weights live |
+| `SEPARATION_BALANCED_MODEL` / `SEPARATION_BEST_MODELS` | built-in | Override the RoFormer checkpoints |
+| `SEPARATION_LEAD_MODEL` / `SEPARATION_DUET_MODEL` | built-in | The models that split a song's vocals into lead and backing, and the lead into a male and a female voice (audio-separator model file names) |
+| `SEPARATION_TIMEOUT_SEC` / `SEPARATION_STALL_SEC` | `7200` / `900` | Stop a separation that runs too long or prints nothing |
+| `INSTALL_ML_EXTRAS` | Docker `1`, `run.sh` `0` | Install the RoFormer extras |
+| `SEPARATION_REMOTE` | *(empty)* | `modal` runs Balanced and Best on a Modal GPU (deploy `gpu/modal_app.py` first) |
+| `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` | *(empty)* | Modal token for the server |
+| `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app |
+| `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |
+| `SEPARATION_REMOTE_QUEUE_SEC` | `300` | Longest wait for a free GPU before falling back to Fast here |
+| `SEPARATION_REMOTE_PREWARM` | `1` | Start a cloud GPU when a song's intake begins, so it is up by the time the audio has downloaded |
+
+**Video export**
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `FFMPEG_PRESET` | `veryfast` | libx264 preset for MP4 exports (slower presets make smaller files) |
+| `RENDER_REMOTE` | *(empty)* | `modal` renders exports on a Modal cloud CPU (deploy `gpu/modal_app.py` first) |
+| `RENDER_REMOTE_QUEUE_SEC` | `120` | Longest wait for a cloud CPU before rendering here |
+| `RENDER_REMOTE_TIMEOUT_SEC` | `3600` | Stop a cloud render that runs longer than this |
+| `RENDER_REMOTE_PREWARM` | `1` | Start a cloud CPU when the Export dialog opens (at most once a minute) |
+| `RENDER_REMOTE_SCALEDOWN_SEC` | `120` | How long an idle render container waits for the next export (read by `modal deploy`) |
+
+**Song loops**
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `SONG_LOOP_REMOTE` | *(empty)* | `modal` lets the studio make song loops on a Modal cloud GPU (deploy `gpu/modal_app.py` first); empty, the studio has no song loop control |
+| `SONG_LOOP_MODEL` | `wan22` | The video model the studio starts on: `wan22` (Best: Wan 2.2 TI2V 5B, 7 to 8 minutes a loop) or `ltx` (Fast: LTX-Video 0.9.7 distilled, about 2 minutes, but its camera tends to drift, which shows as a faint double image where the loop repeats) |
+| `SONG_LOOP_MODELS` | `wan22,ltx` | The models the studio offers; name one to drop the choice (for example `wan22`, to keep to Apache 2.0 weights or to GPUs under 44 GB) |
+| `SONG_LOOP_REMOTE_QUEUE_SEC` | `300` | Longest wait for a cloud GPU before the loop fails |
+| `SONG_LOOP_TIMEOUT_SEC` / `SONG_LOOP_STALL_SEC` | `2400` / `300` | Stop a loop that runs too long or reports nothing |
+| `SONG_LOOP_REMOTE_GPUS` | `L40S,A100-80GB` | GPU types for loops, first free one wins (read by `modal deploy`). LTX-Video needs about 44 GB of video memory; Wan 2.2 also ran on a 40 GB `A100` |
+| `SONG_LOOP_REMOTE_TIMEOUT_SEC` | `2400` | The cloud function's own time limit (read by `modal deploy`) |
+| `SONG_LOOP_REMOTE_SCALEDOWN_SEC` | `30` | How long an idle loop container waits for the next loop (read by `modal deploy`) |
+
+**Lyric sync**
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `ALIGNMENT_ENGINE` | `auto` | `auto` / `ctc` use the neural aligner when available, `dsp` never does |
+| `ALIGNMENT_ALLOW_DOWNLOAD` | `1` | Download the MMS model on first use |
+| `ALIGNMENT_MODEL_DIR` | `<data dir>/models/mms_fa` | Where the MMS model lives |
+| `ALIGNMENT_MIN_CONFIDENCE` | `0.45` | Model score from which neural word timing replaces the DSP estimate |
+| `ALIGNMENT_TIMEOUT_SEC` / `ALIGNMENT_STALL_SEC` | `1800` / `600` | Stop a neural pass that runs too long or prints nothing |
+| `MAX_CONCURRENT_ALIGN_JOBS` | `1` | Neural passes at once (each loads the model) |
+| `ALIGN_REFINE_PLAIN` | `1` | Snap pasted, untimed lyrics to the sung phrases |
+| `ALIGNMENT_SONG_PASS` | `1` | Also place every line in the whole song with the neural model, so lines far from the first estimate (and lyrics timed for another version) are found |
+
+### Server settings
+
+Set `ADMIN_PASSWORD` and the studio gains a **Server settings** page for the server's owner, where options are turned on or off and defaults are set while the server runs, without editing `.env` or restarting. Open it from the command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>, "Server settings"), from the link in Help's footer, or at `/?admin=1`. It asks for the admin passphrase once per browser (the unlock lasts seven days) and then lists:
+
+| Group | Settings | Variable it stands in for |
+| :--- | :--- | :--- |
+| Song loops | Make song loops · the video models offered · the default video model | `SONG_LOOP_REMOTE` · `SONG_LOOP_MODELS` · `SONG_LOOP_MODEL` |
+| Stem quality | The presets offered · the default for new songs · Balanced and Best on the cloud GPU | `SEPARATION_PRESETS` · `SEPARATION_QUALITY` · `SEPARATION_REMOTE` |
+| Export and cloud | Cloud rendering · a cloud machine started when Export opens · a cloud GPU started when a song starts | `RENDER_REMOTE` · `RENDER_REMOTE_PREWARM` · `SEPARATION_REMOTE_PREWARM` |
+| Limits and search | The longest song · the longest album · the song search's catalogs · lyric timing | `MAX_SONG_MINUTES` · `MAX_ALBUM_MINUTES` · `SONG_SEARCH_SOURCES` · `ALIGNMENT_ENGINE` |
+
+For example, to stop offering the heavy video model for song loops and make the light one the default: switch **Best** off under "Video models offered" (the default moves to **Fast**) and save.
+
+- A saved change applies at once, for everyone, and is kept in `<data dir>/settings.json`, so it survives restarts and updates. It wins over the matching variable in `.env`.
+- A setting changed on the page says what the server's own setting (its `.env` or the built-in default) is. **Reset** removes the saved value so that one applies again.
+- Turning a cloud option on still needs the Modal credentials on the server; the page says when they are missing.
+- Without `ADMIN_PASSWORD` the page is off and the studio does not offer it. The admin passphrase is separate from the studio's: singers who know `APP_PASSWORD` cannot change settings. Wrong guesses are rate limited like studio ones, counted apart from them.
+- Scripts can read and change the same settings with `GET` and `PUT /api/admin/settings`, sending the passphrase in `X-Admin-Password` (and the studio's in `X-App-Password` when it has one).
+
+Everything else in the tables above is read once at start-up or belongs to the host (paths, secrets, job slots, upload limits) and stays in `.env`.
+
+### Restoring the library
+
+The library is one file, `projects.json` in the data folder, with every song's lyrics, timing and settings; the audio, stems and videos are files beside it. `projects.json.bak` follows it within a minute, which recovers a file cut off mid-write. For anything slower to notice (songs deleted by mistake, a library that came up empty after an update), the server keeps a copy per day in `<data dir>/snapshots` (`LIBRARY_SNAPSHOT_DAYS`), named for the day it was made: `projects-2026-11-28.json.gz` is the library as it stood when the server first looked that day. To go back to one, stop the server first (a running server writes its own copy of the library over the file):
+
+```bash
+docker compose stop karaoke-studio
+cd workspace_data                      # your KARAOKE_DATA_DIR
+cp projects.json projects.json.before-restore
+gunzip -c snapshots/projects-2026-11-28.json.gz > projects.json
+rm -f projects.json.bak
+docker compose start karaoke-studio
+```
+
+Songs made after the snapshot are not in it; their files stay in the data folder, and pasting the link again makes the song anew. A song deleted after the snapshot comes back in the list without its files: delete it again or re-import it. Snapshots hold the library only, so back the data folder up as a whole for the audio. A `projects.json` the server could not read is kept beside it as `projects.json.damaged-<date>-<time>` before the next save replaces it.
+
+## API reference
+
+The server hosts an interactive API reference at [`/api/docs`](http://localhost:8000/api/docs): every route with its request and response schemas, code samples, and a panel for sending test requests. The raw OpenAPI schema is at `/api/openapi.json`. Both need a session when `APP_PASSWORD` is set, so sign in to the studio first (the page uses its cookie) or enter the passphrase in the page's Authentication box.
+
+## Tools
+
+```bash
+# Download model weights ahead of time
+python -m backend.tools.fetch_models --separation all --alignment
+
+# Measure lyric sync accuracy against hand-timed words (enhanced LRC or studio JSON)
+python -m backend.tools.benchmark_sync --vocals vocals.wav --truth truth.lrc --engine both
+
+# Measure stem quality (SI-SDR) per preset against reference stems
+python -m backend.tools.benchmark_separation --mix song.wav --vocals ref_vocals.wav
+
+# Seed a demo workspace with synthetic songs for UI work and screenshots
+KARAOKE_DATA_DIR=/tmp/karaoke-demo python -m backend.tools.seed_demo
+
+# Render stills of every look in both formats through the real export path (--clips adds short videos)
+python -m backend.tools.look_frames --out /tmp/looks
+
+# The same over an image or a looping video (an upload, or a song loop) instead of the demo cover
+python -m backend.tools.look_frames --out /tmp/looks --background loop.mp4 --clips
+
+# Make a loop for a few lyrics files with each video model, to compare them (uses your Modal account)
+modal run gpu/modal_app.py::song_loop_trial --lyrics a.txt,b.txt --out /tmp/loops
+```

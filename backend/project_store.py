@@ -102,7 +102,7 @@ def load_projects() -> dict[str, dict[str, Any]]:
             logger.error(
                 "Neither projects.json nor its backup holds a library that can be read, so "
                 "the library is empty for now. The daily copies are in the data folder's "
-                "snapshots/ (README: Restoring the library)"
+                "snapshots/ (docs/SELF_HOSTING.md: Restoring the library)"
             )
         return {}
 

@@ -1,8 +1,8 @@
 /**
  * What you can do: the features a new user is unlikely to find, grouped by what they are
  * for. Help's "What you can do" tab lists them and the command palette finds them by typing;
- * "Show me" points at each one's control (`components/guide`). The README's feature sections
- * say the same at length; this list is kept by hand.
+ * "Show me" points at each one's control (`components/guide`). docs/FEATURES.md
+ * says the same at length; this list is kept by hand.
  */
 
 import type { GuideTarget } from './guideStops';
