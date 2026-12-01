@@ -24,7 +24,7 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 cd frontend && npm run dev      # Vite on :5173, proxies /api and /static to :8000
 
 # Gates, as .github/workflows/ci.yml runs them (Python 3.12, Node 20)
-ruff check backend && ruff format --check backend && pytest
+ruff check backend gpu && ruff format --check backend gpu && pytest
 cd frontend && npm run lint && npm run format:check && npm test && npm run build   # build = tsc && vite build
 cd frontend && npm run format   # also: npm run lint:fix, npm run test:watch
 cd frontend && npm run fonts    # regenerate src/fonts.css after adding a typeface or updating @fontsource
@@ -33,6 +33,9 @@ cd frontend && npm run fonts    # regenerate src/fonts.css after adding a typefa
 cd browser-tests && npm ci && npx playwright install chromium firefox webkit   # once
 cd browser-tests && npm test              # all engines; npm run test:chromium is the quick loop
 cd browser-tests && npm run typecheck && npm run format:check
+
+# The image (.github/workflows/image.yml builds it on pull requests that touch what goes into it; never in ci.yml)
+docker build -t karaoke-studio:ci .
 
 # Docker
 docker compose up -d                    # image includes the ML extras; INSTALL_ML_EXTRAS=0 (compose build arg) gives a Fast-only image
@@ -131,6 +134,9 @@ modal deploy gpu/modal_app.py           # cloud workers, see below
 - Practice vocals (`master_audio.make_practice_vocal`, `POST …/practice-vocal`): the vocal stem alone at a key, which practice plays beside the master. The file's name must stay a mix name (`practice_vocal_filename`, matched by the pattern in `prune_mix_cache`): that is what prunes it, dates it against the stems and deletes it with the song, and a name outside the pattern is never cleaned up. The mixer must keep giving a lone input the chain it gives the backing of a master at that key, or the vocal drifts from the master (`test_practice_vocal_in_step_with_master.py`). The route is not in `show_auth.ALLOWED`: practice is the studio's.
 - The melody (`services/melody.py`): bump `MELODY_VERSION` when the same vocals would give another melody (the analyzer's frame settings, `clean_contour`), or kept files are served as they were. It is deliberately not on the project (size) and not in `show_auth.ALLOWED`. `VocalRangeAnalyzer._frame_pitches` feeds both the range analysis and the melody: a change there moves the vocal range of every song analysed afterwards.
 - The microphone: `Permissions-Policy` allows it for this site's own pages only (`microphone=(self)`, `backend/middleware.py`; `tests/server/test_microphone_permission.py` spells the value out). Browsers also give a page a microphone only over HTTPS or on `localhost`, so practice's pitch display cannot work on a plain-http LAN address.
+- `projects.json` is read back only when it changed: `project_store.merge_disk_projects` remembers the file (inode, size, time of change) it last merged into the library or wrote from it, so a lookup of an unknown song costs a stat. A test that takes a song out of memory without a save and expects the file to bring it back sets `project_store._merged` to `None` first (`conftest.py` does between tests).
+- The show's night has two locks (`services/show_night.py`): `_write_lock` around a whole change and `_lock` around memory, which `_commit` lets go of while the file is written. `room_of_code` and `active` run on the event loop (the passphrase middleware, `GET /api/health`), so nothing that takes `_lock` may touch the disk; a new function that changes a night takes `_write_lock` first, then `_lock`.
+- A render on this server runs under `ProcessWatchdog` like separation and alignment (`RENDER_TIMEOUT_SEC`, 14400; `RENDER_STALL_SEC`, 600; `0` switches one off): the stall limit counts on FFmpeg's `-progress` lines, so a change that stops FFmpeg reporting would end every render after ten minutes.
 - Two modules with near-identical names: `services/voice_parts.py` labels lyric lines Singer 1 / Singer 2 by voice (no audio is split); `services/vocal_parts.py` is the part stems a vocal split leaves on disk. A vocal split has no cheaper engine to fall back to, and the male/female one needs a Modal app deployed since the worker gained `--first-tags`; its model's output tags (`male`, `female`) are data in `vocal_parts.SPLITS`, and a wrong tag fails the job with the tags it asked for and the files it got.
 - `pytest.ini` always adds `--cov=backend` and `pyproject.toml` sets `fail_under = 50`, so running a subset can fail on coverage alone (pytest-cov's `--no-cov` turns it off). A few tests assert wall-clock budgets and can flake on slow CPUs. CI installs FFmpeg with libass (`ffmpeg libass-dev`) for the backend suite; a couple of tests skip without FFmpeg or its rubberband filter.
 - `run.sh` rebuilds `frontend/dist` only when it is missing or the `frontend/src` directory itself is newer, so edits to existing files can leave a stale build. The backend mounts `frontend/dist` at `/` only if it exists at startup.
