@@ -13,7 +13,9 @@ import { VideoResults, type VideoResultsProps } from '../../components/show-vide
 import { COPY_POLL_MS, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import {
   asVideoResults,
+  embedsOnYouTube,
   formatViews,
+  stageNote,
   videoFacts,
   type ShowVideoResult,
 } from '../../utils/showVideos';
@@ -98,14 +100,8 @@ afterEach(() => {
   removeFakeYouTube();
 });
 
-const onHost: Pick<VideoResultsProps, 'previewSound' | 'previewCopies'> = {
-  previewSound: false,
-  previewCopies: true,
-};
-const onPhone: Pick<VideoResultsProps, 'previewSound' | 'previewCopies'> = {
-  previewSound: true,
-  previewCopies: false,
-};
+const onHost: Pick<VideoResultsProps, 'screen'> = { screen: 'host' };
+const onPhone: Pick<VideoResultsProps, 'screen'> = { screen: 'phone' };
 
 function list(over: Partial<VideoResultsProps> = {}) {
   const props: VideoResultsProps = {
@@ -159,6 +155,49 @@ describe('what a row says of a video', () => {
     // No channel, no length, no views: no line of them, and no made-up channel
     expect(rows()[2].querySelectorAll('p')).toHaveLength(2);
     expect(rows()[2]).not.toHaveTextContent('Unknown');
+  });
+
+  it('says on the host screen that a video needs a copy first', () => {
+    list({
+      videos: [
+        { ...SING_KING, stage: 'copy' },
+        { ...PIANO, stage: 'embed' },
+        { ...LYRICS, stage: 'copied' },
+      ],
+    });
+
+    const [singKing, piano, lyrics] = rows();
+    expect(within(singKing).getByTestId('video-stage')).toHaveTextContent('Needs a copy first');
+    // One that plays at once says nothing, from YouTube or from a copy that is there
+    expect(within(piano).queryByTestId('video-stage')).toBeNull();
+    expect(within(lyrics).queryByTestId('video-stage')).toBeNull();
+  });
+
+  it('keeps that from a guest, whose business it is not', () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'copy' }] });
+
+    expect(screen.queryByTestId('video-stage')).toBeNull();
+  });
+
+  it.each([['host' as const], ['phone' as const]])(
+    'warns on the %s screen of a video that cannot play here',
+    (where) => {
+      list({ screen: where, videos: [{ ...SING_KING, stage: 'never' }, PIANO] });
+
+      const [singKing, piano] = rows();
+      expect(within(singKing).getByTestId('video-stage')).toHaveTextContent('Cannot play here');
+      expect(within(piano).queryByTestId('video-stage')).toBeNull();
+      // It can still be picked: what the server last knew may have changed
+      expect(
+        screen.getByRole('button', { name: `Add the video ${SING_KING.title}` })
+      ).toBeEnabled();
+    }
+  );
+
+  it('says nothing of the stage when YouTube did not answer', () => {
+    list({ videos: [{ ...SING_KING, stage: null }, PIANO] });
+
+    expect(screen.queryByTestId('video-stage')).toBeNull();
   });
 
   it('picks the video with the row’s button', () => {
@@ -257,6 +296,25 @@ describe('a preview on a guest’s phone', () => {
     expect(screen.queryByText(/without sound/)).toBeNull();
   });
 
+  it('goes straight to YouTube for a video the search said only plays there', async () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'copy' }, PIANO] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    expect(await screen.findByText('YouTube plays this video on its own site only.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Watch it on YouTube' })).toBeInTheDocument();
+    // Its player is not tried first
+    expect(FakeYouTubePlayer.instances).toHaveLength(0);
+  });
+
+  it('plays a video the search said YouTube plays anywhere', async () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'embed' }] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    await waitFor(() => expect(player()?.options.videoId).toBe(SING_KING.id));
+  });
+
   it('points to YouTube for a video that only plays there', async () => {
     list(onPhone);
     fireEvent.click(pictureOf(SING_KING));
@@ -286,6 +344,20 @@ describe('a preview on the host screen', () => {
     act(() => player()?.ready());
     expect(player()?.calls).toEqual([]);
     expect(screen.getByText('It starts without sound, so the room hears nothing.')).toBeVisible();
+  });
+
+  it('asks the server itself, whatever the search said of the video', async () => {
+    // The search said a copy was needed; it has been fetched since
+    server.videos[SING_KING.id] = videoInfo({
+      embeddable: false,
+      status: 'ready',
+      url: `/api/show/videos/${SING_KING.id}/file`,
+    });
+    list({ videos: [{ ...SING_KING, stage: 'copy' }] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    expect(await screen.findByTestId('video-preview-file')).toBeInTheDocument();
   });
 
   it('plays the server’s copy when there is one', async () => {
@@ -449,7 +521,7 @@ describe('what a search answered', () => {
     });
 
     expect(videos).toEqual([
-      SING_KING,
+      { ...SING_KING, stage: null },
       {
         id: 'bbbbbbbbbbb',
         title: 'Bare',
@@ -459,10 +531,42 @@ describe('what a search answered', () => {
         views: null,
         karaoke: true,
         notes: [],
+        stage: null,
       },
     ]);
     expect(asVideoResults(null)).toEqual([]);
     expect(asVideoResults({ results: 'no' })).toEqual([]);
+  });
+
+  it('keeps how a video would reach the stage, and nothing it does not know', () => {
+    const stages = asVideoResults({
+      results: [
+        { ...SING_KING, stage: 'copy' },
+        { ...PIANO, stage: 'embed' },
+        { ...LYRICS, stage: 'tomorrow' },
+      ],
+    }).map((video) => video.stage);
+
+    expect(stages).toEqual(['copy', 'embed', null]);
+  });
+
+  it('says only what stands between a video and the stage', () => {
+    expect(stageNote('copy', true)).toEqual({ text: 'Needs a copy first', stops: false });
+    expect(stageNote('copy', false)).toBeNull();
+    expect(stageNote('never', true)).toEqual({ text: 'Cannot play here', stops: true });
+    expect(stageNote('never', false)).toEqual({ text: 'Cannot play here', stops: true });
+    for (const plays of ['embed', 'copied', null, undefined] as const) {
+      expect(stageNote(plays, true)).toBeNull();
+    }
+  });
+
+  it('knows whether YouTube’s own player would play a video', () => {
+    expect(embedsOnYouTube('embed')).toBe(true);
+    expect(embedsOnYouTube('copied')).toBe(false);
+    expect(embedsOnYouTube('copy')).toBe(false);
+    expect(embedsOnYouTube('never')).toBe(false);
+    expect(embedsOnYouTube(null)).toBeNull();
+    expect(embedsOnYouTube(undefined)).toBeNull();
   });
 
   it('counts views in a few characters', () => {

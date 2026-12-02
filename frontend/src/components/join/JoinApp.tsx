@@ -399,8 +399,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                                   thumbnail: video.thumbnail ?? null,
                                 })
                               }
-                              previewSound
-                              previewCopies={false}
+                              screen="phone"
                               onMore={canMore ? () => void moreVideos() : undefined}
                               loadingMore={gettingMore}
                               roomy

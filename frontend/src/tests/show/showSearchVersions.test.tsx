@@ -23,7 +23,9 @@ const video = (id: string, title: string, over: Partial<ShowVideoResult> = {}) =
   ...over,
 });
 
-const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)');
+const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)', {
+  stage: 'copy',
+});
 const LOWER = video('0ZYQLq6F7K4', 'Dancing Queen - ABBA (Lower Key) Piano Karaoke', {
   artist: 'Sing2Piano',
   notes: ['Lower key', 'Piano'],
@@ -113,7 +115,10 @@ describe('the versions of a song in Add a singer', () => {
     const results = await searchFor('dancing queen');
 
     expect(server.searches).toEqual([{ query: 'dancing queen', more: false }]);
-    const [, lower, record] = within(results).getAllByRole('listitem');
+    const [singKing, lower, record] = within(results).getAllByRole('listitem');
+    // The largest channels keep their videos to youtube.com: the host is told before picking
+    expect(singKing).toHaveTextContent('Needs a copy first');
+    expect(lower).not.toHaveTextContent('Needs a copy first');
     expect(lower).toHaveTextContent('Dancing Queen - ABBA (Lower Key) Piano Karaoke');
     expect(lower).toHaveTextContent('Sing2Piano · 4:16 · 1K views');
     expect(lower).toHaveTextContent('Lower key · Piano');

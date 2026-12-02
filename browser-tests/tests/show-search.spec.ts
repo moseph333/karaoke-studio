@@ -27,7 +27,10 @@ const video = (id: string, title: string, over: Record<string, unknown> = {}) =>
   ...over,
 });
 
-const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)');
+// Its uploader keeps it to youtube.com: the venue plays it from a copy
+const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)', {
+  stage: 'copy',
+});
 const LONG = video(
   '0ZYQLq6F7K4',
   'Shallow - Lady Gaga, Bradley Cooper | A Star Is Born (Lower Key) Piano Karaoke | Sing2Piano',
@@ -46,6 +49,7 @@ const RECORD = video('xFrGuyw1V8s', 'ABBA - Dancing Queen (Official Music Video)
   artist: 'ABBA',
   views: 1200000000,
   karaoke: false,
+  stage: 'never',
 });
 const RESULTS = [SING_KING, LONG, DUET, RECORD];
 
@@ -100,6 +104,10 @@ test('the host screen lists what tells a song’s videos apart, and previews one
   await expect(rows.nth(1)).toContainText('4:13 · 2.8M views');
   await expect(rows.nth(1).getByTestId('video-notes')).toHaveText('Lower key · Piano');
   await expect(rows.nth(3)).toContainText('Not called karaoke');
+  // What stands between a video and the stage is said before it is picked
+  await expect(rows.nth(0).getByTestId('video-stage')).toHaveText('Needs a copy first');
+  await expect(rows.nth(1).getByTestId('video-stage')).toBeHidden();
+  await expect(rows.nth(3).getByTestId('video-stage')).toHaveText('Cannot play here');
   // Nothing is cut off, however narrow the column
   expect(await clipped(page, 'show-video-results')).toEqual([]);
   expect(await sidewaysOverflow(page)).toBe(0);
@@ -158,6 +166,9 @@ test('a guest tells a song’s videos apart on a phone @phone', async ({ page, c
   await expect(rows.nth(1)).toContainText(LONG.title);
   await expect(rows.nth(2).getByTestId('video-notes')).toHaveText('One part of a duet');
   await expect(rows.nth(3)).toContainText('Not called karaoke');
+  // A guest is told what cannot play here, and not how the venue plays the rest
+  await expect(rows.nth(3).getByTestId('video-stage')).toHaveText('Cannot play here');
+  await expect(rows.nth(0).getByTestId('video-stage')).toBeHidden();
   expect(await clipped(page, 'join-videos')).toEqual([]);
   expect(await smallControls(page, 'join-videos')).toEqual([]);
   expect(await sidewaysOverflow(page)).toBe(0);

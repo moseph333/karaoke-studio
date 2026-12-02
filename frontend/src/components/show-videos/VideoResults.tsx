@@ -6,6 +6,8 @@
  * shows its whole title (the version is usually the end of it), its channel, its length and
  * how often it has been watched, what its title says about the version ("Lower key",
  * "Piano", "One part of a duet"), and a warning on one that is not called karaoke at all.
+ * A video that will not simply play says that too: on the host screen that a copy has to be
+ * fetched first, on both that it cannot play here.
  * Pressing a row's picture plays the video under the row (`VideoPreview`), one at a time.
  *
  * The button that picks a video sits under its picture, not beside its title: the list is
@@ -14,7 +16,12 @@
 
 import React, { useEffect, useId, useState } from 'react';
 import { Play, X } from 'lucide-react';
-import { videoFactList, type ShowVideoResult } from '../../utils/showVideos';
+import {
+  embedsOnYouTube,
+  stageNote,
+  videoFactList,
+  type ShowVideoResult,
+} from '../../utils/showVideos';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui';
 import { focusRing } from '../ui/variants';
@@ -28,10 +35,13 @@ export interface VideoResultsProps {
   /** The button's name for one video; it starts with `pickLabel`. */
   pickName: (video: ShowVideoResult) => string;
   onPick: (video: ShowVideoResult) => void;
-  /** Whether a preview starts with its sound on: on a guest's phone, never on a host screen. */
-  previewSound: boolean;
-  /** Whether a preview may play the server's copy of a video YouTube will not play here. */
-  previewCopies: boolean;
+  /**
+   * Which screen lists them. On the `host` screen a preview is silent (that computer's sound
+   * is the room's) and may play the server's copy of a video YouTube will not play there,
+   * and a row says when a copy has to be fetched first. On a guest's `phone` a preview has
+   * its sound and asks the server for nothing.
+   */
+  screen: 'host' | 'phone';
   /** Offers more videos under the list; left out when there are no more to ask for. */
   onMore?: () => void;
   loadingMore?: boolean;
@@ -48,8 +58,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
   pickIcon,
   pickName,
   onPick,
-  previewSound,
-  previewCopies,
+  screen,
   onMore,
   loadingMore = false,
   roomy = false,
@@ -57,6 +66,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
 }) => {
   const [previewed, setPreviewed] = useState<string | null>(null);
   const listId = useId();
+  const onHostScreen = screen === 'host';
 
   // A new search: the video being watched may not be among its results
   const shown = videos.some((video) => video.id === previewed);
@@ -75,6 +85,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
           const previewId = `${listId}-${video.id}`;
           const facts = videoFactList(video);
           const notes = video.notes ?? [];
+          const onStage = stageNote(video.stage, onHostScreen);
           return (
             <li key={video.id} className="border-b border-theme-border-subtle py-2">
               <div className="flex items-start gap-3">
@@ -159,6 +170,17 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                   {video.karaoke === false && (
                     <p className="text-sm font-semibold text-theme-warning">{NOT_KARAOKE}</p>
                   )}
+                  {onStage && (
+                    <p
+                      data-testid="video-stage"
+                      className={cn(
+                        'text-sm',
+                        onStage.stops ? 'font-semibold text-theme-warning' : 'text-theme-text-muted'
+                      )}
+                    >
+                      {onStage.text}
+                    </p>
+                  )}
                 </div>
               </div>
               {open && (
@@ -167,8 +189,9 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                     key={video.id}
                     videoId={video.id}
                     title={video.title}
-                    sound={previewSound}
-                    copies={previewCopies}
+                    sound={!onHostScreen}
+                    copies={onHostScreen}
+                    embeds={embedsOnYouTube(video.stage)}
                   />
                 </div>
               )}

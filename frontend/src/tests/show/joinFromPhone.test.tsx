@@ -65,6 +65,7 @@ function venue() {
         views: 2763887,
         karaoke: true,
         notes: ['Lower key', 'Piano'],
+        stage: 'copy',
       },
       {
         id: 'xFrGuyw1V8s',
@@ -75,6 +76,7 @@ function venue() {
         views: null,
         karaoke: false,
         notes: [],
+        stage: 'never',
       },
     ],
     sent: [] as Sent[],
@@ -616,7 +618,10 @@ describe('telling the versions of a song apart, on a phone', () => {
     expect(searches[1].code).toBe(CODE);
     const [, lower, record] = within(screen.getByTestId('join-videos')).getAllByRole('listitem');
     expect(lower).toHaveTextContent('Lower key · Piano');
+    // That the venue plays it from a copy is the host's business; that it cannot play is not
+    expect(lower).not.toHaveTextContent('Needs a copy first');
     expect(record).toHaveTextContent('Not called karaoke');
+    expect(record).toHaveTextContent('Cannot play here');
     expect(screen.queryByRole('button', { name: 'More videos' })).toBeNull();
   });
 

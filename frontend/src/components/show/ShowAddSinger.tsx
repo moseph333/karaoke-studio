@@ -327,8 +327,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
                 pickIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                 pickName={(video) => `Add the video ${video.title}`}
                 onPick={(video) => add(videoSource(video))}
-                previewSound={false}
-                previewCopies
+                screen="host"
                 onMore={moreOf ? () => void moreVideos() : undefined}
                 loadingMore={gettingMore}
               />
