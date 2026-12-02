@@ -3,7 +3,8 @@
  * a guest signs up from a phone with the venue's code and nothing else, the host adds them
  * when handed their ticket, the TV carries the code, and a second computer can take the
  * show over or run a separate one. A guest takes their song back from the phone, and asks
- * for one no search finds. Each window is a browser of its own, as each device is.
+ * for one no search finds. What the venue does not take (its do-not-play list) is kept from
+ * the phone and marked for the host. Each window is a browser of its own, as each device is.
  */
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
@@ -199,6 +200,64 @@ test('a guest asks for a song no search finds, and the owner sees it', async ({ 
   expect(request).toMatchObject({ singers: ['Dana'], count: 1 });
   // The studio is shared by every test: the list is left as it was found
   await bar.request.delete(`/api/show/requests/${request?.id}`, asStudio);
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('an artist the venue does not take is kept from the phone and marked for the host', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  // The venue's own sign-in keeps the venue's list
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  const offered = guest.getByRole('button', { name: 'Pick the song Harbor Lights' });
+  await expect(offered).toBeVisible();
+
+  const doNotPlay = host.getByTestId('show-do-not-play');
+  await doNotPlay.getByRole('radio', { name: 'Artist' }).click();
+  await doNotPlay.getByRole('textbox', { name: 'Artist not to play' }).fill('coastline echo');
+  await doNotPlay.getByRole('button', { name: 'Block' }).click();
+  await expect(host.getByTestId('show-do-not-play-list')).toContainText('coastline echo');
+  expect(await sidewaysOverflow(host)).toBe(0);
+
+  // The phone still lists the song it read a moment ago: the server refuses it, in words
+  await offered.click();
+  await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
+  await expect(guest.getByRole('alert')).toHaveText(
+    'This venue does not take songs by coastline echo. Pick another song.'
+  );
+  await expect(host.getByTestId('show-signups')).toBeHidden();
+  expect(await sidewaysOverflow(guest)).toBe(0);
+
+  // Read again, the venue's songs leave it out
+  await guest.reload();
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await expect(guest.getByRole('button', { name: 'Pick the song Ember Hour' })).toBeVisible();
+  await expect(offered).toBeHidden();
+
+  // The host is told, not stopped
+  await host.getByRole('tab', { name: 'Library' }).click();
+  const song = host
+    .getByTestId('show-library-results')
+    .getByRole('listitem')
+    .filter({ hasText: 'Harbor Lights' });
+  await expect(song.getByTestId('library-warning')).toHaveText('Do not play: coastline echo');
+  await expect(song.getByRole('button', { name: 'Add the song Harbor Lights' })).toBeEnabled();
+
+  // Off the list, the song is offered again
+  await doNotPlay.getByRole('button', { name: 'Remove the artist coastline echo' }).click();
+  await expect(host.getByTestId('show-do-not-play-list')).toBeHidden();
+  await expect(song.getByTestId('library-warning')).toBeHidden();
+  await guest.reload();
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await expect(offered).toBeVisible();
 
   await pocket.close();
   await bar.close();
