@@ -97,6 +97,8 @@ export const ShowDoNotPlay: React.FC<ShowDoNotPlayProps> = ({ blocked, onAdd, on
           semantics="radio"
           size="sm"
           ariaLabel="What not to play"
+          // "Song" alone is narrower than a fingertip
+          optionClassName="min-w-[44px]"
         />
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">

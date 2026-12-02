@@ -21,8 +21,6 @@ import {
 
 export interface UseShowBlocklist {
   blocked: BlockEntry[];
-  /** Whether the list has been read: until then nothing can be said to be on it or not. */
-  loaded: boolean;
   add: (kind: BlockKind, words: string) => Promise<BlocklistResult>;
   remove: (id: string) => Promise<BlocklistResult>;
 }
@@ -32,7 +30,6 @@ export const BLOCKLIST_FRESH_MS = 30_000;
 
 export function useShowBlocklist(room: string, reloadKey?: unknown): UseShowBlocklist {
   const [blocked, setBlocked] = useState<BlockEntry[]>([]);
-  const [loaded, setLoaded] = useState(false);
   const [look, setLook] = useState(0);
   const readAt = useRef(0);
   // A list read before a change must not replace the list that change answered with
@@ -49,9 +46,7 @@ export function useShowBlocklist(room: string, reloadKey?: unknown): UseShowBloc
     const asked = ++version.current;
     readAt.current = Date.now();
     void fetchBlocklist(room).then((list) => {
-      if (!list || !mounted.current || asked !== version.current) return;
-      setBlocked(list);
-      setLoaded(true);
+      if (list && mounted.current && asked === version.current) setBlocked(list);
     });
   }, [room, reloadKey, look]);
 
@@ -68,7 +63,6 @@ export function useShowBlocklist(room: string, reloadKey?: unknown): UseShowBloc
       version.current += 1;
       readAt.current = Date.now();
       setBlocked(result.blocked);
-      setLoaded(true);
     }
     return result;
   }, []);
@@ -82,5 +76,5 @@ export function useShowBlocklist(room: string, reloadKey?: unknown): UseShowBloc
     [room, keep]
   );
 
-  return { blocked, loaded, add, remove };
+  return { blocked, add, remove };
 }
