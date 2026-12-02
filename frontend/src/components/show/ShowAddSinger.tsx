@@ -5,7 +5,9 @@
  * upload of a song from another, and each can be watched in its row before it is added
  * (`show-videos/VideoResults`). The host likes or dislikes a video there too, for the next
  * time its song is asked for. A song that neither has can be asked for: the typed words go
- * on the request list (`utils/songRequests`), for the owner to make.
+ * on the request list (`utils/songRequests`), for the owner to make. A video or a
+ * library song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and
+ * can still be added: the host decides.
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -14,6 +16,7 @@ import { apiFetch } from '../../api';
 import { fetchShowVideo } from '../../hooks/useShowVideos';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
+import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
 import {
   markShowVideo,
@@ -41,6 +44,8 @@ export interface ShowAddSingerProps {
   /** Asks for a song that could not be found, with the singer's name when one is typed.
    *  Resolves to whether the request was taken. Without it nothing can be asked for. */
   onRequest?: (song: string, singer: string) => Promise<boolean>;
+  /** The venue's do-not-play list: what matches it is marked. */
+  blocked?: readonly BlockEntry[];
 }
 
 function videoSource(result: ShowVideoResult): ShowSource {
@@ -57,7 +62,13 @@ function videoSource(result: ShowVideoResult): ShowSource {
 /** The library list is read again once it is this old: songs are made during a night. */
 const LIBRARY_FRESH_MS = 60_000;
 
-export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }) => {
+const NOTHING_BLOCKED: readonly BlockEntry[] = [];
+
+export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
+  onAdd,
+  onRequest,
+  blocked = NOTHING_BLOCKED,
+}) => {
   const [singer, setSinger] = useState('');
   const [needsName, setNeedsName] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
@@ -238,6 +249,21 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
       `${song.title ?? ''} ${song.artist ?? ''}`.toLowerCase().includes(needle)
     );
   }, [library, words]);
+  const libraryNotes = useMemo(() => {
+    const notes = new Map<string, string>();
+    for (const song of librarySongs) {
+      const entry = blockedBy(blocked, song.title ?? '', song.artist ?? '');
+      if (entry) notes.set(song.id, doNotPlayNote(entry));
+    }
+    return notes;
+  }, [librarySongs, blocked]);
+  const videoWarning = useCallback(
+    (video: ShowVideoResult) => {
+      const entry = blockedBy(blocked, video.title, video.artist);
+      return entry ? doNotPlayNote(entry) : null;
+    },
+    [blocked]
+  );
 
   // Offered once the song has been looked for: YouTube nearly always lists something for
   // any words, so a search that found videos may still not have found the song
@@ -354,6 +380,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
                 onPick={(video) => add(videoSource(video))}
                 screen="host"
                 onMark={(video, mark) => void markVideo(video, mark)}
+                warning={videoWarning}
                 onMore={moreOf ? () => void moreVideos() : undefined}
                 loadingMore={gettingMore}
               />
@@ -407,6 +434,14 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
                         {song.artist}
                         {song.duration ? ` · ${formatTime(song.duration)}` : ''}
                       </p>
+                      {libraryNotes.has(song.id) && (
+                        <p
+                          data-testid="library-warning"
+                          className="break-words text-sm font-semibold text-theme-warning"
+                        >
+                          {libraryNotes.get(song.id)}
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="secondary"

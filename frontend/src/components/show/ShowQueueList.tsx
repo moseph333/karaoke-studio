@@ -8,7 +8,9 @@
  * (`showQueue.turnPlace`). It moves nobody who is already waiting.
  *
  * A row starts its singer only while nobody is on: with a song on stage the host ends or
- * skips it first, from "Now singing", so one press on a row cannot cut a singer off.
+ * skips it first, from "Now singing", so one press on a row cannot cut a singer off. A
+ * waiting singer whose song the venue does not take (`utils/showBlocklist`) is marked
+ * "Do not play": the host added it, or it joined before the list named it.
  *
  * "Clear the list" and "Start a new night" (everybody, waiting and sung) ask first, in
  * place: neither has an undo.
@@ -25,6 +27,7 @@ import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
 import { ordinal } from '../../utils/format';
+import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import type { ShowEntry } from '../../utils/showQueue';
 import { Button, IconButton, InlineConfirm, Switch } from '../ui';
 
@@ -32,6 +35,8 @@ export interface ShowQueueListProps {
   waiting: ShowEntry[];
   finished: ShowEntry[];
   videos: Record<string, ShowVideoInfo>;
+  /** The venue's do-not-play list: a waiting singer's song that matches it is marked. */
+  blocked?: readonly BlockEntry[];
   /** Somebody is on stage: the rows offer no Start until their song is ended or skipped. */
   busy: boolean;
   onStart: (entry: ShowEntry) => void;
@@ -53,7 +58,12 @@ const row =
   'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2 sm:flex-nowrap';
 const heading = 'ks-display text-[28px] font-black text-theme-text';
 
-const SongLine: React.FC<{ entry: ShowEntry; note?: string | null }> = ({ entry, note }) => (
+const SongLine: React.FC<{
+  entry: ShowEntry;
+  note?: string | null;
+  /** That the venue does not take the song, in words. */
+  warning?: string | null;
+}> = ({ entry, note, warning }) => (
   <div className="min-w-0 flex-1">
     <p className="truncate text-base font-semibold text-theme-text">{entry.singer}</p>
     <p className="truncate text-sm text-theme-text-muted">
@@ -62,13 +72,27 @@ const SongLine: React.FC<{ entry: ShowEntry; note?: string | null }> = ({ entry,
       {entry.source.kind === 'youtube' ? ' · Video' : ''}
     </p>
     {note && <p className="text-sm text-theme-warning">{note}</p>}
+    {warning && (
+      <p
+        data-testid="queue-warning"
+        className="break-words text-sm font-semibold text-theme-warning"
+      >
+        {warning}
+      </p>
+    )}
   </div>
 );
+
+function refusedNote(blocked: readonly BlockEntry[], entry: ShowEntry): string | null {
+  const refused = blockedBy(blocked, entry.source.title, entry.source.artist);
+  return refused ? doNotPlayNote(refused) : null;
+}
 
 export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   waiting,
   finished,
   videos,
+  blocked = [],
   busy,
   onStart,
   onMove,
@@ -173,6 +197,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   note={
                     entry.source.kind === 'youtube' ? videoNote(videos[entry.source.videoId]) : null
                   }
+                  warning={refusedNote(blocked, entry)}
                 />
                 <div className="flex shrink-0 items-center gap-1">
                   {!busy && (

@@ -8,9 +8,11 @@ its own, good for seven days), sent in ``X-Show-Token`` and, for the media a pag
 itself (the song's audio, a video's copy, the cover art), in the ``show_token`` cookie.
 
 A show token opens only what a show reads (``ALLOWED``): the list of songs, one song, its
-cover art (as the stage and as lists draw it), the capabilities, the YouTube search, the show's video routes, the request list
-(to read and to add to, never to remove from) and the media under ``/static``. Anything else answers 403, never 401: the studio takes a 401 from any route to
-mean its session ended. With SHOW_PASSWORD unset there are no show tokens and the show is run
+cover art (as the stage and as lists draw it), the capabilities, the YouTube search, the
+show's video routes, the request list (to read and to add to, never to remove from), the
+venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``)
+and the media under ``/static``. Anything else answers 403, never 401: the studio takes a
+401 from any route to mean its session ended. With SHOW_PASSWORD unset there are no show tokens and the show is run
 with the studio passphrase; on a server with no studio passphrase everything is open anyway.
 
 Wrong show passphrases are limited per address like wrong studio ones (the same counts and
@@ -65,6 +67,9 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ | frozenset({"PUT"}), re.compile(r"/api/show/night")),
     (_POST, re.compile(r"/api/show/host")),
     (_POST, re.compile(r"/api/show/signups/taken")),
+    # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
+    (_READ | _POST, re.compile(r"/api/show/blocklist")),
+    (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),
 )
 
 

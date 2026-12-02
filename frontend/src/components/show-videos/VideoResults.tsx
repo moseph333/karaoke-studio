@@ -13,6 +13,7 @@
  * A row also says what this studio remembers of its video: how often it was sung to here,
  * and a host's like or dislike of it, which the host screen sets with the two buttons under
  * the row's text (`onMark`).
+ * The host screen adds a warning of its own to a video the venue does not take (`warning`).
  * Pressing a row's picture plays the video under the row (`VideoPreview`), one at a time.
  *
  * The button that picks a video sits under its picture, not beside its title: the list is
@@ -62,6 +63,9 @@ export interface VideoResultsProps {
   loadingMore?: boolean;
   /** Text a size up, for a phone held in one hand. */
   roomy?: boolean;
+  /** A warning of the screen's own under a video's facts, or null: on the host screen,
+   *  that the venue does not take it. */
+  warning?: (video: ShowVideoResult) => string | null;
   testId: string;
 }
 
@@ -78,6 +82,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
   onMore,
   loadingMore = false,
   roomy = false,
+  warning,
   testId,
 }) => {
   const [previewed, setPreviewed] = useState<string | null>(null);
@@ -135,6 +140,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
           const sungHere = sungHereNote(video.here);
           const verdict = markNote(video.here, onHostScreen);
           const mark = video.here?.mark ?? null;
+          const warned = warning?.(video) ?? null;
           return (
             <li
               key={video.id}
@@ -269,6 +275,14 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                         onClick={() => onMark(video, mark === 'dislike' ? null : 'dislike')}
                       />
                     </div>
+                  )}
+                  {warned && (
+                    <p
+                      data-testid="video-warning"
+                      className="break-words text-sm font-semibold text-theme-warning"
+                    >
+                      {warned}
+                    </p>
                   )}
                 </div>
               </div>
