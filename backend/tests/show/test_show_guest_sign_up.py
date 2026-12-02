@@ -123,6 +123,7 @@ def test_the_code_opens_nothing_while_sign_up_is_closed(client, guest):
         ("get", "/api/show/requests", None),
         ("post", "/api/search", {"query": "halo"}),
         ("post", "/api/show/videos/search", {"query": "halo"}),
+        ("put", "/api/show/videos/dQw4w9WgXcQ/mark", {"mark": "dislike"}),
         ("delete", "/api/project/song1", None),
         ("post", "/api/demo-song", None),
         ("get", "/static/downloads/song1.jpg", None),
@@ -219,6 +220,7 @@ def test_a_search_looks_for_karaoke_videos_of_the_song(guest, monkeypatch):
             "notes": ["Lower key", "Piano"],
             "stage": None,
             "recording": None,
+            "here": None,
         }
     ]
 

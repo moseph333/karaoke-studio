@@ -26,6 +26,10 @@ mixed together. The music catalogs the studio's own song search asks (``song_sea
 the recordings of a song and how long each is; a video follows the one whose artist its
 title names. A search that finds videos of more than one recording lists them recording by
 recording, and a video much shorter than the record it follows says so.
+
+Last, each says what this studio remembers of it (``here``, from ``show_video_memory``): how
+often it was sung to here, and whether a host liked or disliked it. A liked video is listed
+first, a disliked one last, and a guest is not shown a disliked one at all.
 """
 
 import itertools
@@ -35,7 +39,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any
 
-from backend.services import show_videos, song_search
+from backend.services import show_video_memory, show_videos, song_search
 from backend.services.song_search import Song
 
 logger = logging.getLogger("karaoke_backend")
@@ -503,16 +507,33 @@ def _stages(video_ids: list[str]) -> dict[str, str | None]:
     return stages
 
 
-def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
+def _rank(video: dict[str, Any]) -> int:
+    """Where a video stands before recordings are put together: the ones a host liked
+    here, the karaoke videos that can play, the ones that cannot play here, the ones not
+    called karaoke, and last the ones a host disliked."""
+    mark = (video["here"] or {}).get("mark")
+    if mark == "dislike":
+        return 4
+    if mark == "like":
+        return 0
+    if not video["karaoke"]:
+        return 3
+    return 2 if video["stage"] == "never" else 1
+
+
+def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[str, Any]]:
     """Karaoke videos on YouTube for the typed song, FIRST_RESULTS of them or MORE_RESULTS:
     each an ``id``, ``title``, ``artist`` (the channel, "" when YouTube did not name it),
     ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, ``stage``, how it
     would reach the stage (see ``show_videos.stage``; None when that is not known), and
     ``recording``, whose recording of the song it follows (see ``_by_recording``; None when
-    its title names none or the catalogs did not answer). They come in YouTube's order, the
-    ones that cannot play here after the others and the ones not called karaoke last; where
-    they follow more than one recording, recording by recording. Raises what the search
-    raised when YouTube could not be searched."""
+    its title names none or the catalogs did not answer), and ``here``, what this studio
+    remembers of it (see ``show_video_memory.known``; None when that is nothing). They come
+    in YouTube's order behind the ones a host liked here, the ones that cannot play here
+    after the others, then the ones not called karaoke, and the ones a host disliked last;
+    where they follow more than one recording, recording by recording. For a ``guest`` the
+    disliked ones are left out. Raises what the search raised when YouTube could not be
+    searched."""
     import backend.main as main_mod
 
     limit = MORE_RESULTS if more else FIRST_RESULTS
@@ -544,5 +565,10 @@ def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
         # A search answered without channels: YouTube has just named the channel of every
         # video it will embed
         video["artist"] = video["artist"] or show_videos.channel_said(video["id"])
-    videos.sort(key=lambda video: (not video["karaoke"], video["stage"] == "never"))
+    remembered = show_video_memory.known(video["id"] for video in videos)
+    for video in videos:
+        video["here"] = remembered.get(video["id"])
+    if guest:
+        videos = [video for video in videos if _rank(video) < 4]
+    videos.sort(key=_rank)
     return _by_recording(videos, _answer(catalogs, catalogs_by) if videos else [])

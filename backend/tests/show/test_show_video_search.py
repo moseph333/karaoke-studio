@@ -79,6 +79,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "notes": [],
             "stage": None,
             "recording": None,
+            "here": None,
         },
         {
             "id": "0ZYQLq6F7K4",
@@ -91,6 +92,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "notes": ["Piano", "Slow"],
             "stage": None,
             "recording": None,
+            "here": None,
         },
     ]
 
@@ -359,6 +361,7 @@ def test_the_host_screen_searches_for_a_songs_videos(client, youtube):
         "notes",
         "stage",
         "recording",
+        "here",
     }
 
 

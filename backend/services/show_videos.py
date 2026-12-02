@@ -216,8 +216,9 @@ def file_url(video_id: str) -> str:
 
 
 def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
-    """What the host screen shows for a queued video: whether it can be embedded, and where
-    its copy stands (``none``, ``fetching``, ``ready`` or ``failed``)."""
+    """What the host screen shows for a queued video: whether it can be embedded, where its
+    copy stands (``none``, ``fetching``, ``ready`` or ``failed``), and what this studio
+    remembers of it (``here``, see ``show_video_memory.known``; None when that is nothing)."""
     with _lock:
         job = dict(_jobs.get(video_id) or {})
     ready = has_copy(video_id)
@@ -228,6 +229,9 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
     else:
         state, progress, error = "none", 0, None
     said = listing(video_id) if check_embed else {}
+    # At call time, like the night's module in ``evict``
+    from backend.services import show_video_memory
+
     return {
         "video_id": video_id,
         "embeddable": said.get("embeddable"),
@@ -238,6 +242,7 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
         "url": file_url(video_id) if ready else None,
         "error": error,
         "downloads": downloads_enabled(),
+        "here": show_video_memory.known([video_id]).get(video_id),
     }
 
 

@@ -170,6 +170,15 @@ class ShowVideoSearch(BaseModel):
     more: bool = Field(False, description="List more videos than a first search does")
 
 
+class ShowVideoMark(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    mark: Literal["like", "dislike"] | None = Field(
+        ..., description="The host's verdict on the video here; null takes it off"
+    )
+    title: str = Field("", max_length=300)
+    channel: str = Field("", max_length=300)
+
+
 class AdminLoginRequest(BaseModel):
     password: str = Field(..., max_length=256, description="The server's admin passphrase")
 

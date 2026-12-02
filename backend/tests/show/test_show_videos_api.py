@@ -47,6 +47,7 @@ def test_a_video_nobody_has_asked_about_has_no_copy(client):
         "url": None,
         "error": None,
         "downloads": True,
+        "here": None,
     }
 
 
