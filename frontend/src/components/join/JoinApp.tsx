@@ -3,7 +3,9 @@
  *
  * It stands in for the app, like a show's host screen does: there is no studio here and no
  * sign-in, only the venue's code. The guest types their name, finds their song among the
- * karaoke videos on YouTube or the songs the venue has made, and signs up. The sign-up goes
+ * karaoke videos on YouTube (listed as the host screen lists them, each to be watched on the
+ * phone before it is picked: `show-videos/VideoResults`) or the songs the venue has made,
+ * and signs up. The sign-up goes
  * to the host, who adds it to the line (where the venue uses tickets, when the singer hands
  * theirs over); the page then shows the line and this phone's place in it, and keeps it up
  * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
@@ -18,6 +20,7 @@ import { Check, Search } from 'lucide-react';
 import { Button, Field, Input, Tabs } from '../ui';
 import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
+import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
 import { JoinYourSongs } from './JoinYourSongs';
 import {
@@ -68,6 +71,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [videos, setVideos] = useState<GuestVideo[] | null>(null);
   // The words the videos shown were found with: what "Ask for it" asks for
   const [searched, setSearched] = useState('');
+  // Whether more videos of those words can still be asked for
+  const [canMore, setCanMore] = useState(false);
+  const [gettingMore, setGettingMore] = useState(false);
   const [songs, setSongs] = useState<GuestSong[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -140,12 +146,30 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setSearching(true);
     setProblem(null);
     try {
-      setVideos(await searchVideos(code, device, typed));
+      const found = await searchVideos(code, device, typed);
+      setVideos(found);
       setSearched(typed);
+      setCanMore(found.length > 0);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
     } finally {
       setSearching(false);
+    }
+  };
+
+  // The same search, for twice as many videos: the version wanted may be further down
+  const moreVideos = async () => {
+    if (!searched || gettingMore || searching) return;
+    setGettingMore(true);
+    setProblem(null);
+    try {
+      setVideos(await searchVideos(code, device, searched, true));
+      setCanMore(false);
+    } catch (err) {
+      // The videos already listed stay
+      setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
+    } finally {
+      setGettingMore(false);
     }
   };
 
@@ -360,52 +384,27 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                           </>
                         ) : (
                           <>
-                            <ul
-                              className="border-t border-theme-border-subtle"
-                              data-testid="join-videos"
-                            >
-                              {videos.map((video) => (
-                                <li
-                                  key={video.id}
-                                  className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
-                                >
-                                  {video.thumbnail && (
-                                    <img
-                                      src={video.thumbnail}
-                                      alt=""
-                                      loading="lazy"
-                                      className="h-12 w-20 shrink-0 object-cover"
-                                    />
-                                  )}
-                                  <p className="min-w-0 flex-1">
-                                    <span className="block text-base leading-snug text-theme-text">
-                                      {video.title}
-                                    </span>
-                                    <span className="block truncate text-sm text-theme-text-muted">
-                                      {video.artist}
-                                      {video.duration ? ` · ${formatTime(video.duration)}` : ''}
-                                    </span>
-                                  </p>
-                                  <Button
-                                    variant="secondary"
-                                    className="min-h-[44px] shrink-0"
-                                    aria-label={`Pick the video ${video.title}`}
-                                    onClick={() =>
-                                      pick({
-                                        kind: 'youtube',
-                                        videoId: video.id,
-                                        title: video.title,
-                                        artist: video.artist,
-                                        duration: video.duration ?? null,
-                                        thumbnail: video.thumbnail ?? null,
-                                      })
-                                    }
-                                  >
-                                    Pick
-                                  </Button>
-                                </li>
-                              ))}
-                            </ul>
+                            <VideoResults
+                              testId="join-videos"
+                              videos={videos}
+                              pickLabel="Pick"
+                              pickName={(video) => `Pick the video ${video.title}`}
+                              onPick={(video) =>
+                                pick({
+                                  kind: 'youtube',
+                                  videoId: video.id,
+                                  title: video.title,
+                                  artist: video.artist,
+                                  duration: video.duration ?? null,
+                                  thumbnail: video.thumbnail ?? null,
+                                })
+                              }
+                              previewSound
+                              previewCopies={false}
+                              onMore={canMore ? () => void moreVideos() : undefined}
+                              loadingMore={gettingMore}
+                              roomy
+                            />
                             <JoinAskForSong
                               key={searched}
                               song={searched}

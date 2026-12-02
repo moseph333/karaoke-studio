@@ -55,7 +55,7 @@ beforeEach(() => {
       const method = (init?.method ?? 'GET').toUpperCase();
       const body = typeof init?.body === 'string' ? init.body : '';
       server.calls.push({ method, url, body });
-      if (url === '/api/search') return json({ results: server.results });
+      if (url === '/api/show/videos/search') return json({ results: server.results });
       if (url.startsWith('/api/projects')) {
         return json({ demo: { id: 'demo', status: 'ready', title: 'Neon Skyline', artist: '' } });
       }
@@ -112,7 +112,7 @@ async function searchFor(host: Screen, words: string) {
 }
 
 const requestButton = (host: Screen, song: string) =>
-  host.findByRole('button', { name: `Request the song ${song}` });
+  host.findByRole('button', { name: `Request it: the song ${song}` });
 
 describe('asking for a song the show could not find', () => {
   it('offers nothing to ask for before the song has been looked for', () => {
@@ -120,7 +120,7 @@ describe('asking for a song the show could not find', () => {
 
     fireEvent.change(songBox(host), { target: { value: 'pink pony club' } });
 
-    expect(host.queryByRole('button', { name: /Request the song/ })).toBeNull();
+    expect(host.queryByRole('button', { name: /^Request it: the song/ })).toBeNull();
   });
 
   it('files the typed words with the singer and the name of the night', async () => {
@@ -158,7 +158,7 @@ describe('asking for a song the show could not find', () => {
     expect(songBox(host)).toHaveValue('');
     expect(host.getByLabelText('Singer')).toHaveValue('');
     expect(host.queryByTestId('show-video-results')).toBeNull();
-    expect(host.queryByRole('button', { name: /Request the song/ })).toBeNull();
+    expect(host.queryByRole('button', { name: /^Request it: the song/ })).toBeNull();
   });
 
   it('takes a request without a singer’s name', async () => {
@@ -189,7 +189,7 @@ describe('asking for a song the show could not find', () => {
     await searchFor(host, 'https://www.youtube.com/watch?v=a3vO3thiYV4');
 
     expect(await host.findByTestId('show-video-results')).toBeInTheDocument();
-    expect(host.queryByRole('button', { name: /Request the song/ })).toBeNull();
+    expect(host.queryByRole('button', { name: /^Request it: the song/ })).toBeNull();
   });
 
   it('offers it in the library when no song there matches', async () => {
@@ -199,7 +199,7 @@ describe('asking for a song the show could not find', () => {
     const box = host.getByLabelText('Find in the library');
 
     fireEvent.change(box, { target: { value: 'neon' } });
-    expect(host.queryByRole('button', { name: /Request the song/ })).toBeNull();
+    expect(host.queryByRole('button', { name: /^Request it: the song/ })).toBeNull();
 
     fireEvent.change(box, { target: { value: 'Valerie' } });
     expect(host.getByText(/Not in the library\?/)).toBeInTheDocument();
