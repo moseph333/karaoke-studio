@@ -10,6 +10,9 @@
  * fetched first, on both that it cannot play here.
  * Where a search finds videos of more than one recording of the song, they are listed under
  * the artist of each, with how long that record is (`videoSections`).
+ * A row also says what this studio remembers of its video: how often it was sung to here,
+ * and a host's like or dislike of it, which the host screen sets with the two buttons under
+ * the row's text (`onMark`).
  * Pressing a row's picture plays the video under the row (`VideoPreview`), one at a time.
  *
  * The button that picks a video sits under its picture, not beside its title: the list is
@@ -17,17 +20,20 @@
  */
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Play, X } from 'lucide-react';
+import { Play, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { formatTime } from '../../utils/format';
 import {
   embedsOnYouTube,
+  markNote,
   stageNote,
+  sungHereNote,
   videoFactList,
   videoSections,
+  type ShowVideoMark,
   type ShowVideoResult,
 } from '../../utils/showVideos';
 import { cn } from '../../utils/cn';
-import { Button } from '../ui';
+import { Button, IconButton } from '../ui';
 import { focusRing } from '../ui/variants';
 import { VideoPreview } from './VideoPreview';
 
@@ -46,6 +52,11 @@ export interface VideoResultsProps {
    * its sound and asks the server for nothing.
    */
   screen: 'host' | 'phone';
+  /**
+   * Likes or dislikes a video for this studio, or takes its mark off (null): the host
+   * screen's. Without it a row has no buttons for it, as on a guest's phone.
+   */
+  onMark?: (video: ShowVideoResult, mark: ShowVideoMark | null) => void;
   /** Offers more videos under the list; left out when there are no more to ask for. */
   onMore?: () => void;
   loadingMore?: boolean;
@@ -63,6 +74,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
   pickName,
   onPick,
   screen,
+  onMark,
   onMore,
   loadingMore = false,
   roomy = false,
@@ -120,6 +132,9 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
           const facts = videoFactList(video);
           const notes = video.notes ?? [];
           const onStage = stageNote(video.stage, onHostScreen);
+          const sungHere = sungHereNote(video.here);
+          const verdict = markNote(video.here, onHostScreen);
+          const mark = video.here?.mark ?? null;
           return (
             <li
               key={video.id}
@@ -218,6 +233,42 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                     >
                       {onStage.text}
                     </p>
+                  )}
+                  {(verdict || sungHere) && (
+                    <p data-testid="video-here" className="text-sm text-theme-text">
+                      {verdict && (
+                        <span
+                          className={cn(
+                            'font-semibold',
+                            verdict.stops ? 'text-theme-warning' : 'text-theme-text'
+                          )}
+                        >
+                          {verdict.text}
+                        </span>
+                      )}
+                      {verdict && sungHere && ' · '}
+                      {sungHere}
+                    </p>
+                  )}
+                  {onMark && (
+                    <div className="mt-1 flex gap-2">
+                      <IconButton
+                        size="sm"
+                        icon={<ThumbsUp className="h-4 w-4" aria-hidden="true" />}
+                        label={`Like the video ${video.title}`}
+                        tooltip="Like it: listed first here from now on"
+                        pressed={mark === 'like'}
+                        onClick={() => onMark(video, mark === 'like' ? null : 'like')}
+                      />
+                      <IconButton
+                        size="sm"
+                        icon={<ThumbsDown className="h-4 w-4" aria-hidden="true" />}
+                        label={`Dislike the video ${video.title}`}
+                        tooltip="Dislike it: listed last here, and not shown to guests"
+                        pressed={mark === 'dislike'}
+                        onClick={() => onMark(video, mark === 'dislike' ? null : 'dislike')}
+                      />
+                    </div>
                   )}
                 </div>
               </div>

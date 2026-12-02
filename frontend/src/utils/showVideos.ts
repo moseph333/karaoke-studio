@@ -12,6 +12,11 @@
  * song each follows (`recording`): a search that finds videos of more than one recording
  * ("I Will Always Love You" as Whitney Houston sang it, and as Dolly Parton did) is listed
  * recording by recording (`videoSections`).
+ *
+ * And it says what this studio remembers of each video (`here`): how often it was sung to
+ * here, and whether a host liked or disliked it (`markShowVideo`). A liked video is listed
+ * first the next time its song is searched for; a disliked one is listed last on the host
+ * screen and is not shown to guests.
  */
 
 import { apiFetch } from '../api';
@@ -36,6 +41,18 @@ export interface ShowVideoRecording {
   duration: number | null;
 }
 
+/** A host's verdict on a video, for this studio. */
+export type ShowVideoMark = 'like' | 'dislike';
+
+/** What this studio remembers of a video. */
+export interface ShowVideoHere {
+  /** How often somebody has sung to it here. */
+  plays: number;
+  /** When last, in seconds since 1970; null when never. */
+  lastPlayed: number | null;
+  mark: ShowVideoMark | null;
+}
+
 export interface ShowVideoResult {
   id: string;
   title: string;
@@ -53,6 +70,19 @@ export interface ShowVideoResult {
   stage?: ShowVideoStage | null;
   /** Whose recording it follows; null or absent when its title names none. */
   recording?: ShowVideoRecording | null;
+  /** What this studio remembers of it; null or absent when that is nothing. */
+  here?: ShowVideoHere | null;
+}
+
+/** What the server remembers of a video, as a row takes it; null when that is nothing. */
+export function asHere(raw: unknown): ShowVideoHere | null {
+  const value = raw as Record<string, unknown> | null;
+  if (!value || typeof value !== 'object') return null;
+  const plays = typeof value.plays === 'number' && value.plays > 0 ? Math.floor(value.plays) : 0;
+  const mark = value.mark === 'like' || value.mark === 'dislike' ? value.mark : null;
+  if (!plays && !mark) return null;
+  const last = value.last_played;
+  return { plays, lastPlayed: typeof last === 'number' && last > 0 ? last : null, mark };
 }
 
 function asRecording(raw: unknown): ShowVideoRecording | null {
@@ -98,6 +128,7 @@ export function asVideoResults(raw: unknown): ShowVideoResult[] {
           ? (item.stage as ShowVideoStage)
           : null,
       recording: asRecording(item.recording),
+      here: asHere(item.here),
     });
   }
   return videos;
@@ -112,6 +143,74 @@ export async function searchShowVideos(query: string, more = false): Promise<Sho
   });
   if (!response.ok) throw new Error('search failed');
   return asVideoResults(await response.json());
+}
+
+/**
+ * Likes or dislikes a video for this studio, or takes its mark off (null). Resolves to what
+ * is then remembered of it; rejects when the server did not take it.
+ */
+export async function markShowVideo(
+  video: Pick<ShowVideoResult, 'id' | 'title' | 'artist'>,
+  mark: ShowVideoMark | null
+): Promise<ShowVideoHere | null> {
+  const response = await apiFetch(`/api/show/videos/${encodeURIComponent(video.id)}/mark`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mark, title: video.title, channel: video.artist }),
+  });
+  if (!response.ok) throw new Error('mark failed');
+  return asHere(((await response.json()) as { here?: unknown } | null)?.here);
+}
+
+/** A video's `here` with another mark, as a row shows it before the server has answered. */
+export function withMark(
+  here: ShowVideoHere | null | undefined,
+  mark: ShowVideoMark | null
+): ShowVideoHere | null {
+  const plays = here?.plays ?? 0;
+  return plays || mark ? { plays, lastPlayed: here?.lastPlayed ?? null, mark } : null;
+}
+
+/** "28 Nov", with the year when it is not this one. */
+function shortDate(seconds: number, now: Date): string {
+  const day = new Date(seconds * 1000);
+  return new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(day.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  }).format(day);
+}
+
+/**
+ * How often a video was sung to here, for its row: "Sung here once, on 28 Nov", "Sung here 3
+ * times, last on 28 Nov". Null for a video nobody has sung to here.
+ */
+export function sungHereNote(
+  here: ShowVideoHere | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (!here || here.plays < 1) return null;
+  const when = here.lastPlayed ? shortDate(here.lastPlayed, now) : null;
+  if (here.plays === 1) return when ? `Sung here once, on ${when}` : 'Sung here once';
+  const times = here.plays === 2 ? 'twice' : `${here.plays} times`;
+  return when ? `Sung here ${times}, last on ${when}` : `Sung here ${times}`;
+}
+
+/**
+ * A host's verdict as a row says it. A host's own screen says what the mark is and does; a
+ * guest is shown only a like (a disliked video is not listed for them), as the host's.
+ */
+export function markNote(
+  here: ShowVideoHere | null | undefined,
+  onHostScreen: boolean
+): { text: string; stops: boolean } | null {
+  if (here?.mark === 'like') {
+    return { text: onHostScreen ? 'Liked here' : 'The host likes this one', stops: false };
+  }
+  if (here?.mark === 'dislike') {
+    return { text: 'Disliked here. Guests are not shown it', stops: true };
+  }
+  return null;
 }
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });

@@ -12,12 +12,16 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { VideoResults, type VideoResultsProps } from '../../components/show-videos/VideoResults';
 import { COPY_POLL_MS, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import {
+  asHere,
   asVideoResults,
   embedsOnYouTube,
   formatViews,
+  markNote,
   stageNote,
+  sungHereNote,
   videoFacts,
   videoSections,
+  withMark,
   type ShowVideoRecording,
   type ShowVideoResult,
 } from '../../utils/showVideos';
@@ -232,6 +236,164 @@ describe('what a row says of a video', () => {
 
     view.rerender(<VideoResults {...props} onMore={undefined} />);
     expect(screen.queryByRole('button', { name: 'More videos' })).toBeNull();
+  });
+});
+
+// The 28th of November 2026, at noon where the test runs
+const LAST_SUNG = new Date(2026, 10, 28, 12).getTime() / 1000;
+const ON_28_NOV = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(
+  new Date(2026, 10, 28, 12)
+);
+
+describe('what this studio remembers of a video', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 20));
+  });
+
+  it('says how often it was sung to here, and when last', () => {
+    list({
+      videos: [
+        { ...SING_KING, here: { plays: 3, lastPlayed: LAST_SUNG, mark: null } },
+        { ...PIANO, here: { plays: 1, lastPlayed: LAST_SUNG, mark: null } },
+        LYRICS,
+      ],
+    });
+
+    const [singKing, piano, lyrics] = rows();
+    expect(within(singKing).getByTestId('video-here')).toHaveTextContent(
+      `Sung here 3 times, last on ${ON_28_NOV}`
+    );
+    expect(within(piano).getByTestId('video-here')).toHaveTextContent(
+      `Sung here once, on ${ON_28_NOV}`
+    );
+    expect(within(lyrics).queryByTestId('video-here')).toBeNull();
+  });
+
+  it('says on the host screen what the host made of it', () => {
+    list({
+      videos: [
+        { ...SING_KING, here: { plays: 2, lastPlayed: LAST_SUNG, mark: 'like' } },
+        { ...PIANO, here: { plays: 0, lastPlayed: null, mark: 'dislike' } },
+      ],
+    });
+
+    const [singKing, piano] = rows();
+    expect(within(singKing).getByTestId('video-here')).toHaveTextContent(
+      `Liked here · Sung here twice, last on ${ON_28_NOV}`
+    );
+    expect(within(piano).getByTestId('video-here')).toHaveTextContent(
+      'Disliked here. Guests are not shown it'
+    );
+  });
+
+  it('tells a guest which one the host likes, and gives them nothing to mark with', () => {
+    list({
+      ...onPhone,
+      videos: [{ ...SING_KING, here: { plays: 0, lastPlayed: null, mark: 'like' } }, PIANO],
+    });
+
+    expect(within(rows()[0]).getByTestId('video-here')).toHaveTextContent(
+      'The host likes this one'
+    );
+    expect(screen.queryByRole('button', { name: /^Like the video/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Dislike the video/ })).toBeNull();
+  });
+
+  it('likes and dislikes a video from its row on the host screen', () => {
+    const onMark = vi.fn();
+    list({ onMark, videos: [SING_KING, PIANO] });
+    const like = screen.getByRole('button', { name: `Like the video ${SING_KING.title}` });
+    const dislike = screen.getByRole('button', { name: `Dislike the video ${SING_KING.title}` });
+    expect(like).toHaveAttribute('aria-pressed', 'false');
+    expect(dislike).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(like);
+    fireEvent.click(dislike);
+
+    expect(onMark.mock.calls).toEqual([
+      [SING_KING, 'like'],
+      [SING_KING, 'dislike'],
+    ]);
+  });
+
+  it('shows which mark is on, and takes it off when it is pressed again', () => {
+    const onMark = vi.fn();
+    const liked = { ...SING_KING, here: { plays: 0, lastPlayed: null, mark: 'like' as const } };
+    const disliked = { ...PIANO, here: { plays: 0, lastPlayed: null, mark: 'dislike' as const } };
+    list({ onMark, videos: [liked, disliked] });
+    const like = screen.getByRole('button', { name: `Like the video ${liked.title}` });
+    const dislike = screen.getByRole('button', { name: `Dislike the video ${disliked.title}` });
+    expect(like).toHaveAttribute('aria-pressed', 'true');
+    expect(dislike).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: `Dislike the video ${liked.title}` })
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(like);
+    fireEvent.click(dislike);
+    // The other one of a marked video changes its mark
+    fireEvent.click(screen.getByRole('button', { name: `Dislike the video ${liked.title}` }));
+
+    expect(onMark.mock.calls).toEqual([
+      [liked, null],
+      [disliked, null],
+      [liked, 'dislike'],
+    ]);
+  });
+
+  it('words how often a video was sung to', () => {
+    const now = new Date(2026, 11, 1);
+    const sung = (plays: number, lastPlayed: number | null = LAST_SUNG) =>
+      sungHereNote({ plays, lastPlayed, mark: null }, now);
+
+    expect(sung(1)).toBe(`Sung here once, on ${ON_28_NOV}`);
+    expect(sung(2)).toBe(`Sung here twice, last on ${ON_28_NOV}`);
+    expect(sung(12)).toBe(`Sung here 12 times, last on ${ON_28_NOV}`);
+    expect(sung(4, null)).toBe('Sung here 4 times');
+    expect(sung(0)).toBeNull();
+    expect(sungHereNote(null, now)).toBeNull();
+    // Another year is said
+    const lastYear = new Date(2025, 2, 9, 12).getTime() / 1000;
+    expect(sung(1, lastYear)).toContain('2025');
+    expect(sung(1)).not.toContain('2026');
+  });
+
+  it('words a host’s verdict for each screen', () => {
+    const like = { plays: 0, lastPlayed: null, mark: 'like' as const };
+    const dislike = { plays: 0, lastPlayed: null, mark: 'dislike' as const };
+
+    expect(markNote(like, true)).toEqual({ text: 'Liked here', stops: false });
+    expect(markNote(like, false)).toEqual({ text: 'The host likes this one', stops: false });
+    expect(markNote(dislike, true)?.stops).toBe(true);
+    expect(markNote({ plays: 3, lastPlayed: null, mark: null }, true)).toBeNull();
+    expect(markNote(null, true)).toBeNull();
+  });
+
+  it('reads what the server remembers, and nothing where that is nothing', () => {
+    expect(asHere({ plays: 3, last_played: 1764331200, mark: 'like' })).toEqual({
+      plays: 3,
+      lastPlayed: 1764331200,
+      mark: 'like',
+    });
+    expect(asHere({ plays: 0, last_played: null, mark: 'dislike' })).toEqual({
+      plays: 0,
+      lastPlayed: null,
+      mark: 'dislike',
+    });
+    expect(asHere({ plays: 0, last_played: null, mark: null })).toBeNull();
+    expect(asHere({ plays: 2, mark: 'adore' })).toEqual({ plays: 2, lastPlayed: null, mark: null });
+    expect(asHere(null)).toBeNull();
+    expect(asHere('liked')).toBeNull();
+  });
+
+  it('puts a mark on a video before the server has answered', () => {
+    const sung = { plays: 2, lastPlayed: LAST_SUNG, mark: null };
+
+    expect(withMark(null, 'like')).toEqual({ plays: 0, lastPlayed: null, mark: 'like' });
+    expect(withMark(sung, 'dislike')).toEqual({ ...sung, mark: 'dislike' });
+    expect(withMark({ ...sung, mark: 'like' }, null)).toEqual(sung);
+    expect(withMark({ plays: 0, lastPlayed: null, mark: 'like' }, null)).toBeNull();
   });
 });
 
@@ -646,7 +808,7 @@ describe('what a search answered', () => {
     });
 
     expect(videos).toEqual([
-      { ...SING_KING, stage: null, recording: null },
+      { ...SING_KING, stage: null, recording: null, here: null },
       {
         id: 'bbbbbbbbbbb',
         title: 'Bare',
@@ -658,6 +820,7 @@ describe('what a search answered', () => {
         notes: [],
         stage: null,
         recording: null,
+        here: null,
       },
     ]);
     expect(asVideoResults(null)).toEqual([]);

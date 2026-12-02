@@ -22,6 +22,9 @@ export interface ShowVideoInfo {
   error: string | null;
   /** Whether this server keeps copies at all. */
   downloads: boolean;
+  /** What this studio remembers of the video, as the server says it (`utils/showVideos`'s
+   *  `asHere` reads it). */
+  here?: unknown;
 }
 
 const POLL_MS = 2000;

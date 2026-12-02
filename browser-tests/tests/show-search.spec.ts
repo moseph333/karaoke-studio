@@ -49,6 +49,8 @@ const LONG = video(
     views: 2763887,
     notes: ['Lower key', 'Piano'],
     recording: GAGA,
+    // Three singers have sung to it here
+    here: { plays: 3, last_played: 1764331200, mark: null },
   }
 );
 const DUET = video('cqWbx8BBSbU', 'Shallow (Bradley Cooper Part Only - Karaoke)', {
@@ -111,6 +113,9 @@ test('the host screen lists what tells a song’s videos apart, and previews one
       },
     })
   );
+  await page.route('**/api/show/videos/*/mark', (route) =>
+    route.fulfill({ json: { here: { plays: 0, last_played: null, mark: 'like' } } })
+  );
   await page.goto(showAt());
   await page.getByRole('textbox', { name: 'Song, artist or a YouTube link' }).fill('shallow');
   await page.getByRole('button', { name: 'Search' }).click();
@@ -132,6 +137,16 @@ test('the host screen lists what tells a song’s videos apart, and previews one
   await expect(rows.nth(0).getByTestId('video-stage')).toHaveText('Needs a copy first');
   await expect(rows.nth(1).getByTestId('video-stage')).toBeHidden();
   await expect(rows.nth(3).getByTestId('video-stage')).toHaveText('Cannot play here');
+  // What the studio remembers of a video, and the host's verdict on one
+  await expect(rows.nth(1).getByTestId('video-here')).toContainText('Sung here 3 times');
+  // By its whole name: "Dislike the video …" has these words in it too
+  const like = page.getByRole('button', {
+    name: `Like the video ${DUET.title}`,
+    exact: true,
+  });
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.nth(2).getByTestId('video-here')).toHaveText('Liked here');
   // Nothing is cut off, however narrow the column
   expect(await clipped(page, 'show-video-results')).toEqual([]);
   expect(await sidewaysOverflow(page)).toBe(0);
@@ -198,6 +213,9 @@ test('a guest tells a song’s videos apart on a phone @phone', async ({ page, c
   // A guest is told what cannot play here, and not how the venue plays the rest
   await expect(rows.nth(3).getByTestId('video-stage')).toHaveText('Cannot play here');
   await expect(rows.nth(0).getByTestId('video-stage')).toBeHidden();
+  // A guest reads what the studio remembers and has nothing to mark a video with
+  await expect(rows.nth(1).getByTestId('video-here')).toContainText('Sung here 3 times');
+  await expect(page.getByRole('button', { name: /^(Like|Dislike) the video/ })).toHaveCount(0);
   expect(await clipped(page, 'join-videos')).toEqual([]);
   expect(await smallControls(page, 'join-videos')).toEqual([]);
   expect(await sidewaysOverflow(page)).toBe(0);
