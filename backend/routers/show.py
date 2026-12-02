@@ -1,5 +1,6 @@
 """Show API router: the YouTube karaoke videos a host screen queues for the stage window
-(see ``services/show_videos``), the requests for songs the host could not find (see
+(see ``services/show_videos``) and the search that finds them (``services/show_search``),
+the requests for songs the host could not find (see
 ``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
 the queue the host screen saves, which screen is the host, and what guests do from their
 phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
@@ -28,9 +29,10 @@ from backend.schemas import (
     ShowSignUp,
     ShowSignupsTaken,
     ShowSongSource,
+    ShowVideoSearch,
     SongRequestCreate,
 )
-from backend.services import show_night, show_requests, show_videos
+from backend.services import show_night, show_requests, show_search, show_videos
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
 
@@ -40,6 +42,8 @@ router = APIRouter(tags=["show"])
 
 DOWNLOADS_OFF_DETAIL = "This server does not keep copies of videos."
 NO_SONG_DETAIL = "Type the song to ask for."
+NO_WORDS_DETAIL = "Type the song to look for."
+SEARCH_FAILED_DETAIL = "The search did not answer. Try again in a moment."
 
 
 def _video_id(raw: str) -> str:
@@ -48,6 +52,30 @@ def _video_id(raw: str) -> str:
     if not video_id or video_id != raw:
         raise HTTPException(status_code=404, detail="That is not a YouTube video id.")
     return video_id
+
+
+def _karaoke_videos(typed: str, more: bool) -> dict:
+    """What both searches answer: the karaoke videos YouTube lists for the typed song."""
+    words = show_requests.clean(typed, 120)
+    if len(words) < 2:
+        raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
+    try:
+        return {"results": show_search.find(words, more=more)}
+    except Exception as e:
+        logger.exception("A show's video search failed")
+        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
+
+
+@router.post("/api/show/videos/search", summary="Karaoke videos for a typed song")
+def search_show_videos(req: ShowVideoSearch):
+    """Karaoke videos on YouTube for the typed song ("karaoke" is added to the words), for
+    the host screen's Add a singer: `results`, each an `id`, `title`, `artist` (the channel,
+    "" when YouTube did not name it), `duration`, `thumbnail`, `views`, whether its title or
+    channel calls it `karaoke`, and `notes`, the few words its title says about the version
+    ("Lower key", "Piano", "One part of a duet"). Videos not called karaoke come last;
+    recordings over twenty minutes are left out. `more` lists twice as many. 502 when
+    YouTube could not be searched."""
+    return _karaoke_videos(req.query, req.more)
 
 
 @router.get("/api/show/videos/{video_id}", summary="Whether a karaoke video can play on stage")
@@ -241,13 +269,11 @@ TOO_MANY_DETAIL = (
 INBOX_FULL_DETAIL = "A lot of sign-ups are waiting for the host. Try again in a few minutes."
 NO_NAME_DETAIL = "Type your name."
 SONG_GONE_DETAIL = "That song is not here any more. Pick another."
-SEARCH_FAILED_DETAIL = "The search did not answer. Try again in a moment."
 YOUTUBE_THUMBNAIL = "https://i.ytimg.com/"
 SEARCHES_PER_PHONE = 12
 SEARCHES_PER_ADDRESS = 90
 SIGNUPS_PER_PHONE = 6
 SIGNUPS_PER_ADDRESS = 60
-GUEST_RESULTS = 8
 NOT_THEIRS_DETAIL = "That song is not waiting in the line any more."
 ON_STAGE_DETAIL = "That song is on now. Tell the host."
 TAKE_BACKS_PER_PHONE = 12
@@ -260,10 +286,6 @@ REQUESTS_PER_ADDRESS = 40
 
 # A guest's routes: the code is checked, and says which show's room the request is for
 guest = Depends(show_join.guest_room)
-
-
-def _karaoke_query(words: str) -> str:
-    return words if "karaoke" in words.lower() else f"{words} karaoke"
 
 
 def _guest_source(source: ShowSongSource) -> dict:
@@ -334,34 +356,14 @@ def show_songs():
 
 @router.post("/api/show/search", summary="Karaoke videos for a guest", dependencies=[guest])
 def guest_search(req: ShowGuestSearch, request: Request):
-    """Karaoke videos on YouTube for the typed song ("karaoke" is added to the words), as the
-    host screen finds them: `results`, each an `id`, `title`, `artist` (the channel),
-    `duration` and `thumbnail`. A phone and an address may each search only so often."""
-    import backend.main as main_mod
-
-    words = show_requests.clean(req.query, 120)
-    if len(words) < 2:
-        raise HTTPException(status_code=422, detail="Type the song to look for.")
+    """Karaoke videos on YouTube for the typed song, as the host screen finds them (see
+    `POST /api/show/videos/search`, which answers the same `results`); `more` lists twice as
+    many. A phone and an address may each search only so often."""
+    if len(show_requests.clean(req.query, 120)) < 2:
+        raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     show_join.throttle(f"search|phone|{req.device}", SEARCHES_PER_PHONE)
     show_join.throttle(f"search|address|{get_client_ip(request)}", SEARCHES_PER_ADDRESS)
-    try:
-        found = main_mod.downloader.search_tracks(_karaoke_query(words), limit=GUEST_RESULTS)
-    except Exception as e:
-        logger.exception("A guest's search failed")
-        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
-    return {
-        "results": [
-            {
-                "id": str(video["id"]),
-                "title": str(video.get("title") or ""),
-                "artist": str(video.get("artist") or ""),
-                "duration": video.get("duration"),
-                "thumbnail": video.get("thumbnail"),
-            }
-            for video in found or []
-            if video.get("id") and video.get("title")
-        ]
-    }
+    return _karaoke_videos(req.query, req.more)
 
 
 @router.post("/api/show/signups", summary="Sign up for a song from a phone")

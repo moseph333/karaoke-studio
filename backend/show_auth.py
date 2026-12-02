@@ -53,6 +53,7 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/project/[^/]+/cover")),
     (_READ, re.compile(r"/api/capabilities")),
     (_POST, re.compile(r"/api/search")),
+    (_POST, re.compile(r"/api/show/videos/search")),
     (_READ, re.compile(r"/api/show/videos/[^/]+")),
     (_READ, re.compile(r"/api/show/videos/[^/]+/file")),
     (_POST, re.compile(r"/api/show/videos/[^/]+/fetch")),
