@@ -30,6 +30,10 @@ export interface VideoPreviewProps {
   /** Whether the server's copy may be played, and fetched, where YouTube will not play the
    *  video here: a host screen's. */
   copies: boolean;
+  /** What the search said of YouTube's player and this video: false when it will not play
+   *  it outside youtube.com, so a phone is given the video's page at once. A host screen
+   *  asks the server itself, which knows of copies too. */
+  embeds?: boolean | null;
 }
 
 type Source =
@@ -117,8 +121,16 @@ const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () =
   );
 };
 
-export const VideoPreview: React.FC<VideoPreviewProps> = ({ videoId, title, sound, copies }) => {
-  const [source, setSource] = useState<Source>(copies ? { kind: 'asking' } : { kind: 'youtube' });
+export const VideoPreview: React.FC<VideoPreviewProps> = ({
+  videoId,
+  title,
+  sound,
+  copies,
+  embeds = null,
+}) => {
+  const [source, setSource] = useState<Source>(
+    copies ? { kind: 'asking' } : { kind: embeds === false ? 'blocked' : 'youtube' }
+  );
   // Goes up to have the server's copy played (and fetched, if there is none)
   const [wantsCopy, setWantsCopy] = useState(0);
   // Whether the server keeps copies at all, once it has said
@@ -128,7 +140,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({ videoId, title, soun
   // YouTube will not embed is not tried in its player
   useEffect(() => {
     if (!copies) {
-      setSource({ kind: 'youtube' });
+      setSource({ kind: embeds === false ? 'blocked' : 'youtube' });
       return;
     }
     let cancelled = false;
@@ -144,7 +156,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({ videoId, title, soun
     return () => {
       cancelled = true;
     };
-  }, [videoId, copies]);
+  }, [videoId, copies, embeds]);
 
   // The server's copy: asked for, then followed until it is there or has failed
   useEffect(() => {

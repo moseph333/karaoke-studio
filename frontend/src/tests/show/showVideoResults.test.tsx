@@ -12,9 +12,17 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { VideoResults, type VideoResultsProps } from '../../components/show-videos/VideoResults';
 import { COPY_POLL_MS, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import {
+  asHere,
   asVideoResults,
+  embedsOnYouTube,
   formatViews,
+  markNote,
+  stageNote,
+  sungHereNote,
   videoFacts,
+  videoSections,
+  withMark,
+  type ShowVideoRecording,
   type ShowVideoResult,
 } from '../../utils/showVideos';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
@@ -98,14 +106,8 @@ afterEach(() => {
   removeFakeYouTube();
 });
 
-const onHost: Pick<VideoResultsProps, 'previewSound' | 'previewCopies'> = {
-  previewSound: false,
-  previewCopies: true,
-};
-const onPhone: Pick<VideoResultsProps, 'previewSound' | 'previewCopies'> = {
-  previewSound: true,
-  previewCopies: false,
-};
+const onHost: Pick<VideoResultsProps, 'screen'> = { screen: 'host' };
+const onPhone: Pick<VideoResultsProps, 'screen'> = { screen: 'phone' };
 
 function list(over: Partial<VideoResultsProps> = {}) {
   const props: VideoResultsProps = {
@@ -120,7 +122,20 @@ function list(over: Partial<VideoResultsProps> = {}) {
   return { props, view: render(<VideoResults {...props} />) };
 }
 
-const rows = () => within(screen.getByTestId('videos')).getAllByRole('listitem');
+/** The list's videos, in order; a heading among them is a row of the list but not one. */
+const rows = () =>
+  within(screen.getByTestId('videos'))
+    .getAllByRole('listitem')
+    .filter((item) => item.hasAttribute('data-video'));
+/** What the list shows from top to bottom: each heading, and each video by its id. */
+const outline = () =>
+  within(screen.getByTestId('videos'))
+    .getAllByRole('listitem')
+    .map((item) =>
+      item.hasAttribute('data-video')
+        ? item.getAttribute('data-video')?.slice(0, 2)
+        : within(item).getByRole('heading').textContent
+    );
 const pictureOf = (video: ShowVideoResult) =>
   screen.getByRole('button', { name: `Preview the video ${video.title}` });
 const player = () => FakeYouTubePlayer.instances.find((made) => !made.destroyed);
@@ -161,6 +176,49 @@ describe('what a row says of a video', () => {
     expect(rows()[2]).not.toHaveTextContent('Unknown');
   });
 
+  it('says on the host screen that a video needs a copy first', () => {
+    list({
+      videos: [
+        { ...SING_KING, stage: 'copy' },
+        { ...PIANO, stage: 'embed' },
+        { ...LYRICS, stage: 'copied' },
+      ],
+    });
+
+    const [singKing, piano, lyrics] = rows();
+    expect(within(singKing).getByTestId('video-stage')).toHaveTextContent('Needs a copy first');
+    // One that plays at once says nothing, from YouTube or from a copy that is there
+    expect(within(piano).queryByTestId('video-stage')).toBeNull();
+    expect(within(lyrics).queryByTestId('video-stage')).toBeNull();
+  });
+
+  it('keeps that from a guest, whose business it is not', () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'copy' }] });
+
+    expect(screen.queryByTestId('video-stage')).toBeNull();
+  });
+
+  it.each([['host' as const], ['phone' as const]])(
+    'warns on the %s screen of a video that cannot play here',
+    (where) => {
+      list({ screen: where, videos: [{ ...SING_KING, stage: 'never' }, PIANO] });
+
+      const [singKing, piano] = rows();
+      expect(within(singKing).getByTestId('video-stage')).toHaveTextContent('Cannot play here');
+      expect(within(piano).queryByTestId('video-stage')).toBeNull();
+      // It can still be picked: what the server last knew may have changed
+      expect(
+        screen.getByRole('button', { name: `Add the video ${SING_KING.title}` })
+      ).toBeEnabled();
+    }
+  );
+
+  it('says nothing of the stage when YouTube did not answer', () => {
+    list({ videos: [{ ...SING_KING, stage: null }, PIANO] });
+
+    expect(screen.queryByTestId('video-stage')).toBeNull();
+  });
+
   it('picks the video with the row’s button', () => {
     const { props } = list();
 
@@ -178,6 +236,274 @@ describe('what a row says of a video', () => {
 
     view.rerender(<VideoResults {...props} onMore={undefined} />);
     expect(screen.queryByRole('button', { name: 'More videos' })).toBeNull();
+  });
+});
+
+// The 28th of November 2026, at noon where the test runs
+const LAST_SUNG = new Date(2026, 10, 28, 12).getTime() / 1000;
+const ON_28_NOV = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(
+  new Date(2026, 10, 28, 12)
+);
+
+describe('what this studio remembers of a video', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 20));
+  });
+
+  it('says how often it was sung to here, and when last', () => {
+    list({
+      videos: [
+        { ...SING_KING, here: { plays: 3, lastPlayed: LAST_SUNG, mark: null } },
+        { ...PIANO, here: { plays: 1, lastPlayed: LAST_SUNG, mark: null } },
+        LYRICS,
+      ],
+    });
+
+    const [singKing, piano, lyrics] = rows();
+    expect(within(singKing).getByTestId('video-here')).toHaveTextContent(
+      `Sung here 3 times, last on ${ON_28_NOV}`
+    );
+    expect(within(piano).getByTestId('video-here')).toHaveTextContent(
+      `Sung here once, on ${ON_28_NOV}`
+    );
+    expect(within(lyrics).queryByTestId('video-here')).toBeNull();
+  });
+
+  it('says on the host screen what the host made of it', () => {
+    list({
+      videos: [
+        { ...SING_KING, here: { plays: 2, lastPlayed: LAST_SUNG, mark: 'like' } },
+        { ...PIANO, here: { plays: 0, lastPlayed: null, mark: 'dislike' } },
+      ],
+    });
+
+    const [singKing, piano] = rows();
+    expect(within(singKing).getByTestId('video-here')).toHaveTextContent(
+      `Liked here · Sung here twice, last on ${ON_28_NOV}`
+    );
+    expect(within(piano).getByTestId('video-here')).toHaveTextContent(
+      'Disliked here. Guests are not shown it'
+    );
+  });
+
+  it('tells a guest which one the host likes, and gives them nothing to mark with', () => {
+    list({
+      ...onPhone,
+      videos: [{ ...SING_KING, here: { plays: 0, lastPlayed: null, mark: 'like' } }, PIANO],
+    });
+
+    expect(within(rows()[0]).getByTestId('video-here')).toHaveTextContent(
+      'The host likes this one'
+    );
+    expect(screen.queryByRole('button', { name: /^Like the video/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Dislike the video/ })).toBeNull();
+  });
+
+  it('likes and dislikes a video from its row on the host screen', () => {
+    const onMark = vi.fn();
+    list({ onMark, videos: [SING_KING, PIANO] });
+    const like = screen.getByRole('button', { name: `Like the video ${SING_KING.title}` });
+    const dislike = screen.getByRole('button', { name: `Dislike the video ${SING_KING.title}` });
+    expect(like).toHaveAttribute('aria-pressed', 'false');
+    expect(dislike).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(like);
+    fireEvent.click(dislike);
+
+    expect(onMark.mock.calls).toEqual([
+      [SING_KING, 'like'],
+      [SING_KING, 'dislike'],
+    ]);
+  });
+
+  it('shows which mark is on, and takes it off when it is pressed again', () => {
+    const onMark = vi.fn();
+    const liked = { ...SING_KING, here: { plays: 0, lastPlayed: null, mark: 'like' as const } };
+    const disliked = { ...PIANO, here: { plays: 0, lastPlayed: null, mark: 'dislike' as const } };
+    list({ onMark, videos: [liked, disliked] });
+    const like = screen.getByRole('button', { name: `Like the video ${liked.title}` });
+    const dislike = screen.getByRole('button', { name: `Dislike the video ${disliked.title}` });
+    expect(like).toHaveAttribute('aria-pressed', 'true');
+    expect(dislike).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: `Dislike the video ${liked.title}` })
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(like);
+    fireEvent.click(dislike);
+    // The other one of a marked video changes its mark
+    fireEvent.click(screen.getByRole('button', { name: `Dislike the video ${liked.title}` }));
+
+    expect(onMark.mock.calls).toEqual([
+      [liked, null],
+      [disliked, null],
+      [liked, 'dislike'],
+    ]);
+  });
+
+  it('words how often a video was sung to', () => {
+    const now = new Date(2026, 11, 1);
+    const sung = (plays: number, lastPlayed: number | null = LAST_SUNG) =>
+      sungHereNote({ plays, lastPlayed, mark: null }, now);
+
+    expect(sung(1)).toBe(`Sung here once, on ${ON_28_NOV}`);
+    expect(sung(2)).toBe(`Sung here twice, last on ${ON_28_NOV}`);
+    expect(sung(12)).toBe(`Sung here 12 times, last on ${ON_28_NOV}`);
+    expect(sung(4, null)).toBe('Sung here 4 times');
+    expect(sung(0)).toBeNull();
+    expect(sungHereNote(null, now)).toBeNull();
+    // Another year is said
+    const lastYear = new Date(2025, 2, 9, 12).getTime() / 1000;
+    expect(sung(1, lastYear)).toContain('2025');
+    expect(sung(1)).not.toContain('2026');
+  });
+
+  it('words a host’s verdict for each screen', () => {
+    const like = { plays: 0, lastPlayed: null, mark: 'like' as const };
+    const dislike = { plays: 0, lastPlayed: null, mark: 'dislike' as const };
+
+    expect(markNote(like, true)).toEqual({ text: 'Liked here', stops: false });
+    expect(markNote(like, false)).toEqual({ text: 'The host likes this one', stops: false });
+    expect(markNote(dislike, true)?.stops).toBe(true);
+    expect(markNote({ plays: 3, lastPlayed: null, mark: null }, true)).toBeNull();
+    expect(markNote(null, true)).toBeNull();
+  });
+
+  it('reads what the server remembers, and nothing where that is nothing', () => {
+    expect(asHere({ plays: 3, last_played: 1764331200, mark: 'like' })).toEqual({
+      plays: 3,
+      lastPlayed: 1764331200,
+      mark: 'like',
+    });
+    expect(asHere({ plays: 0, last_played: null, mark: 'dislike' })).toEqual({
+      plays: 0,
+      lastPlayed: null,
+      mark: 'dislike',
+    });
+    expect(asHere({ plays: 0, last_played: null, mark: null })).toBeNull();
+    expect(asHere({ plays: 2, mark: 'adore' })).toEqual({ plays: 2, lastPlayed: null, mark: null });
+    expect(asHere(null)).toBeNull();
+    expect(asHere('liked')).toBeNull();
+  });
+
+  it('puts a mark on a video before the server has answered', () => {
+    const sung = { plays: 2, lastPlayed: LAST_SUNG, mark: null };
+
+    expect(withMark(null, 'like')).toEqual({ plays: 0, lastPlayed: null, mark: 'like' });
+    expect(withMark(sung, 'dislike')).toEqual({ ...sung, mark: 'dislike' });
+    expect(withMark({ ...sung, mark: 'like' }, null)).toEqual(sung);
+    expect(withMark({ plays: 0, lastPlayed: null, mark: 'like' }, null)).toBeNull();
+  });
+});
+
+const WHITNEY: ShowVideoRecording = { id: 'whitney', label: 'Whitney Houston', duration: 271 };
+const DOLLY: ShowVideoRecording = { id: 'dolly', label: 'Dolly Parton', duration: 177 };
+const sung = (id: string, title: string, recording: ShowVideoRecording | null) => ({
+  ...SING_KING,
+  id: id.padEnd(11, 'x'),
+  title,
+  recording,
+});
+const MIXED = [
+  sung('w1', 'Whitney Houston - I Will Always Love You (Karaoke Version)', WHITNEY),
+  sung('w2', 'I Will Always Love You - Whitney Houston (Piano Karaoke)', WHITNEY),
+  sung('d1', 'Dolly Parton - I Will Always Love You (Karaoke Version)', DOLLY),
+  sung('x1', 'I Will Always Love You - The Best Little Whorehouse in Texas', null),
+];
+
+describe('a song that more than one artist recorded', () => {
+  it('lists its videos under the artist each follows, with how long that record is', () => {
+    list({ videos: MIXED });
+
+    // The ones whose titles name neither come last
+    expect(outline()).toEqual([
+      'Whitney Houston',
+      'w1',
+      'w2',
+      'Dolly Parton',
+      'd1',
+      'Other videos',
+      'x1',
+    ]);
+    const [whitney, dolly, others] = screen.getAllByTestId('video-recording');
+    expect(whitney).toHaveTextContent('The record is 4:31 long');
+    expect(dolly).toHaveTextContent('The record is 2:57 long');
+    expect(others).not.toHaveTextContent('The record is');
+    // A heading is a heading, for somebody who moves through the page by them
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(3);
+  });
+
+  it('heads nothing when every video follows the same record', () => {
+    list({ videos: [MIXED[0], MIXED[1], MIXED[3]] });
+
+    expect(screen.queryByTestId('video-recording')).toBeNull();
+    // In the order they came
+    expect(outline()).toEqual(['w1', 'w2', 'x1']);
+  });
+
+  it('keeps a preview open when more videos put its video under a heading', async () => {
+    const { view, props } = list({ ...onPhone, videos: [MIXED[0], MIXED[3]] });
+    fireEvent.click(pictureOf(MIXED[0]));
+    await waitFor(() => expect(player()).toBeDefined());
+
+    const playing = player();
+
+    view.rerender(<VideoResults {...props} videos={MIXED} />);
+
+    expect(screen.getAllByTestId('video-recording')).toHaveLength(3);
+    // The same player, not another one started from the top
+    expect(player()).toBe(playing);
+    expect(playing?.destroyed).toBe(false);
+    expect(screen.getByTestId('video-preview')).toBeInTheDocument();
+  });
+
+  it('puts each recording’s videos together, in the order its first video comes', () => {
+    const sections = videoSections([MIXED[2], MIXED[3], MIXED[0], MIXED[1]]);
+
+    expect(sections.map((section) => [section.label, section.videos.length])).toEqual([
+      ['Dolly Parton', 1],
+      ['Whitney Houston', 2],
+      ['Other videos', 1],
+    ]);
+    expect(sections[1].duration).toBe(271);
+  });
+
+  it('is one unnamed list when there is nothing to tell apart', () => {
+    const one = videoSections([MIXED[0], MIXED[3]]);
+    expect(one).toEqual([
+      { key: 'all', label: null, duration: null, videos: [MIXED[0], MIXED[3]] },
+    ]);
+    expect(videoSections([SING_KING, PIANO])[0].label).toBeNull();
+    expect(videoSections([])).toEqual([{ key: 'all', label: null, duration: null, videos: [] }]);
+  });
+
+  it('reads whose recording a video follows from a search’s answer', () => {
+    const [named, bare, broken] = asVideoResults({
+      results: [
+        {
+          ...SING_KING,
+          recording: {
+            id: 'whitney houston|i will always love you',
+            artist: 'Whitney Houston',
+            title: 'I Will Always Love You',
+            duration: 271,
+            label: 'Whitney Houston',
+          },
+        },
+        { ...PIANO, recording: { id: 'dolly', artist: 'Dolly Parton', duration: 0 } },
+        { ...LYRICS, recording: { label: 'No id' } },
+      ],
+    });
+
+    expect(named.recording).toEqual({
+      id: 'whitney houston|i will always love you',
+      label: 'Whitney Houston',
+      duration: 271,
+    });
+    // Headed by the artist where no heading was given; no length where none is known
+    expect(bare.recording).toEqual({ id: 'dolly', label: 'Dolly Parton', duration: null });
+    expect(broken.recording).toBeNull();
   });
 });
 
@@ -257,6 +583,25 @@ describe('a preview on a guest’s phone', () => {
     expect(screen.queryByText(/without sound/)).toBeNull();
   });
 
+  it('goes straight to YouTube for a video the search said only plays there', async () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'copy' }, PIANO] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    expect(await screen.findByText('YouTube plays this video on its own site only.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Watch it on YouTube' })).toBeInTheDocument();
+    // Its player is not tried first
+    expect(FakeYouTubePlayer.instances).toHaveLength(0);
+  });
+
+  it('plays a video the search said YouTube plays anywhere', async () => {
+    list({ ...onPhone, videos: [{ ...SING_KING, stage: 'embed' }] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    await waitFor(() => expect(player()?.options.videoId).toBe(SING_KING.id));
+  });
+
   it('points to YouTube for a video that only plays there', async () => {
     list(onPhone);
     fireEvent.click(pictureOf(SING_KING));
@@ -286,6 +631,20 @@ describe('a preview on the host screen', () => {
     act(() => player()?.ready());
     expect(player()?.calls).toEqual([]);
     expect(screen.getByText('It starts without sound, so the room hears nothing.')).toBeVisible();
+  });
+
+  it('asks the server itself, whatever the search said of the video', async () => {
+    // The search said a copy was needed; it has been fetched since
+    server.videos[SING_KING.id] = videoInfo({
+      embeddable: false,
+      status: 'ready',
+      url: `/api/show/videos/${SING_KING.id}/file`,
+    });
+    list({ videos: [{ ...SING_KING, stage: 'copy' }] });
+
+    fireEvent.click(pictureOf(SING_KING));
+
+    expect(await screen.findByTestId('video-preview-file')).toBeInTheDocument();
   });
 
   it('plays the server’s copy when there is one', async () => {
@@ -449,7 +808,7 @@ describe('what a search answered', () => {
     });
 
     expect(videos).toEqual([
-      SING_KING,
+      { ...SING_KING, stage: null, recording: null, here: null },
       {
         id: 'bbbbbbbbbbb',
         title: 'Bare',
@@ -459,10 +818,44 @@ describe('what a search answered', () => {
         views: null,
         karaoke: true,
         notes: [],
+        stage: null,
+        recording: null,
+        here: null,
       },
     ]);
     expect(asVideoResults(null)).toEqual([]);
     expect(asVideoResults({ results: 'no' })).toEqual([]);
+  });
+
+  it('keeps how a video would reach the stage, and nothing it does not know', () => {
+    const stages = asVideoResults({
+      results: [
+        { ...SING_KING, stage: 'copy' },
+        { ...PIANO, stage: 'embed' },
+        { ...LYRICS, stage: 'tomorrow' },
+      ],
+    }).map((video) => video.stage);
+
+    expect(stages).toEqual(['copy', 'embed', null]);
+  });
+
+  it('says only what stands between a video and the stage', () => {
+    expect(stageNote('copy', true)).toEqual({ text: 'Needs a copy first', stops: false });
+    expect(stageNote('copy', false)).toBeNull();
+    expect(stageNote('never', true)).toEqual({ text: 'Cannot play here', stops: true });
+    expect(stageNote('never', false)).toEqual({ text: 'Cannot play here', stops: true });
+    for (const plays of ['embed', 'copied', null, undefined] as const) {
+      expect(stageNote(plays, true)).toBeNull();
+    }
+  });
+
+  it('knows whether YouTube’s own player would play a video', () => {
+    expect(embedsOnYouTube('embed')).toBe(true);
+    expect(embedsOnYouTube('copied')).toBe(false);
+    expect(embedsOnYouTube('copy')).toBe(false);
+    expect(embedsOnYouTube('never')).toBe(false);
+    expect(embedsOnYouTube(null)).toBeNull();
+    expect(embedsOnYouTube(undefined)).toBeNull();
   });
 
   it('counts views in a few characters', () => {

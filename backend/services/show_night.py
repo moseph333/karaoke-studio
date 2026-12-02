@@ -56,6 +56,7 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
+from backend.services import show_video_memory
 from backend.services.show_requests import clean
 
 logger = logging.getLogger("karaoke_backend")
@@ -91,6 +92,9 @@ MAX_ROOMS = 200
 # Guards what is in memory. Never held while the file is written: the passphrase check for a
 # guest's request and GET /api/health ask it on the event loop (room_of_code, active), where
 # waiting for a disk would stop the whole server answering
+# A night's queue holds on to its videos' copies this long after it was last saved
+QUEUED_VIDEOS_SEC = 18 * 3600.0
+
 _lock = threading.RLock()
 # One change at a time, from reading a night to having it on the disk and in memory: taken
 # before _lock by everything that calls _commit
@@ -404,6 +408,7 @@ def save(
         night["title"] = clean(title, TITLE_MAX) or DEFAULT_TITLE
         night["turns"] = bool(turns)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
+        sung = _newly_sung(current["queue"], night["queue"])
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
@@ -419,7 +424,28 @@ def save(
             night["signup"]["code"] = _new_code()
         _commit(room, night)
         _touch(room, host_id)
-        return _public(room, night, host_id)
+        saved = _public(room, night, host_id)
+    # Outside the locks: it is a file of its own, and the night is saved whatever it does
+    for source in sung:
+        show_video_memory.played(
+            source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
+        )
+    return saved
+
+
+def _newly_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The YouTube videos of the songs this save says were sung and the last one did not:
+    entries that were waiting or on stage and are done. An entry first seen already done is
+    not one (another screen's old queue, saved into a room, would count a night twice), nor
+    is one that was skipped."""
+    was = {entry["id"]: entry["status"] for entry in before}
+    return [
+        entry["source"]
+        for entry in after
+        if entry["status"] == "done"
+        and was.get(entry["id"]) in ("waiting", "playing")
+        and entry["source"].get("kind") == "youtube"
+    ]
 
 
 def take(
@@ -587,6 +613,26 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             ],
             "limit": WAITING_PER_DEVICE,
         }
+
+
+# --- For the copies of videos ---------------------------------------------------------------
+
+
+def queued_videos() -> set[str]:
+    """The YouTube videos somebody is still to sing to, in any room: waiting in a queue, on
+    stage, or signed up for and not yet collected by the host. Only of nights saved within
+    QUEUED_VIDEOS_SEC: a queue nobody came back to stops holding on to anything. Their
+    copies are the ones the size limit must not remove (``show_videos.evict``)."""
+    since = time.time() - QUEUED_VIDEOS_SEC
+    videos: set[str] = set()
+    with _lock:
+        for night in _all_rooms().values():
+            if night["saved_at"] < since:
+                continue
+            sources = [e["source"] for e in night["queue"] if e["status"] in ("waiting", "playing")]
+            sources += [signup["source"] for signup in night["inbox"]]
+            videos.update(s["videoId"] for s in sources if s.get("kind") == "youtube")
+    return videos
 
 
 # --- For the updater ----------------------------------------------------------------------

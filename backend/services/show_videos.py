@@ -11,8 +11,12 @@ as an MP4 a browser plays (H.264 and AAC where YouTube has them, 720p at most) i
 
 Whether a copy exists is read from the file, never from memory: the in-memory jobs only say
 what is being fetched now and what failed last. Copies are kept up to SHOW_VIDEO_CACHE_GB
-(3 by default, 0 lifts the limit), the least recently used going first; SHOW_VIDEO_DOWNLOADS
+(3 by default, 0 lifts the limit), the least recently used going first, and never the copy
+of a video somebody is still to sing to (``show_night.queued_videos``); SHOW_VIDEO_DOWNLOADS
 off (``0``) turns the fallback off, and blocked videos are then simply not playable.
+
+``stage`` puts the two together for a search's results: whether a video would play at once,
+needs a copy first, or cannot play here at all.
 """
 
 import json
@@ -178,13 +182,43 @@ def embeddable(video_id: str) -> bool | None:
     return listing(video_id)["embeddable"]
 
 
+def channel_said(video_id: str) -> str:
+    """The video's channel as YouTube named it when it was last asked about the video, or
+    "". Nothing is asked here: it only reads what ``listing`` remembered, and YouTube names
+    no channel for a video it will not embed."""
+    with _lock:
+        cached = _embeddable.get(video_id)
+    return (cached[1].get("channel") or "") if cached else ""
+
+
+def stage(video_id: str) -> str | None:
+    """How the video would reach the stage, for a search to say before it is picked:
+    ``"embed"`` (YouTube's player plays it), ``"copied"`` (it does not, and the server has a
+    copy), ``"copy"`` (it does not, and a copy has to be fetched first), ``"never"`` (it does
+    not, and this server keeps no copies or could not fetch this one), None when YouTube
+    could not be asked. A video with a copy is not asked about."""
+    if has_copy(video_id):
+        return "copied"
+    embeds = embeddable(video_id)
+    if embeds is None:
+        return None
+    if embeds:
+        return "embed"
+    if not downloads_enabled():
+        return "never"
+    with _lock:
+        failed = (_jobs.get(video_id) or {}).get("status") == "failed"
+    return "never" if failed else "copy"
+
+
 def file_url(video_id: str) -> str:
     return f"/api/show/videos/{video_id}/file"
 
 
 def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
-    """What the host screen shows for a queued video: whether it can be embedded, and where
-    its copy stands (``none``, ``fetching``, ``ready`` or ``failed``)."""
+    """What the host screen shows for a queued video: whether it can be embedded, where its
+    copy stands (``none``, ``fetching``, ``ready`` or ``failed``), and what this studio
+    remembers of it (``here``, see ``show_video_memory.known``; None when that is nothing)."""
     with _lock:
         job = dict(_jobs.get(video_id) or {})
     ready = has_copy(video_id)
@@ -195,6 +229,9 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
     else:
         state, progress, error = "none", 0, None
     said = listing(video_id) if check_embed else {}
+    # At call time, like the night's module in ``evict``
+    from backend.services import show_video_memory
+
     return {
         "video_id": video_id,
         "embeddable": said.get("embeddable"),
@@ -205,6 +242,7 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
         "url": file_url(video_id) if ready else None,
         "error": error,
         "downloads": downloads_enabled(),
+        "here": show_video_memory.known([video_id]).get(video_id),
     }
 
 
@@ -280,10 +318,17 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
 
 def evict(keep: str | None = None) -> list[str]:
     """Removes the least recently used copies until the folder is within its size limit.
-    ``keep`` (the copy just fetched) is never removed. Returns the video ids removed."""
+    ``keep`` (the copy just fetched) is never removed, nor is the copy of a video somebody
+    is still to sing to: a host who watches a few videos before picking one fetches copies
+    too, and those must not push out the ones a night is waiting for. The folder stays over
+    its limit rather than lose one of those. Returns the video ids removed."""
     limit = cache_limit_bytes()
     if limit <= 0:
         return []
+    # At call time: the night's module reaches the library, which this one must not need
+    from backend.services import show_night
+
+    held = show_night.queued_videos()
     files = []
     for path in videos_dir().glob("*.mp4"):
         if path.name.endswith(".fetch.mp4"):
@@ -298,7 +343,7 @@ def evict(keep: str | None = None) -> list[str]:
     for _, size, path in sorted(files, key=lambda item: item[0]):
         if total <= limit:
             break
-        if path.stem == keep:
+        if path.stem == keep or path.stem in held:
             continue
         path.unlink(missing_ok=True)
         total -= size

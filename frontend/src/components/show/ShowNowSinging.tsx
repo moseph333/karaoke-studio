@@ -3,7 +3,8 @@
  * the way when it is not playing. With nobody on, it calls the next singer in the queue.
  * A library song's stage is shown here as well (it is the one the stage window follows). A
  * video plays on the stage window, and here once more without sound, following that one
- * (`ShowStageMonitor`).
+ * (`ShowStageMonitor`); the host likes or dislikes it here, while it is being sung to
+ * (`ShowVideoVerdict`).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -19,6 +20,7 @@ import { formatTime } from '../../utils/format';
 import type { ShowEntry } from '../../utils/showQueue';
 import { Button, ProgressBar, Slider } from '../ui';
 import { ShowStageMonitor } from './ShowStageMonitor';
+import { ShowVideoVerdict } from './ShowVideoVerdict';
 
 export interface ShowNowSingingProps {
   player: UseShowPlayer;
@@ -261,6 +263,15 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
         </p>
         <p className="text-lg text-theme-text">{songOf(current)}</p>
       </div>
+
+      {current.source.kind === 'youtube' && (
+        <ShowVideoVerdict
+          key={current.source.videoId}
+          videoId={current.source.videoId}
+          title={current.source.title}
+          channel={current.source.artist ?? ''}
+        />
+      )}
 
       {trouble && <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />}
 

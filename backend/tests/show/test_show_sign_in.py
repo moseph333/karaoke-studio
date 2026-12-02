@@ -148,6 +148,9 @@ def test_a_show_searches_youtube_and_asks_about_its_videos(venue, monkeypatch):
 
     assert venue.post("/api/search", json={"query": "halo karaoke"}).status_code == 200
     assert venue.post("/api/show/videos/search", json={"query": "halo"}).status_code == 200
+    # Its verdict on a video is the show's own business
+    liked = venue.put(f"/api/show/videos/{VIDEO_ID}/mark", json={"mark": "like"})
+    assert liked.status_code == 200, liked.text
     assert venue.get(f"/api/show/videos/{VIDEO_ID}").status_code == 200
     assert venue.get("/api/capabilities").status_code == 200
 
@@ -325,6 +328,8 @@ def test_without_a_studio_passphrase_there_is_nothing_to_sign_in_to(monkeypatch)
         ("GET", "/api/show/videos/search", True),
         ("DELETE", "/api/show/videos/search", False),
         ("POST", f"/api/show/videos/{VIDEO_ID}/fetch", True),
+        ("PUT", f"/api/show/videos/{VIDEO_ID}/mark", True),
+        ("DELETE", f"/api/show/videos/{VIDEO_ID}/mark", False),
         ("GET", f"/api/show/videos/{VIDEO_ID}/file", True),
         ("POST", "/api/projects", False),
         ("DELETE", "/api/project/abc", False),

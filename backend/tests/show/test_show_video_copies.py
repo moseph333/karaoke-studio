@@ -9,7 +9,7 @@ import pytest
 import yt_dlp
 
 from backend import update_drain
-from backend.services import show_videos
+from backend.services import show_night, show_videos
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 
@@ -207,3 +207,94 @@ def test_only_the_newest_failed_fetches_are_remembered():
     assert failed[0] == "video000005" and failed[-1] == f"video{show_videos.FAILED_KEPT + 4:06d}"
     # A fetch that is running is never one of those dropped
     assert show_videos._jobs["fetching000"]["status"] == "fetching"
+
+
+# --- The copies a night is waiting for ------------------------------------------------------
+
+
+def _night(queue: list[dict], room: str = "main") -> None:
+    show_night.save("bar", 0, title="Friday", turns=True, queue=queue, room=room)
+
+
+def _singer(video_id: str, status: str = "waiting") -> dict:
+    source = {"kind": "youtube", "videoId": video_id, "title": "A song", "artist": "A channel"}
+    return {"id": f"e-{video_id}", "singer": "Dana", "status": status, "source": source}
+
+
+def test_the_videos_somebody_is_still_to_sing_are_the_nights(client):
+    _night(
+        [
+            _singer("waitingsong"),
+            _singer("onstagesong", "playing"),
+            _singer("sungalready", "done"),
+            _singer("skippedsong", "skipped"),
+            {
+                "id": "e-lib",
+                "singer": "Bo",
+                "status": "waiting",
+                "source": {"kind": "library", "projectId": "song1", "title": "Neon Skyline"},
+            },
+        ]
+    )
+    _night([_singer("otherroomxx")], room="patio")
+
+    assert show_night.queued_videos() == {"waitingsong", "onstagesong", "otherroomxx"}
+
+
+def test_a_song_signed_up_for_from_a_phone_counts_before_the_host_adds_it(client):
+    saved = client.put(
+        "/api/show/night",
+        json={"host": "bar", "rev": 0, "title": "Friday", "queue": [], "signup": {"open": True}},
+    ).json()
+    phone = {"X-Join-Code": saved["signup"]["code"]}
+    source = {"kind": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Dancing Queen"}
+
+    signed = client.post(
+        "/api/show/signups",
+        headers=phone,
+        json={"singer": "Dana", "device": "phone-0001", "source": source},
+    )
+
+    assert signed.status_code == 200, signed.text
+    assert show_night.queued_videos() == {"dQw4w9WgXcQ"}
+
+
+def test_a_queue_nobody_came_back_to_holds_on_to_nothing(client, monkeypatch):
+    _night([_singer("waitingsong")])
+    later = show_night.time.time() + show_night.QUEUED_VIDEOS_SEC + 60
+    monkeypatch.setattr(show_night.time, "time", lambda: later)
+
+    assert show_night.queued_videos() == set()
+
+
+def test_the_copy_of_a_song_still_to_be_sung_is_not_removed(client, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_CACHE_GB", "0.01")  # about 10 MB
+    # The singer's video was copied first, and the host has watched two others since
+    _copy("waitingsong", 4, age_sec=300)
+    _copy("watchedone1", 4, age_sec=200)
+    _copy("watchedone2", 4, age_sec=100)
+    _night([_singer("waitingsong")])
+
+    removed = show_videos.evict()
+
+    assert removed == ["watchedone1"]
+    assert _kept() == {"waitingsong", "watchedone2"}
+
+
+def test_the_folder_stays_over_its_limit_rather_than_lose_a_nights_copies(client, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_CACHE_GB", "0.005")  # about 5 MB
+    _copy("waitingsong", 4, age_sec=300)
+    _copy("onstagesong", 4, age_sec=200)
+    _night([_singer("waitingsong"), _singer("onstagesong", "playing")])
+
+    assert show_videos.evict() == []
+    assert _kept() == {"waitingsong", "onstagesong"}
+
+
+def test_a_copy_goes_again_once_its_song_has_been_sung(client, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_CACHE_GB", "0.005")
+    _copy("sungalready", 4, age_sec=300)
+    _copy("usedearlier", 4, age_sec=100)
+    _night([_singer("sungalready", "done")])
+
+    assert show_videos.evict() == ["sungalready"]

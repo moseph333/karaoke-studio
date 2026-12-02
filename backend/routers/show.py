@@ -32,6 +32,7 @@ from backend.schemas import (
     ShowSignUp,
     ShowSignupsTaken,
     ShowSongSource,
+    ShowVideoMark,
     ShowVideoSearch,
     SongRequestCreate,
 )
@@ -40,6 +41,7 @@ from backend.services import (
     show_night,
     show_requests,
     show_search,
+    show_video_memory,
     show_videos,
 )
 from backend.services.downloader import TrackDownloader
@@ -63,13 +65,14 @@ def _video_id(raw: str) -> str:
     return video_id
 
 
-def _karaoke_videos(typed: str, more: bool) -> dict:
-    """What both searches answer: the karaoke videos YouTube lists for the typed song."""
+def _karaoke_videos(typed: str, more: bool, *, guest: bool = False) -> dict:
+    """What both searches answer: the karaoke videos YouTube lists for the typed song. A
+    guest is not shown the ones a host disliked."""
     words = show_requests.clean(typed, 120)
     if len(words) < 2:
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     try:
-        return {"results": show_search.find(words, more=more)}
+        return {"results": show_search.find(words, more=more, guest=guest)}
     except Exception as e:
         logger.exception("A show's video search failed")
         raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
@@ -85,6 +88,24 @@ def search_show_videos(req: ShowVideoSearch):
     recordings over twenty minutes are left out. `more` lists twice as many. 502 when
     YouTube could not be searched."""
     return _karaoke_videos(req.query, req.more)
+
+
+@router.put("/api/show/videos/{video_id}/mark", summary="Like or dislike a karaoke video")
+def mark_show_video(video_id: str, req: ShowVideoMark):
+    """A host's verdict on a video, for this studio: `mark` is `like` (it is listed first
+    the next time its song is searched for), `dislike` (listed last on the host screen, and
+    not shown to guests) or null, which takes the mark off. `title` and `channel` are kept
+    with it. Answers `here`, what is now remembered of the video (`plays`, `last_played`,
+    `mark`), or null when that is nothing. 409 when as many videos are marked as are kept,
+    507 on a full disk."""
+    vid = _video_id(video_id)
+    try:
+        return {"here": show_video_memory.mark(vid, req.mark, req.title, req.channel)}
+    except show_video_memory.MarksFull as e:
+        raise HTTPException(status_code=409, detail=show_video_memory.FULL_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save a show video's mark: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
 
 
 @router.get("/api/show/videos/{video_id}", summary="Whether a karaoke video can play on stage")
@@ -431,7 +452,7 @@ def guest_search(req: ShowGuestSearch, request: Request, room: str = guest):
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     show_join.throttle(f"search|phone|{req.device}", SEARCHES_PER_PHONE)
     show_join.throttle(f"search|address|{get_client_ip(request)}", SEARCHES_PER_ADDRESS)
-    found = _karaoke_videos(req.query, req.more)["results"]
+    found = _karaoke_videos(req.query, req.more, guest=True)["results"]
     blocked = show_blocklist.listing(room)
     typed = show_blocklist.blocked_by(blocked, req.query)
     met: dict[str, dict] = {typed["id"]: typed} if typed else {}

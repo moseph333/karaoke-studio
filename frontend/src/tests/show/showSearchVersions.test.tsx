@@ -23,7 +23,9 @@ const video = (id: string, title: string, over: Partial<ShowVideoResult> = {}) =
   ...over,
 });
 
-const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)');
+const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)', {
+  stage: 'copy',
+});
 const LOWER = video('0ZYQLq6F7K4', 'Dancing Queen - ABBA (Lower Key) Piano Karaoke', {
   artist: 'Sing2Piano',
   notes: ['Lower key', 'Piano'],
@@ -40,6 +42,10 @@ let server: {
   /** The search answers 502 while this is set. */
   away: boolean;
   searches: Array<{ query: string; more: boolean }>;
+  /** The marks the host has put on videos, as they were sent. */
+  marks: Array<{ id: string; mark: string | null; title: string; channel: string }>;
+  /** Marking answers 507 while this is set. */
+  markFails: boolean;
 };
 
 beforeEach(() => {
@@ -49,6 +55,8 @@ beforeEach(() => {
     more: [SING_KING, LOWER, DUET, RECORD],
     away: false,
     searches: [],
+    marks: [],
+    markFails: false,
   };
   vi.stubGlobal(
     'fetch',
@@ -64,6 +72,19 @@ beforeEach(() => {
         server.searches.push(sent);
         if (server.away) return answer({ detail: 'The search did not answer.' }, 502);
         return answer({ results: sent.more ? server.more : server.first });
+      }
+      const marked = url.match(/^\/api\/show\/videos\/([^/]+)\/mark$/);
+      if (marked && init?.method === 'PUT') {
+        const sent = JSON.parse(String(init.body)) as {
+          mark: string | null;
+          title: string;
+          channel: string;
+        };
+        server.marks.push({ id: marked[1], ...sent });
+        if (server.markFails) return answer({ detail: 'The disk is full.' }, 507);
+        return answer({
+          here: sent.mark ? { plays: 2, last_played: 1764331200, mark: sent.mark } : null,
+        });
       }
       if (/^\/api\/show\/videos\/[^/]+$/.test(url)) {
         return answer({
@@ -113,7 +134,10 @@ describe('the versions of a song in Add a singer', () => {
     const results = await searchFor('dancing queen');
 
     expect(server.searches).toEqual([{ query: 'dancing queen', more: false }]);
-    const [, lower, record] = within(results).getAllByRole('listitem');
+    const [singKing, lower, record] = within(results).getAllByRole('listitem');
+    // The largest channels keep their videos to youtube.com: the host is told before picking
+    expect(singKing).toHaveTextContent('Needs a copy first');
+    expect(lower).not.toHaveTextContent('Needs a copy first');
     expect(lower).toHaveTextContent('Dancing Queen - ABBA (Lower Key) Piano Karaoke');
     expect(lower).toHaveTextContent('Sing2Piano · 4:16 · 1K views');
     expect(lower).toHaveTextContent('Lower key · Piano');
@@ -190,6 +214,58 @@ describe('the versions of a song in Add a singer', () => {
     );
     expect(screen.queryByTestId('video-preview')).toBeNull();
     expect(FakeYouTubePlayer.instances[0].destroyed).toBe(true);
+  });
+
+  it('likes a video for the next time its song is asked for', async () => {
+    open();
+    const results = await searchFor('dancing queen');
+    const like = screen.getByRole('button', { name: `Like the video ${LOWER.title}` });
+
+    fireEvent.click(like);
+
+    // At once, and with what the server remembers of the video once it has answered
+    expect(like).toHaveAttribute('aria-pressed', 'true');
+    const row = within(results).getAllByRole('listitem')[1];
+    expect(await within(row).findByText(/Sung here twice/)).toBeInTheDocument();
+    expect(row).toHaveTextContent('Liked here');
+    expect(server.marks).toEqual([
+      { id: LOWER.id, mark: 'like', title: LOWER.title, channel: 'Sing2Piano' },
+    ]);
+    // The row stays where it is: it is the next search that lists it first
+    expect(titles()[1]).toBe(LOWER.title);
+  });
+
+  it('dislikes a video, and takes the mark off again', async () => {
+    open();
+    await searchFor('dancing queen');
+    const dislike = screen.getByRole('button', { name: `Dislike the video ${SING_KING.title}` });
+
+    fireEvent.click(dislike);
+    await waitFor(() => expect(server.marks).toHaveLength(1));
+    expect(dislike).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText(/Disliked here\. Guests are not shown it/)).toBeInTheDocument();
+
+    fireEvent.click(dislike);
+
+    await waitFor(() => expect(server.marks).toHaveLength(2));
+    expect(server.marks[1]).toMatchObject({ id: SING_KING.id, mark: null });
+    expect(dislike).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(screen.queryByText(/Disliked here/)).toBeNull());
+  });
+
+  it('puts a mark back as it was when it could not be saved', async () => {
+    server.markFails = true;
+    open();
+    await searchFor('dancing queen');
+    const like = screen.getByRole('button', { name: `Like the video ${LOWER.title}` });
+
+    fireEvent.click(like);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That could not be saved.');
+    expect(like).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('Liked here')).toBeNull();
+    // The videos are still listed
+    expect(titles()).toHaveLength(3);
   });
 
   it('lists a pasted link as one video, to watch like any other', async () => {

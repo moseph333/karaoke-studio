@@ -3,10 +3,11 @@
  * found on YouTube (the typed words are searched with "karaoke" added; a pasted YouTube link
  * is taken as it is) or a song from the library. The videos are listed with what tells one
  * upload of a song from another, and each can be watched in its row before it is added
- * (`show-videos/VideoResults`). A song that neither has can be asked for: the typed words go
- * on the request list (`utils/songRequests`), for the owner to make. A video or a library
- * song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and can
- * still be added: the host decides.
+ * (`show-videos/VideoResults`). The host likes or dislikes a video there too, for the next
+ * time its song is asked for. A song that neither has can be asked for: the typed words go
+ * on the request list (`utils/songRequests`), for the owner to make. A video or a
+ * library song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and
+ * can still be added: the host decides.
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -17,7 +18,13 @@ import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
-import { searchShowVideos, type ShowVideoResult } from '../../utils/showVideos';
+import {
+  markShowVideo,
+  searchShowVideos,
+  withMark,
+  type ShowVideoMark,
+  type ShowVideoResult,
+} from '../../utils/showVideos';
 import { cleanSongRequest } from '../../utils/songRequests';
 import { youtubeVideoId } from '../../utils/youtube';
 import { VideoResults } from '../show-videos/VideoResults';
@@ -159,6 +166,24 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
       if (run === searchRun.current) setSearching(false);
     }
   }, [words]);
+
+  // The host's like or dislike of a video. The row shows it at once and stays where it is:
+  // it is the next search that lists a liked video first and a disliked one last
+  const markVideo = useCallback(async (video: ShowVideoResult, mark: ShowVideoMark | null) => {
+    const put = (here: ShowVideoResult['here']) =>
+      setVideos(
+        (listed) =>
+          listed?.map((other) => (other.id === video.id ? { ...other, here } : other)) ?? listed
+      );
+    put(withMark(video.here, mark));
+    setSearchError(null);
+    try {
+      put(await markShowVideo(video, mark));
+    } catch {
+      put(video.here ?? null);
+      setSearchError('That could not be saved. Try again in a moment.');
+    }
+  }, []);
 
   // The same search, for twice as many videos: the version wanted may be further down
   const moreVideos = useCallback(async () => {
@@ -353,8 +378,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
                 pickIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                 pickName={(video) => `Add the video ${video.title}`}
                 onPick={(video) => add(videoSource(video))}
-                previewSound={false}
-                previewCopies
+                screen="host"
+                onMark={(video, mark) => void markVideo(video, mark)}
                 warning={videoWarning}
                 onMore={moreOf ? () => void moreVideos() : undefined}
                 loadingMore={gettingMore}
