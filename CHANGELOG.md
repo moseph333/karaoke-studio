@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.23.0](https://github.com/moseph333/karaoke-studio/compare/v2.22.0...v2.23.0) (2026-12-02)
+
+
+### Features
+
+* **show:** know before a karaoke video is picked whether it will play, and read its description for the version ([354a066](https://github.com/moseph333/karaoke-studio/commit/354a06636560b392648de50c669ae8c00457be2a))
+* **show:** know whose recording of a song each karaoke video follows ([1d9ce6b](https://github.com/moseph333/karaoke-studio/commit/1d9ce6b129404dd5bc50ea31e54ce6fc480809f1))
+* **show:** let a venue keep a do-not-play list of artists and songs ([94d1bb1](https://github.com/moseph333/karaoke-studio/commit/94d1bb18e5fdcb654e336fb394fbfe466efbaa78))
+* **show:** like or dislike a karaoke video from the search and from Now singing ([c3e0647](https://github.com/moseph333/karaoke-studio/commit/c3e064763cd8489064099dc27146fd7b2f59c9f8))
+* **show:** list a song's karaoke videos under the artist whose record each follows ([5fc204c](https://github.com/moseph333/karaoke-studio/commit/5fc204c0e383e9788eaf0f8b9ef8224b9b382e11))
+* **show:** remember the videos a venue has used, and a host's like or dislike of each ([f4cb293](https://github.com/moseph333/karaoke-studio/commit/f4cb29362092406775f3a8da3b8630eab2387f96))
+* **show:** remember what worked here, and say whether a karaoke video will play and whose recording it follows ([18c940e](https://github.com/moseph333/karaoke-studio/commit/18c940e306a020128e72f1aa8fac4b96c12f0b06))
+* **show:** say on a video's row that it needs a copy first or cannot play here ([0c8be9c](https://github.com/moseph333/karaoke-studio/commit/0c8be9c43ab5795f015da8de6be8370739556000))
+* **show:** tell a song's karaoke videos apart by key, arrangement, duet part and channel ([118bfc6](https://github.com/moseph333/karaoke-studio/commit/118bfc6daf7f6ccc8bd55b85726f2d513a7156db))
+* **show:** watch a karaoke video in the search before it is picked ([277e19c](https://github.com/moseph333/karaoke-studio/commit/277e19c34d1891bf09c1c3b8ce583f42da7ecaf5))
+
+
+### Bug Fixes
+
+* **show:** give the song and artist choice of the do-not-play list a fingertip's width ([53562f1](https://github.com/moseph333/karaoke-studio/commit/53562f1efa4061d287559c0bbd61f63f8d0c0eb9))
+
 ## [2.22.0](https://github.com/moseph333/karaoke-studio/compare/v2.21.0...v2.22.0) (2026-12-01)
 
 
