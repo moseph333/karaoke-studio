@@ -161,6 +161,13 @@ class ShowGuestSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120)
     device: str = Field(..., min_length=8, max_length=64)
+    more: bool = Field(False, description="List more videos than a first search does")
+
+
+class ShowVideoSearch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    query: str = Field(..., max_length=120, description="The song to find karaoke videos of")
+    more: bool = Field(False, description="List more videos than a first search does")
 
 
 class AdminLoginRequest(BaseModel):

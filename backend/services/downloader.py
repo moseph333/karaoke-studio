@@ -264,11 +264,17 @@ class TrackDownloader:
             for entry in info["entries"]:
                 if not entry:
                     continue
+                # YouTube now and then answers a search in a form yt-dlp reads no channel
+                # or view count from: `channel` is then "" and `views` None
+                channel = entry.get("uploader") or entry.get("channel")
+                views = entry.get("view_count")
                 results.append(
                     {
                         "id": entry.get("id"),
                         "title": entry.get("title"),
-                        "artist": entry.get("uploader") or entry.get("channel") or "Unknown Artist",
+                        "artist": channel or "Unknown Artist",
+                        "channel": channel.strip() if isinstance(channel, str) else "",
+                        "views": views if isinstance(views, int) and views >= 0 else None,
                         "duration": entry.get("duration", 0),
                         "url": f"https://www.youtube.com/watch?v={entry.get('id')}",
                         "thumbnail": entry.get("thumbnail")

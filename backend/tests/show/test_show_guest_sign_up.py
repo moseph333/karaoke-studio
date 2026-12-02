@@ -10,7 +10,7 @@ import backend.main as main_mod
 from backend import config, show_join
 from backend.main import app
 from backend.routers import show as show_router
-from backend.services import show_night
+from backend.services import show_night, show_search
 
 VIDEO = {"kind": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Dancing Queen", "artist": "KaraFun"}
 PHONE = "phone-0001"
@@ -122,6 +122,7 @@ def test_the_code_opens_nothing_while_sign_up_is_closed(client, guest):
         ("post", "/api/show/signups/taken", {"host": "x", "ids": []}),
         ("get", "/api/show/requests", None),
         ("post", "/api/search", {"query": "halo"}),
+        ("post", "/api/show/videos/search", {"query": "halo"}),
         ("delete", "/api/project/song1", None),
         ("post", "/api/demo-song", None),
         ("get", "/static/downloads/song1.jpg", None),
@@ -188,34 +189,69 @@ def test_a_search_looks_for_karaoke_videos_of_the_song(guest, monkeypatch):
         return [
             {
                 "id": "dQw4w9WgXcQ",
-                "title": "Dancing Queen (Karaoke)",
+                "title": "Dancing Queen (Lower Key) Piano Karaoke",
                 "artist": "KaraFun",
+                "channel": "KaraFun",
+                "views": 3101245,
                 "duration": 231,
                 "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg",
                 "url": "x",
             },
-            {"id": None, "title": "broken"},
+            {"id": None, "title": "broken", "channel": "x"},
         ]
 
-    monkeypatch.setattr(main_mod.downloader, "search_tracks", search)
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", search)
 
     res = guest.post("/api/show/search", json={"query": "  dancing   queen ", "device": PHONE})
 
     assert res.status_code == 200, res.text
-    assert asked == [("dancing queen karaoke", show_router.GUEST_RESULTS)]
+    assert asked == [("dancing queen karaoke", show_search.FIRST_RESULTS)]
+    # What the host screen is told of a video, so a guest can tell the versions apart too
     assert res.json()["results"] == [
         {
             "id": "dQw4w9WgXcQ",
-            "title": "Dancing Queen (Karaoke)",
+            "title": "Dancing Queen (Lower Key) Piano Karaoke",
             "artist": "KaraFun",
             "duration": 231,
             "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg",
+            "views": 3101245,
+            "karaoke": True,
+            "notes": ["Lower key", "Piano"],
         }
     ]
 
 
+def test_a_guest_asks_for_more_videos(guest, monkeypatch):
+    asked: list[int] = []
+
+    def search(query, limit=5):
+        asked.append(limit)
+        return []
+
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", search)
+
+    res = guest.post(
+        "/api/show/search", json={"query": "dancing queen", "device": PHONE, "more": True}
+    )
+
+    assert res.status_code == 200, res.text
+    assert asked == [show_search.MORE_RESULTS]
+
+
+def test_a_search_youtube_did_not_answer_is_not_an_empty_list(guest, monkeypatch):
+    def search(query, limit=5):
+        raise RuntimeError("HTTP Error 429: Too Many Requests")
+
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", search)
+
+    res = guest.post("/api/show/search", json={"query": "dancing queen", "device": PHONE})
+
+    assert res.status_code == 502
+    assert res.json()["detail"] == "The search did not answer. Try again in a moment."
+
+
 def test_a_phone_may_only_search_so_often(guest, monkeypatch):
-    monkeypatch.setattr(main_mod.downloader, "search_tracks", lambda query, limit=5: [])
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", lambda query, limit=5: [])
     for _ in range(show_router.SEARCHES_PER_PHONE):
         assert (
             guest.post("/api/show/search", json={"query": "abba", "device": PHONE}).status_code
@@ -229,6 +265,18 @@ def test_a_phone_may_only_search_so_often(guest, monkeypatch):
     assert (
         guest.post("/api/show/search", json={"query": "abba", "device": OTHER_PHONE}).status_code
         == 200
+    )
+
+
+def test_a_search_with_nothing_typed_does_not_count(guest, monkeypatch):
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", lambda query, limit=5: [])
+    for _ in range(show_router.SEARCHES_PER_PHONE + 2):
+        assert (
+            guest.post("/api/show/search", json={"query": "a", "device": PHONE}).status_code == 422
+        )
+
+    assert (
+        guest.post("/api/show/search", json={"query": "abba", "device": PHONE}).status_code == 200
     )
 
 
