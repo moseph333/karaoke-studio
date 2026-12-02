@@ -18,14 +18,25 @@ care: a description as often names the other versions of the song as this one.
 Each video also says how it would reach the stage (``show_videos.stage``): whether YouTube's
 player will play it, a copy has to be fetched first, or it cannot play here at all. A host
 then knows before picking, not when the singer is called.
+
+And each says whose recording of the song it follows (``recording``). "I Will Always Love
+You" is Whitney Houston's four and a half minutes or Dolly Parton's three, "Live and Let
+Die" is Wings' or Guns N' Roses', and a search lists the karaoke videos of all of them
+mixed together. The music catalogs the studio's own song search asks (``song_search``) know
+the recordings of a song and how long each is; a video follows the one whose artist its
+title names. A search that finds videos of more than one recording lists them recording by
+recording, and a video much shorter than the record it follows says so.
 """
 
+import itertools
 import logging
 import re
-from concurrent.futures import ThreadPoolExecutor, wait
+import time
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any
 
-from backend.services import show_videos
+from backend.services import show_videos, song_search
+from backend.services.song_search import Song
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -38,6 +49,14 @@ MAX_NOTES = 4
 # what it has not said by then is left unsaid, and the search answers
 STAGE_WAIT_SEC = 2.5
 STAGE_WORKERS = 12
+# The music catalogs are asked while YouTube is searched, and waited for this long from the
+# start of a search: they answer well inside the time YouTube takes, and a search that
+# comes back without them only lists its videos ungrouped
+RECORDINGS_WAIT_SEC = 2.5
+# A video this much shorter than the record it follows is an edit, a medley or half a song
+SHORTER_THAN_RECORD = 0.75
+SHORTER_NOTE = "Shorter than the record"
+_CATALOGS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="show-catalog")
 _VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 
 # --- Whether an upload is a karaoke video ----------------------------------------------------
@@ -335,6 +354,134 @@ def _listed(video: dict[str, Any], typed: str) -> dict[str, Any] | None:
     }
 
 
+# --- Whose recording a video follows ---------------------------------------------------------
+
+# Between the acts of a credit ("Paul McCartney & Wings", "Lady Gaga, Bradley Cooper")
+_CREDIT_SPLIT = re.compile(
+    r"\s+(?:&|x|and|feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s*[,;/+]\s*", re.I
+)
+_FEATURED = re.compile(r"[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s+([^)\]]*)[)\]]", re.I)
+
+
+def _catalog_songs(typed: str) -> list[Song]:
+    """The recordings of the typed song as the music catalogs list them, best first: the
+    studio's own song search (Deezer and the iTunes Store, kept for five minutes), without
+    live takes, remixes and other versions, sound-alike acts, and songs of no known length.
+    Empty when no catalog is configured or answers."""
+    wanted = " ".join(word for word in typed.split() if "karaoke" not in word.lower())
+    return [
+        song
+        for song in song_search.search_songs(wanted).results
+        if song.duration and not song.versions and not song_search.is_soundalike(song)
+    ]
+
+
+def _acts(song: Song) -> list[list[str]]:
+    """The acts a recording is credited to, each as its words: the artists of the credit
+    and the ones its title features. "Mark Ronson" with "Valerie (feat. Amy Winehouse)"
+    gives both, and a video that names either follows it."""
+    names = _CREDIT_SPLIT.split(song.artist)
+    for featured in _FEATURED.findall(song.title):
+        names += _CREDIT_SPLIT.split(featured)
+    acts = [[word for word in song_search.words(name) if word != "the"] for name in names]
+    return [act for act in acts if act]
+
+
+def _song_name(song: Song) -> str:
+    """The song's name without what a catalog adds in brackets: "Valerie (feat. Amy
+    Winehouse) [Version Revisited]" is "Valerie"."""
+    return song_search.base_title(_FEATURED.sub(" ", song.title))
+
+
+def _without(words: list[str], run: list[str]) -> list[str] | None:
+    """``words`` without the first place ``run`` stands in it, or None when it does not."""
+    for at in range(len(words) - len(run) + 1):
+        if words[at : at + len(run)] == run:
+            return words[:at] + words[at + len(run) :]
+    return None
+
+
+def _names(rest: list[str], act: list[str]) -> bool:
+    """Whether a title's words name the act: all its words are there ("McCartney, Paul"
+    names Paul McCartney), or its name is there written as one word or as two ("B52s" and
+    "B 52s" name The B-52's)."""
+    if all(word in rest for word in act):
+        return True
+    joined = "".join(act)
+    return joined in rest or any(joined == a + b for a, b in itertools.pairwise(rest))
+
+
+def follows(title: str, songs: list[Song]) -> Song | None:
+    """The recording a video's title says it follows: the one of ``songs`` whose name stands
+    in the title and whose artist the rest of the title names. Where several do ("Dolly
+    Parton" and "Kristin Chenoweth & Dolly Parton"), the one more of whose acts are named,
+    then the better known. The song's own name is set aside first, so "Dancing Queen" names
+    no band called Queen. None for a title that names no artist a catalog lists."""
+    said = song_search.words(title)
+    best: tuple[int, Song] | None = None
+    for song in songs:
+        name = song_search.words(_song_name(song))
+        rest = _without(said, name) if name else None
+        if rest is None:
+            continue
+        named = sum(1 for act in _acts(song) if _names(rest, act))
+        if named and (best is None or named > best[0]):
+            best = (named, song)
+    return best[1] if best else None
+
+
+def _recording(song: Song) -> dict[str, Any]:
+    name = _song_name(song)
+    return {
+        "id": f"{song_search.fold(song.artist)}|{song_search.fold(name)}",
+        "artist": song.artist[:300],
+        "title": name[:300],
+        "duration": round(float(song.duration or 0)),
+    }
+
+
+def _by_recording(videos: list[dict[str, Any]], songs: list[Song]) -> list[dict[str, Any]]:
+    """Says of each video whose recording it follows (``recording``: its ``id``, ``artist``,
+    ``title``, ``duration`` and the ``label`` a list heads its videos with; None when its
+    title names none), and that it is much shorter than that record. Videos of more than
+    one recording are put recording by recording, in the order each first appears, the
+    ones that name none last; within a recording their order stays."""
+    for video in videos:
+        song = follows(video["title"], songs)
+        video["recording"] = _recording(song) if song else None
+        length, record = video["duration"], song.duration if song else None
+        if length and record and length < record * SHORTER_THAN_RECORD:
+            video["notes"] = [*video["notes"], SHORTER_NOTE]
+    recordings: dict[str, dict[str, Any]] = {}
+    for video in videos:
+        if video["recording"]:
+            recordings.setdefault(video["recording"]["id"], video["recording"])
+    # One song by several artists is headed by the artist; several songs by their names too
+    one_song = len({song_search.fold(found["title"]) for found in recordings.values()}) <= 1
+    for video in videos:
+        found = video["recording"]
+        if found:
+            found["label"] = (
+                found["artist"] if one_song else f"{found['title']} · {found['artist']}"
+            )
+    if len(recordings) < 2:
+        return videos
+    place = {recording_id: at for at, recording_id in enumerate(recordings)}
+    return sorted(
+        videos,
+        key=lambda video: place[video["recording"]["id"]] if video["recording"] else len(place),
+    )
+
+
+def _answer(asked: Future, by: float) -> list[Song]:
+    """What the catalogs answered, or nothing when they have not by then or failed."""
+    try:
+        return asked.result(timeout=max(0.05, by - time.monotonic()))
+    except Exception as exc:
+        logger.info(f"A show's search goes without the music catalogs: {exc!r}")
+        return []
+
+
 def _stages(video_ids: list[str]) -> dict[str, str | None]:
     """``show_videos.stage`` of each video. YouTube is asked about them side by side, and
     waited for STAGE_WAIT_SEC in all: a video it has not answered for by then is left out
@@ -359,15 +506,19 @@ def _stages(video_ids: list[str]) -> dict[str, str | None]:
 def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
     """Karaoke videos on YouTube for the typed song, FIRST_RESULTS of them or MORE_RESULTS:
     each an ``id``, ``title``, ``artist`` (the channel, "" when YouTube did not name it),
-    ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, and ``stage``, how
-    it would reach the stage (see ``show_videos.stage``; None when that is not known). They
-    come in YouTube's order, the ones that cannot play here after the others and the ones
-    not called karaoke last. Raises what the search raised when YouTube could not be
-    searched."""
+    ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, ``stage``, how it
+    would reach the stage (see ``show_videos.stage``; None when that is not known), and
+    ``recording``, whose recording of the song it follows (see ``_by_recording``; None when
+    its title names none or the catalogs did not answer). They come in YouTube's order, the
+    ones that cannot play here after the others and the ones not called karaoke last; where
+    they follow more than one recording, recording by recording. Raises what the search
+    raised when YouTube could not be searched."""
     import backend.main as main_mod
 
     limit = MORE_RESULTS if more else FIRST_RESULTS
     query = karaoke_query(words)
+    catalogs_by = time.monotonic() + RECORDINGS_WAIT_SEC
+    catalogs = _CATALOGS.submit(_catalog_songs, words)
     found = main_mod.downloader.search_tracks_or_raise(query, limit=limit) or []
     if found and not any(video.get("channel") for video in found):
         # YouTube answers about one search in ten in a form with no channel in it, and
@@ -393,4 +544,5 @@ def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
         # A search answered without channels: YouTube has just named the channel of every
         # video it will embed
         video["artist"] = video["artist"] or show_videos.channel_said(video["id"])
-    return sorted(videos, key=lambda video: (not video["karaoke"], video["stage"] == "never"))
+    videos.sort(key=lambda video: (not video["karaoke"], video["stage"] == "never"))
+    return _by_recording(videos, _answer(catalogs, catalogs_by) if videos else [])

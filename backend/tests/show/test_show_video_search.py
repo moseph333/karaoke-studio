@@ -78,6 +78,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "karaoke": True,
             "notes": [],
             "stage": None,
+            "recording": None,
         },
         {
             "id": "0ZYQLq6F7K4",
@@ -89,6 +90,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "karaoke": True,
             "notes": ["Piano", "Slow"],
             "stage": None,
+            "recording": None,
         },
     ]
 
@@ -356,6 +358,7 @@ def test_the_host_screen_searches_for_a_songs_videos(client, youtube):
         "karaoke",
         "notes",
         "stage",
+        "recording",
     }
 
 

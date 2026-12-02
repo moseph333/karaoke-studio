@@ -518,11 +518,16 @@ def pick_correction(query: str, suggestions: Iterable[str]) -> str | None:
 NAMED_COVERAGE = 0.5
 
 
-def _soundalike(song: Song) -> bool:
+def is_soundalike(song: Song) -> bool:
+    """Whether the song is a sound-alike act's remake (a karaoke or tribute label's), by
+    its artist or its album."""
     return bool(
         _SOUNDALIKE_ACT.search(song.artist.lower())
         or _SOUNDALIKE_ALBUM_RE.search(song.album.lower())
     )
+
+
+_soundalike = is_soundalike
 
 
 def _popularity(song: Song) -> float:
