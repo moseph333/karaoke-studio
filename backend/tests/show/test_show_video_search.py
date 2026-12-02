@@ -2,10 +2,12 @@
 what the host screen's Add a singer lists, so a host can tell the uploads of one song apart
 before one is queued."""
 
+import threading
+
 import pytest
 
 import backend.main as main_mod
-from backend.services import show_search
+from backend.services import show_search, show_videos
 
 SING_KING = {
     "id": "WHayJZ3eMcE",
@@ -75,6 +77,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "views": 49606419,
             "karaoke": True,
             "notes": [],
+            "stage": None,
         },
         {
             "id": "0ZYQLq6F7K4",
@@ -85,6 +88,7 @@ def test_a_search_lists_what_tells_the_videos_apart(youtube):
             "views": None,
             "karaoke": True,
             "notes": ["Piano", "Slow"],
+            "stage": None,
         },
     ]
 
@@ -158,9 +162,176 @@ def test_a_video_is_never_given_a_made_up_channel(youtube):
     assert [(video["id"], video["artist"]) for video in found] == [("WHayJZ3eMcE", "")]
 
 
+def test_a_channel_the_search_left_out_is_the_one_youtube_names_for_the_video(youtube, monkeypatch):
+    bare = {**SING_KING, "artist": "Unknown Artist", "channel": "", "views": None}
+    other = {**PIANO, "artist": "Unknown Artist", "channel": ""}
+    youtube.answers = [[bare, other]]
+    # Asked whether each plays outside youtube.com, YouTube names the channel of the one
+    # that does, and nothing of the one that does not
+    answers = {SING_KING["id"]: (401, {}), PIANO["id"]: (200, {"author_name": " Sing2Piano "})}
+    monkeypatch.setattr(show_videos, "_oembed", lambda video_id: answers[video_id])
+
+    found = show_search.find("dancing queen")
+
+    assert [(video["id"], video["artist"]) for video in found] == [
+        (SING_KING["id"], ""),
+        (PIANO["id"], "Sing2Piano"),
+    ]
+
+
+def test_the_searchs_own_channel_is_kept_over_the_one_youtube_names(youtube, monkeypatch):
+    youtube.answers = [[PIANO]]
+    monkeypatch.setattr(show_videos, "_oembed", lambda video_id: (200, {"author_name": "Other"}))
+
+    assert show_search.find("dancing queen")[0]["artist"] == "Sing2Piano"
+
+
 def test_a_search_that_finds_nothing_is_not_asked_again(youtube):
     assert show_search.find("zzzz") == []
     assert len(youtube.asked) == 1
+
+
+# --- What the description adds ----------------------------------------------------------------
+
+
+def test_the_start_of_a_description_says_what_the_title_leaves_out(youtube):
+    zoom = {
+        **SING_KING,
+        "title": "Neil Diamond - Sweet Caroline (Karaoke Version) with Lyrics On Screen",
+        "description": "Neil Diamond - Sweet Caroline (Karaoke Version with Lyrics) "
+        "Instrumental in Original Key. Song Lyrics: (Intro) ...",
+    }
+    youtube.answers = [[zoom]]
+
+    [video] = show_search.find("sweet caroline")
+
+    assert video["notes"] == ["Original key"]
+    # The description itself is not sent on: a phone has no use for it
+    assert "description" not in video
+
+
+# --- How a video would reach the stage ------------------------------------------------------
+
+
+def _youtube_embeds(monkeypatch, answers: dict[str, int | None]) -> list[str]:
+    """YouTube's oEmbed answers by video id (200 embeds, 401 does not, None no answer);
+    returns the ids asked about."""
+    asked: list[str] = []
+
+    def oembed(video_id):
+        asked.append(video_id)
+        return answers.get(video_id), {}
+
+    monkeypatch.setattr(show_videos, "_oembed", oembed)
+    return asked
+
+
+def _has_copy(video_id: str) -> None:
+    show_videos.video_file(video_id).write_bytes(b"mp4")
+
+
+def test_each_video_says_how_it_would_reach_the_stage(youtube, monkeypatch):
+    youtube.answers = [[SING_KING, PIANO, LYRICS]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401, PIANO["id"]: 200, LYRICS["id"]: None})
+
+    stages = {video["id"]: video["stage"] for video in show_search.find("dancing queen")}
+
+    assert stages == {
+        SING_KING["id"]: "copy",  # its uploader keeps it to youtube.com: a copy first
+        PIANO["id"]: "embed",  # YouTube's player plays it at once
+        LYRICS["id"]: None,  # YouTube did not say
+    }
+
+
+def test_a_video_with_a_copy_plays_from_it_and_is_not_asked_about(youtube, monkeypatch):
+    youtube.answers = [[SING_KING]]
+    asked = _youtube_embeds(monkeypatch, {SING_KING["id"]: 401})
+    _has_copy(SING_KING["id"])
+
+    [video] = show_search.find("dancing queen")
+
+    assert video["stage"] == "copied"
+    assert asked == []
+
+
+def test_a_blocked_video_cannot_play_where_no_copies_are_kept(youtube, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+    youtube.answers = [[SING_KING, PIANO]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401, PIANO["id"]: 200})
+
+    found = show_search.find("dancing queen")
+
+    # And it is listed after the ones that can
+    assert [(video["id"], video["stage"]) for video in found] == [
+        (PIANO["id"], "embed"),
+        (SING_KING["id"], "never"),
+    ]
+
+
+def test_a_video_whose_copy_could_not_be_fetched_cannot_play(youtube, monkeypatch):
+    youtube.answers = [[SING_KING]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401})
+    show_videos._note_failed(SING_KING["id"], "That video could not be downloaded.")
+
+    assert show_search.find("dancing queen")[0]["stage"] == "never"
+
+
+def test_videos_that_cannot_play_come_before_the_ones_that_are_not_karaoke(youtube, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+    youtube.answers = [[LYRICS, SING_KING, PIANO]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401, PIANO["id"]: 200, LYRICS["id"]: 200})
+
+    assert [video["id"] for video in show_search.find("dancing queen")] == [
+        PIANO["id"],
+        SING_KING["id"],
+        LYRICS["id"],
+    ]
+
+
+def test_a_slow_answer_from_youtube_does_not_hold_the_search(youtube, monkeypatch):
+    youtube.answers = [[SING_KING, PIANO]]
+    waiting = threading.Event()
+
+    def oembed(video_id):
+        if video_id == SING_KING["id"]:
+            waiting.wait(timeout=30)
+        return 200, {}
+
+    monkeypatch.setattr(show_videos, "_oembed", oembed)
+    monkeypatch.setattr(show_search, "STAGE_WAIT_SEC", 0.3)
+    try:
+        found = show_search.find("dancing queen")
+    finally:
+        waiting.set()
+
+    # The video YouTube was slow about is listed all the same, with nothing said of it
+    assert [(video["id"], video["stage"]) for video in found] == [
+        (SING_KING["id"], None),
+        (PIANO["id"], "embed"),
+    ]
+
+
+def test_a_video_that_cannot_be_asked_about_is_still_listed(youtube, monkeypatch):
+    youtube.answers = [[SING_KING, PIANO]]
+
+    def stage(video_id):
+        if video_id == SING_KING["id"]:
+            raise OSError("the videos folder cannot be read")
+        return "embed"
+
+    monkeypatch.setattr(show_videos, "stage", stage)
+
+    assert [video["stage"] for video in show_search.find("dancing queen")] == [None, "embed"]
+
+
+def test_what_youtube_said_is_remembered_for_the_next_search(youtube, monkeypatch):
+    youtube.answers = [[SING_KING]]
+    asked = _youtube_embeds(monkeypatch, {SING_KING["id"]: 401})
+
+    show_search.find("dancing queen")
+    show_search.find("dancing queen abba")
+
+    assert asked == [SING_KING["id"]]
 
 
 # --- The host screen's route ----------------------------------------------------------------
@@ -184,6 +355,7 @@ def test_the_host_screen_searches_for_a_songs_videos(client, youtube):
         "views",
         "karaoke",
         "notes",
+        "stage",
     }
 
 

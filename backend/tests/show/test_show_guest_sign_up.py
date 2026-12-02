@@ -217,6 +217,7 @@ def test_a_search_looks_for_karaoke_videos_of_the_song(guest, monkeypatch):
             "views": 3101245,
             "karaoke": True,
             "notes": ["Lower key", "Piano"],
+            "stage": None,
         }
     ]
 

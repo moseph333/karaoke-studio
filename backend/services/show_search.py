@@ -11,12 +11,21 @@ says about the version (``describe``).
 Nothing here listens to a video. ``describe`` only reads the title and the channel, so it
 says what the uploader wrote: a video it calls karaoke is one whose title or channel says so.
 The ones that do not are listed last, since a search for a song with "karaoke" added still
-finds the record and its lyric videos.
+finds the record and its lyric videos. The first line of a video's description, which the
+search gives too, is read for what the title leaves out (most often "Original key"), with
+care: a description as often names the other versions of the song as this one.
+
+Each video also says how it would reach the stage (``show_videos.stage``): whether YouTube's
+player will play it, a copy has to be fetched first, or it cannot play here at all. A host
+then knows before picking, not when the singer is called.
 """
 
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any
+
+from backend.services import show_videos
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -25,6 +34,10 @@ MORE_RESULTS = 24
 # A recording longer than this is a compilation or a stream, never one song to queue
 MAX_SONG_SEC = 20 * 60
 MAX_NOTES = 4
+# YouTube is asked about every video of a search at once, and waited for this long in all:
+# what it has not said by then is left unsaid, and the search answers
+STAGE_WAIT_SEC = 2.5
+STAGE_WORKERS = 12
 _VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 
 # --- Whether an upload is a karaoke video ----------------------------------------------------
@@ -208,12 +221,68 @@ def _said(pattern: re.Pattern[str], text: str, typed: frozenset[str]) -> bool:
     return False
 
 
-def describe(title: str, channel: str = "", typed: str = "") -> dict[str, Any]:
+# What "Several keys" and the key notes are to each other: one thing said of a video
+_KEY_NOTES = frozenset({"Several keys", "Lower key", "Higher key", "Female key", "Male key"})
+_KEY_NOTES |= {"Original key"}
+# Which group of _PHRASES a note is of (the keys are one), and where it stands among them
+_GROUP_OF = {
+    label: "key" if label in _KEY_NOTES else str(index)
+    for index, group in enumerate(_PHRASES)
+    for label, _ in group
+} | {"Several keys": "key"}
+_PLACE_OF = {"Several keys": -1} | {
+    label: place for place, label in enumerate(label for group in _PHRASES for label, _ in group)
+}
+# What follows a phrase in a description when it is not said of this video: a link (the
+# phrase names another upload: "With guide melody ver. https://...", "Male Key - https://...")
+# or a hedge ("with backing vocals if possible")
+_NAMES_ANOTHER = re.compile(r"\s*(?:ver(?:sion)?\b\.?)?[\s\-:–|↓>→]*https?://", re.I)  # noqa: RUF001
+_HEDGED = re.compile(r"\W*(?:if|where|when|whenever)\s+(?:possible|available)", re.I)
+
+
+def _stated(pattern: re.Pattern[str], description: str, typed: frozenset[str]) -> bool:
+    """``_said`` for a description: what it says of this video, not what it points to."""
+    for match in pattern.finditer(description):
+        after = description[match.end() : match.end() + 48]
+        if _NAMES_ANOTHER.match(after) or _HEDGED.match(after):
+            continue
+        words = re.findall(r"\w+", match.group(0).casefold())
+        if not words or not all(word in typed for word in words):
+            return True
+    return False
+
+
+def _phrase_notes(text: str, typed: frozenset[str], said: Any) -> list[str]:
+    """What ``text`` says in the phrases of _PHRASES, one note a group; a text that names
+    three keys or more says "Several keys" and no key by itself."""
+    notes: list[str] = []
+    several_keys = bool(_SEVERAL_KEYS.search(text))
+    if several_keys:
+        notes.append("Several keys")
+    for group in _PHRASES:
+        for label, pattern in group:
+            if several_keys and label in _KEY_NOTES:
+                break
+            if said(pattern, text, typed):
+                notes.append(label)
+                break
+    return notes
+
+
+def describe(
+    title: str, channel: str = "", typed: str = "", description: str = ""
+) -> dict[str, Any]:
     """What a video's title and channel say about it: ``karaoke`` (whether either calls it a
     karaoke or instrumental track, and the title does not call it somebody's performance or
     the record) and ``notes``, the few words that tell this version from the others ("Lower
     key", "Piano", "One part of a duet", "No backing vocals"), at most MAX_NOTES. ``typed``
-    is what was searched for: its words are the song's, and say nothing of a version."""
+    is what was searched for: its words are the song's, and say nothing of a version.
+
+    ``description`` is the start of the video's description. It adds a note only of a kind
+    the title says nothing of (a title that names a key is not given another), only in
+    phrases, never single words, and never one it hedges or follows with a link. A
+    description that names the original key beside another key is listing the uploads of
+    the song, and no key is taken from it."""
     words = frozenset(re.findall(r"\w+", typed.casefold()))
     if _KARAOKE.search(title):
         karaoke = True
@@ -222,17 +291,15 @@ def describe(title: str, channel: str = "", typed: str = "") -> dict[str, Any]:
     if _said(_PERFORMANCE, title, words):
         karaoke = False
 
-    notes: list[str] = []
-    several_keys = bool(_SEVERAL_KEYS.search(title))
-    if several_keys:
-        notes.append("Several keys")
-    for group in _PHRASES:
-        for label, pattern in group:
-            if several_keys and label.endswith(" key"):
-                break
-            if _said(pattern, title, words):
-                notes.append(label)
-                break
+    notes = _phrase_notes(title, words, _said)
+    if description:
+        stated = _phrase_notes(description, words, _stated)
+        keys = [note for note in stated if note in _KEY_NOTES]
+        if "Original key" in keys and len(keys) > 1:
+            stated = [note for note in stated if note not in _KEY_NOTES]
+        said_of = {_GROUP_OF[note] for note in notes}
+        notes += [note for note in stated if _GROUP_OF[note] not in said_of]
+        notes.sort(key=_PLACE_OF.__getitem__)
     sure, maybe = _version_text(title)
     for label, pattern in _WORDS:
         # In a part that names itself a version the word is about the version even when it
@@ -264,16 +331,39 @@ def _listed(video: dict[str, Any], typed: str) -> dict[str, Any] | None:
         "duration": duration,
         "thumbnail": thumbnail if isinstance(thumbnail, str) else None,
         "views": views if isinstance(views, int) and views >= 0 else None,
-        **describe(title, channel, typed),
+        **describe(title, channel, typed, str(video.get("description") or "")),
     }
+
+
+def _stages(video_ids: list[str]) -> dict[str, str | None]:
+    """``show_videos.stage`` of each video. YouTube is asked about them side by side, and
+    waited for STAGE_WAIT_SEC in all: a video it has not answered for by then is left out
+    (its answer is still kept for the next search), so a slow answer never holds a search."""
+    if not video_ids:
+        return {}
+    pool = ThreadPoolExecutor(
+        max_workers=min(STAGE_WORKERS, len(video_ids)), thread_name_prefix="show-stage"
+    )
+    asked = {pool.submit(show_videos.stage, video_id): video_id for video_id in video_ids}
+    answered, _ = wait(asked, timeout=STAGE_WAIT_SEC)
+    pool.shutdown(wait=False)
+    stages: dict[str, str | None] = {}
+    for future in answered:
+        try:
+            stages[asked[future]] = future.result()
+        except Exception as exc:
+            logger.info(f"Could not tell how show video {asked[future]} would play: {exc}")
+    return stages
 
 
 def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
     """Karaoke videos on YouTube for the typed song, FIRST_RESULTS of them or MORE_RESULTS:
     each an ``id``, ``title``, ``artist`` (the channel, "" when YouTube did not name it),
-    ``duration``, ``thumbnail``, ``views`` and what ``describe`` says of it. They come in
-    YouTube's order, the ones not called karaoke after the others. Raises what the search
-    raised when YouTube could not be searched."""
+    ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, and ``stage``, how
+    it would reach the stage (see ``show_videos.stage``; None when that is not known). They
+    come in YouTube's order, the ones that cannot play here after the others and the ones
+    not called karaoke last. Raises what the search raised when YouTube could not be
+    searched."""
     import backend.main as main_mod
 
     limit = MORE_RESULTS if more else FIRST_RESULTS
@@ -297,4 +387,10 @@ def find(words: str, *, more: bool = False) -> list[dict[str, Any]]:
         if listed and listed["id"] not in seen:
             seen.add(listed["id"])
             videos.append(listed)
-    return sorted(videos, key=lambda video: not video["karaoke"])
+    stages = _stages([video["id"] for video in videos])
+    for video in videos:
+        video["stage"] = stages.get(video["id"])
+        # A search answered without channels: YouTube has just named the channel of every
+        # video it will embed
+        video["artist"] = video["artist"] or show_videos.channel_said(video["id"])
+    return sorted(videos, key=lambda video: (not video["karaoke"], video["stage"] == "never"))

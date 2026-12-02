@@ -91,6 +91,9 @@ MAX_ROOMS = 200
 # Guards what is in memory. Never held while the file is written: the passphrase check for a
 # guest's request and GET /api/health ask it on the event loop (room_of_code, active), where
 # waiting for a disk would stop the whole server answering
+# A night's queue holds on to its videos' copies this long after it was last saved
+QUEUED_VIDEOS_SEC = 18 * 3600.0
+
 _lock = threading.RLock()
 # One change at a time, from reading a night to having it on the disk and in memory: taken
 # before _lock by everything that calls _commit
@@ -587,6 +590,26 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             ],
             "limit": WAITING_PER_DEVICE,
         }
+
+
+# --- For the copies of videos ---------------------------------------------------------------
+
+
+def queued_videos() -> set[str]:
+    """The YouTube videos somebody is still to sing to, in any room: waiting in a queue, on
+    stage, or signed up for and not yet collected by the host. Only of nights saved within
+    QUEUED_VIDEOS_SEC: a queue nobody came back to stops holding on to anything. Their
+    copies are the ones the size limit must not remove (``show_videos.evict``)."""
+    since = time.time() - QUEUED_VIDEOS_SEC
+    videos: set[str] = set()
+    with _lock:
+        for night in _all_rooms().values():
+            if night["saved_at"] < since:
+                continue
+            sources = [e["source"] for e in night["queue"] if e["status"] in ("waiting", "playing")]
+            sources += [signup["source"] for signup in night["inbox"]]
+            videos.update(s["videoId"] for s in sources if s.get("kind") == "youtube")
+    return videos
 
 
 # --- For the updater ----------------------------------------------------------------------

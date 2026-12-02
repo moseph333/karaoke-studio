@@ -294,3 +294,132 @@ def test_only_a_few_notes_are_given():
 
     assert len(said["notes"]) == MAX_NOTES
     assert said["notes"] == ["Lower key", "Duet", "Backing vocals", "Guide melody"]
+
+
+# --- The start of the description, which the search gives too --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("typed", "title", "description", "notes"),
+    [
+        # What the title leaves out
+        (
+            "sweet caroline",
+            "Neil Diamond - Sweet Caroline (Karaoke Version) with Lyrics On Screen",
+            "Neil Diamond - Sweet Caroline (Karaoke Version with Lyrics) Instrumental in "
+            "Original Key. Song Lyrics: (Intro) (Upbeat, brass-led ...",
+            ["Original key"],
+        ),
+        (
+            "love shack",
+            "Love Shack - The B-52's | Karaoke",
+            'Karaoke version of "Love Shack" by The B-52\'s in Original key. Sing along to '
+            "this high-quality karaoke instrumental with on-screen ...",
+            ["Original key"],
+        ),
+        (
+            "sweet caroline",
+            "Sweet Caroline - Neil Diamond (Real Sound Karaoke) @BackingBandkaraoke",
+            'Sing "Sweet Caroline" by Neil Diamond with this High-Quality Karaoke Version. '
+            "Male Key | No Guide Melody | Lyrics On Screen ...",
+            ["Male key", "No guide melody"],
+        ),
+        # Beside what the title says, in its place among the notes
+        (
+            "halo",
+            "Beyoncé - Halo (Karaoke) with backing vocals",
+            "Beyoncé - Halo karaoke in a lower key, for lower voices ...",
+            ["Lower key", "Backing vocals"],
+        ),
+        (
+            "shallow",
+            "Shallow (Karaoke Version)",
+            "Shallow Karaoke Instrumental Lower Higher Male & Original Key Lyrics ...",
+            ["Several keys"],
+        ),
+    ],
+)
+def test_a_description_adds_what_the_title_does_not_say(typed, title, description, notes):
+    assert describe(title, "A Karaoke Channel", typed, description)["notes"] == notes
+
+
+@pytest.mark.parametrize(
+    ("typed", "title", "description", "notes"),
+    [
+        # It points to the other upload: the title is the one that is right
+        (
+            "shallow",
+            "Shallow - Lady Gaga, Bradley Cooper Karaoke 【No Guide Melody】 Instrumental",
+            "With guide melody ver. https://youtu.be/1RWsvuPEoQQ ☆BGM the Greatest Hits ...",
+            ["No guide melody"],
+        ),
+        (
+            "valerie",
+            "Valerie - Amy Winehouse [Acoustic Karaoke | Male Key]",
+            "If you want to use this karaoke ↓ Original Key - https://youtu.be/DYb0VLWx3Q0 "
+            "Male Key - https://youtu.be/iOzC3JTXHhg If you ...",
+            ["Male key", "Acoustic"],
+        ),
+        # A list of the song's uploads says nothing of this one, with links or without
+        (
+            "valerie",
+            "Valerie - Amy Winehouse (Karaoke)",
+            "Original Key - https://youtu.be/DYb0VLWx3Q0 Male Key - https://youtu.be/iOzC3JTXHhg",
+            [],
+        ),
+        (
+            "valerie",
+            "Valerie - Amy Winehouse (Karaoke)",
+            "Also on this channel: original key, lower key and higher key.",
+            [],
+        ),
+        (
+            "valerie",
+            "Valerie - Amy Winehouse (Karaoke)",
+            "Also on this channel: the original key and a lower key.",
+            [],
+        ),
+        # A key in the title is the video's key, whatever else is named
+        (
+            "halo",
+            "Beyoncé - Halo (Lower Key) Karaoke",
+            "Beyoncé - Halo in the original key is here too ...",
+            ["Lower key"],
+        ),
+        # Not a promise
+        (
+            "piano man",
+            "Billy Joel | Piano Man | Karaoke",
+            "Karaoke track, with lyrics, made from the original artists audio, with backing "
+            "vocals if possible. Piano Man is a song written and ...",
+            [],
+        ),
+        # Single words are read from titles only: this is the channel talking
+        (
+            "valerie",
+            "Valerie - Amy Winehouse (Karaoke)",
+            "Don't miss the update of our new Acoustic karaoke videos, live every week ...",
+            [],
+        ),
+        # The song's own words
+        (
+            "original key",
+            "Some Band - Original Key (Karaoke Version)",
+            "Some Band - Original Key karaoke with lyrics ...",
+            [],
+        ),
+    ],
+)
+def test_a_description_is_not_taken_at_its_word(typed, title, description, notes):
+    assert describe(title, "A Karaoke Channel", typed, description)["notes"] == notes
+
+
+def test_a_description_does_not_make_a_video_karaoke():
+    said = describe(
+        "ABBA - Dancing Queen (Lyrics)",
+        "7clouds",
+        "dancing queen",
+        "Karaoke version in original key",
+    )
+
+    assert said["karaoke"] is False
