@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { JoinApp, LEAVING_POLL_MS, LINE_POLL_MS } from '../../components/join/JoinApp';
 import { SLIPS_PER_SHEET, SlipsSheet } from '../../components/join/SlipsSheet';
 import { JOIN_DEVICE_STORAGE_KEY, JOIN_NAME_STORAGE_KEY } from '../../utils/showJoin';
+import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
 
 const CODE = 'K7Q2M9XD';
 
@@ -53,6 +54,29 @@ function venue() {
     asked: new Map<string, number>(),
     /** No video is found for any words. */
     noVideos: false,
+    /** What a search asked for `more` finds beside the first video. */
+    moreVideos: [
+      {
+        id: '0ZYQLq6F7K4',
+        title: 'Dancing Queen - ABBA (Lower Key) Piano Karaoke',
+        artist: 'Sing2Piano',
+        duration: 151,
+        thumbnail: null,
+        views: 2763887,
+        karaoke: true,
+        notes: ['Lower key', 'Piano'],
+      },
+      {
+        id: 'xFrGuyw1V8s',
+        title: 'ABBA - Dancing Queen (Official Music Video)',
+        artist: 'ABBA',
+        duration: 233,
+        thumbnail: null,
+        views: null,
+        karaoke: false,
+        notes: [],
+      },
+    ],
     sent: [] as Sent[],
   };
   vi.stubGlobal(
@@ -80,7 +104,11 @@ function venue() {
               artist: 'Zoom Karaoke',
               duration: 231,
               thumbnail: 'https://i.ytimg.com/vi/a3vO3thiYV4/hq.jpg',
+              views: 217084,
+              karaoke: true,
+              notes: [],
             },
+            ...(body.more === true ? state.moreVideos : []),
           ],
         });
       }
@@ -544,6 +572,97 @@ describe('asking for a song that is not there', () => {
     );
     expect(screen.getByRole('button', { name: 'Ask for it' })).toBeEnabled();
     expect(screen.queryByTestId('join-asked')).not.toBeInTheDocument();
+  });
+});
+
+describe('telling the versions of a song apart, on a phone', () => {
+  beforeEach(() => installFakeYouTube());
+  afterEach(() => removeFakeYouTube());
+
+  const searchFor = async (typing: ReturnType<typeof user>, words: string) => {
+    await typing.type(screen.getByRole('textbox', { name: 'Song or artist' }), words);
+    await typing.click(screen.getByRole('button', { name: 'Search' }));
+  };
+
+  it('lists what the host screen is told of each video', async () => {
+    venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    await searchFor(typing, 'dancing queen');
+
+    const [row] = within(await screen.findByTestId('join-videos')).getAllByRole('listitem');
+    expect(row).toHaveTextContent('Dancing Queen (Karaoke)');
+    expect(row).toHaveTextContent('Zoom Karaoke · 3:51 · 217.1K views');
+  });
+
+  it('gets more videos of the song, with what tells them apart', async () => {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await searchFor(typing, 'dancing queen');
+    await screen.findByTestId('join-videos');
+
+    await typing.click(screen.getByRole('button', { name: 'More videos' }));
+
+    await waitFor(() =>
+      expect(within(screen.getByTestId('join-videos')).getAllByRole('listitem')).toHaveLength(3)
+    );
+    const searches = state.sent.filter((sent) => sent.url === '/api/show/search');
+    expect(searches.map((sent) => sent.body.more)).toEqual([false, true]);
+    expect(searches[1].body).toMatchObject({ query: 'dancing queen' });
+    expect(searches[1].code).toBe(CODE);
+    const [, lower, record] = within(screen.getByTestId('join-videos')).getAllByRole('listitem');
+    expect(lower).toHaveTextContent('Lower key · Piano');
+    expect(record).toHaveTextContent('Not called karaoke');
+    expect(screen.queryByRole('button', { name: 'More videos' })).toBeNull();
+  });
+
+  it('plays a video on the phone, with its sound, before it is picked', async () => {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await searchFor(typing, 'dancing queen');
+    await screen.findByTestId('join-videos');
+    const asked = state.sent.length;
+
+    await typing.click(
+      screen.getByRole('button', { name: 'Preview the video Dancing Queen (Karaoke)' })
+    );
+
+    await waitFor(() => expect(FakeYouTubePlayer.instances).toHaveLength(1));
+    const [player] = FakeYouTubePlayer.instances;
+    expect(player.options.videoId).toBe('a3vO3thiYV4');
+    expect(player.options.playerVars?.mute).toBeUndefined();
+    // Watching signs nobody up and asks the venue's server for nothing more
+    expect(signUps(state)).toHaveLength(0);
+    expect(state.sent.filter((sent) => !sent.url.startsWith('/api/show/line'))).toHaveLength(
+      state.sent.slice(0, asked).filter((sent) => !sent.url.startsWith('/api/show/line')).length
+    );
+  });
+
+  it('stops the video when one is picked', async () => {
+    venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await typing.type(screen.getByLabelText('Your name'), 'Dana');
+    await searchFor(typing, 'dancing queen');
+    await screen.findByTestId('join-videos');
+    await typing.click(
+      screen.getByRole('button', { name: 'Preview the video Dancing Queen (Karaoke)' })
+    );
+    await waitFor(() => expect(FakeYouTubePlayer.instances).toHaveLength(1));
+
+    await typing.click(
+      screen.getByRole('button', { name: 'Pick the video Dancing Queen (Karaoke)' })
+    );
+
+    expect(await screen.findByTestId('join-picked')).toBeInTheDocument();
+    expect(FakeYouTubePlayer.instances[0].destroyed).toBe(true);
   });
 });
 

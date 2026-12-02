@@ -3,9 +3,10 @@
  * YouTube's IFrame Player API.
  *
  * The API script is the one thing this app loads from another site, and only where a YouTube
- * video is about to play: a stage window, and the host screen that shows the same video
- * without sound (`show/ShowStageMonitor`). The video itself comes from YouTube either way,
- * in its player.
+ * video is about to play: a stage window, the host screen that shows the same video without
+ * sound (`show/ShowStageMonitor`), and a video watched in a show's search before it is
+ * picked (`show-videos/VideoPreview`, on the host screen and on a guest's phone). The video
+ * itself comes from YouTube either way, in its player.
  */
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -31,12 +32,6 @@ export function youtubeVideoId(text: string): string | null {
     else if (['shorts', 'embed', 'live', 'v'].includes(first)) id = second ?? null;
   }
   return id && VIDEO_ID.test(id) ? id : null;
-}
-
-/** The words to search YouTube with: the song, as a karaoke video. */
-export function karaokeQuery(words: string): string {
-  const trimmed = words.replace(/\s+/g, ' ').trim();
-  return /karaoke/i.test(trimmed) ? trimmed : `${trimmed} karaoke`;
 }
 
 // --- The IFrame Player API, as far as a show uses it -------------------------------------

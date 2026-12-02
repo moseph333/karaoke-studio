@@ -62,6 +62,15 @@ export function fetchShowVideo(videoId: string): Promise<ShowVideoInfo | null> {
   return request(videoId, false);
 }
 
+/** Asks the server to keep a copy of one video, and reads where that copy stands (a preview
+ *  of a video YouTube will not play here). */
+export function fetchShowVideoCopy(videoId: string): Promise<ShowVideoInfo | null> {
+  return request(videoId, true);
+}
+
+/** How often a copy being fetched is asked about. */
+export const COPY_POLL_MS = POLL_MS;
+
 export interface UseShowVideos {
   videos: Record<string, ShowVideoInfo>;
   /** Asks the server to keep a copy of the video (a video found blocked while playing). */

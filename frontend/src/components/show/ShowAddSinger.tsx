@@ -1,19 +1,23 @@
 /**
  * A show's "Add a singer": the singer's name, then their song. A song is a karaoke video
  * found on YouTube (the typed words are searched with "karaoke" added; a pasted YouTube link
- * is taken as it is) or a song from the library. A song that neither has can be asked for:
- * the typed words go on the request list (`utils/songRequests`), for the owner to make.
+ * is taken as it is) or a song from the library. The videos are listed with what tells one
+ * upload of a song from another, and each can be watched in its row before it is added
+ * (`show-videos/VideoResults`). A song that neither has can be asked for: the typed words go
+ * on the request list (`utils/songRequests`), for the owner to make.
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ListPlus, Plus, Search } from 'lucide-react';
 import { apiFetch } from '../../api';
 import { fetchShowVideo } from '../../hooks/useShowVideos';
-import type { ProjectState, SearchResult } from '../../types';
+import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
+import { searchShowVideos, type ShowVideoResult } from '../../utils/showVideos';
 import { cleanSongRequest } from '../../utils/songRequests';
-import { karaokeQuery, youtubeVideoId } from '../../utils/youtube';
+import { youtubeVideoId } from '../../utils/youtube';
+import { VideoResults } from '../show-videos/VideoResults';
 import { Button, Field, Input, Spinner, Tabs } from '../ui';
 
 type SongTab = 'videos' | 'library';
@@ -22,8 +26,8 @@ const TABS = [
   { id: 'videos' as const, label: 'Karaoke videos', controls: 'show-song-panel' },
   { id: 'library' as const, label: 'Library', controls: 'show-song-panel' },
 ];
-const VIDEO_RESULTS = 8;
 const row = 'flex items-center gap-3 border-b border-theme-border-subtle py-2';
+const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowAddSingerProps {
   onAdd: (singer: string, source: ShowSource) => void;
@@ -32,7 +36,7 @@ export interface ShowAddSingerProps {
   onRequest?: (song: string, singer: string) => Promise<boolean>;
 }
 
-function videoSource(result: SearchResult): ShowSource {
+function videoSource(result: ShowVideoResult): ShowSource {
   return {
     kind: 'youtube',
     videoId: result.id,
@@ -51,7 +55,10 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
   const [needsName, setNeedsName] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
-  const [videos, setVideos] = useState<SearchResult[] | null>(null);
+  const [videos, setVideos] = useState<ShowVideoResult[] | null>(null);
+  // The words the listed videos were found with, while more of them can be asked for
+  const [moreOf, setMoreOf] = useState<string | null>(null);
+  const [gettingMore, setGettingMore] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [library, setLibrary] = useState<ProjectState[] | null>(null);
@@ -73,6 +80,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
     setNeedsName(false);
     setWords('');
     setVideos(null);
+    setMoreOf(null);
+    setGettingMore(false);
     setSearching(false);
     setSearchError(null);
     setLibraryLook((look) => look + 1);
@@ -108,10 +117,11 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
     if (!typed) return;
     const run = ++searchRun.current;
     setSearching(true);
+    setGettingMore(false);
     setSearchError(null);
     try {
       const pasted = youtubeVideoId(typed);
-      let results: SearchResult[];
+      let results: ShowVideoResult[];
       if (pasted) {
         const info = await fetchShowVideo(pasted);
         results = [
@@ -119,29 +129,44 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
             id: pasted,
             title: info?.title ?? 'YouTube video',
             artist: info?.channel ?? 'YouTube',
-            url: `https://www.youtube.com/watch?v=${pasted}`,
           },
         ];
       } else {
-        const response = await apiFetch('/api/search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: karaokeQuery(typed), limit: VIDEO_RESULTS }),
-        });
-        if (!response.ok) throw new Error('search failed');
-        const body = (await response.json()) as { results?: SearchResult[] };
-        results = (body.results ?? []).filter((result) => Boolean(result.id));
+        results = await searchShowVideos(typed);
       }
-      if (run === searchRun.current) setVideos(results);
+      if (run === searchRun.current) {
+        setVideos(results);
+        setMoreOf(!pasted && results.length > 0 ? typed : null);
+      }
     } catch {
       if (run === searchRun.current) {
         setVideos(null);
-        setSearchError('The search did not answer. Try again in a moment.');
+        setMoreOf(null);
+        setSearchError(SEARCH_AWAY);
       }
     } finally {
       if (run === searchRun.current) setSearching(false);
     }
   }, [words]);
+
+  // The same search, for twice as many videos: the version wanted may be further down
+  const moreVideos = useCallback(async () => {
+    if (!moreOf || gettingMore) return;
+    const run = ++searchRun.current;
+    setGettingMore(true);
+    setSearchError(null);
+    try {
+      const results = await searchShowVideos(moreOf, true);
+      if (run !== searchRun.current) return;
+      setVideos(results);
+      setMoreOf(null);
+    } catch {
+      // The videos already listed stay
+      if (run === searchRun.current) setSearchError(SEARCH_AWAY);
+    } finally {
+      if (run === searchRun.current) setGettingMore(false);
+    }
+  }, [moreOf, gettingMore]);
 
   // The library is read when its tab is opened, and again whenever it is looked at with a
   // copy over a minute old: when the tab is opened again, the window is come back to, or a
@@ -204,7 +229,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
           leftIcon={<ListPlus className="h-4 w-4" aria-hidden="true" />}
           loading={requesting}
           loadingLabel="Sending the request"
-          aria-label={`Request the song ${wanted}`}
+          aria-label={`Request it: the song ${wanted}`}
           onClick={() => void request()}
         >
           Request it
@@ -295,45 +320,23 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({ onAdd, onRequest }
               </p>
             )}
             {videos && videos.length > 0 && (
-              <ul data-testid="show-video-results">
-                {videos.map((result) => (
-                  <li key={result.id} className={row}>
-                    {result.thumbnail ? (
-                      <img
-                        src={result.thumbnail}
-                        alt=""
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="h-12 w-20 shrink-0 object-cover"
-                      />
-                    ) : (
-                      <div className="h-12 w-20 shrink-0 border border-theme-border-subtle" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-theme-text">
-                        {result.title}
-                      </p>
-                      <p className="truncate text-sm tabular-nums text-theme-text-muted">
-                        {result.artist}
-                        {result.duration ? ` · ${formatTime(result.duration)}` : ''}
-                      </p>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      className="min-h-[44px] shrink-0"
-                      leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                      aria-label={`Add the video ${result.title}`}
-                      onClick={() => add(videoSource(result))}
-                    >
-                      Add
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <VideoResults
+                testId="show-video-results"
+                videos={videos}
+                pickLabel="Add"
+                pickIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                pickName={(video) => `Add the video ${video.title}`}
+                onPick={(video) => add(videoSource(video))}
+                previewSound={false}
+                previewCopies
+                onMore={moreOf ? () => void moreVideos() : undefined}
+                loadingMore={gettingMore}
+              />
             )}
             {!videos && !searching && !searchError && (
               <p className="text-sm text-theme-text-muted">
                 Search for the song and pick a karaoke video of it. It plays on the stage window.
+                Each one can be watched here first.
               </p>
             )}
             {videos && requestLine(videos.length > 0 ? 'None of these?' : 'Not on YouTube?')}

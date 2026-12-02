@@ -99,7 +99,7 @@ beforeEach(() => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
       server.calls.push({ method, url, body: typeof init?.body === 'string' ? init.body : '' });
-      if (url === '/api/search') return json({ results });
+      if (url === '/api/show/videos/search') return json({ results });
       const video = url.match(/^\/api\/show\/videos\/([^/]+)(\/fetch)?$/);
       if (video) {
         const id = video[1];
@@ -192,8 +192,9 @@ describe('adding a singer', () => {
 
     await addVideo(host, 'Alex', results[0].title);
 
-    const search = server.calls.find((call) => call.url === '/api/search');
-    expect(JSON.parse(search?.body ?? '{}')).toMatchObject({ query: 'dancing queen karaoke' });
+    // The server adds "karaoke" to the words and says what tells the videos apart
+    const search = server.calls.find((call) => call.url === '/api/show/videos/search');
+    expect(JSON.parse(search?.body ?? '{}')).toEqual({ query: 'dancing queen', more: false });
     expect(queuedSingers(host)).toHaveLength(1);
     expect(queuedSingers(host)[0]).toContain('Alex');
     expect(queuedSingers(host)[0]).toContain('Video');
@@ -266,7 +267,7 @@ describe('adding a singer', () => {
 
     fireEvent.click(await host.findByRole('button', { name: 'Add the video Halo (Karaoke)' }));
 
-    expect(called('POST', '/api/search')).toBe(false);
+    expect(called('POST', '/api/show/videos/search')).toBe(false);
     expect(savedQueue()[0].source).toMatchObject({ kind: 'youtube', videoId: 'dQw4w9WgXcQ' });
   });
 

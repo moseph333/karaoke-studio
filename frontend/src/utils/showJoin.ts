@@ -13,6 +13,7 @@
 import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
+import { asVideoResults, type ShowVideoResult } from './showVideos';
 
 export {
   JOIN_PARAM,
@@ -91,13 +92,8 @@ export interface ShowLine {
   limit: number;
 }
 
-export interface GuestVideo {
-  id: string;
-  title: string;
-  artist: string;
-  duration?: number | null;
-  thumbnail?: string | null;
-}
+/** A karaoke video as a guest's search lists it: what the host screen is told of it. */
+export type GuestVideo = ShowVideoResult;
 
 export interface GuestSong {
   id: string;
@@ -186,16 +182,18 @@ export async function readLine(code: string, device: string): Promise<ShowLine> 
   return asLine(await ask(code, `/api/show/line?device=${encodeURIComponent(device)}`));
 }
 
+/** Karaoke videos for the typed song; `more` asks for twice as many of them. */
 export async function searchVideos(
   code: string,
   device: string,
-  query: string
+  query: string,
+  more = false
 ): Promise<GuestVideo[]> {
-  const data = await ask<{ results?: GuestVideo[] }>(code, '/api/show/search', {
+  const data = await ask<unknown>(code, '/api/show/search', {
     method: 'POST',
-    body: JSON.stringify({ query, device }),
+    body: JSON.stringify({ query, device, more }),
   });
-  return Array.isArray(data?.results) ? data.results : [];
+  return asVideoResults(data);
 }
 
 export async function readSongs(code: string): Promise<GuestSong[]> {

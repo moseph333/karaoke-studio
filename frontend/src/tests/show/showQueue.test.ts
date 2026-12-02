@@ -29,7 +29,7 @@ import {
   type ShowSource,
 } from '../../utils/showQueue';
 import { isShowUrl, isStageWindowUrl } from '../../utils/stageLink';
-import { karaokeQuery, youtubeVideoId } from '../../utils/youtube';
+import { youtubeVideoId } from '../../utils/youtube';
 
 const video = (title: string): ShowSource => ({
   kind: 'youtube',
@@ -389,16 +389,6 @@ describe('the name of the night', () => {
   it('is kept across a reload', () => {
     saveShowTitle('  Thursday   at the bar ');
     expect(loadShowTitle()).toBe('Thursday at the bar');
-  });
-});
-
-describe('what YouTube is searched with', () => {
-  it('is the song as a karaoke video', () => {
-    expect(karaokeQuery('  dancing   queen ')).toBe('dancing queen karaoke');
-  });
-
-  it('is left alone when it already says karaoke', () => {
-    expect(karaokeQuery('Halo Karaoke version')).toBe('Halo Karaoke version');
   });
 });
 

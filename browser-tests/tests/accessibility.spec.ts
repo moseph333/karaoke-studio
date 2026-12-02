@@ -3,34 +3,9 @@
  * (contrast, names, roles, focus order), at WCAG 2.1 A and AA.
  */
 
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import { violations } from './support/axe';
 import { LOCKED } from './support/servers';
 import { showAt, expect, headline, openSong, test } from './support/fixtures';
-
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
-const LABEL_IN_NAME = 'label-content-name-mismatch';
-
-// A word on the stage is drawn twice, one over the other: the word, and the lit fill that
-// sweeps across it as it is sung. axe reads both and wants "City City" in a name that says
-// "City" once, as the stage shows it. Those buttons are left out of that one rule; every
-// other control is held to it (a name that contains the words the control shows, WCAG
-// 2.5.3), and the word buttons to every other rule.
-const DRAWN_TWICE = '.ks-word';
-
-async function violations(page: Page): Promise<string[]> {
-  const general = await new AxeBuilder({ page })
-    .withTags(WCAG)
-    .disableRules([LABEL_IN_NAME])
-    .analyze();
-  const labels = await new AxeBuilder({ page })
-    .withRules([LABEL_IN_NAME])
-    .exclude(DRAWN_TWICE)
-    .analyze();
-  return [...general.violations, ...labels.violations].flatMap((violation) =>
-    violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')} (${violation.help})`)
-  );
-}
 
 // The sign-in screen's requests are answered 401 until somebody signs in
 test.use({ expectedProblems: /\b401\b/ });
