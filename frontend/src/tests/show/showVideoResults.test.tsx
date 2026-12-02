@@ -17,6 +17,8 @@ import {
   formatViews,
   stageNote,
   videoFacts,
+  videoSections,
+  type ShowVideoRecording,
   type ShowVideoResult,
 } from '../../utils/showVideos';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
@@ -116,7 +118,20 @@ function list(over: Partial<VideoResultsProps> = {}) {
   return { props, view: render(<VideoResults {...props} />) };
 }
 
-const rows = () => within(screen.getByTestId('videos')).getAllByRole('listitem');
+/** The list's videos, in order; a heading among them is a row of the list but not one. */
+const rows = () =>
+  within(screen.getByTestId('videos'))
+    .getAllByRole('listitem')
+    .filter((item) => item.hasAttribute('data-video'));
+/** What the list shows from top to bottom: each heading, and each video by its id. */
+const outline = () =>
+  within(screen.getByTestId('videos'))
+    .getAllByRole('listitem')
+    .map((item) =>
+      item.hasAttribute('data-video')
+        ? item.getAttribute('data-video')?.slice(0, 2)
+        : within(item).getByRole('heading').textContent
+    );
 const pictureOf = (video: ShowVideoResult) =>
   screen.getByRole('button', { name: `Preview the video ${video.title}` });
 const player = () => FakeYouTubePlayer.instances.find((made) => !made.destroyed);
@@ -217,6 +232,116 @@ describe('what a row says of a video', () => {
 
     view.rerender(<VideoResults {...props} onMore={undefined} />);
     expect(screen.queryByRole('button', { name: 'More videos' })).toBeNull();
+  });
+});
+
+const WHITNEY: ShowVideoRecording = { id: 'whitney', label: 'Whitney Houston', duration: 271 };
+const DOLLY: ShowVideoRecording = { id: 'dolly', label: 'Dolly Parton', duration: 177 };
+const sung = (id: string, title: string, recording: ShowVideoRecording | null) => ({
+  ...SING_KING,
+  id: id.padEnd(11, 'x'),
+  title,
+  recording,
+});
+const MIXED = [
+  sung('w1', 'Whitney Houston - I Will Always Love You (Karaoke Version)', WHITNEY),
+  sung('w2', 'I Will Always Love You - Whitney Houston (Piano Karaoke)', WHITNEY),
+  sung('d1', 'Dolly Parton - I Will Always Love You (Karaoke Version)', DOLLY),
+  sung('x1', 'I Will Always Love You - The Best Little Whorehouse in Texas', null),
+];
+
+describe('a song that more than one artist recorded', () => {
+  it('lists its videos under the artist each follows, with how long that record is', () => {
+    list({ videos: MIXED });
+
+    // The ones whose titles name neither come last
+    expect(outline()).toEqual([
+      'Whitney Houston',
+      'w1',
+      'w2',
+      'Dolly Parton',
+      'd1',
+      'Other videos',
+      'x1',
+    ]);
+    const [whitney, dolly, others] = screen.getAllByTestId('video-recording');
+    expect(whitney).toHaveTextContent('The record is 4:31 long');
+    expect(dolly).toHaveTextContent('The record is 2:57 long');
+    expect(others).not.toHaveTextContent('The record is');
+    // A heading is a heading, for somebody who moves through the page by them
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(3);
+  });
+
+  it('heads nothing when every video follows the same record', () => {
+    list({ videos: [MIXED[0], MIXED[1], MIXED[3]] });
+
+    expect(screen.queryByTestId('video-recording')).toBeNull();
+    // In the order they came
+    expect(outline()).toEqual(['w1', 'w2', 'x1']);
+  });
+
+  it('keeps a preview open when more videos put its video under a heading', async () => {
+    const { view, props } = list({ ...onPhone, videos: [MIXED[0], MIXED[3]] });
+    fireEvent.click(pictureOf(MIXED[0]));
+    await waitFor(() => expect(player()).toBeDefined());
+
+    const playing = player();
+
+    view.rerender(<VideoResults {...props} videos={MIXED} />);
+
+    expect(screen.getAllByTestId('video-recording')).toHaveLength(3);
+    // The same player, not another one started from the top
+    expect(player()).toBe(playing);
+    expect(playing?.destroyed).toBe(false);
+    expect(screen.getByTestId('video-preview')).toBeInTheDocument();
+  });
+
+  it('puts each recording’s videos together, in the order its first video comes', () => {
+    const sections = videoSections([MIXED[2], MIXED[3], MIXED[0], MIXED[1]]);
+
+    expect(sections.map((section) => [section.label, section.videos.length])).toEqual([
+      ['Dolly Parton', 1],
+      ['Whitney Houston', 2],
+      ['Other videos', 1],
+    ]);
+    expect(sections[1].duration).toBe(271);
+  });
+
+  it('is one unnamed list when there is nothing to tell apart', () => {
+    const one = videoSections([MIXED[0], MIXED[3]]);
+    expect(one).toEqual([
+      { key: 'all', label: null, duration: null, videos: [MIXED[0], MIXED[3]] },
+    ]);
+    expect(videoSections([SING_KING, PIANO])[0].label).toBeNull();
+    expect(videoSections([])).toEqual([{ key: 'all', label: null, duration: null, videos: [] }]);
+  });
+
+  it('reads whose recording a video follows from a search’s answer', () => {
+    const [named, bare, broken] = asVideoResults({
+      results: [
+        {
+          ...SING_KING,
+          recording: {
+            id: 'whitney houston|i will always love you',
+            artist: 'Whitney Houston',
+            title: 'I Will Always Love You',
+            duration: 271,
+            label: 'Whitney Houston',
+          },
+        },
+        { ...PIANO, recording: { id: 'dolly', artist: 'Dolly Parton', duration: 0 } },
+        { ...LYRICS, recording: { label: 'No id' } },
+      ],
+    });
+
+    expect(named.recording).toEqual({
+      id: 'whitney houston|i will always love you',
+      label: 'Whitney Houston',
+      duration: 271,
+    });
+    // Headed by the artist where no heading was given; no length where none is known
+    expect(bare.recording).toEqual({ id: 'dolly', label: 'Dolly Parton', duration: null });
+    expect(broken.recording).toBeNull();
   });
 });
 
@@ -521,7 +646,7 @@ describe('what a search answered', () => {
     });
 
     expect(videos).toEqual([
-      { ...SING_KING, stage: null },
+      { ...SING_KING, stage: null, recording: null },
       {
         id: 'bbbbbbbbbbb',
         title: 'Bare',
@@ -532,6 +657,7 @@ describe('what a search answered', () => {
         karaoke: true,
         notes: [],
         stage: null,
+        recording: null,
       },
     ]);
     expect(asVideoResults(null)).toEqual([]);

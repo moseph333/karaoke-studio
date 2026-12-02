@@ -27,9 +27,18 @@ const video = (id: string, title: string, over: Record<string, unknown> = {}) =>
   ...over,
 });
 
+// The search found videos of two songs: each follows the record its title names
+const ABBA = { id: 'abba|dancing queen', label: 'Dancing Queen · ABBA', duration: 232 };
+const GAGA = {
+  id: 'lady gaga and bradley cooper|shallow',
+  label: 'Shallow · Lady Gaga & Bradley Cooper',
+  duration: 216,
+};
+
 // Its uploader keeps it to youtube.com: the venue plays it from a copy
 const SING_KING = video('WHayJZ3eMcE', 'ABBA - Dancing Queen (Karaoke Version)', {
   stage: 'copy',
+  recording: ABBA,
 });
 const LONG = video(
   '0ZYQLq6F7K4',
@@ -39,11 +48,13 @@ const LONG = video(
     duration: 253,
     views: 2763887,
     notes: ['Lower key', 'Piano'],
+    recording: GAGA,
   }
 );
 const DUET = video('cqWbx8BBSbU', 'Shallow (Bradley Cooper Part Only - Karaoke)', {
   artist: 'Clark On Stage',
   notes: ['One part of a duet'],
+  recording: GAGA,
 });
 const RECORD = video('xFrGuyw1V8s', 'ABBA - Dancing Queen (Official Music Video)', {
   artist: 'ABBA',
@@ -52,6 +63,12 @@ const RECORD = video('xFrGuyw1V8s', 'ABBA - Dancing Queen (Official Music Video)
   stage: 'never',
 });
 const RESULTS = [SING_KING, LONG, DUET, RECORD];
+
+/** The list's videos; the heading of a recording is a row of the list but not one. */
+const videoRows = (page: Page, list: string) => page.getByTestId(list).locator('li[data-video]');
+/** The recordings the list heads its videos with, top to bottom. */
+const headings = (page: Page, list: string) =>
+  page.getByTestId(list).getByRole('heading', { level: 3 });
 
 /** The rows' texts that are cut off: a title or a line under it wider than its box. */
 const clipped = (page: Page, list: string): Promise<string[]> =>
@@ -98,8 +115,15 @@ test('the host screen lists what tells a song’s videos apart, and previews one
   await page.getByRole('textbox', { name: 'Song, artist or a YouTube link' }).fill('shallow');
   await page.getByRole('button', { name: 'Search' }).click();
 
-  const rows = page.getByTestId('show-video-results').getByRole('listitem');
+  const rows = videoRows(page, 'show-video-results');
   await expect(rows).toHaveCount(4);
+  // Recording by recording, the video that names none last
+  await expect(headings(page, 'show-video-results')).toHaveText([
+    'Dancing Queen · ABBA',
+    'Shallow · Lady Gaga & Bradley Cooper',
+    'Other videos',
+  ]);
+  await expect(page.getByTestId('show-video-results')).toContainText('The record is 3:36 long');
   await expect(rows.nth(1)).toContainText(LONG.title);
   await expect(rows.nth(1)).toContainText('4:13 · 2.8M views');
   await expect(rows.nth(1).getByTestId('video-notes')).toHaveText('Lower key · Piano');
@@ -161,8 +185,13 @@ test('a guest tells a song’s videos apart on a phone @phone', async ({ page, c
   await page.getByRole('textbox', { name: 'Song or artist' }).fill('shallow');
   await page.getByRole('button', { name: 'Search' }).click();
 
-  const rows = page.getByTestId('join-videos').getByRole('listitem');
+  const rows = videoRows(page, 'join-videos');
   await expect(rows).toHaveCount(4);
+  await expect(headings(page, 'join-videos')).toHaveText([
+    'Dancing Queen · ABBA',
+    'Shallow · Lady Gaga & Bradley Cooper',
+    'Other videos',
+  ]);
   await expect(rows.nth(1)).toContainText(LONG.title);
   await expect(rows.nth(2).getByTestId('video-notes')).toHaveText('One part of a duet');
   await expect(rows.nth(3)).toContainText('Not called karaoke');

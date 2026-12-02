@@ -8,18 +8,22 @@
  * "Piano", "One part of a duet"), and a warning on one that is not called karaoke at all.
  * A video that will not simply play says that too: on the host screen that a copy has to be
  * fetched first, on both that it cannot play here.
+ * Where a search finds videos of more than one recording of the song, they are listed under
+ * the artist of each, with how long that record is (`videoSections`).
  * Pressing a row's picture plays the video under the row (`VideoPreview`), one at a time.
  *
  * The button that picks a video sits under its picture, not beside its title: the list is
  * as narrow as a phone on the host screen too, and the title needs the width.
  */
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Play, X } from 'lucide-react';
+import { formatTime } from '../../utils/format';
 import {
   embedsOnYouTube,
   stageNote,
   videoFactList,
+  videoSections,
   type ShowVideoResult,
 } from '../../utils/showVideos';
 import { cn } from '../../utils/cn';
@@ -67,6 +71,16 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
   const [previewed, setPreviewed] = useState<string | null>(null);
   const listId = useId();
   const onHostScreen = screen === 'host';
+  // One list, its headings among its rows: a row then stays the same row when more videos
+  // put it under a heading, and a video playing in it plays on
+  const rows = useMemo(
+    () =>
+      videoSections(videos).flatMap((section) => [
+        ...(section.label ? [{ heading: section }] : []),
+        ...section.videos.map((video) => ({ video })),
+      ]),
+    [videos]
+  );
 
   // A new search: the video being watched may not be among its results
   const shown = videos.some((video) => video.id === previewed);
@@ -80,14 +94,38 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
         Press a picture to watch the video before you pick it.
       </p>
       <ul data-testid={testId} className="border-t border-theme-border-subtle">
-        {videos.map((video) => {
+        {rows.map((row) => {
+          if ('heading' in row) {
+            const { heading } = row;
+            return (
+              <li
+                key={`of ${heading.key}`}
+                data-testid="video-recording"
+                className="flex flex-wrap items-baseline gap-x-3 border-b border-theme-border-subtle pb-1 pt-6 first:pt-2"
+              >
+                <h3 className="ks-display text-[22px] font-black text-theme-text">
+                  {heading.label}
+                </h3>
+                {heading.duration && (
+                  <p className="text-sm tabular-nums text-theme-text-muted">
+                    The record is {formatTime(heading.duration)} long
+                  </p>
+                )}
+              </li>
+            );
+          }
+          const { video } = row;
           const open = video.id === previewed;
           const previewId = `${listId}-${video.id}`;
           const facts = videoFactList(video);
           const notes = video.notes ?? [];
           const onStage = stageNote(video.stage, onHostScreen);
           return (
-            <li key={video.id} className="border-b border-theme-border-subtle py-2">
+            <li
+              key={video.id}
+              data-video={video.id}
+              className="border-b border-theme-border-subtle py-2"
+            >
               <div className="flex items-start gap-3">
                 <div className="flex w-28 shrink-0 flex-col gap-1.5">
                   <button

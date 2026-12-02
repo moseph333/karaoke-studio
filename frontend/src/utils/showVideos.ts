@@ -8,7 +8,10 @@
  * part of a duet") and whether the title or the channel calls the video karaoke at all; a
  * search for a song still finds the record and its lyric videos, and those are listed last.
  * It also says how each video would reach the stage (`stage`), so a host knows before
- * picking one that it needs a copy first, or cannot play at all.
+ * picking one that it needs a copy first, or cannot play at all, and whose recording of the
+ * song each follows (`recording`): a search that finds videos of more than one recording
+ * ("I Will Always Love You" as Whitney Houston sang it, and as Dolly Parton did) is listed
+ * recording by recording (`videoSections`).
  */
 
 import { apiFetch } from '../api';
@@ -22,6 +25,16 @@ import { formatTime } from './format';
 export type ShowVideoStage = 'embed' | 'copied' | 'copy' | 'never';
 
 const STAGES: readonly string[] = ['embed', 'copied', 'copy', 'never'];
+
+/** The recording of the song a video follows, as the music catalogs list it. */
+export interface ShowVideoRecording {
+  id: string;
+  /** What a list heads its videos with: the artist, and the song where a search found
+   *  more than one song. */
+  label: string;
+  /** How long the record is, in seconds, when the catalogs said. */
+  duration: number | null;
+}
 
 export interface ShowVideoResult {
   id: string;
@@ -38,6 +51,25 @@ export interface ShowVideoResult {
   notes?: string[];
   /** How it would reach the stage; null or absent when YouTube did not say. */
   stage?: ShowVideoStage | null;
+  /** Whose recording it follows; null or absent when its title names none. */
+  recording?: ShowVideoRecording | null;
+}
+
+function asRecording(raw: unknown): ShowVideoRecording | null {
+  const value = raw as Record<string, unknown> | null;
+  if (!value || typeof value.id !== 'string' || !value.id) return null;
+  const label =
+    typeof value.label === 'string' && value.label
+      ? value.label
+      : typeof value.artist === 'string'
+        ? value.artist
+        : '';
+  if (!label) return null;
+  return {
+    id: value.id,
+    label,
+    duration: typeof value.duration === 'number' && value.duration > 0 ? value.duration : null,
+  };
 }
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -65,6 +97,7 @@ export function asVideoResults(raw: unknown): ShowVideoResult[] {
         typeof item.stage === 'string' && STAGES.includes(item.stage)
           ? (item.stage as ShowVideoStage)
           : null,
+      recording: asRecording(item.recording),
     });
   }
   return videos;
@@ -118,6 +151,52 @@ export function stageNote(
   if (stage === 'never') return { text: 'Cannot play here', stops: true };
   if (stage === 'copy' && onHostScreen) return { text: 'Needs a copy first', stops: false };
   return null;
+}
+
+/** The videos of one recording, under the name a list heads them with. */
+export interface VideoSection {
+  key: string;
+  /** Null for the only section of a search that needs no telling apart. */
+  label: string | null;
+  /** How long the record is, when it is known. */
+  duration: number | null;
+  videos: ShowVideoResult[];
+}
+
+export const OTHER_VIDEOS = 'Other videos';
+
+/**
+ * A search's videos as a list shows them: recording by recording when they follow more than
+ * one, each recording's videos together in the order its first video comes, the ones that
+ * name no recording last under "Other videos". A search whose videos all follow one
+ * recording, or none, is one section with no heading: there is nothing to tell apart.
+ */
+export function videoSections(videos: ShowVideoResult[]): VideoSection[] {
+  const sections = new Map<string, VideoSection>();
+  const others: ShowVideoResult[] = [];
+  for (const video of videos) {
+    const { recording } = video;
+    if (!recording) {
+      others.push(video);
+      continue;
+    }
+    const section = sections.get(recording.id);
+    if (section) section.videos.push(video);
+    else {
+      sections.set(recording.id, {
+        key: recording.id,
+        label: recording.label,
+        duration: recording.duration,
+        videos: [video],
+      });
+    }
+  }
+  if (sections.size < 2) return [{ key: 'all', label: null, duration: null, videos }];
+  const listed = [...sections.values()];
+  if (others.length > 0) {
+    listed.push({ key: 'others', label: OTHER_VIDEOS, duration: null, videos: others });
+  }
+  return listed;
 }
 
 /** Whether YouTube's own player would play the video here; null when it has not said. */
