@@ -164,6 +164,15 @@ class ShowGuestSearch(BaseModel):
     more: bool = Field(False, description="List more videos than a first search does")
 
 
+class ShowBlockCreate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    kind: Literal["artist", "song"] = Field(..., description="What the words name")
+    words: str = Field(
+        ..., max_length=200, description="The artist or the song the venue does not take"
+    )
+
+
 class ShowVideoSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120, description="The song to find karaoke videos of")

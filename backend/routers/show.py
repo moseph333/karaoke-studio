@@ -4,7 +4,9 @@ the requests for songs the host could not find (see
 ``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
 the queue the host screen saves, which screen is the host, and what guests do from their
 phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
-song that could not be found."""
+song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
+kept by the host and holds for its guests: what is on it they are not offered, and cannot
+sign up or ask for."""
 
 import logging
 import threading
@@ -22,6 +24,7 @@ from backend.project_store import (
     find_project,
 )
 from backend.schemas import (
+    ShowBlockCreate,
     ShowGuestRequest,
     ShowGuestSearch,
     ShowHostBeat,
@@ -32,7 +35,13 @@ from backend.schemas import (
     ShowVideoSearch,
     SongRequestCreate,
 )
-from backend.services import show_night, show_requests, show_search, show_videos
+from backend.services import (
+    show_blocklist,
+    show_night,
+    show_requests,
+    show_search,
+    show_videos,
+)
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
 
@@ -169,13 +178,62 @@ def remove_song_request(request_id: str):
     return {"requests": show_requests.listing()}
 
 
+ROOM = Query("main", pattern=show_night.ROOM_PATTERN, description="The show's room")
+
+# --- The venue's do-not-play list ----------------------------------------------------------
+
+NO_WORDS_TO_BLOCK_DETAIL = "Type the artist or the song."
+
+
+@router.get("/api/show/blocklist", summary="The artists and songs a venue does not take")
+def read_blocklist(room: str = ROOM):
+    """The room's do-not-play list (`blocked`), by its words: each entry has an `id`, a
+    `kind` (`artist` or `song`), the `words` as typed and when it was added (`added_at`,
+    seconds since 1970). `limit` is how many entries a list takes. Guests never read it:
+    what is on it is left out of what they are offered."""
+    return {"blocked": show_blocklist.listing(room), "limit": show_blocklist.MAX_ENTRIES}
+
+
+@router.post("/api/show/blocklist", summary="Put an artist or a song on the do-not-play list")
+def add_to_blocklist(req: ShowBlockCreate):
+    """Adds an artist or a song to the room's list. From then on a guest is not offered a
+    karaoke video or a library song that matches it, cannot sign up for one and cannot ask
+    for one; the host screen marks them and still takes them. One that is on the list
+    already is answered as it is. Answers the `entry` and the whole list (`blocked`). 422
+    for words with no letter or digit, 409 when the list is full, 507 on a full disk."""
+    try:
+        entry = show_blocklist.add(req.kind, req.words, req.room)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=NO_WORDS_TO_BLOCK_DETAIL) from e
+    except show_blocklist.ListFull as e:
+        raise HTTPException(status_code=409, detail=show_blocklist.FULL_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save the do-not-play list: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    return {"entry": entry, "blocked": show_blocklist.listing(req.room)}
+
+
+@router.delete(
+    "/api/show/blocklist/{entry_id}", summary="Take an artist or a song off the do-not-play list"
+)
+def remove_from_blocklist(entry_id: str, room: str = ROOM):
+    """Removes an entry: guests are offered what it named again. Answers the list that is
+    left (`blocked`). 404 for an entry that is not on the room's list, 507 on a full disk."""
+    try:
+        removed = show_blocklist.remove(entry_id, room)
+    except OSError as e:
+        logger.error(f"Could not save the do-not-play list: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not removed:
+        raise HTTPException(status_code=404, detail="That is not on the list.")
+    return {"blocked": show_blocklist.listing(room)}
+
+
 # --- The night: the host screen's copy of the queue, and which screen is the host ----------
 
 HOST_ELSEWHERE_DETAIL = "The show is being run from another screen."
 STALE_NIGHT_DETAIL = "The queue was changed from another screen."
 
-
-ROOM = Query("main", pattern=show_night.ROOM_PATTERN, description="The show's room")
 NO_ROOM_DETAIL = (
     "This server is running as many shows as it can. Close one that is not in use, "
     "or run this one in the main room."
@@ -334,12 +392,14 @@ def show_line(
     return show_night.line(device, room)
 
 
-@router.get("/api/show/songs", summary="The venue's own songs, for a guest", dependencies=[guest])
-def show_songs():
+@router.get("/api/show/songs", summary="The venue's own songs, for a guest")
+def show_songs(room: str = guest):
     """The finished songs of the library: `id`, `title`, `artist` and `duration` of each, by
-    title. Nothing else of a song, and nothing about who made it."""
+    title. Nothing else of a song, and nothing about who made it. A song on the venue's
+    do-not-play list, or by an artist on it, is left out."""
     import backend.main as main_mod
 
+    blocked = show_blocklist.listing(room)
     with PROJECTS_LOCK:
         songs = [
             {
@@ -351,19 +411,41 @@ def show_songs():
             for key, proj in main_mod.projects.items()
             if proj.get("status") == "ready"
         ]
+    songs = [
+        song
+        for song in songs
+        if not show_blocklist.blocked_by(blocked, song["title"], song["artist"])
+    ]
     return {"songs": sorted(songs, key=lambda song: (song["title"].casefold(), song["id"]))}
 
 
-@router.post("/api/show/search", summary="Karaoke videos for a guest", dependencies=[guest])
-def guest_search(req: ShowGuestSearch, request: Request):
+@router.post("/api/show/search", summary="Karaoke videos for a guest")
+def guest_search(req: ShowGuestSearch, request: Request, room: str = guest):
     """Karaoke videos on YouTube for the typed song, as the host screen finds them (see
     `POST /api/show/videos/search`, which answers the same `results`); `more` lists twice as
-    many. A phone and an address may each search only so often."""
+    many. Videos of what the venue does not take (its do-not-play list) are left out, and
+    `blocked` names what the search ran into, each a `kind` (`artist` or `song`) and its
+    `words`: the entries those videos, or the typed words, matched. A phone and an address
+    may each search only so often."""
     if len(show_requests.clean(req.query, 120)) < 2:
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     show_join.throttle(f"search|phone|{req.device}", SEARCHES_PER_PHONE)
     show_join.throttle(f"search|address|{get_client_ip(request)}", SEARCHES_PER_ADDRESS)
-    return _karaoke_videos(req.query, req.more)
+    found = _karaoke_videos(req.query, req.more)["results"]
+    blocked = show_blocklist.listing(room)
+    typed = show_blocklist.blocked_by(blocked, req.query)
+    met: dict[str, dict] = {typed["id"]: typed} if typed else {}
+    results = []
+    for video in found:
+        entry = show_blocklist.blocked_by(blocked, video["title"], video["artist"])
+        if entry:
+            met[entry["id"]] = entry
+        else:
+            results.append(video)
+    return {
+        "results": results,
+        "blocked": [{"kind": entry["kind"], "words": entry["words"]} for entry in met.values()],
+    }
 
 
 @router.post("/api/show/signups", summary="Sign up for a song from a phone")
@@ -371,10 +453,17 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     """Leaves a guest's name and song for the host screen to collect; the host adds it to
     the queue. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
     it stands for this phone. 403 while sign-up is closed, 409 when this phone has its share
-    of songs waiting or too many sign-ups wait for the host, 404 for a song that is gone."""
+    of songs waiting, too many sign-ups wait for the host, or the song is one the venue does
+    not take (its do-not-play list; the detail names the artist or the song), 404 for a song
+    that is gone."""
     show_join.throttle(f"signup|phone|{req.device}", SIGNUPS_PER_PHONE)
     show_join.throttle(f"signup|address|{get_client_ip(request)}", SIGNUPS_PER_ADDRESS)
     source = _guest_source(req.source)
+    refused = show_blocklist.blocked_by(
+        show_blocklist.listing(room), source["title"], source.get("artist", "")
+    )
+    if refused:
+        raise HTTPException(status_code=409, detail=show_blocklist.refusal(refused))
     try:
         signup = show_night.sign_up(req.singer, source, req.device, room)
     except ValueError as e:
@@ -434,10 +523,14 @@ def guest_request_song(req: ShowGuestRequest, request: Request, room: str = gues
     (`GET /api/show/requests`), under the night's name, for the owner to make later; nothing
     is made by itself and nothing joins the queue. Answers the `song` as it was kept and how
     many times it has been asked for (`count`). 422 without a song, 409 when the list has no
-    room left for guests, 429 past a phone's or an address's share, 507 on a full disk."""
+    room left for guests or the song is one the venue does not take (its do-not-play list),
+    429 past a phone's or an address's share, 507 on a full disk."""
     song = show_requests.clean(req.song, show_requests.SONG_MAX)
     if not song:
         raise HTTPException(status_code=422, detail=NO_SONG_DETAIL)
+    refused = show_blocklist.blocked_by(show_blocklist.listing(room), song)
+    if refused:
+        raise HTTPException(status_code=409, detail=show_blocklist.refusal(refused))
     show_join.throttle(f"request|phone|{req.device}", REQUESTS_PER_PHONE, REQUESTS_WINDOW_SEC)
     show_join.throttle(
         f"request|address|{get_client_ip(request)}", REQUESTS_PER_ADDRESS, REQUESTS_WINDOW_SEC

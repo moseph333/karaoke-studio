@@ -6,6 +6,7 @@
  * shows its whole title (the version is usually the end of it), its channel, its length and
  * how often it has been watched, what its title says about the version ("Lower key",
  * "Piano", "One part of a duet"), and a warning on one that is not called karaoke at all.
+ * The host screen adds a warning of its own to a video the venue does not take (`warning`).
  * Pressing a row's picture plays the video under the row (`VideoPreview`), one at a time.
  *
  * The button that picks a video sits under its picture, not beside its title: the list is
@@ -37,6 +38,9 @@ export interface VideoResultsProps {
   loadingMore?: boolean;
   /** Text a size up, for a phone held in one hand. */
   roomy?: boolean;
+  /** A warning of the screen's own under a video's facts, or null: on the host screen,
+   *  that the venue does not take it. */
+  warning?: (video: ShowVideoResult) => string | null;
   testId: string;
 }
 
@@ -53,6 +57,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
   onMore,
   loadingMore = false,
   roomy = false,
+  warning,
   testId,
 }) => {
   const [previewed, setPreviewed] = useState<string | null>(null);
@@ -75,6 +80,7 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
           const previewId = `${listId}-${video.id}`;
           const facts = videoFactList(video);
           const notes = video.notes ?? [];
+          const warned = warning?.(video) ?? null;
           return (
             <li key={video.id} className="border-b border-theme-border-subtle py-2">
               <div className="flex items-start gap-3">
@@ -158,6 +164,14 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                   )}
                   {video.karaoke === false && (
                     <p className="text-sm font-semibold text-theme-warning">{NOT_KARAOKE}</p>
+                  )}
+                  {warned && (
+                    <p
+                      data-testid="video-warning"
+                      className="break-words text-sm font-semibold text-theme-warning"
+                    >
+                      {warned}
+                    </p>
                   )}
                 </div>
               </div>
