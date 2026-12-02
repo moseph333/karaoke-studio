@@ -1,0 +1,322 @@
+[
+  {
+    "why": "a one-word artist is a whole name between separators",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "Queen - Bohemian Rhapsody (Karaoke Version)",
+    "artist": "Sing King",
+    "blocked": true
+  },
+  {
+    "why": "and is not a word of somebody else's song",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "ABBA - Dancing Queen (Karaoke Version)",
+    "artist": "Sing King",
+    "blocked": false
+  },
+  {
+    "why": "the song first, then the artist, then bars",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "Killer Queen - Queen | Karaoke Version | KaraFun",
+    "artist": "KaraFun Karaoke",
+    "blocked": true
+  },
+  {
+    "why": "in the style of",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "Bohemian Rhapsody in the Style of Queen karaoke video with lyrics",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "made famous by, in brackets",
+    "kind": "artist",
+    "words": "queen",
+    "title": "Bohemian Rhapsody (Made Famous by Queen) [Karaoke]",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a title with nothing between its names cannot be read for one word",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "Queen Bohemian Rhapsody Karaoke",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "version words at the end of a part are not part of the name",
+    "kind": "artist",
+    "words": "Queen",
+    "title": "Bohemian Rhapsody - Queen Karaoke HD",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a library song's artist is beside it",
+    "kind": "artist",
+    "words": "Kid Rock",
+    "title": "All Summer Long",
+    "artist": "Kid Rock",
+    "blocked": true
+  },
+  {
+    "why": "two words are found anywhere in a title",
+    "kind": "artist",
+    "words": "kid rock",
+    "title": "all summer long kid rock karaoke with lyrics",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a leading The does not count, either way round",
+    "kind": "artist",
+    "words": "Beatles",
+    "title": "The Beatles - Hey Jude (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a leading The does not count, either way round",
+    "kind": "artist",
+    "words": "The Beatles",
+    "title": "Hey Jude - Beatles | Karaoke",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "The Police is one word, so it is not found inside a song's name",
+    "kind": "artist",
+    "words": "The Police",
+    "title": "James Morrison - Call The Police (Karaoke)",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "The Police is one word",
+    "kind": "artist",
+    "words": "The Police",
+    "title": "The Police - Roxanne (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "accents do not count",
+    "kind": "artist",
+    "words": "Beyonce",
+    "title": "Beyoncé - Halo (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "dots do not count",
+    "kind": "artist",
+    "words": "REM",
+    "title": "R.E.M. - Losing My Religion (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a slash in the name and a slash in the title",
+    "kind": "artist",
+    "words": "AC/DC",
+    "title": "AC/DC - Back In Black (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a hyphen inside a name is a space",
+    "kind": "artist",
+    "words": "Jay Z",
+    "title": "JAY-Z - Empire State Of Mind (Karaoke)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a dollar sign is an s",
+    "kind": "artist",
+    "words": "Kesha",
+    "title": "Ke$ha - TiK ToK (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "one of two artists named together",
+    "kind": "artist",
+    "words": "Drake",
+    "title": "Future, Drake - Life Is Good (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a featured artist",
+    "kind": "artist",
+    "words": "Drake",
+    "title": "Rihanna ft. Drake - Work (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "an ampersand is and, and one of the two is named",
+    "kind": "artist",
+    "words": "Elton John",
+    "title": "Don't Go Breaking My Heart",
+    "artist": "Elton John & Kiki Dee",
+    "blocked": true
+  },
+  {
+    "why": "a name with and in it stays whole",
+    "kind": "artist",
+    "words": "Florence and the Machine",
+    "title": "Florence + The Machine - Dog Days Are Over (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a word shared with the name is not the name",
+    "kind": "artist",
+    "words": "Train",
+    "title": "Gladys Knight - Midnight Train To Georgia (Karaoke)",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "a video's channel counts as the artist beside it",
+    "kind": "artist",
+    "words": "Train",
+    "title": "Drops of Jupiter",
+    "artist": "Train",
+    "blocked": true
+  },
+  {
+    "why": "a song is found anywhere in a title",
+    "kind": "song",
+    "words": "Wagon Wheel",
+    "title": "Darius Rucker - Wagon Wheel (Karaoke Version)",
+    "artist": "Sing King",
+    "blocked": true
+  },
+  {
+    "why": "a song is found anywhere in a title",
+    "kind": "song",
+    "words": "wagon wheel",
+    "title": "WAGON WHEEL KARAOKE old crow medicine show",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "but as whole words, in a row",
+    "kind": "song",
+    "words": "Wagon Wheel",
+    "title": "Wagon Wheels - Sons of the Pioneers (Karaoke)",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "apostrophes do not count",
+    "kind": "song",
+    "words": "Dont Stop Believin",
+    "title": "Journey - Don't Stop Believin' (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a one-word song is a whole name",
+    "kind": "song",
+    "words": "Hello",
+    "title": "Adele - Hello (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "and is not the start of a longer one",
+    "kind": "song",
+    "words": "Hello",
+    "title": "The Beatles - Hello, Goodbye (Karaoke Version)",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "a song is not looked for in the artist",
+    "kind": "song",
+    "words": "Heart",
+    "title": "Alone",
+    "artist": "Heart",
+    "blocked": false
+  },
+  {
+    "why": "a song whose name is a version word",
+    "kind": "song",
+    "words": "Video",
+    "title": "India.Arie - Video (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a version word that is not the song",
+    "kind": "song",
+    "words": "Video",
+    "title": "Queen - Bohemian Rhapsody (Official Video)",
+    "artist": "",
+    "blocked": false
+  },
+  {
+    "why": "a song with by in its name",
+    "kind": "song",
+    "words": "Stand By Me",
+    "title": "Ben E. King - Stand By Me (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a song called The something",
+    "kind": "song",
+    "words": "The Joker",
+    "title": "Steve Miller Band - The Joker (Karaoke Version)",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "a library song's own title",
+    "kind": "song",
+    "words": "Sweet Caroline",
+    "title": "Sweet Caroline",
+    "artist": "Neil Diamond",
+    "blocked": true
+  },
+  {
+    "why": "full-width brackets and a dash without spaces",
+    "kind": "song",
+    "words": "Lemon",
+    "title": "【カラオケ】Lemon／米津玄師",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "names in another script",
+    "kind": "artist",
+    "words": "米津玄師",
+    "title": "【カラオケ】Lemon／米津玄師",
+    "artist": "",
+    "blocked": true
+  },
+  {
+    "why": "words with no letter or digit match nothing",
+    "kind": "artist",
+    "words": "!!!",
+    "title": "!!! - Must Be The Moon (Karaoke)",
+    "artist": "!!!",
+    "blocked": false
+  },
+  {
+    "why": "an empty title matches nothing",
+    "kind": "song",
+    "words": "Hello",
+    "title": "",
+    "artist": "",
+    "blocked": false
+  }
+]

@@ -9,7 +9,9 @@
  * been on. The queue, that choice and the night's name are kept in this browser, so a reload
  * does not lose them, and saved to the server (`useShowSync`), so another computer finds
  * the night. A song that cannot be found is asked for instead: requests are kept on the
- * server, for the owner to make.
+ * server, for the owner to make. The artists and songs the venue does not take are a list
+ * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
+ * screen marks them wherever a song is picked or waits.
  *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
@@ -28,6 +30,7 @@ import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useS
 import { ArrowLeft, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
+import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowSync } from '../../hooks/useShowSync';
 import type { NightStart } from '../../hooks/useShowNight';
@@ -57,6 +60,7 @@ import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
 import type { ShowSignup } from '../../utils/showNight';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
+import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
@@ -318,6 +322,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     [ask, title, toast]
   );
 
+  // What the venue does not take: the server holds guests to it, this screen marks it
+  const blocklist = useShowBlocklist(room, session);
+  const { blocked } = blocklist;
+
   // Space plays and pauses the song on stage
   const { toggle } = player;
   const onStage = Boolean(current);
@@ -426,12 +434,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onSkip={skipSong}
           />
           {!signup.auto && (
-            <ShowSignUps signups={sync.inbox} onAdd={addSignup} onTurnAway={turnAway} />
+            <ShowSignUps
+              signups={sync.inbox}
+              onAdd={addSignup}
+              onTurnAway={turnAway}
+              blocked={blocked}
+            />
           )}
           <ShowQueueList
             waiting={waiting}
             finished={finished}
             videos={videos}
+            blocked={blocked}
             busy={onStage}
             onStart={player.start}
             onMove={(id, by) => dispatch({ type: 'move', id, by })}
@@ -450,7 +464,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">
-          <ShowAddSinger onAdd={addSinger} onRequest={requestSong} />
+          <ShowAddSinger onAdd={addSinger} onRequest={requestSong} blocked={blocked} />
           {sync.enabled && (
             <ShowSignUpPanel
               signup={signup}
@@ -460,6 +474,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             />
           )}
           <ShowRequests requests={requests} />
+          <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
         </div>
       </main>
 

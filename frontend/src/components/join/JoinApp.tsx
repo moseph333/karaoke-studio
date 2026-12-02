@@ -9,7 +9,8 @@
  * to the host, who adds it to the line (where the venue uses tickets, when the singer hands
  * theirs over); the page then shows the line and this phone's place in it, and keeps it up
  * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
- * search finds can be asked for, for another night (`JoinAskForSong`).
+ * search finds can be asked for, for another night (`JoinAskForSong`). What the venue does
+ * not take (its do-not-play list) is not offered: a search that ran into it says so.
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -38,6 +39,7 @@ import {
   type GuestVideo,
   type ShowLine,
 } from '../../utils/showJoin';
+import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
 import type { ShowSource } from '../../utils/showQueue';
 
 /** How often the line is read again while the page is looked at. */
@@ -69,6 +71,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
   const [videos, setVideos] = useState<GuestVideo[] | null>(null);
+  // What of the venue's do-not-play list the search ran into: videos of it are left out
+  const [notTaken, setNotTaken] = useState<BlockedNote[]>([]);
   // The words the videos shown were found with: what "Ask for it" asks for
   const [searched, setSearched] = useState('');
   // Whether more videos of those words can still be asked for
@@ -147,9 +151,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setProblem(null);
     try {
       const found = await searchVideos(code, device, typed);
-      setVideos(found);
+      setVideos(found.videos);
+      setNotTaken(found.blocked);
       setSearched(typed);
-      setCanMore(found.length > 0);
+      setCanMore(found.videos.length > 0);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
     } finally {
@@ -163,7 +168,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setGettingMore(true);
     setProblem(null);
     try {
-      setVideos(await searchVideos(code, device, searched, true));
+      const found = await searchVideos(code, device, searched, true);
+      setVideos(found.videos);
+      setNotTaken(found.blocked);
       setCanMore(false);
     } catch (err) {
       // The videos already listed stay
@@ -197,6 +204,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       setTookBack(null);
       setPicked(null);
       setVideos(null);
+      setNotTaken([]);
       setWords('');
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
@@ -229,6 +237,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       !typedSongs ||
       song.title.toLowerCase().includes(typedSongs) ||
       song.artist.toLowerCase().includes(typedSongs)
+  );
+  const notTakenLine = notTaken.length > 0 && (
+    <p role="status" data-testid="join-not-taken" className="pb-2 text-base text-theme-text">
+      {notTaken.map(notTakenNote).join(' ')}{' '}
+      <span className="text-theme-text-muted">
+        {videos && videos.length > 0 ? 'These are other songs.' : 'Pick another song.'}
+      </span>
+    </p>
   );
 
   return (
@@ -370,6 +386,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                           <p className="text-sm text-theme-text-muted">
                             Search for the song and pick a karaoke video of it.
                           </p>
+                        ) : videos.length === 0 && notTaken.length > 0 ? (
+                          notTakenLine
                         ) : videos.length === 0 ? (
                           <>
                             <p className="text-sm text-theme-text-muted">
@@ -384,6 +402,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                           </>
                         ) : (
                           <>
+                            {notTakenLine}
                             <VideoResults
                               testId="join-videos"
                               videos={videos}

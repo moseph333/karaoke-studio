@@ -1,0 +1,29 @@
+{
+  "limits": { "entries": 200, "words": 80 },
+  "removed": "'’‘ʼ`´.",
+  "spoken": { "$": "s", "&": " and ", "+": " and " },
+  "separators": "()[]{}【】「」〔〕（）|｜•·\"“”«»:;/\\~*–—−",
+  "cut_at": [["style", "of"], ["feat"], ["ft"], ["featuring"], ["by"]],
+  "between_artists": ["and", "x", "vs", "with"],
+  "version_words": [
+    "karaoke",
+    "videoke",
+    "ktv",
+    "instrumental",
+    "version",
+    "ver",
+    "lyrics",
+    "lyric",
+    "hd",
+    "hq",
+    "official",
+    "video",
+    "audio",
+    "with",
+    "on",
+    "screen",
+    "cover",
+    "backing",
+    "track"
+  ]
+}

@@ -8,11 +8,15 @@
  * ticket where the venue uses them. A guest takes a song of their own back (`takeBack`): one
  * that is in the queue leaves it when the host screen has taken it off, and is `leaving`
  * until then. A song nobody could find is asked for (`askForSong`), for another night.
+ * What the venue does not take (its do-not-play list, `utils/showBlocklist`) a guest is
+ * never offered: a search says what it ran into (`GuestSearch.blocked`), and a sign-up or
+ * a request for one is refused in words.
  */
 
 import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
+import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
 
 export {
@@ -94,6 +98,13 @@ export interface ShowLine {
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
 export type GuestVideo = ShowVideoResult;
+
+/** What a guest's search found, and what of the venue's do-not-play list it ran into:
+ *  videos of those are left out. */
+export interface GuestSearch {
+  videos: GuestVideo[];
+  blocked: BlockedNote[];
+}
 
 export interface GuestSong {
   id: string;
@@ -188,12 +199,12 @@ export async function searchVideos(
   device: string,
   query: string,
   more = false
-): Promise<GuestVideo[]> {
+): Promise<GuestSearch> {
   const data = await ask<unknown>(code, '/api/show/search', {
     method: 'POST',
     body: JSON.stringify({ query, device, more }),
   });
-  return asVideoResults(data);
+  return { videos: asVideoResults(data), blocked: parseBlockedNotes(data) };
 }
 
 export async function readSongs(code: string): Promise<GuestSong[]> {
