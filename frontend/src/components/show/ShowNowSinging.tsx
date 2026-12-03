@@ -1,6 +1,7 @@
 /**
  * A show's "Now singing": who is on stage, the controls for their song, and what stands in
- * the way when it is not playing. With nobody on, it calls the next singer in the queue.
+ * the way when it is not playing. With nobody on, it calls the next singer in the queue;
+ * one whose song the roulette drew is called by spinning the wheel (`ShowRouletteCall`).
  * A library song's stage is shown here as well (it is the one the stage window follows). A
  * video plays on the stage window, and here once more without sound, following that one
  * (`ShowStageMonitor`); the host likes or dislikes it here, while it is being sung to
@@ -14,11 +15,13 @@ import { PlaybackClockContext, usePlaybackValue } from '../../hooks/usePlaybackC
 import { useProjectStageInputs } from '../../hooks/useProjectStageInputs';
 import { StageLeaderIdContext } from '../../hooks/useStageLeader';
 import type { ShowTrouble, UseShowPlayer } from '../../hooks/useShowPlayer';
+import type { UseShowRoulette } from '../../hooks/useShowRoulette';
 import type { UseVisualThemeReturn } from '../../hooks/useVisualTheme';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import type { ShowEntry } from '../../utils/showQueue';
 import { Button, ProgressBar, Slider } from '../ui';
+import { ShowRouletteCall } from './ShowRouletteCall';
 import { ShowStageMonitor } from './ShowStageMonitor';
 import { ShowVideoVerdict } from './ShowVideoVerdict';
 
@@ -32,6 +35,9 @@ export interface ShowNowSingingProps {
    *  player's own otherwise. */
   onFinish?: () => void;
   onSkip?: () => void;
+  /** The roulette's wheel: with it, a singer whose song the wheel drew is called by
+   *  spinning it (`ShowRouletteCall`). */
+  roulette?: UseShowRoulette;
 }
 
 const label = 'text-sm font-semibold uppercase tracking-wide';
@@ -183,12 +189,18 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   onOpenStage,
   onFinish = player.finish,
   onSkip = player.skip,
+  roulette,
 }) => {
   const { current, project, trouble } = player;
 
   if (!current) {
     // The singer called was on when the song was cut off: it can go on from there
     const place = next ? player.resumeFor(next) : null;
+    if (next?.roulette && roulette && place === null) {
+      return (
+        <ShowRouletteCall next={next} roulette={roulette} onStart={() => player.start(next)} />
+      );
+    }
     return (
       <section aria-labelledby="show-now-heading" className="flex flex-col gap-3">
         <h2 id="show-now-heading" className={`${label} text-theme-text-muted`}>

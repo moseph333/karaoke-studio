@@ -86,6 +86,8 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 
 MAIN_ROOM = "main"
+# What a guest is told in place of a roulette's song until the wheel has been spun
+ROULETTE_NAME = "Karaoke roulette"
 ROOM_PATTERN = r"^[a-z0-9-]{1,32}$"
 MAX_ROOMS = 200
 
@@ -573,12 +575,28 @@ def take_back(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
         _commit(room, night)
 
 
+def song_told(entry: dict[str, Any]) -> str:
+    """The song of a queue entry as a guest is told it. A song the roulette drew
+    (``services/show_roulette``) is not told before the host has spun the wheel for the
+    room: until then it is "Karaoke roulette". Once spun it is the song's own name, not the
+    title of the video it is sung to."""
+    roulette = entry.get("roulette")
+    if isinstance(roulette, dict):
+        if roulette.get("shown") is not True:
+            return ROULETTE_NAME
+        song = roulette.get("song")
+        if isinstance(song, dict) and isinstance(song.get("title"), str) and song["title"]:
+            return song["title"]
+    return entry["source"]["title"]
+
+
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     """The night as a guest sees it: its name, who is on, who is waiting in order (names and
     songs, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
-    the host screen has taken it off the queue."""
+    the host screen has taken it off the queue. A roulette's song is told as ``song_told``
+    tells it."""
     with _lock:
         night = _night(room)
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
@@ -591,14 +609,12 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "held": not night["signup"]["auto"],
             "host_on": _host(room) is not None,
             "now": (
-                {"singer": on_stage["singer"], "title": on_stage["source"]["title"]}
-                if on_stage
-                else None
+                {"singer": on_stage["singer"], "title": song_told(on_stage)} if on_stage else None
             ),
             "waiting": [
                 {
                     "singer": e["singer"],
-                    "title": e["source"]["title"],
+                    "title": song_told(e),
                     "yours": e["id"] in theirs,
                     # Only the phone's own: an id is what a song is taken back by
                     **({"id": e["id"], "leaving": e["id"] in cancels} if e["id"] in theirs else {}),

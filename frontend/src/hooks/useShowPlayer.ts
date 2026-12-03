@@ -12,6 +12,8 @@
  *
  * Between singers the stage window shows a card: the next singer in line, or the night's
  * name when nobody is waiting. A song that ends is marked done and the card comes back.
+ * While the roulette's wheel is spun for the next singer, the stage shows that instead
+ * (`interlude`).
  *
  * Where the song on stage is gets written down as it goes (`utils/showResume`), so a song
  * that was cut off (the host's page reloaded, a wrong button undone, a sign-in that ended)
@@ -85,6 +87,9 @@ export interface UseShowPlayerOptions {
   title: string;
   videos: Record<string, ShowVideoInfo>;
   fetchCopy: (videoId: string) => void;
+  /** What the stage shows in place of its card while nobody is on: the roulette's wheel
+   *  (`useShowRoulette`). */
+  interlude?: StageScene | null;
 }
 
 export interface UseShowPlayer {
@@ -146,6 +151,7 @@ export function useShowPlayer({
   videos,
   fetchCopy,
   join = null,
+  interlude = null,
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -409,6 +415,7 @@ export function useShowPlayer({
     // shows it
     const signUp = join ? { join } : {};
     if (!current) {
+      if (interlude) return interlude;
       return waiting.length > 0
         ? {
             kind: 'upnext',
@@ -437,7 +444,7 @@ export function useShowPlayer({
       return { kind: 'file', url: copyUrl, play: videoOnStage.play, ...from };
     }
     return called;
-  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join]);
+  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join, interlude]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;

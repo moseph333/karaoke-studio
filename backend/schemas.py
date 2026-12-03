@@ -2,12 +2,13 @@
 
 import math
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_serializer,
     model_validator,
@@ -82,12 +83,47 @@ class ShowSongSource(BaseModel):
         return source
 
 
+# The songs a roulette's wheel passes before it stops, and the longest key of a drawn song
+SHOW_ROULETTE_REEL_MAX = 12
+SHOW_ROULETTE_KEY_MAX = 700
+
+
+class ShowRouletteSong(BaseModel):
+    """A song as a roulette's wheel names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    title: str = Field(..., min_length=1, max_length=TEXT_LIMITS["title"])
+    artist: str = Field(default="", max_length=TEXT_LIMITS["artist"])
+
+
+class ShowRoulette(BaseModel):
+    """That an entry's song was drawn by the roulette (`services/show_roulette`): whether the
+    wheel has been spun for the room (`shown`; until then nobody is told the song), the song
+    as the wheel names it, and the songs it passes before it stops."""
+
+    model_config = ConfigDict(extra="ignore")
+    shown: bool = False
+    key: str = Field(default="", max_length=SHOW_ROULETTE_KEY_MAX)
+    song: ShowRouletteSong
+    reel: list[ShowRouletteSong] = Field(default_factory=list, max_length=SHOW_ROULETTE_REEL_MAX)
+
+
 class ShowQueueEntry(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(..., min_length=1, max_length=64)
     singer: str = Field(..., min_length=1, max_length=TEXT_LIMITS["singer"])
     source: ShowSongSource
     status: Literal["waiting", "playing", "done", "skipped"]
+    roulette: ShowRoulette | None = None
+
+    @field_validator("roulette", mode="wrap")
+    @classmethod
+    def _a_roulette_or_none(cls, value: Any, handler: Any) -> Any:
+        """Something that is not a roulette is left out: a night's save never fails over it."""
+        try:
+            return handler(value)
+        except ValueError:
+            return None
 
     def stored(self) -> dict:
         return {
@@ -95,6 +131,7 @@ class ShowQueueEntry(BaseModel):
             "singer": self.singer,
             "source": self.source.stored(),
             "status": self.status,
+            **({"roulette": self.roulette.model_dump()} if self.roulette else {}),
         }
 
 
@@ -177,6 +214,16 @@ class ShowVideoSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120, description="The song to find karaoke videos of")
     more: bool = Field(False, description="List more videos than a first search does")
+
+
+class ShowRouletteDraw(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    exclude: list[Annotated[str, StringConstraints(max_length=SHOW_ROULETTE_KEY_MAX)]] = Field(
+        default_factory=list,
+        max_length=SHOW_QUEUE_MAX * 2,
+        description="The keys of what tonight's queue already holds, which are not drawn",
+    )
 
 
 class ShowVideoMark(BaseModel):

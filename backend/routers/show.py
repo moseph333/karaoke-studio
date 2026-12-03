@@ -1,10 +1,10 @@
 """Show API router: the YouTube karaoke videos a host screen queues for the stage window
 (see ``services/show_videos``) and the search that finds them (``services/show_search``),
-the requests for songs the host could not find (see
-``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
-the queue the host screen saves, which screen is the host, and what guests do from their
-phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
-song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
+the roulette's draw (``services/show_roulette``), the requests for songs the host could not
+find (see ``services/show_requests``), and the night itself (see ``services/show_night``):
+the copy of the queue the host screen saves, which screen is the host, and what guests do
+from their phones with the venue's code (see ``show_join``): sign up, take a sign-up back,
+and ask for a song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
 kept by the host and holds for its guests: what is on it they are not offered, and cannot
 sign up or ask for."""
 
@@ -29,6 +29,7 @@ from backend.schemas import (
     ShowGuestSearch,
     ShowHostBeat,
     ShowNightSave,
+    ShowRouletteDraw,
     ShowSignUp,
     ShowSignupsTaken,
     ShowSongSource,
@@ -40,6 +41,7 @@ from backend.services import (
     show_blocklist,
     show_night,
     show_requests,
+    show_roulette,
     show_search,
     show_video_memory,
     show_videos,
@@ -88,6 +90,32 @@ def search_show_videos(req: ShowVideoSearch):
     recordings over twenty minutes are left out. `more` lists twice as many. 502 when
     YouTube could not be searched."""
     return _karaoke_videos(req.query, req.more)
+
+
+NOTHING_TO_DRAW_DETAIL = (
+    "The wheel has no song left: every one is in the queue already or on the do-not-play list."
+)
+NO_SONG_DRAWN_DETAIL = "The wheel found no song this time. Try again in a moment."
+
+
+@router.post("/api/show/roulette", summary="Draw a song for a singer who lets the wheel pick")
+def draw_roulette_song(req: ShowRouletteDraw):
+    """Karaoke roulette: draws a song for a singer of the room's night, for the host screen
+    to queue without telling anybody which (see `services/show_roulette`). The wheel holds
+    the studio's list of songs everybody knows, each sung to a karaoke video found on
+    YouTube, and the library's finished songs, with even odds between the two; never a song
+    or an artist on the room's do-not-play list, and never one of `exclude`, the keys of
+    what tonight's queue already holds. Answers the song's `key`, the `song` as the wheel
+    names it (`title`, `artist`), the queue `source` that sings it and the `reel`, a few
+    songs the wheel passes before it stops. It changes nothing on the server. 409 when no
+    song is left to draw; 502 when no karaoke video was found for the songs tried and the
+    library has none to draw instead."""
+    try:
+        return show_roulette.draw(req.room, frozenset(req.exclude))
+    except show_roulette.NothingToDraw as e:
+        raise HTTPException(status_code=409, detail=NOTHING_TO_DRAW_DETAIL) from e
+    except show_roulette.SearchAway as e:
+        raise HTTPException(status_code=502, detail=NO_SONG_DRAWN_DETAIL) from e
 
 
 @router.put("/api/show/videos/{video_id}/mark", summary="Like or dislike a karaoke video")

@@ -18,10 +18,15 @@
  * listed with those who have been on) and `recall` puts them back where they stood; ending
  * or skipping the song on stage is undone by `recall` with `head`, which calls that singer
  * next. So an undo changes one entry and leaves alone whatever happened since.
+ *
+ * A singer may let the wheel pick (`utils/showRoulette`): their entry carries the song the
+ * server drew and a `roulette` that says so. Until the wheel is spun for the room (`reveal`),
+ * or the song is started, nobody is told which song it is.
  */
 
 import type { StageBilling } from './stageLink';
 import { roomKey } from './showRoom';
+import { ROULETTE_NAME, asRoulette, type ShowRoulette } from './showRoulette';
 
 export const SHOW_QUEUE_STORAGE_KEY = 'karaoke_show_queue_v1';
 export const SHOW_TITLE_STORAGE_KEY = 'karaoke_show_title_v1';
@@ -60,13 +65,27 @@ export interface ShowEntry {
   singer: string;
   source: ShowSource;
   status: ShowEntryStatus;
+  /** The wheel drew this song (`utils/showRoulette`), and whether it has been told yet. */
+  roulette?: ShowRoulette;
 }
 
 export type ShowQueue = ShowEntry[];
 
 export type ShowAction =
   /** `turns` puts the song where taking turns has it (`turnPlace`), not at the end. */
-  | { type: 'add'; id: string; singer: string; source: ShowSource; turns?: boolean }
+  | {
+      type: 'add';
+      id: string;
+      singer: string;
+      source: ShowSource;
+      turns?: boolean;
+      /** The wheel drew the song: it joins the line untold. */
+      roulette?: ShowRoulette;
+    }
+  /** The wheel was spun for a waiting entry: its song is told from now on. */
+  | { type: 'reveal'; id: string }
+  /** The wheel drew another song for a waiting entry whose song it had drawn. */
+  | { type: 'redraw'; id: string; source: ShowSource; roulette: ShowRoulette }
   | { type: 'remove'; id: string }
   /** Takes a waiting entry off the line without losing it: it is listed as passed over. */
   | { type: 'set-aside'; id: string }
@@ -143,6 +162,12 @@ function joined(queue: ShowQueue, entry: ShowEntry, at: number): ShowQueue {
   return [...queue.slice(0, index), entry, ...queue.slice(index)];
 }
 
+/** An entry whose song is told: one the wheel drew is no longer its secret. */
+const told = (entry: ShowEntry): ShowEntry =>
+  entry.roulette && !entry.roulette.shown
+    ? { ...entry, roulette: { ...entry.roulette, shown: true } }
+    : entry;
+
 const setStatus = (queue: ShowQueue, id: string, status: ShowEntryStatus): ShowQueue =>
   queue.map((entry) => (entry.id === id ? { ...entry, status } : entry));
 
@@ -162,9 +187,23 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
     case 'add': {
       const singer = cleanSinger(action.singer);
       if (!singer || queue.some((e) => e.id === action.id)) return queue;
-      const entry: ShowEntry = { id: action.id, singer, source: action.source, status: 'waiting' };
+      const entry: ShowEntry = {
+        id: action.id,
+        singer,
+        source: action.source,
+        status: 'waiting',
+        ...(action.roulette ? { roulette: action.roulette } : {}),
+      };
       return joined(queue, entry, joinPlace(queue, singer, action.turns === true));
     }
+    case 'reveal':
+      return queue.map((entry) => (entry.id === action.id ? told(entry) : entry));
+    case 'redraw':
+      return queue.map((entry) =>
+        entry.id === action.id && entry.status === 'waiting' && entry.roulette
+          ? { ...entry, source: action.source, roulette: action.roulette }
+          : entry
+      );
     case 'remove':
       return queue.filter((e) => e.id !== action.id);
     case 'set-aside': {
@@ -196,7 +235,8 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
     case 'start': {
       if (!queue.some((e) => e.id === action.id)) return queue;
       return queue.map((entry) => {
-        if (entry.id === action.id) return { ...entry, status: 'playing' };
+        // A song that is on is no secret, whether or not the wheel was spun for it
+        if (entry.id === action.id) return { ...told(entry), status: 'playing' };
         return entry.status === 'playing' ? { ...entry, status: 'done' } : entry;
       });
     }
@@ -235,8 +275,18 @@ export function finishedEntries(queue: ShowQueue): ShowEntry[] {
   return queue.filter((e) => e.status === 'done' || e.status === 'skipped').reverse();
 }
 
-/** How the stage's cards name an entry. A video's "artist" is its uploader, so it is left out. */
+/**
+ * How the stage's cards name an entry. A video's "artist" is its uploader, so it is left out.
+ * A song the wheel drew is "Karaoke roulette" until the wheel has been spun, and after that
+ * the song by its own name, not by the title of the video it is sung to.
+ */
 export function billingOf(entry: ShowEntry): StageBilling {
+  const { roulette } = entry;
+  if (roulette && !roulette.shown) return { singer: entry.singer, title: ROULETTE_NAME };
+  if (roulette) {
+    const { title, artist } = roulette.song;
+    return { singer: entry.singer, title, ...(artist ? { artist } : {}) };
+  }
   const artist = entry.source.kind === 'library' ? entry.source.artist : undefined;
   return { singer: entry.singer, title: entry.source.title, ...(artist ? { artist } : {}) };
 }
@@ -265,9 +315,17 @@ function isEntry(value: unknown): value is ShowEntry {
   );
 }
 
+/** An entry with its roulette read (`asRoulette`): one that is not a roulette is left off. */
+function withRoulette(entry: ShowEntry): ShowEntry {
+  if (!('roulette' in entry)) return entry;
+  const { roulette: stored, ...rest } = entry;
+  const roulette = asRoulette(stored);
+  return roulette ? { ...rest, roulette } : rest;
+}
+
 /** The entries among whatever was stored or sent: anything else is dropped. */
 export function validShowQueue(saved: unknown): ShowQueue {
-  return Array.isArray(saved) ? saved.filter(isEntry) : [];
+  return Array.isArray(saved) ? saved.filter(isEntry).map(withRoulette) : [];
 }
 
 /**

@@ -8,8 +8,9 @@
  * unless the host turns that off: a singer's next song waits behind everybody who has not
  * been on. The queue, that choice and the night's name are kept in this browser, so a reload
  * does not lose them, and saved to the server (`useShowSync`), so another computer finds
- * the night. A song that cannot be found is asked for instead: requests are kept on the
- * server, for the owner to make. The artists and songs the venue does not take are a list
+ * the night. A singer can also let the wheel pick (karaoke roulette, `useShowRoulette`):
+ * nobody is told that song until the host spins the wheel for the room. A song that cannot
+ * be found is asked for instead: requests are kept on the server, for the owner to make. The artists and songs the venue does not take are a list
  * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
  * screen marks them wherever a song is picked or waits.
  *
@@ -32,6 +33,7 @@ import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
+import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useShowSync } from '../../hooks/useShowSync';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
@@ -57,6 +59,7 @@ import {
 } from '../../utils/showQueue';
 import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
+import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
 import type { ShowSignup } from '../../utils/showNight';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
@@ -159,7 +162,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The address guests sign up at goes on the TV's cards while the host shows it there.
   // It is known before the player is, and the player's state is what the sync reports
   const [stageJoin, setStageJoin] = useState<string | null>(null);
-  const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy, join: stageJoin });
+  // The roulette's wheel takes the stage's card while it is spun for the next singer
+  const roulette = useShowRoulette({ queue, dispatch, title });
+  const taken = useMemo(() => rouletteTaken(queue), [queue]);
+  const player = useShowPlayer({
+    queue,
+    dispatch,
+    title,
+    videos,
+    fetchCopy,
+    join: stageJoin,
+    interlude: roulette.scene,
+  });
   const { stage, current, project, audio, audioEvents } = player;
   useScreenWakeLock(player.isPlaying);
   // A singer took their song back from their phone: they are set aside like one the host
@@ -215,10 +229,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
 
   // A song that did not join the end of the line says where it went
   const addSinger = useCallback(
-    (singer: string, source: ShowSource) => {
+    (singer: string, source: ShowSource, drawn?: ShowRoulette) => {
       const place = joinPlace(queue, singer, turns);
       const ahead = waiting[place - 1];
-      dispatch({ type: 'add', id: newEntryId(), singer, source, turns });
+      dispatch({
+        type: 'add',
+        id: newEntryId(),
+        singer,
+        source,
+        turns,
+        ...(drawn ? { roulette: drawn } : {}),
+      });
       if (place === waiting.length) toast.success(`${singer} is in the queue`);
       else if (ahead) toast.success(`${singer} is in the queue, after ${ahead.singer}`);
       else toast.success(`${singer} is in the queue, next to sing`);
@@ -432,6 +453,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onOpenStage={openStage}
             onFinish={endSong}
             onSkip={skipSong}
+            roulette={roulette}
           />
           {!signup.auto && (
             <ShowSignUps
@@ -464,7 +486,12 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">
-          <ShowAddSinger onAdd={addSinger} onRequest={requestSong} blocked={blocked} />
+          <ShowAddSinger
+            onAdd={addSinger}
+            onRequest={requestSong}
+            blocked={blocked}
+            taken={taken}
+          />
           {sync.enabled && (
             <ShowSignUpPanel
               signup={signup}

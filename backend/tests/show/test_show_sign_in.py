@@ -333,6 +333,8 @@ def test_without_a_studio_passphrase_there_is_nothing_to_sign_in_to(monkeypatch)
         ("PUT", f"/api/show/videos/{VIDEO_ID}/mark", True),
         ("DELETE", f"/api/show/videos/{VIDEO_ID}/mark", False),
         ("GET", f"/api/show/videos/{VIDEO_ID}/file", True),
+        ("POST", "/api/show/roulette", True),
+        ("GET", "/api/show/roulette", False),
         ("POST", "/api/projects", False),
         ("DELETE", "/api/project/abc", False),
         ("GET", "/api/project/abc/chords", False),
