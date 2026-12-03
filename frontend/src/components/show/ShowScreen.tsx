@@ -11,7 +11,9 @@
  * the night. A song that cannot be found is asked for instead: requests are kept on the
  * server, for the owner to make. The artists and songs the venue does not take are a list
  * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
- * screen marks them wherever a song is picked or waits.
+ * screen marks them wherever a song is picked or waits. What was sung outlasts the queue:
+ * the server writes each song down as it ends, and the screen reads it back as the room's
+ * past nights (`ShowPastNights`) and, in Add a singer, as the songs a regular sang before.
  *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
@@ -31,6 +33,7 @@ import { ArrowLeft, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
+import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowSync } from '../../hooks/useShowSync';
 import type { NightStart } from '../../hooks/useShowNight';
@@ -62,6 +65,7 @@ import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
+import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
@@ -326,6 +330,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const blocklist = useShowBlocklist(room, session);
   const { blocked } = blocklist;
 
+  // What the room's shows have sung, read again a moment after each song ends
+  const sung = useMemo(() => queue.filter((entry) => entry.status === 'done').length, [queue]);
+  const history = useShowHistory(room, session, sung);
+
   // Space plays and pauses the song on stage
   const { toggle } = player;
   const onStage = Boolean(current);
@@ -464,7 +472,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">
-          <ShowAddSinger onAdd={addSinger} onRequest={requestSong} blocked={blocked} />
+          <ShowAddSinger
+            onAdd={addSinger}
+            onRequest={requestSong}
+            blocked={blocked}
+            singers={history.singers}
+            sungBefore={history.sungBefore}
+          />
           {sync.enabled && (
             <ShowSignUpPanel
               signup={signup}
@@ -475,6 +489,12 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           )}
           <ShowRequests requests={requests} />
           <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
+          <ShowPastNights
+            nights={history.nights}
+            readNight={history.readNight}
+            // A venue's show sign-in reads the history and removes nothing from it
+            onRemove={canLeave ? history.remove : undefined}
+          />
         </div>
       </main>
 

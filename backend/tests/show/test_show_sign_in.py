@@ -344,6 +344,12 @@ def test_without_a_studio_passphrase_there_is_nothing_to_sign_in_to(monkeypatch)
         ("DELETE", "/api/show/requests/abc", False),
         ("POST", "/api/show/requests/abc", False),
         ("PUT", "/api/admin/settings", False),
+        ("GET", "/api/show/history", True),
+        ("GET", "/api/show/history/singer", True),
+        ("GET", "/api/show/history/nights/0a1b2c3d4e5f", True),
+        ("DELETE", "/api/show/history/nights/0a1b2c3d4e5f", False),
+        ("DELETE", "/api/show/history", False),
+        ("GET", "/api/show/history/nights/../../x", False),
     ],
 )
 def test_what_a_show_token_may_ask_for(method, path, allowed):

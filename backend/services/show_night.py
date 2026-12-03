@@ -31,6 +31,8 @@ and a way in for people who are not the host:
   it off again.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
+- **What was sung.** A save that says a song was sung has it written down for good
+  (``services/show_history``): the queue is emptied for the next night, the history is not.
 
 A server can run more than one show: each is a **room** with a night of its own (its queue,
 its host, its sign-up code). A venue's host screen is in the room ``main``; a second show,
@@ -56,7 +58,7 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
-from backend.services import show_video_memory
+from backend.services import show_history, show_video_memory
 from backend.services.show_requests import clean
 
 logger = logging.getLogger("karaoke_backend")
@@ -409,6 +411,10 @@ def save(
         night["turns"] = bool(turns)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
         sung = _newly_sung(current["queue"], night["queue"])
+        # A room nobody has saved is being given a browser's own queue, old songs and all:
+        # only a night the server has followed says what was sung while it was away
+        found = _found_sung(current["queue"], night["queue"]) if current["rev"] > 0 else []
+        undone = _sung_undone(current["queue"], night["queue"])
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
@@ -425,26 +431,48 @@ def save(
         _commit(room, night)
         _touch(room, host_id)
         saved = _public(room, night, host_id)
-    # Outside the locks: it is a file of its own, and the night is saved whatever it does
-    for source in sung:
-        show_video_memory.played(
-            source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
-        )
+    # Outside the locks: they are files of their own, and the night is saved whatever they do
+    for source in (entry["source"] for entry in sung):
+        if source.get("kind") == "youtube":
+            show_video_memory.played(
+                source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
+            )
+    # Under the night the songs were sung in: a save that starts a new one ends that one
+    show_history.record(
+        room, current["night"], night["title"], sung=sung, found=found, undone=undone
+    )
     return saved
 
 
 def _newly_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The YouTube videos of the songs this save says were sung and the last one did not:
-    entries that were waiting or on stage and are done. An entry first seen already done is
-    not one (another screen's old queue, saved into a room, would count a night twice), nor
-    is one that was skipped."""
+    """The entries this save says were sung and the last one did not: they were waiting or on
+    stage and are done. An entry first seen already done is not one (another screen's old
+    queue, saved into a room, would count a night twice), nor is one that was skipped."""
     was = {entry["id"]: entry["status"] for entry in before}
     return [
-        entry["source"]
+        entry
         for entry in after
-        if entry["status"] == "done"
-        and was.get(entry["id"]) in ("waiting", "playing")
-        and entry["source"].get("kind") == "youtube"
+        if entry["status"] == "done" and was.get(entry["id"]) in ("waiting", "playing")
+    ]
+
+
+def _found_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries this save shows for the first time, already done: added and sung while the
+    server could not be reached. The history takes each once (``show_history.record``); the
+    videos' memory does not count them."""
+    was = {entry["id"] for entry in before}
+    return [entry for entry in after if entry["status"] == "done" and entry["id"] not in was]
+
+
+def _sung_undone(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[str]:
+    """The ids of the entries that were done and wait or play again: a song ended by mistake
+    and put back, or a singer going again (the history tells them apart by how long ago the
+    song ended)."""
+    was = {entry["id"]: entry["status"] for entry in before}
+    return [
+        entry["id"]
+        for entry in after
+        if entry["status"] in ("waiting", "playing") and was.get(entry["id"]) == "done"
     ]
 
 

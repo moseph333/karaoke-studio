@@ -96,7 +96,7 @@ export function cleanShowTitle(title: string): string {
 }
 
 /** Two names are one singer when only their capitals and spacing differ. */
-const singerKey = (name: string): string => cleanSinger(name).toLowerCase();
+export const singerKey = (name: string): string => cleanSinger(name).toLowerCase();
 
 /**
  * Where a singer's next song goes when singers take turns: a place among the waiting

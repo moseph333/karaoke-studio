@@ -6,9 +6,11 @@ the queue the host screen saves, which screen is the host, and what guests do fr
 phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
 song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
 kept by the host and holds for its guests: what is on it they are not offered, and cannot
-sign up or ask for."""
+sign up or ask for. What the room's shows have sung, night by night, is read back from
+``services/show_history``."""
 
 import logging
+import re
 import threading
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -38,6 +40,7 @@ from backend.schemas import (
 )
 from backend.services import (
     show_blocklist,
+    show_history,
     show_night,
     show_requests,
     show_search,
@@ -248,6 +251,94 @@ def remove_from_blocklist(entry_id: str, room: str = ROOM):
     if not removed:
         raise HTTPException(status_code=404, detail="That is not on the list.")
     return {"blocked": show_blocklist.listing(room)}
+
+
+# --- What the room's shows have sung -------------------------------------------------------
+
+NO_NIGHT_DETAIL = "That night is not in the history."
+NIGHT_ID = show_history.NIGHT_ID_PATTERN
+
+
+def _sung_before(song: dict, marks: dict[str, dict]) -> dict:
+    """One of a singer's songs as the host screen is told of it: a library song as the
+    library has it now (`gone` when it has left it), a video with YouTube's picture of it and
+    the host's `mark` on it."""
+    source = dict(song["source"])
+    told = {"source": source, "times": song["times"], "last_at": song["last_at"]}
+    if source["kind"] == "library":
+        proj = find_project(source["projectId"])
+        if not proj or proj.get("status") != "ready":
+            return {**told, "gone": True}
+        source["title"] = str(proj.get("title") or source["title"])[:300]
+        source["artist"] = str(proj.get("artist") or "")[:300]
+        if isinstance(proj.get("duration"), int | float):
+            source["duration"] = proj["duration"]
+        if isinstance(proj.get("thumbnail_url"), str):
+            source["thumbnail"] = proj["thumbnail_url"]
+        return told
+    source["thumbnail"] = f"{YOUTUBE_THUMBNAIL}vi/{source['videoId']}/mqdefault.jpg"
+    mark = (marks.get(source["videoId"]) or {}).get("mark")
+    return {**told, "mark": mark} if mark else told
+
+
+@router.get("/api/show/history", summary="The nights a room's shows have sung")
+def read_show_history(room: str = ROOM):
+    """What the room's shows have sung, written down song by song as the host screen's saves
+    say each was sung. `nights`, the latest first: each an `id`, the night's `title`, when
+    its first and last songs ended (`started_at`, `ended_at`, seconds since 1970) and how
+    many `songs` and `singers` it had. `singers`, whoever sang last first: each a `name`, how
+    many `songs` they have sung here and when last (`last_at`). Guests never read it."""
+    return {"nights": show_history.nights(room), "singers": show_history.singers(room)}
+
+
+@router.get("/api/show/history/singer", summary="What a singer has sung here before")
+def read_singer_history(
+    name: str = Query(..., min_length=1, max_length=80, description="The singer's name"),
+    room: str = ROOM,
+):
+    """The songs somebody of this name has sung in the room, each once, the one sung last
+    first (capitals and spacing of the name do not count): `singer` is the name as last
+    written, "" for somebody who has not sung here, and `songs` are each a `source` (what a
+    queue entry sings, ready to be added again), how many `times` and when last (`last_at`).
+    A library song is told as the library has it now, and is `gone` when it has left it; a
+    video carries the host's `mark` (`like` or `dislike`) when it has one."""
+    found = show_history.singer_songs(name, room)
+    videos = [s["source"]["videoId"] for s in found["songs"] if s["source"]["kind"] == "youtube"]
+    marks = show_video_memory.known(videos)
+    return {
+        "singer": found["singer"],
+        "songs": [_sung_before(song, marks) for song in found["songs"]],
+    }
+
+
+@router.get("/api/show/history/nights/{night_id}", summary="The songs of one night")
+def read_show_history_night(night_id: str, room: str = ROOM):
+    """One night of the room's history (`night`): what `GET /api/show/history` says of it,
+    and its `songs` in the order they were sung, each a `singer`, the song's `title` and
+    `artist`, its `kind` (`library` or `youtube`) and when it ended (`at`). 404 for a night
+    the room does not have."""
+    found = show_history.night(night_id, room) if re.fullmatch(NIGHT_ID, night_id) else None
+    if not found:
+        raise HTTPException(status_code=404, detail=NO_NIGHT_DETAIL)
+    return {"night": found}
+
+
+@router.delete("/api/show/history/nights/{night_id}", summary="Take a night out of the history")
+def remove_show_history_night(night_id: str, room: str = ROOM):
+    """Removes a night and its songs from the room's history: a trial run, or one somebody
+    asks not to be kept. The studio's own: a show sign-in cannot. Answers what is left, as
+    `GET /api/show/history` does. 404 for a night the room does not have, 507 on a full
+    disk."""
+    try:
+        removed = bool(re.fullmatch(NIGHT_ID, night_id)) and show_history.remove_night(
+            night_id, room
+        )
+    except OSError as e:
+        logger.error(f"Could not save the shows' history: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not removed:
+        raise HTTPException(status_code=404, detail=NO_NIGHT_DETAIL)
+    return {"nights": show_history.nights(room), "singers": show_history.singers(room)}
 
 
 # --- The night: the host screen's copy of the queue, and which screen is the host ----------

@@ -8,6 +8,10 @@
  * on the request list (`utils/songRequests`), for the owner to make. A video or a
  * library song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and
  * can still be added: the host decides.
+ *
+ * The room's history (`utils/showHistory`) helps with regulars: the Singer field offers the
+ * names of people who have sung here as one is typed, and once the name is one of theirs,
+ * the songs they sang before are listed under it to add again (`ShowSungBefore`).
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -17,6 +21,7 @@ import { fetchShowVideo } from '../../hooks/useShowVideos';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
+import type { PastSinger, SungBefore } from '../../utils/showHistory';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
 import {
   markShowVideo,
@@ -29,6 +34,7 @@ import { cleanSongRequest } from '../../utils/songRequests';
 import { youtubeVideoId } from '../../utils/youtube';
 import { VideoResults } from '../show-videos/VideoResults';
 import { Button, Field, Input, Spinner, Tabs } from '../ui';
+import { ShowSungBefore } from './ShowSungBefore';
 
 type SongTab = 'videos' | 'library';
 
@@ -46,7 +52,16 @@ export interface ShowAddSingerProps {
   onRequest?: (song: string, singer: string) => Promise<boolean>;
   /** The venue's do-not-play list: what matches it is marked. */
   blocked?: readonly BlockEntry[];
+  /** Everybody who has sung in the room, whoever sang last first: their names are offered
+   *  as one is typed. */
+  singers?: readonly PastSinger[];
+  /** What somebody of this name has sung here before. Without it nothing is listed. */
+  sungBefore?: (name: string) => Promise<SungBefore[] | null>;
 }
+
+/** How many names the Singer field offers: the people who sang last. */
+const NAMES_OFFERED = 200;
+const NOBODY: readonly PastSinger[] = [];
 
 function videoSource(result: ShowVideoResult): ShowSource {
   return {
@@ -68,7 +83,10 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   onAdd,
   onRequest,
   blocked = NOTHING_BLOCKED,
+  singers = NOBODY,
+  sungBefore,
 }) => {
+  const namesId = useId();
   const [singer, setSinger] = useState('');
   const [needsName, setNeedsName] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
@@ -306,12 +324,29 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
           maxLength={40}
           autoComplete="off"
           placeholder="Name"
+          list={singers.length > 0 ? namesId : undefined}
           onChange={(e) => {
             setSinger(e.target.value);
             if (e.target.value.trim()) setNeedsName(false);
           }}
         />
       </Field>
+      {singers.length > 0 && (
+        <datalist id={namesId} data-testid="show-singer-names">
+          {singers.slice(0, NAMES_OFFERED).map((known) => (
+            <option key={known.name} value={known.name} />
+          ))}
+        </datalist>
+      )}
+      {sungBefore && (
+        <ShowSungBefore
+          singer={singer}
+          singers={singers}
+          sungBefore={sungBefore}
+          onAdd={add}
+          blocked={blocked}
+        />
+      )}
 
       <Tabs items={TABS} value={tab} onChange={setTab} ariaLabel="Where the song comes from" />
 
