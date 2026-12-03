@@ -93,6 +93,16 @@ export default {
           from: { clipPath: 'inset(0 100% 0 0)' },
           to: { clipPath: 'inset(0 0 0 0)' },
         },
+        // Stage window: a shout-out's confetti, flat pieces falling the height of the screen
+        'confetti-fall': {
+          from: { transform: 'translateY(-10vh) rotate(0deg)' },
+          to: { transform: 'translateY(110vh) rotate(540deg)' },
+        },
+        // Stage window: the night's credits, up from under the screen and out over its top
+        'credits-roll': {
+          from: { transform: 'translateY(100vh)' },
+          to: { transform: 'translateY(-100%)' },
+        },
       },
       animation: {
         'dialog-in': 'dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1)',
@@ -101,6 +111,9 @@ export default {
         'slide-down': 'slide-down 160ms ease-out',
         'rise-in': 'rise-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards',
         'word-sweep': 'word-sweep 400ms linear both',
+        // Each piece and each roll sets its own duration
+        'confetti-fall': 'confetti-fall 6s linear infinite',
+        'credits-roll': 'credits-roll 30s linear both',
       },
     },
   },
