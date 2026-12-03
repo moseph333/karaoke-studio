@@ -11,7 +11,7 @@ Type a song's title, paste a link (YouTube, SoundCloud, Bandcamp, Vimeo, the Int
 - **Your key, your mix.** Shift the key without changing the tempo, sing along with the original singer, or keep the backing vocals or your duet partner in.
 - **Practice.** Repeat a hard part, switch the original singer on and off, see your pitch against the melody and get a score for each pass.
 - **Videos and files.** 1080p60 videos in five looks, 16:9 or 9:16 Shorts, plus `.lrc` and `.ass` subtitles, stems and a chord sheet.
-- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, and sign-ups by phone.
+- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, sign-ups by phone, and karaoke roulette for the singer who lets the wheel pick.
 - **On your phone.** Install it as an app and share songs to it from YouTube or Spotify.
 
 | | |
