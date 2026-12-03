@@ -276,7 +276,9 @@ test('a phone finds the song it sang here on another night, and no other phone d
   await guest.goto(address);
   await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
   // A phone that has not sung here is offered nothing but the search
-  await expect(guest.getByText('Search for the song and pick a karaoke video of it.')).toBeVisible();
+  await expect(
+    guest.getByText('Search for the song and pick a karaoke video of it.')
+  ).toBeVisible();
   await expect(guest.getByTestId('join-sung-yours')).toHaveCount(0);
 
   // Dana signs up from the phone, the host adds her, and she sings
