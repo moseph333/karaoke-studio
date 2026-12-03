@@ -7,7 +7,7 @@
  * browser. Changes are saved together and apply at once, without a restart.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useServerSettings } from '../../hooks/useServerSettings';
 import { useToast } from '../../hooks/useToast';
 import type { ServerSettingValue } from '../../types';
@@ -20,42 +20,30 @@ import {
 } from '../../utils/serverSettings';
 import { Button } from '../ui/Button';
 import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
-import { Field, Input } from '../ui/Field';
-import { Spinner } from '../ui/Spinner';
+import { AdminGate } from './AdminGate';
 import { SettingRow } from './SettingRow';
 
 export interface ServerSettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Goes to the owner's other page, Server stats. */
+  onOpenStats?: () => void;
 }
 
-export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({ isOpen, onClose }) => {
+export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
+  isOpen,
+  onClose,
+  onOpenStats,
+}) => {
   const { toast } = useToast();
   const { phase, state, error, busy, unlock, save, reload } = useServerSettings(isOpen);
   const [draft, setDraft] = useState<SettingDraft>({});
-  const [passphrase, setPassphrase] = useState('');
-  const passphraseRef = useRef<HTMLInputElement>(null);
   const changes = changeCount(draft);
 
   // A page opened again starts from what the server has, not from an old draft
   useEffect(() => {
-    if (!isOpen) {
-      setDraft({});
-      setPassphrase('');
-    }
+    if (!isOpen) setDraft({});
   }, [isOpen]);
-
-  // The passphrase field appears after the server has answered, so the dialog's own first
-  // focus (taken when it opened) cannot be it
-  useEffect(() => {
-    if (isOpen && phase === 'locked') passphraseRef.current?.focus();
-  }, [isOpen, phase]);
-
-  const handleUnlock = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!passphrase.trim() || busy) return;
-    void unlock(passphrase).then(() => setPassphrase(''));
-  };
 
   const handleSave = async () => {
     if (!changes || busy) return;
@@ -92,59 +80,17 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({ isOp
         closeLabel="Close server settings"
       />
 
-      {phase === 'loading' && (
-        <p role="status" className="flex items-center gap-2 text-sm text-theme-text-muted">
-          <Spinner /> Asking the server…
-        </p>
-      )}
-
-      {phase === 'off' && (
-        <p className="text-sm text-theme-text-muted">
-          This server has no admin passphrase, so its settings cannot be changed here. Set{' '}
-          <code className="font-mono text-theme-text">ADMIN_PASSWORD</code> on the server to turn
-          this page on.
-        </p>
-      )}
-
-      {phase === 'failed' && (
-        <div className="space-y-3">
-          <p role="alert" className="text-sm text-theme-danger">
-            {error}
-          </p>
-          <Button variant="secondary" onClick={() => void reload()}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {phase === 'locked' && (
-        <form onSubmit={handleUnlock} className="max-w-sm space-y-4">
-          <p className="text-sm text-theme-text-muted">
-            Only this server&apos;s owner can change its settings.
-          </p>
-          <Field label="Admin passphrase" htmlFor="server-settings-passphrase" error={error}>
-            <Input
-              id="server-settings-passphrase"
-              ref={passphraseRef}
-              type="password"
-              autoComplete="current-password"
-              value={passphrase}
-              disabled={busy}
-              aria-invalid={Boolean(error)}
-              onChange={(event) => setPassphrase(event.target.value)}
-            />
-          </Field>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            loadingLabel="Unlocking"
-            disabled={!passphrase.trim()}
-          >
-            Unlock
-          </Button>
-        </form>
-      )}
+      <AdminGate
+        open={isOpen}
+        phase={phase}
+        error={error}
+        busy={busy}
+        onUnlock={unlock}
+        onRetry={() => void reload()}
+        fieldId="server-settings-passphrase"
+        ownerCan="change its settings"
+        without="its settings cannot be changed"
+      />
 
       {phase === 'ready' && state && (
         <>
@@ -188,6 +134,11 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({ isOp
           <p className="self-center text-sm text-theme-text-muted tabular-nums sm:mr-auto">
             {changes === 1 ? '1 change not saved yet' : `${changes} changes not saved yet`}
           </p>
+        )}
+        {onOpenStats && (
+          <Button variant="ghost" fullWidth="mobile" onClick={onOpenStats}>
+            Server stats
+          </Button>
         )}
         <Button variant="secondary" fullWidth="mobile" onClick={onClose}>
           Close

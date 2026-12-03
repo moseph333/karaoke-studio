@@ -15,8 +15,14 @@ import { StudioModals } from './components/StudioModals';
 import { InstallAppDialog } from './components/InstallAppDialog';
 import { StudioSkeleton, WhenShown } from './components/studio/StudioSkeleton';
 import { showStageOnPhone } from './components/studio/workspacePanels';
-import { GuideTour, ServerSettingsDialog, StudioWorkspace, TransportDock } from './deferredScreens';
-import { opensServerSettings, urlWithoutAdminParam } from './utils/adminLink';
+import {
+  GuideTour,
+  ServerSettingsDialog,
+  ServerStatsDialog,
+  StudioWorkspace,
+  TransportDock,
+} from './deferredScreens';
+import { adminPageAt, urlWithoutAdminParam, type AdminPage } from './utils/adminLink';
 import { LyricLine, ProjectState, SyncDisplayMode, StudioWorkspaceTab } from './types';
 import type { EditedMetadata } from './components/EditMetadataModal';
 import { useProjectChords } from './hooks/useProjectChords';
@@ -96,15 +102,17 @@ export const AppContent: React.FC = () => {
   const [guide, setGuide] = useState<GuideRequest | null>(null);
   const endGuide = useCallback(() => setGuide(null), []);
   const [showInstallSteps, setShowInstallSteps] = useState(false);
-  // The owner's Server settings page. `/?admin=1` opens it (a link the owner can keep); the
-  // parameter then leaves the address. Its code is fetched the first time it opens.
-  const [showServerSettings, setShowServerSettings] = useState(() =>
-    opensServerSettings(window.location.search)
+  // The owner's pages, Server settings and Server stats, one open at a time. `/?admin=1`
+  // opens the settings and `/?admin=stats` the stats (links the owner can keep); the
+  // parameter then leaves the address. Their code is fetched the first time one opens.
+  const [serverPage, setServerPage] = useState<AdminPage | null>(() =>
+    adminPageAt(window.location.search)
   );
-  const [serverSettingsOpened, setServerSettingsOpened] = useState(showServerSettings);
-  if (showServerSettings && !serverSettingsOpened) setServerSettingsOpened(true);
+  const [serverPagesOpened, setServerPagesOpened] = useState(serverPage !== null);
+  if (serverPage && !serverPagesOpened) setServerPagesOpened(true);
+  const closeServerPage = useCallback(() => setServerPage(null), []);
   useEffect(() => {
-    if (!opensServerSettings(window.location.search)) return;
+    if (!adminPageAt(window.location.search)) return;
     window.history.replaceState(window.history.state, '', urlWithoutAdminParam(window.location));
   }, []);
   const openInstallSteps = useCallback(() => setShowInstallSteps(true), []);
@@ -665,7 +673,11 @@ export const AppContent: React.FC = () => {
     // Help steps aside for the page it opens
     openServerSettings: () => {
       setShowHelpModal(false);
-      setShowServerSettings(true);
+      setServerPage('settings');
+    },
+    openServerStats: () => {
+      setShowHelpModal(false);
+      setServerPage('stats');
     },
     // Help steps aside for the guide it starts
     startTour: () => {
@@ -714,6 +726,7 @@ export const AppContent: React.FC = () => {
     quality,
     onInstallApp: installApp.canInstall ? installApp.install : undefined,
     onOpenServerSettings: adminEnabled ? handlers.openServerSettings : undefined,
+    onOpenServerStats: adminEnabled ? handlers.openServerStats : undefined,
     onSignOut: canSignOut ? handlers.signOut : undefined,
     onOpenDemoSong: openDemoSong,
   });
@@ -958,18 +971,24 @@ export const AppContent: React.FC = () => {
           onClose={() => setShowInstallSteps(false)}
           onHideButton={installApp.showHeaderButton ? installApp.hideHeaderButton : undefined}
         />
-        {/* The owner's page waits behind the studio passphrase, and a chunk that cannot load
-            leaves it closed rather than taking the studio down */}
-        {serverSettingsOpened && (
+        {/* The owner's pages wait behind the studio passphrase, and a chunk that cannot load
+            leaves them closed rather than taking the studio down */}
+        {serverPagesOpened && (
           <ErrorBoundary
             fallback={() => null}
-            resetKey={showServerSettings}
-            onError={() => setShowServerSettings(false)}
+            resetKey={serverPage !== null}
+            onError={closeServerPage}
           >
             <Suspense fallback={null}>
               <ServerSettingsDialog
-                isOpen={showServerSettings && !showAuthModal}
-                onClose={() => setShowServerSettings(false)}
+                isOpen={serverPage === 'settings' && !showAuthModal}
+                onClose={closeServerPage}
+                onOpenStats={handlers.openServerStats}
+              />
+              <ServerStatsDialog
+                isOpen={serverPage === 'stats' && !showAuthModal}
+                onClose={closeServerPage}
+                onOpenSettings={handlers.openServerSettings}
               />
             </Suspense>
           </ErrorBoundary>

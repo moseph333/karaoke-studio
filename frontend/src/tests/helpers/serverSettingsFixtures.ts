@@ -1,6 +1,7 @@
 import { type MockInstance, vi } from 'vitest';
 import type { ServerSettingValue, ServerSettingsState } from '../../types';
 import { CAPABILITIES } from './qualityFixtures';
+import { serverStats } from './statsFixtures';
 
 export const ADMIN_PASSPHRASE = 'owner-only-words';
 export const ADMIN_TOKEN = 'admin.token';
@@ -66,6 +67,9 @@ export interface AdminServer {
   /** Answers the next save with this instead (a refusal, a full disk). */
   failNextSave: { status: number; detail: string } | null;
   capabilityRequests: number;
+  /** What `GET /api/admin/stats` answers, and how often it was asked. */
+  stats: unknown;
+  statsRequests: string[];
   spy: MockInstance<typeof fetch>;
 }
 
@@ -78,6 +82,8 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
     saves: [],
     failNextSave: null,
     capabilityRequests: 0,
+    stats: serverStats(),
+    statsRequests: [],
     spy: undefined as unknown as MockInstance<typeof fetch>,
   };
   const isOwner = (init?: RequestInit) =>
@@ -101,6 +107,11 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
         return password === ADMIN_PASSPHRASE
           ? json({ status: 'ok', token: ADMIN_TOKEN })
           : json({ detail: 'Incorrect admin passphrase' }, 403);
+      }
+      if (url.includes('/api/admin/stats')) {
+        if (!isOwner(init)) return refuse();
+        server.statsRequests.push(url);
+        return json(server.stats);
       }
       if (url.includes('/api/admin/settings')) {
         if (!isOwner(init)) return refuse();

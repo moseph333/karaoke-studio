@@ -21,6 +21,7 @@ import { cleanSinger, type ShowSource } from '../../utils/showQueue';
 import {
   markShowVideo,
   searchShowVideos,
+  videoSource,
   withMark,
   type ShowVideoMark,
   type ShowVideoResult,
@@ -46,17 +47,6 @@ export interface ShowAddSingerProps {
   onRequest?: (song: string, singer: string) => Promise<boolean>;
   /** The venue's do-not-play list: what matches it is marked. */
   blocked?: readonly BlockEntry[];
-}
-
-function videoSource(result: ShowVideoResult): ShowSource {
-  return {
-    kind: 'youtube',
-    videoId: result.id,
-    title: result.title,
-    artist: result.artist,
-    duration: result.duration ?? null,
-    thumbnail: result.thumbnail ?? null,
-  };
 }
 
 /** The library list is read again once it is this old: songs are made during a night. */

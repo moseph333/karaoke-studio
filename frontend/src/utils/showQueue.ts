@@ -51,6 +51,10 @@ export type ShowSource =
       artist: string;
       duration?: number | null;
       thumbnail?: string | null;
+      /** The recording the video follows, when the search that found it named one: the
+       *  song and who recorded it. The show's stats count the video as that song. */
+      song?: string;
+      by?: string;
     };
 
 export type ShowEntryStatus = 'waiting' | 'playing' | 'done' | 'skipped';

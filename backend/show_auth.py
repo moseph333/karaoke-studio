@@ -10,8 +10,8 @@ itself (the song's audio, a video's copy, the cover art), in the ``show_token`` 
 A show token opens only what a show reads (``ALLOWED``): the list of songs, one song, its
 cover art (as the stage and as lists draw it), the capabilities, the YouTube search, the
 show's video routes, the request list (to read and to add to, never to remove from), the
-venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``)
-and the media under ``/static``. Anything else answers 403, never 401: the studio takes a
+venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``),
+what its shows have sung (``services/show_stats``) and the media under ``/static``. Anything else answers 403, never 401: the studio takes a
 401 from any route to mean its session ended. With SHOW_PASSWORD unset there are no show tokens and the show is run
 with the studio passphrase; on a server with no studio passphrase everything is open anyway.
 
@@ -70,6 +70,8 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
     (_READ | _POST, re.compile(r"/api/show/blocklist")),
     (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),
+    # The venue's own numbers: what its shows have sung
+    (_READ, re.compile(r"/api/show/stats")),
 )
 
 

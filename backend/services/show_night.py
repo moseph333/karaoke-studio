@@ -56,7 +56,7 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
-from backend.services import show_video_memory
+from backend.services import show_stats, show_video_memory
 from backend.services.show_requests import clean
 
 logger = logging.getLogger("karaoke_backend")
@@ -409,6 +409,9 @@ def save(
         night["turns"] = bool(turns)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
         sung = _newly_sung(current["queue"], night["queue"])
+        back = _put_back(current["queue"], night["queue"])
+        # Whose sign-ups came from a phone, read before a new night forgets them
+        phones = set(current["taken"])
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
@@ -425,26 +428,41 @@ def save(
         _commit(room, night)
         _touch(room, host_id)
         saved = _public(room, night, host_id)
-    # Outside the locks: it is a file of its own, and the night is saved whatever it does
-    for source in sung:
-        show_video_memory.played(
-            source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
-        )
+    # Outside the locks: they are files of their own, and the night is saved whatever they do
+    for entry_id in back:
+        show_stats.unsung(room, entry_id)
+    for entry in sung:
+        show_stats.sung(room, entry, saved["title"], entry["id"] in phones)
+        source = entry["source"]
+        if source.get("kind") == "youtube":
+            show_video_memory.played(
+                source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
+            )
     return saved
 
 
 def _newly_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The YouTube videos of the songs this save says were sung and the last one did not:
-    entries that were waiting or on stage and are done. An entry first seen already done is
-    not one (another screen's old queue, saved into a room, would count a night twice), nor
-    is one that was skipped."""
+    """The entries this save says were sung and the last one did not: the ones that were
+    waiting or on stage and are done. An entry first seen already done is not one (another
+    screen's old queue, saved into a room, would count a night twice), nor is one that was
+    skipped."""
     was = {entry["id"]: entry["status"] for entry in before}
     return [
-        entry["source"]
+        entry
         for entry in after
-        if entry["status"] == "done"
-        and was.get(entry["id"]) in ("waiting", "playing")
-        and entry["source"].get("kind") == "youtube"
+        if entry["status"] == "done" and was.get(entry["id"]) in ("waiting", "playing")
+    ]
+
+
+def _put_back(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[str]:
+    """The ids of the entries that were sung and wait or are on stage again: the host took
+    "the song is over" back, or the singer goes again (``show_stats`` tells the two apart by
+    how soon it happened)."""
+    done = {entry["id"] for entry in before if entry["status"] == "done"}
+    return [
+        entry["id"]
+        for entry in after
+        if entry["id"] in done and entry["status"] in ("waiting", "playing")
     ]
 
 

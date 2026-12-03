@@ -41,6 +41,7 @@ from backend.services import (
     show_night,
     show_requests,
     show_search,
+    show_stats,
     show_video_memory,
     show_videos,
 )
@@ -250,6 +251,38 @@ def remove_from_blocklist(entry_id: str, room: str = ROOM):
     return {"blocked": show_blocklist.listing(room)}
 
 
+# --- A venue's numbers: what its shows have sung --------------------------------------------
+
+
+@router.get("/api/show/stats", summary="What a room's shows have sung")
+def read_show_stats(
+    room: str = ROOM,
+    days: int = Query(
+        1,
+        ge=0,
+        le=show_stats.DAYS_MAX,
+        description="How many nights back, tonight included: 1 is tonight, 0 is everything",
+    ),
+    tz: int = Query(
+        0,
+        ge=-show_stats.TZ_MAX_MINUTES,
+        le=show_stats.TZ_MAX_MINUTES,
+        description="How many minutes the asker's clock is ahead of UTC",
+    ),
+):
+    """The room's numbers for the host screen's stats page, over the last `days` nights: how
+    many `songs` were sung by how many `singers` on how many `nights`, how many were signed
+    up for `from_phones`, how many were `library` songs and how many karaoke `videos`, the
+    songs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who
+    sang most (`top_singers`: `singer`, `songs`, `nights`) and each night by itself
+    (`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the
+    first song was counted here, null when none has been. A night is a day that starts at
+    six in the morning by the asker's clock (`tz`), so a show that runs past midnight is
+    one night. A song counts once its singer has finished it; one that was skipped does
+    not. Guests never read it."""
+    return show_stats.summary(room, days=days, tz_minutes=tz)
+
+
 # --- The night: the host screen's copy of the queue, and which screen is the host ----------
 
 HOST_ELSEWHERE_DETAIL = "The show is being run from another screen."
@@ -399,6 +432,8 @@ def _guest_source(source: ShowSongSource) -> dict:
         artist=show_requests.clean(source.artist, 300),
         duration=source.duration,
         thumbnail=picture,
+        song=show_requests.clean(source.song or "", 300) or None,
+        by=show_requests.clean(source.by or "", 300) or None,
     ).stored()
 
 
