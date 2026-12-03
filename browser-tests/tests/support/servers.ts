@@ -5,12 +5,20 @@
 
 const at = (port: number) => ({ port, url: `http://127.0.0.1:${port}` });
 
+/**
+ * The first of the three ports: 8811 unless BROWSER_TESTS_PORT names another. A run takes
+ * over studios already listening on its ports, so a second checkout running at the same
+ * time (another worktree) would test the first one's build without saying so: give it
+ * ports of its own.
+ */
+const FIRST_PORT = Number(process.env.BROWSER_TESTS_PORT) || 8811;
+
 /** No passphrase: every test that is not about signing in uses this one. */
-export const OPEN = at(8811);
+export const OPEN = at(FIRST_PORT);
 /** A studio, a show and an owner passphrase, as a hosted studio has. */
-export const LOCKED = at(8812);
+export const LOCKED = at(FIRST_PORT + 1);
 /** No passphrase and no songs: a studio on its first day, where the demo song is made. */
-export const FRESH = at(8813);
+export const FRESH = at(FIRST_PORT + 2);
 
 export const PASSPHRASES = {
   studio: 'browser-tests-studio',

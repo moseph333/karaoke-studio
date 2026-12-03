@@ -30,6 +30,11 @@ ports, so start them once with `sh serve.sh 8811` to save the start-up on every 
 rebuilding the frontend nothing needs restarting: the server reads `frontend/dist` per
 request).
 
+- **Which ports:** 8811 to 8813, or three from `BROWSER_TESTS_PORT` on
+  (`BROWSER_TESTS_PORT=8911 npm run test:chromium` uses 8911 to 8913). A second checkout
+  running at the same time (another worktree) needs ports of its own: a run uses studios
+  already listening on its ports, so it would otherwise test the first checkout's build
+  without saying so.
 - **Which Python:** `$PYTHON`, else the repo's `venv/bin/python`, else `python3`.
 - **Which Chromium:** Playwright's own build, or a browser already installed with
   `BROWSER_CHANNEL=chrome npm run test:chromium` (useful where Playwright's builds do not
