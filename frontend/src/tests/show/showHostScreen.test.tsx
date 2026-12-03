@@ -390,7 +390,7 @@ describe('singers taking turns', () => {
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
     expect(order(host)).toEqual(['Bo', 'Cy', 'Bo']);
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
 
     expect(order(host)).toEqual(['Bo', 'Cy', 'Alex', 'Bo']);
   });
@@ -515,7 +515,7 @@ describe('a show beside its stage window', () => {
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
     expect(host.getByRole('heading', { name: 'Nobody is on' })).toBeInTheDocument();
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
     expect(queuedSingers(host)[0]).toContain('Alex');
     expect(host.queryByTestId('show-sung')).toBeNull();
   });
