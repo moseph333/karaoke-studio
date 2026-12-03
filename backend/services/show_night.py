@@ -621,7 +621,8 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     songs, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
-    the host screen has taken it off the queue."""
+    the host screen has taken it off the queue. ``sung`` is how many songs of the queue
+    have been sung: when it moves a song has ended, and a phone reads its setlist again."""
     with _lock:
         night = _night(room)
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
@@ -655,7 +656,15 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                 if device and s["device"] == device
             ],
             "limit": WAITING_PER_DEVICE,
+            "sung": sum(1 for e in night["queue"] if e["status"] == "done"),
         }
+
+
+def night_id(room: str = MAIN_ROOM) -> str:
+    """Which night the room's host screen is running: what "Start a new night" replaces, and
+    what the history keeps a night's songs under."""
+    with _lock:
+        return str(_night(room)["night"])
 
 
 # --- For the copies of videos ---------------------------------------------------------------

@@ -19,6 +19,8 @@ What is asked of it:
   guest finds the songs they sang here before and signs up for one again.
 - ``most_sung``: the songs the room sings most, for the host to look at and for a guest
   who does not know what to sing.
+- ``setlist``: what one singer sang tonight, in the order they sang it, for the picture a
+  guest's phone makes of it to keep or share.
 - ``remove_night``: a night is taken out (one that was a trial, or that somebody asks not to
   be kept).
 
@@ -40,9 +42,17 @@ evening.
 
 **Whose phone.** A song that came from a phone's sign-up keeps ``phone``, which tells that
 phone's songs from other phones' (``phone_key``: a hash, not the name the phone gives
-itself, which is what takes a sign-up back). A song the host typed in has none. That is all
-a guest is ever shown of the history: their own phone's songs, and the room's most sung
+itself, which is what takes a sign-up back). A song the host typed in has none. Of other
+nights that is all a guest is ever shown: their own phone's songs, and the room's most sung
 with nobody's name on them.
+
+**Tonight's setlist** (``setlist``). Tonight is the night songs are joining now: the latest
+one, while the host screen's night is still the one it was sung in and its last song is less
+than ``NIGHT_GAP_SEC`` old. A singer's songs of it are the ones sung from their phone's
+sign-ups and, where they give the name the host called, the ones sung under that name: a
+venue that takes paper slips has singers no phone signed up. A name finds tonight's songs
+only, which the room heard and the line showed every phone as they waited; it finds nothing
+of another night.
 
 **What is one song** (``most_sung``). The room sings "Dancing Queen" to three different
 karaoke videos and to the venue's own song, and that is one song sung, not four. Songs are
@@ -447,6 +457,60 @@ def phone_songs(device: str, room: str = MAIN_ROOM) -> list[dict[str, Any]]:
     if not wanted:
         return []
     return _each_once(_sung_by(room, lambda song: song["phone"] == wanted))[:SONGS_LISTED]
+
+
+NO_SETLIST: dict[str, Any] = {"night": None, "singer": "", "by_name": 0, "songs": []}
+
+
+def setlist(
+    night_id: str, *, device: str = "", name: str = "", room: str = MAIN_ROOM
+) -> dict[str, Any]:
+    """What one singer sang tonight, in the order they sang it. ``night_id`` is the host
+    screen's night as ``show_night`` has it now; tonight is the room's latest night while it
+    is that one and its last song is less than NIGHT_GAP_SEC old.
+
+    ``night`` is None when nothing has been sung tonight, else its ``title`` and when its
+    first and last songs ended (``started_at``, ``ended_at``). ``songs`` are the ones sung
+    from this phone's sign-ups (``device``) and the ones sung under ``name`` (capitals and
+    spacing do not count), each a ``title``, an ``artist``, its ``kind`` and when it ended
+    (``at``); a song sung twice is there twice. ``singer`` is the name the last of them was
+    sung under, "" when there are none, and ``by_name`` how many of tonight's songs were
+    sung under ``name``: 0 tells a phone that nobody was called that."""
+    with _lock:
+        kept = _read().get(room, [])
+    latest = kept[-1] if kept else None
+    if (
+        latest is None
+        or latest["night"] != night_id
+        or int(time.time()) - latest["songs"][-1]["at"] >= NIGHT_GAP_SEC
+    ):
+        return dict(NO_SETLIST)
+    phone = phone_key(device)
+    called = singer_key(name)
+    named = [song for song in latest["songs"] if called and singer_key(song["singer"]) == called]
+    theirs = [
+        song
+        for song in latest["songs"]
+        if (phone and song["phone"] == phone) or (called and singer_key(song["singer"]) == called)
+    ]
+    return {
+        "night": {
+            "title": latest["title"],
+            "started_at": latest["songs"][0]["at"],
+            "ended_at": latest["songs"][-1]["at"],
+        },
+        "singer": theirs[-1]["singer"] if theirs else "",
+        "by_name": len(named),
+        "songs": [
+            {
+                "title": song["title"],
+                "artist": song["artist"],
+                "kind": song["kind"],
+                "at": song["at"],
+            }
+            for song in theirs
+        ],
+    }
 
 
 # What "Dancing Queen in the Style of ABBA" leaves on the song's name once it is cut at

@@ -6,7 +6,8 @@
  * run now joins them when its first song ends, and grows. The server writes the songs down
  * (`services/show_history.py`); this only reads them, a night's songs when it is opened and
  * again when it has grown. A long history shows its latest nights and the rest on request,
- * and so does a long night.
+ * and so does a long night. An opened night also makes a singer's setlist of it, the picture
+ * a guest's phone makes of their own (`ShowNightSetlists`).
  *
  * A night can be taken out (a trial run, or one somebody asks not to be kept) where the
  * screen was given `onRemove`: the studio's own sign-in, never a venue's show sign-in.
@@ -24,6 +25,7 @@ import {
   type RemoveNightResult,
 } from '../../utils/showHistory';
 import { Button, InlineConfirm, Spinner } from '../ui';
+import { ShowNightSetlists } from './ShowNightSetlists';
 
 export interface ShowPastNightsProps {
   /** The latest first. */
@@ -181,6 +183,7 @@ export const ShowPastNights: React.FC<ShowPastNightsProps> = ({ nights, readNigh
                       {allSongs ? 'Show fewer songs' : `Show all ${songs.length} songs`}
                     </Button>
                   )}
+                  {songs && songs.length > 0 && <ShowNightSetlists night={night} songs={songs} />}
                   {onRemove && (
                     <div className="mt-2">
                       <InlineConfirm

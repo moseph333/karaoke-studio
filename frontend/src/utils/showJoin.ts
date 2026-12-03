@@ -11,6 +11,8 @@
  * Songs to pick without a search (`readSungHere`): the ones this phone signed up for and
  * sang here before, and the ones this room sings most. Nobody's name comes with either, and
  * a phone is shown its own sign-ups only, never what somebody else sang.
+ * Tonight's songs of one singer (`readSetlist`), for the picture the phone makes of them
+ * (`utils/setlist`): this phone's own, and a paper slip's by the name the host called.
  * What the venue does not take (its do-not-play list, `utils/showBlocklist`) a guest is
  * never offered: a search says what it ran into (`GuestSearch.blocked`), and a sign-up or
  * a request for one is refused in words.
@@ -20,6 +22,7 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
+import { parseSetlist, type Setlist } from './setlist';
 import { asSource } from './showHistory';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
 
@@ -98,6 +101,8 @@ export interface ShowLine {
   pending: LineEntry[];
   /** How many songs a phone may have waiting. */
   limit: number;
+  /** How many songs of the queue have been sung: when it moves, a song has ended. */
+  sung: number;
 }
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
@@ -190,6 +195,7 @@ function asLine(raw: unknown): ShowLine {
     waiting: entries(value.waiting),
     pending: entries(value.pending),
     limit: typeof value.limit === 'number' ? value.limit : 3,
+    sung: typeof value.sung === 'number' ? value.sung : 0,
   };
 }
 
@@ -275,6 +281,14 @@ export async function readSungHere(code: string, device: string): Promise<SungHe
     `/api/show/sung-here?device=${encodeURIComponent(device)}`
   );
   return { yours: asSungHere(data?.yours), most: asSungHere(data?.most) };
+}
+
+/** What this singer sang tonight, in the order they sang it: the songs sung from this
+ *  phone's sign-ups and, with `name`, the ones sung under the name the host called (a singer
+ *  who signed up on a paper slip). A venue whose server is from before setlists has none. */
+export async function readSetlist(code: string, device: string, name = ''): Promise<Setlist> {
+  const asked = `device=${encodeURIComponent(device)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+  return parseSetlist(await ask<unknown>(code, `/api/show/setlist?${asked}`));
 }
 
 /** A song asked for, as the venue kept it, and how many times it has been asked for. */

@@ -4,8 +4,9 @@ Somebody in the room scans the QR the host shows (on the TV between singers, or 
 the venue's paper slips) and signs up from their phone. The QR carries a short code, sent in
 ``X-Join-Code``. It opens only what a guest does (``ALLOWED``): reading the line, looking for
 a song among the karaoke videos and the venue's own songs, the songs this phone signed up
-for before and the room's most sung, leaving a sign-up for the host to collect, taking one
-of their own back, and asking for a song that could not be found. It
+for before and the room's most sung, the songs they sang tonight (their setlist), leaving a
+sign-up for the host to collect, taking one of their own back, and asking for a song that
+could not be found. It
 opens nothing of the studio and nothing of the host screen, and it only works
 while the host has sign-up open. The code also says which show it is for: each room has its
 own (``show_night.room_of_code``).
@@ -42,6 +43,7 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/show/line")),
     (_READ, re.compile(r"/api/show/songs")),
     (_READ, re.compile(r"/api/show/sung-here")),
+    (_READ, re.compile(r"/api/show/setlist")),
     (_POST, re.compile(r"/api/show/search")),
     (_POST, re.compile(r"/api/show/signups")),
     (_DELETE, re.compile(r"/api/show/signups/[A-Za-z0-9_-]{1,64}")),

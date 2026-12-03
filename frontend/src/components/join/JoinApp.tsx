@@ -13,6 +13,8 @@
  * not take (its do-not-play list) is not offered: a search that ran into it says so.
  * Before anything is searched for, the page offers the songs this phone sang here before
  * and the ones the room sings most (`JoinSungHere`), each picked with one press.
+ * Once they have sung, the page draws their setlist, tonight's songs as a picture to keep
+ * or share (`JoinSetlist`); it stays on the page after the host has closed sign-up.
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -25,6 +27,7 @@ import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
+import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs } from './JoinYourSongs';
 import {
@@ -564,6 +567,13 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )}
         </>
       )}
+
+      <JoinSetlist
+        code={code}
+        device={device}
+        ended={ended}
+        stage={line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null}
+      />
     </main>
   );
 };

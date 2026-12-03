@@ -8,7 +8,8 @@ song that could not be found. A venue's do-not-play list (see ``services/show_bl
 kept by the host and holds for its guests: what is on it they are not offered, and cannot
 sign up or ask for. What the room's shows have sung, night by night, is read back from
 ``services/show_history``: all of it by the host, and by a guest only the songs their own
-phone signed up for and the room's most sung, with no names."""
+phone signed up for and the room's most sung, with no names, and the songs they sang
+tonight, which their phone draws as a setlist to keep."""
 
 import logging
 import re
@@ -489,6 +490,9 @@ SUNG_HERE_PER_PHONE = 20
 SUNG_HERE_PER_ADDRESS = 120
 # How many of the room's most sung a phone is offered
 MOST_SUNG_OFFERED = 10
+# A page asks for its setlist again each time the song on stage changes
+SETLIST_PER_PHONE = 20
+SETLIST_PER_ADDRESS = 120
 
 # A guest's routes: the code is checked, and says which show's room the request is for
 guest = Depends(show_join.guest_room)
@@ -535,8 +539,9 @@ def show_line(
 ):
     """The night's name, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
-    sign-ups the host has not collected yet (`pending`), and how many songs a phone may have
-    waiting (`limit`). Needs the venue's code in `X-Join-Code`."""
+    sign-ups the host has not collected yet (`pending`), how many songs a phone may have
+    waiting (`limit`), and how many songs of the queue have been sung (`sung`). Needs the
+    venue's code in `X-Join-Code`."""
     return show_night.line(device, room)
 
 
@@ -625,6 +630,33 @@ def guest_sung_here(
         if source:
             favourites.append({"source": source, "times": group["times"]})
     return {"yours": yours, "most": favourites[:MOST_SUNG_OFFERED]}
+
+
+@router.get("/api/show/setlist", summary="What a guest sang tonight, for their setlist")
+def guest_setlist(
+    request: Request,
+    device: str = Query("", max_length=64, description="The phone asking"),
+    name: str = Query("", max_length=80, description="The name the host called them by"),
+    room: str = guest,
+):
+    """The songs one singer sang tonight, in the order they sang them: what a guest's phone
+    draws their setlist from, a picture to keep or share. `night` is null when nothing has
+    been sung tonight, else the night's `title` and when its first and last songs ended
+    (`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this
+    phone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do
+    not count: a singer who signed up on a paper slip has no phone to be found by), each a
+    `title`, an `artist` (a video's is its channel), its `kind` and when it ended (`at`).
+    `singer` is the name the last of them was sung under, and `by_name` how many of
+    tonight's songs were sung under `name` (0: nobody was called that tonight).
+
+    Tonight is the night the host screen is running, until it starts a new one or twelve
+    hours pass without a song. A name finds nothing of another night: what it finds was sung
+    to the room and stood in the line every phone is shown. A phone and an address may each
+    ask only so often."""
+    if device:
+        show_join.throttle(f"setlist|phone|{device}", SETLIST_PER_PHONE)
+    show_join.throttle(f"setlist|address|{get_client_ip(request)}", SETLIST_PER_ADDRESS)
+    return show_history.setlist(show_night.night_id(room), device=device, name=name, room=room)
 
 
 @router.post("/api/show/search", summary="Karaoke videos for a guest")
