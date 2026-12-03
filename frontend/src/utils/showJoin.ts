@@ -17,6 +17,7 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
+import { cleanShowTheme } from './showThemes';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
 
 export {
@@ -83,6 +84,8 @@ export interface LineEntry {
 /** The night as a guest sees it. */
 export interface ShowLine {
   title: string;
+  /** The night's holiday theme (`utils/showThemes`), which the page wears; '' for none. */
+  theme: string;
   open: boolean;
   /** A sign-up waits for the host to add it (the venue takes a ticket), rather than joining
    *  the line by itself. */
@@ -176,6 +179,7 @@ function asLine(raw: unknown): ShowLine {
   const now = value.now as LineEntry | null | undefined;
   return {
     title: typeof value.title === 'string' && value.title ? value.title : 'Karaoke night',
+    theme: cleanShowTheme(value.theme),
     open: value.open === true,
     held: value.held !== false,
     hostOn: value.host_on === true,

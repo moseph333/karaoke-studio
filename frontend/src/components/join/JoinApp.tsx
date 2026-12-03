@@ -41,6 +41,9 @@ import {
 } from '../../utils/showJoin';
 import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
 import type { ShowSource } from '../../utils/showQueue';
+import { showTheme } from '../../utils/showThemes';
+import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
+import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
@@ -127,6 +130,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   }, [leaving, refresh]);
 
   const title = line?.title ?? 'Karaoke night';
+  // The page wears the night's holiday theme, as the host screen and the stage's cards do
+  const worn = showTheme(line?.theme);
+  useShowThemeOnPage(line?.theme);
   useEffect(() => {
     document.title = `Sign up · ${title}`;
   }, [title]);
@@ -250,6 +256,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
       <header className="border-b-2 border-theme-border pb-4">
+        {worn && <ThemeBulbs theme={worn} className="pb-4" />}
         <p className="text-sm font-semibold text-theme-text-muted">Sign up to sing</p>
         <h1 className="ks-display text-balance text-[44px] font-black leading-[0.9] text-theme-text">
           {title}

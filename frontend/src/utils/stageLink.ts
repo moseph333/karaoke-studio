@@ -77,10 +77,18 @@ export interface StageBilling {
 
 export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
-   *  sign up at, drawn as a QR, while the host shows it on the TV. */
-  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string }
+   *  sign up at, drawn as a QR, while the host shows it on the TV. `theme` is the night's
+   *  holiday theme (`utils/showThemes`), which the card is dressed in. */
+  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string; theme?: string }
   /** A singer has been called and has not started. */
-  | { kind: 'upnext'; title: string; now: StageBilling; next: StageBilling[]; join?: string }
+  | {
+      kind: 'upnext';
+      title: string;
+      now: StageBilling;
+      next: StageBilling[];
+      join?: string;
+      theme?: string;
+    }
   /** A song from the library: the stage the host's window sends (`state`, `transport`). */
   | { kind: 'lyrics' }
   /** A YouTube video in YouTube's own player. `play` tells one playing of it from the next.
@@ -134,9 +142,9 @@ export type StageMessage =
   /** From a stage window, to the studio it follows. */
   | { type: 'command'; to: string; command: StageCommand }
   /** From a show's host: what the stage window shows, or null when the host screen went
-   *  (it closed, or is being reloaded). A null scene carries the night's name, which the
-   *  stage window keeps up for a while: a reload is back in a moment. */
-  | { type: 'scene'; from: string; scene: StageScene | null; title?: string }
+   *  (it closed, or is being reloaded). A null scene carries the night's name and holiday
+   *  theme, which the stage window keeps up for a while: a reload is back in a moment. */
+  | { type: 'scene'; from: string; scene: StageScene | null; title?: string; theme?: string }
   /** From a show's host, to the video playing in the stage window. */
   | { type: 'player'; from: string; command: PlayerCommand }
   /** From a stage window's video player, to the host that put it there. */

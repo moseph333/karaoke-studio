@@ -275,8 +275,8 @@ def _night_conflict(reason: str, host: str, room: str) -> JSONResponse:
 def read_show_night(
     host: str = Query("", max_length=64, description="The screen asking"), room: str = ROOM
 ):
-    """The queue, the night's name, whether singers take turns and the sign-up settings, with
-    the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
+    """The queue, the night's name, its holiday `theme` ("" for none), whether singers take
+    turns and the sign-up settings, with the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
     whether a host screen is there (`host_on`) and whether it is the one asking
     (`host_here`)."""
     return show_night.snapshot(host or None, room)
@@ -284,8 +284,8 @@ def read_show_night(
 
 @router.put("/api/show/night", summary="Save the night from the host screen")
 def save_show_night(req: ShowNightSave):
-    """Saves the queue, the night's name and its settings on top of revision `rev`, and
-    answers the night with its new revision. 409 with `reason: "host"` when another screen
+    """Saves the queue, the night's name, its `theme` and its settings on top of revision
+    `rev`, and answers the night with its new revision. 409 with `reason: "host"` when another screen
     runs the show and `reason: "revision"` when `rev` is not the latest, each with the night
     as it is; 507 on a full disk."""
     try:
@@ -295,6 +295,7 @@ def save_show_night(req: ShowNightSave):
             title=req.title,
             turns=req.turns,
             queue=[entry.stored() for entry in req.queue],
+            theme=req.theme,
             signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
             new_night=req.new_night,
             new_code=req.new_code,
@@ -406,7 +407,7 @@ def _guest_source(source: ShowSongSource) -> dict:
 def show_line(
     device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
 ):
-    """The night's name, whether sign-up is `open`, who is on (`now`), who is `waiting` in
+    """The night's name and holiday `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
     sign-ups the host has not collected yet (`pending`), and how many songs a phone may have
     waiting (`limit`). Needs the venue's code in `X-Join-Code`."""

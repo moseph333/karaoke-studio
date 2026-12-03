@@ -1,0 +1,102 @@
+{
+  "themes": [
+    {
+      "id": "valentines",
+      "name": "Valentine's Day",
+      "tokens": {
+        "bg": "#1c0712",
+        "surface": "#1c0712",
+        "surface-subtle": "#2a0e1c",
+        "surface-raised": "#371526",
+        "border-subtle": "#5a2a40",
+        "text-muted": "#d6adbc",
+        "accent": "#ff7aa8",
+        "accent-hover": "#ff9dbf",
+        "focus": "#ff7aa8",
+        "sung": "#ff7aa8",
+        "danger": "#ff6a4d"
+      },
+      "bulbs": ["#ff7aa8", "#ffeef0", "#ff3d6e"],
+      "pieces": {
+        "shape": "heart",
+        "motion": "rise",
+        "count": 26,
+        "colors": ["#e8457f", "#d6336c", "#b02a5b"],
+        "size": [2.2, 5],
+        "seconds": [16, 30]
+      }
+    },
+    {
+      "id": "halloween",
+      "name": "Halloween",
+      "tokens": {
+        "bg": "#0e0816",
+        "surface": "#0e0816",
+        "surface-subtle": "#191025",
+        "surface-raised": "#221633",
+        "border-subtle": "#3d2a57",
+        "text-muted": "#b5a8c8",
+        "accent": "#ff8a1f",
+        "accent-hover": "#ffa64d",
+        "focus": "#ff8a1f",
+        "sung": "#ff8a1f",
+        "warning": "#ffd21f"
+      },
+      "bulbs": ["#ff8a1f", "#a678ff", "#9be33a"],
+      "pieces": {
+        "shape": "bat",
+        "motion": "cross",
+        "count": 14,
+        "colors": ["#7d5bbf", "#5b3f99", "#c2620f"],
+        "size": [5, 9],
+        "seconds": [18, 34]
+      }
+    },
+    {
+      "id": "christmas",
+      "name": "Christmas",
+      "tokens": {
+        "bg": "#07180f",
+        "surface": "#07180f",
+        "surface-subtle": "#0f2618",
+        "surface-raised": "#132c1d",
+        "border-subtle": "#2a4a37",
+        "text-muted": "#a9b9ac"
+      },
+      "bulbs": ["#ff4438", "#f6efe2", "#3ddc84", "#ffd21f"],
+      "pieces": {
+        "shape": "snow",
+        "motion": "fall",
+        "count": 48,
+        "colors": ["#f6efe2", "#f6efe2", "#bcd8c6"],
+        "size": [0.6, 1.6],
+        "seconds": [14, 32]
+      }
+    },
+    {
+      "id": "new_year",
+      "name": "New Year's Eve",
+      "tokens": {
+        "bg": "#070a1f",
+        "surface": "#070a1f",
+        "surface-subtle": "#10152f",
+        "surface-raised": "#181e40",
+        "border-subtle": "#2f3766",
+        "text-muted": "#aab0cf",
+        "accent": "#f6c453",
+        "accent-hover": "#ffd983",
+        "focus": "#f6c453",
+        "sung": "#f6c453"
+      },
+      "bulbs": ["#f6c453", "#dfe6ff", "#f6c453", "#7fe3ff"],
+      "pieces": {
+        "shape": "confetti",
+        "motion": "fall",
+        "count": 44,
+        "colors": ["#f6c453", "#dfe6ff", "#ffffff", "#7fe3ff", "#ff7ab8"],
+        "size": [1.2, 2.4],
+        "seconds": [9, 18]
+      }
+    }
+  ]
+}

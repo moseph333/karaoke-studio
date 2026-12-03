@@ -5,9 +5,10 @@ the songs. That screen stays the one that decides: the server does not order sin
 how a song is going. What the server adds is a copy of the night that outlasts the browser,
 and a way in for people who are not the host:
 
-- **The night** (``<data dir>/show_night.json``): the queue, the night's name and whether
-  singers take turns, as the host screen last saved them, with a revision that goes up on
-  every save. Another computer opens the host screen and finds the night there.
+- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its holiday
+  theme and whether singers take turns, as the host screen last saved them, with a revision
+  that goes up on every save. Another computer opens the host screen and finds the night
+  there.
 - **One host across devices.** The host screen says it is there every few seconds
   (``heartbeat``). While one does, a second screen is told the show is run elsewhere and can
   take it over; the first then learns it no longer is the host. A save is taken only from
@@ -58,12 +59,16 @@ from backend import config
 from backend.project_store import write_text_atomically
 from backend.services import show_video_memory
 from backend.services.show_requests import clean
+from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
 
 STATE_FILE_NAME = "show_night.json"
 DEFAULT_TITLE = "Karaoke night"
 TITLE_MAX = 60
+# The holiday themes a night can wear (backend/assets/shared/show_themes.json, which the
+# host screen, the stage window and a guest's page draw from); "" is a night without one
+THEMES = frozenset(theme["id"] for theme in load("show_themes")["themes"])
 SINGER_MAX = 40
 # A host that has not been heard from for this long is gone (its screen says it is there
 # every few seconds)
@@ -150,12 +155,18 @@ def _new_night_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def clean_theme(value: Any) -> str:
+    """A holiday theme's id, or "" for no theme and for anything that is not one."""
+    return value if isinstance(value, str) and value in THEMES else ""
+
+
 def _empty() -> dict[str, Any]:
     return {
         "version": 1,
         "night": _new_night_id(),
         "rev": 0,
         "title": DEFAULT_TITLE,
+        "theme": "",
         "turns": True,
         "queue": [],
         "saved_at": 0,
@@ -180,6 +191,7 @@ def _as_night(stored: Any) -> dict[str, Any]:
     if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0:
         night["rev"] = rev
     night["title"] = clean(stored.get("title"), TITLE_MAX) or DEFAULT_TITLE
+    night["theme"] = clean_theme(stored.get("theme"))
     if isinstance(stored.get("turns"), bool):
         night["turns"] = stored["turns"]
     if isinstance(stored.get("queue"), list):
@@ -341,6 +353,7 @@ def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, 
         "night": night["night"],
         "rev": night["rev"],
         "title": night["title"],
+        "theme": night["theme"],
         "turns": night["turns"],
         "queue": copy.deepcopy(night["queue"]),
         "saved_at": night["saved_at"],
@@ -386,6 +399,7 @@ def save(
     title: str,
     turns: bool,
     queue: list[dict[str, Any]],
+    theme: str | None = None,
     signup: dict[str, bool] | None = None,
     new_night: bool = False,
     new_code: bool = False,
@@ -396,6 +410,8 @@ def save(
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
     latest (the caller reads the night again), TooManyRooms when this would be one room too
     many, and OSError when the disk refuses the write.
+    ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
+    from before the themes sends, keeps the one it has.
     ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
     replaces the code in the QR, so slips and screens showing the old one stop working."""
     with _write_lock, _lock:
@@ -406,6 +422,8 @@ def save(
             raise StaleRevision()
         night = copy.deepcopy(current)
         night["title"] = clean(title, TITLE_MAX) or DEFAULT_TITLE
+        if theme is not None:
+            night["theme"] = clean_theme(theme)
         night["turns"] = bool(turns)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
         sung = _newly_sung(current["queue"], night["queue"])
@@ -574,7 +592,7 @@ def take_back(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
 
 
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
-    """The night as a guest sees it: its name, who is on, who is waiting in order (names and
+    """The night as a guest sees it: its name and holiday theme, who is on, who is waiting in order (names and
     songs, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
@@ -586,6 +604,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
         on_stage = next((e for e in night["queue"] if e["status"] == "playing"), None)
         return {
             "title": night["title"],
+            "theme": night["theme"],
             "open": night["signup"]["open"],
             # Whether a sign-up waits for the host to add it (a ticket is handed over)
             "held": not night["signup"]["auto"],

@@ -83,6 +83,8 @@ export interface UseShowPlayerOptions {
   join?: string | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
+  /** The night's holiday theme, which the stage's cards are dressed in; '' for none. */
+  theme?: string;
   videos: Record<string, ShowVideoInfo>;
   fetchCopy: (videoId: string) => void;
 }
@@ -146,6 +148,7 @@ export function useShowPlayer({
   videos,
   fetchCopy,
   join = null,
+  theme = '',
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -262,7 +265,7 @@ export function useShowPlayer({
     },
     [ended, keepPlace]
   );
-  const stage = useShowStage(onReport, title);
+  const stage = useShowStage(onReport, title, theme);
   const { show, command } = stage;
 
   // --- Putting an entry on stage --------------------------------------------------------
@@ -407,7 +410,8 @@ export function useShowPlayer({
     const waiting = waitingEntries(queue);
     // Between singers the room can sign up: the cards carry the address while the host
     // shows it
-    const signUp = join ? { join } : {};
+    // and wear the night's theme
+    const signUp = { ...(join ? { join } : {}), ...(theme ? { theme } : {}) };
     if (!current) {
       return waiting.length > 0
         ? {
@@ -437,7 +441,7 @@ export function useShowPlayer({
       return { kind: 'file', url: copyUrl, play: videoOnStage.play, ...from };
     }
     return called;
-  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join]);
+  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join, theme]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
