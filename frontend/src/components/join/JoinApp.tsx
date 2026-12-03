@@ -11,6 +11,8 @@
  * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
  * search finds can be asked for, for another night (`JoinAskForSong`). What the venue does
  * not take (its do-not-play list) is not offered: a search that ran into it says so.
+ * Before anything is searched for, the page offers the songs this phone sang here before
+ * and the ones the room sings most (`JoinSungHere`), each picked with one press.
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -23,14 +25,17 @@ import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
+import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs } from './JoinYourSongs';
 import {
   JoinError,
+  NOTHING_SUNG_HERE,
   askForSong,
   joinDevice,
   loadJoinName,
   readLine,
   readSongs,
+  readSungHere,
   saveJoinName,
   searchVideos,
   signUp,
@@ -38,6 +43,7 @@ import {
   type GuestSong,
   type GuestVideo,
   type ShowLine,
+  type SungHere,
 } from '../../utils/showJoin';
 import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
 import type { ShowSource } from '../../utils/showQueue';
@@ -79,6 +85,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [canMore, setCanMore] = useState(false);
   const [gettingMore, setGettingMore] = useState(false);
   const [songs, setSongs] = useState<GuestSong[] | null>(null);
+  // What this phone sang here before, and what the room sings most
+  const [sungHere, setSungHere] = useState<SungHere>(NOTHING_SUNG_HERE);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<ShowSource | null>(null);
@@ -116,6 +124,19 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refresh]);
+
+  // Read once: what was sung before tonight does not change while the page is open, and
+  // the page does without it where the venue's server cannot say
+  useEffect(() => {
+    let wanted = true;
+    readSungHere(code, device).then(
+      (sung) => wanted && setSungHere(sung),
+      () => undefined
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [code, device]);
 
   const leaving = line ? line.waiting.some((entry) => entry.yours && entry.leaving) : false;
   useEffect(() => {
@@ -383,9 +404,12 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                     <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
                       {tab === 'videos' ? (
                         videos === null ? (
-                          <p className="text-sm text-theme-text-muted">
-                            Search for the song and pick a karaoke video of it.
-                          </p>
+                          <>
+                            <p className="text-sm text-theme-text-muted">
+                              Search for the song and pick a karaoke video of it.
+                            </p>
+                            <JoinSungHere sung={sungHere} onPick={pick} />
+                          </>
                         ) : videos.length === 0 && notTaken.length > 0 ? (
                           notTakenLine
                         ) : videos.length === 0 ? (

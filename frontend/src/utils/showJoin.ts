@@ -8,6 +8,9 @@
  * ticket where the venue uses them. A guest takes a song of their own back (`takeBack`): one
  * that is in the queue leaves it when the host screen has taken it off, and is `leaving`
  * until then. A song nobody could find is asked for (`askForSong`), for another night.
+ * Songs to pick without a search (`readSungHere`): the ones this phone signed up for and
+ * sang here before, and the ones this room sings most. Nobody's name comes with either, and
+ * a phone is shown its own sign-ups only, never what somebody else sang.
  * What the venue does not take (its do-not-play list, `utils/showBlocklist`) a guest is
  * never offered: a search says what it ran into (`GuestSearch.blocked`), and a sign-up or
  * a request for one is refused in words.
@@ -17,6 +20,7 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
+import { asSource } from './showHistory';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
 
 export {
@@ -234,6 +238,43 @@ export async function takeBack(code: string, device: string, id: string): Promis
     { method: 'DELETE' }
   );
   return asLine(data?.line);
+}
+
+/** A song that was sung here before, ready to be picked. */
+export interface SungHereSong {
+  source: ShowSource;
+  times: number;
+  /** When it was last sung, in seconds since 1970; 0 where the venue does not say. */
+  lastAt: number;
+}
+
+export interface SungHere {
+  /** What this phone signed up for and sang, the one sung last first. */
+  yours: SungHereSong[];
+  /** What this room sings most, the most sung first, without the phone's own. */
+  most: SungHereSong[];
+}
+
+export const NOTHING_SUNG_HERE: SungHere = { yours: [], most: [] };
+
+function asSungHere(list: unknown): SungHereSong[] {
+  if (!Array.isArray(list)) return [];
+  return (list as Array<Record<string, unknown> | null>).flatMap((item) => {
+    const source = asSource(item?.source);
+    if (!source) return [];
+    const number = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0);
+    return [{ source, times: number(item?.times) || 1, lastAt: number(item?.last_at) }];
+  });
+}
+
+/** The songs this phone sang here before and the ones the room sings most. A venue whose
+ *  server is from before this names none. */
+export async function readSungHere(code: string, device: string): Promise<SungHere> {
+  const data = await ask<{ yours?: unknown; most?: unknown }>(
+    code,
+    `/api/show/sung-here?device=${encodeURIComponent(device)}`
+  );
+  return { yours: asSungHere(data?.yours), most: asSungHere(data?.most) };
 }
 
 /** A song asked for, as the venue kept it, and how many times it has been asked for. */

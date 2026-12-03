@@ -13,7 +13,8 @@
  * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
  * screen marks them wherever a song is picked or waits. What was sung outlasts the queue:
  * the server writes each song down as it ends, and the screen reads it back as the room's
- * past nights (`ShowPastNights`) and, in Add a singer, as the songs a regular sang before.
+ * past nights (`ShowPastNights`), as the songs it sings most (`ShowMostSung`) and, in Add a
+ * singer, as the songs a regular sang before.
  *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
@@ -65,6 +66,7 @@ import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
+import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
@@ -495,6 +497,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             // A venue's show sign-in reads the history and removes nothing from it
             onRemove={canLeave ? history.remove : undefined}
           />
+          <ShowMostSung songs={history.mostSung} />
         </div>
       </main>
 

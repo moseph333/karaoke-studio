@@ -540,6 +540,8 @@ describe('the history in words', () => {
         },
       ],
       singers: [{ name: 'Dana', songs: 2, lastAt: FRIDAY }],
+      // A server from before the most sung were counted names none
+      mostSung: [],
     });
   });
 });

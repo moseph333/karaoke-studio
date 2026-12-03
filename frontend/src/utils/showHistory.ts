@@ -6,7 +6,8 @@
  * three ways: the nights (`fetchShowHistory`: when each was, how many songs and singers),
  * one night's songs in the order they were sung (`fetchPastNight`), and what one singer has
  * sung here before (`fetchSungBefore`), each song ready to be added to the queue again.
- * The same answer names everybody who has sung, for the Singer field to offer.
+ * The same answer names everybody who has sung, for the Singer field to offer, and the songs
+ * the room sings most (`mostSung`): karaoke videos of one song are counted as that song.
  *
  * Every answer is read defensively: a server from before this, or one that cannot be
  * reached, gives no history, and the host screen works without it.
@@ -32,11 +33,26 @@ export interface PastSinger {
   lastAt: number;
 }
 
+/** A song the room has sung twice or more, named as the video or library song it was sung
+ *  to most. */
+export interface MostSung {
+  title: string;
+  /** A library song's artist; "" for a karaoke video, whose title names the act. */
+  artist: string;
+  kind: 'library' | 'youtube';
+  times: number;
+  /** How many people sang it. */
+  singers: number;
+  lastAt: number;
+}
+
 export interface ShowHistory {
   /** The latest first. */
   nights: PastNight[];
   /** Whoever sang last first. */
   singers: PastSinger[];
+  /** The most sung first. */
+  mostSung: MostSung[];
 }
 
 export interface PastNightSong {
@@ -58,7 +74,7 @@ export interface SungBefore {
   mark: 'like' | 'dislike' | null;
 }
 
-export const NO_HISTORY: ShowHistory = { nights: [], singers: [] };
+export const NO_HISTORY: ShowHistory = { nights: [], singers: [], mostSung: [] };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const count = (value: unknown): number =>
@@ -85,18 +101,37 @@ function asSinger(value: unknown): PastSinger | null {
   return name ? { name, songs: count(raw.songs), lastAt: count(raw.last_at) } : null;
 }
 
-/** The history in a response's body, or null when it is not one. */
-export function parseShowHistory(body: unknown): ShowHistory | null {
-  const raw = (body ?? {}) as { nights?: unknown; singers?: unknown };
-  if (!Array.isArray(raw.nights)) return null;
-  const singers = Array.isArray(raw.singers) ? raw.singers : [];
+function asMostSung(value: unknown): MostSung | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const title = text(raw.title).trim();
+  if (!title || !count(raw.times)) return null;
   return {
-    nights: raw.nights.map(asNight).filter((night): night is PastNight => night !== null),
-    singers: singers.map(asSinger).filter((singer): singer is PastSinger => singer !== null),
+    title,
+    artist: text(raw.artist),
+    kind: raw.kind === 'library' ? 'library' : 'youtube',
+    times: count(raw.times),
+    singers: count(raw.singers) || 1,
+    lastAt: count(raw.last_at),
   };
 }
 
-function asSource(value: unknown): ShowSource | null {
+/** The history in a response's body, or null when it is not one. A server from before the
+ *  most sung were counted names none. */
+export function parseShowHistory(body: unknown): ShowHistory | null {
+  const raw = (body ?? {}) as { nights?: unknown; singers?: unknown; most_sung?: unknown };
+  if (!Array.isArray(raw.nights)) return null;
+  const singers = Array.isArray(raw.singers) ? raw.singers : [];
+  const mostSung = Array.isArray(raw.most_sung) ? raw.most_sung : [];
+  return {
+    nights: raw.nights.map(asNight).filter((night): night is PastNight => night !== null),
+    singers: singers.map(asSinger).filter((singer): singer is PastSinger => singer !== null),
+    mostSung: mostSung.map(asMostSung).filter((song): song is MostSung => song !== null),
+  };
+}
+
+/** A song as a queue entry holds it, read from a server's answer; null when it is not one. */
+export function asSource(value: unknown): ShowSource | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const title = text(raw.title);
@@ -244,10 +279,19 @@ export function nightCounts(night: Pick<PastNight, 'songs' | 'singers'>): string
   return `${plural(night.songs, 'song')}, ${plural(night.singers, 'singer')}`;
 }
 
+const often = (times: number): string =>
+  times <= 1 ? 'once' : times === 2 ? 'twice' : `${times} times`;
+
+/** How often the room sang a song, and how many of its singers did: "Sung 9 times by 6
+ *  singers", "Sung twice by one singer". */
+export function mostSungNote(song: Pick<MostSung, 'times' | 'singers'>): string {
+  const who = song.singers <= 1 ? 'one singer' : `${song.singers} singers`;
+  return `Sung ${often(song.times)} by ${who}`;
+}
+
 /** How often and when: "Sung on 27 November", "Sung twice, last on 27 November". */
 export function sungNote(song: Pick<SungBefore, 'times' | 'lastAt'>, now?: number): string {
   const when = song.lastAt ? shortDay(song.lastAt, now) : '';
   if (song.times <= 1) return when ? `Sung on ${when}` : 'Sung once';
-  const often = song.times === 2 ? 'twice' : `${song.times} times`;
-  return when ? `Sung ${often}, last on ${when}` : `Sung ${often}`;
+  return when ? `Sung ${often(song.times)}, last on ${when}` : `Sung ${often(song.times)}`;
 }

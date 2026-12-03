@@ -15,6 +15,10 @@ What is asked of it:
 - ``singers``: everybody who has sung in the room, the latest first, for the host screen to
   offer a name as it is typed. ``singer_songs``: what one of them sang, each song once, the
   latest first, so the host adds a regular's usual without looking for it.
+- ``phone_songs``: what was sung from one phone's sign-ups, for that phone's own page: a
+  guest finds the songs they sang here before and signs up for one again.
+- ``most_sung``: the songs the room sings most, for the host to look at and for a guest
+  who does not know what to sing.
 - ``remove_night``: a night is taken out (one that was a trial, or that somebody asks not to
   be kept).
 
@@ -34,6 +38,19 @@ one (``show_night``'s ``night`` id, which "Start a new night" replaces) and its 
 less than ``NIGHT_GAP_SEC`` old. A host who never starts a new night still gets one night an
 evening.
 
+**Whose phone.** A song that came from a phone's sign-up keeps ``phone``, which tells that
+phone's songs from other phones' (``phone_key``: a hash, not the name the phone gives
+itself, which is what takes a sign-up back). A song the host typed in has none. That is all
+a guest is ever shown of the history: their own phone's songs, and the room's most sung
+with nobody's name on them.
+
+**What is one song** (``most_sung``). The room sings "Dancing Queen" to three different
+karaoke videos and to the venue's own song, and that is one song sung, not four. Songs are
+told apart by the names in their titles (``show_blocklist.names_in``: "ABBA - Dancing Queen
+(Karaoke Version)" is "abba" and "dancing queen", in any order), with a video's channel
+left out of them and a library song's artist added. A title that names its song another way
+("Dancing Queen karaoke lower key") is counted on its own.
+
 The file (``<data dir>/show_history.json``) is read on every call and written atomically;
 nothing is kept in memory. A room keeps its latest ``MAX_NIGHTS`` nights, a night
 ``MAX_SONGS`` songs, and the file ``MAX_ROOMS`` rooms: past that the room sung in longest
@@ -42,17 +59,21 @@ ago makes way, never ``main``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import threading
 import time
 import uuid
+from collections.abc import Callable, Iterable
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
+from backend.services import show_blocklist
 from backend.services.show_requests import clean
 
 logger = logging.getLogger("karaoke_backend")
@@ -61,6 +82,7 @@ HISTORY_FILE_NAME = "show_history.json"
 MAIN_ROOM = "main"
 ROOM_PATTERN = r"^[a-z0-9-]{1,32}$"
 NIGHT_ID_PATTERN = r"^[0-9a-f]{1,32}$"
+PHONE_PATTERN = r"^[0-9a-f]{16}$"
 MAX_ROOMS = 50
 MAX_NIGHTS = 200
 MAX_SONGS = 500
@@ -72,6 +94,9 @@ UNDO_SEC = 20
 # How many names the host screen is given to offer, and how many of one singer's songs
 SINGERS_LISTED = 500
 SONGS_LISTED = 30
+# The room's most sung: a song is on the list once it has been sung this often
+MOST_SUNG_TIMES = 2
+MOST_SUNG_LISTED = 20
 SINGER_MAX = 40
 TITLE_MAX = 60
 TEXT_MAX = 300
@@ -88,6 +113,15 @@ def singer_key(name: Any) -> str:
     """What makes two names one singer: the name, whatever its capitals and spacing (the
     rule the queue takes turns by)."""
     return clean(name, SINGER_MAX).casefold()
+
+
+def phone_key(device: Any) -> str:
+    """What a phone's songs are kept under: a hash of the name the phone gives itself
+    (``show_night`` knows it as ``device``), so the history can tell its songs from other
+    phones' and holds nothing that acts for it. "" for no phone."""
+    if not isinstance(device, str) or not device:
+        return ""
+    return hashlib.sha256(device.encode("utf-8")).hexdigest()[:16]
 
 
 # --- The file -----------------------------------------------------------------------------
@@ -113,8 +147,10 @@ def _song(raw: Any) -> dict[str, Any] | None:
     if not isinstance(song_id, str) or not song_id:
         return None
     duration = raw.get("duration")
+    phone = raw.get("phone")
     return {
         "entry": raw["entry"] if isinstance(raw.get("entry"), str) else "",
+        "phone": phone if isinstance(phone, str) and re.fullmatch(PHONE_PATTERN, phone) else "",
         "singer": singer,
         "at": at,
         "kind": kind,
@@ -189,8 +225,9 @@ def _write(rooms: dict[str, list[dict[str, Any]]]) -> None:
 # --- Writing a song down --------------------------------------------------------------------
 
 
-def _as_song(entry: dict[str, Any], at: int) -> dict[str, Any] | None:
-    """A queue entry as a song sung at ``at``, or None for one that names no song."""
+def _as_song(entry: dict[str, Any], at: int, phones: dict[str, str]) -> dict[str, Any] | None:
+    """A queue entry as a song sung at ``at``, or None for one that names no song.
+    ``phones`` says whose phone an entry was signed up from, by the entry's id."""
     source = entry.get("source") if isinstance(entry, dict) else None
     if not isinstance(source, dict):
         return None
@@ -198,6 +235,7 @@ def _as_song(entry: dict[str, Any], at: int) -> dict[str, Any] | None:
     return _song(
         {
             "entry": entry.get("id"),
+            "phone": phone_key(phones.get(entry.get("id") or "")),
             "singer": entry.get("singer"),
             "at": at,
             "kind": kind,
@@ -217,12 +255,14 @@ def record(
     sung: list[dict[str, Any]] | None = None,
     found: list[dict[str, Any]] | None = None,
     undone: list[str] | None = None,
+    phones: dict[str, str] | None = None,
 ) -> None:
     """Writes down what a save of the room's night says of its songs: the queue entries
     ``sung`` since the save before, the ones ``found`` already sung (kept only when the room
     has no song of that entry yet), and the ids of the ones ``undone``, put back in the line
-    a moment after they ended. Never raises: a night's queue is saved whether or not its
-    history can be."""
+    a moment after they ended. ``phones`` names the phone each entry was signed up from, by
+    the entry's id, for the entries that came from one. Never raises: a night's queue is
+    saved whether or not its history can be."""
     if not sung and not found and not undone:
         return
     try:
@@ -248,10 +288,11 @@ def record(
                 nights.pop()
 
             known = {song["entry"] for night in nights for song in night["songs"]}
-            new = [song for song in (_as_song(entry, now) for entry in sung or ()) if song]
+            whose = phones or {}
+            new = [song for song in (_as_song(entry, now, whose) for entry in sung or ()) if song]
             new += [
                 song
-                for song in (_as_song(entry, now) for entry in found or ())
+                for song in (_as_song(entry, now, whose) for entry in found or ())
                 if song and song["entry"] not in known
             ]
             if new:
@@ -351,32 +392,121 @@ def singers(room: str = MAIN_ROOM) -> list[dict[str, Any]]:
     return _latest_first(found.values())[:SINGERS_LISTED]
 
 
+def _source(song: dict[str, Any]) -> dict[str, Any]:
+    """A song of the history as a queue entry holds it."""
+    return {
+        "kind": song["kind"],
+        "projectId" if song["kind"] == "library" else "videoId": song["song"],
+        "title": song["title"],
+        "artist": song["artist"],
+        **({"duration": song["duration"]} if song["duration"] else {}),
+    }
+
+
+def _each_once(sung: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Songs in the order they were sung, as each song once, the one sung last first: its
+    ``source``, how many ``times`` it was sung and when last (``last_at``)."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for song in sung:
+        key = (song["kind"], song["song"])
+        # Taken out and put back, so songs stay in the order each was last sung: that
+        # decides between two sung in the same second
+        entry = found.pop(key, {"times": 0})
+        # The latest telling of the song is the one kept
+        entry.update(source=_source(song), times=entry["times"] + 1, last_at=song["at"])
+        found[key] = entry
+    return _latest_first(found.values())
+
+
+def _sung_by(room: str, theirs: Callable[[dict[str, Any]], bool]) -> list[dict[str, Any]]:
+    """The room's songs that ``theirs`` picks, in the order they were sung."""
+    with _lock:
+        kept = _read().get(room, [])
+    return [song for one in kept for song in one["songs"] if theirs(song)]
+
+
 def singer_songs(name: str, room: str = MAIN_ROOM) -> dict[str, Any]:
     """What a singer has sung in the room, each song once, the one sung last first: the
     ``singer`` as last written ("" for somebody who has not sung here) and ``songs``, each
     the song as a queue entry holds it (``source``), how many ``times`` they sang it and when
     last (``last_at``). At most SONGS_LISTED songs."""
     wanted = singer_key(name)
-    with _lock:
-        kept = _read().get(room, [])
-    written = ""
-    found: dict[tuple[str, str], dict[str, Any]] = {}
-    for one in kept:
-        for song in one["songs"]:
-            if not wanted or singer_key(song["singer"]) != wanted:
-                continue
-            written = song["singer"]
-            source = {
-                "kind": song["kind"],
-                "projectId" if song["kind"] == "library" else "videoId": song["song"],
-                "title": song["title"],
-                "artist": song["artist"],
-                **({"duration": song["duration"]} if song["duration"] else {}),
+    sung = _sung_by(room, lambda song: bool(wanted) and singer_key(song["singer"]) == wanted)
+    return {
+        "singer": sung[-1]["singer"] if sung else "",
+        "songs": _each_once(sung)[:SONGS_LISTED],
+    }
+
+
+def phone_songs(device: str, room: str = MAIN_ROOM) -> list[dict[str, Any]]:
+    """What was sung in the room from this phone's sign-ups, each song once, the one sung
+    last first, as ``singer_songs`` tells a singer's: ``source``, ``times`` and ``last_at``.
+    Whatever names the phone signed up under; nothing for a phone that has not sung here,
+    and nothing of what the host typed in. At most SONGS_LISTED songs."""
+    wanted = phone_key(device)
+    if not wanted:
+        return []
+    return _each_once(_sung_by(room, lambda song: song["phone"] == wanted))[:SONGS_LISTED]
+
+
+# What "Dancing Queen in the Style of ABBA" leaves on the song's name once it is cut at
+# "style of"
+_STYLE_OF = re.compile(r" in the$")
+# Words a part of a title is made of when it says which version the video is
+_WHICH_VERSION = frozenset(
+    re.findall(
+        r"\S+",
+        "lower higher low high original key male female song songs piano acoustic duet guide "
+        "melody vocal vocals no without instrumental",
+    )
+)
+
+
+@lru_cache(maxsize=8192)
+def _song_key(kind: str, song_id: str, title: str, artist: str) -> tuple[str, ...]:
+    """What makes two songs of the history one song: the names in the title, in any order.
+    A video's "artist" is its channel, which is not part of the song and is often in the
+    title too; a library song's is the act, and belongs with it. A title that names
+    nothing is its own song."""
+    names = {_STYLE_OF.sub("", name) for name in show_blocklist.names_in(title)}
+    beside = show_blocklist.names_in(artist)
+    names = names | beside if kind == "library" else names - beside
+    # "(Lower Key)", "(Original Key)": which version, once the title has named the song
+    # and the act. With less than that named, such words may be the song itself ("Smooth")
+    named = {name for name in names if not all(word in _WHICH_VERSION for word in name.split())}
+    if len(named) >= 2:
+        names = named
+    return ("names", *sorted(names)) if names else (kind, song_id)
+
+
+def most_sung(room: str = MAIN_ROOM) -> list[dict[str, Any]]:
+    """The songs the room has sung most, the most sung first: each how many ``times`` it
+    was sung, by how many ``singers``, when last (``last_at``) and the ``sources`` it was
+    sung to (each as ``singer_songs`` tells a song, the one used most first), since one song
+    is sung to several karaoke videos. Only songs sung MOST_SUNG_TIMES times or more, at
+    most MOST_SUNG_LISTED of them; of two sung as often, the one more people sang, then the
+    one sung last."""
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for song in _sung_by(room, lambda song: True):
+        key = _song_key(song["kind"], song["song"], song["title"], song["artist"])
+        groups.setdefault(key, []).append(song)
+    listed = []
+    for sung in groups.values():
+        if len(sung) < MOST_SUNG_TIMES:
+            continue
+        sources = _each_once(sung)
+        # A sort keeps the order of equals: of two used as often, the one used last
+        sources.sort(key=lambda source: source["times"], reverse=True)
+        listed.append(
+            {
+                "times": len(sung),
+                "singers": len({singer_key(song["singer"]) for song in sung}),
+                "last_at": sung[-1]["at"],
+                "sources": sources,
             }
-            entry = found.setdefault((song["kind"], song["song"]), {"times": 0})
-            # The latest telling of the song is the one kept
-            entry.update(source=source, times=entry["times"] + 1, last_at=song["at"])
-    return {"singer": written, "songs": _latest_first(found.values())[:SONGS_LISTED]}
+        )
+    listed.sort(key=lambda song: (song["times"], song["singers"], song["last_at"]), reverse=True)
+    return listed[:MOST_SUNG_LISTED]
 
 
 def remove_night(night_id: str, room: str = MAIN_ROOM) -> bool:

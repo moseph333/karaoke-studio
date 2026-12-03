@@ -33,6 +33,8 @@ and a way in for people who are not the host:
   under a song.
 - **What was sung.** A save that says a song was sung has it written down for good
   (``services/show_history``): the queue is emptied for the next night, the history is not.
+  A song that came from a phone's sign-up is written down with whose phone it was
+  (``taken``), so that phone finds it again another night.
 
 A server can run more than one show: each is a **room** with a night of its own (its queue,
 its host, its sign-up code). A venue's host screen is in the room ``main``; a second show,
@@ -415,6 +417,13 @@ def save(
         # only a night the server has followed says what was sung while it was away
         found = _found_sung(current["queue"], night["queue"]) if current["rev"] > 0 else []
         undone = _sung_undone(current["queue"], night["queue"])
+        # Whose phone each of those was signed up from: read here, since a save that starts
+        # a new night forgets it
+        phones = {
+            entry["id"]: current["taken"][entry["id"]]
+            for entry in (*sung, *found)
+            if entry["id"] in current["taken"]
+        }
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
@@ -439,7 +448,13 @@ def save(
             )
     # Under the night the songs were sung in: a save that starts a new one ends that one
     show_history.record(
-        room, current["night"], night["title"], sung=sung, found=found, undone=undone
+        room,
+        current["night"],
+        night["title"],
+        sung=sung,
+        found=found,
+        undone=undone,
+        phones=phones,
     )
     return saved
 

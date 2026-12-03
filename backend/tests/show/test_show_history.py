@@ -88,7 +88,7 @@ def _singer(client, name: str, room: str = "main") -> dict:
 
 
 def test_a_room_nobody_has_sung_in_has_no_history(client):
-    assert _history(client) == {"nights": [], "singers": []}
+    assert _history(client) == {"nights": [], "singers": [], "most_sung": []}
     assert _singer(client, "Dana") == {"singer": "", "songs": []}
     assert not show_history.history_file().exists()
 
@@ -225,7 +225,7 @@ def test_a_song_ended_by_mistake_and_put_back_is_taken_out_again(client, clock):
     # Undo, a few seconds later: Dana is called next again
     clock(6)
     host.save([_entry("a", "Dana", "waiting")])
-    assert _history(client) == {"nights": [], "singers": []}
+    assert _history(client) == {"nights": [], "singers": [], "most_sung": []}
 
     clock(200)
     host.save([_entry("a", "Dana", "playing")])
@@ -464,7 +464,7 @@ def test_a_night_is_saved_whether_or_not_its_history_can_be_written(client, cloc
 def test_a_history_that_cannot_be_read_starts_again(client, clock):
     show_history.history_file().write_text("{ not json", encoding="utf-8")
 
-    assert _history(client) == {"nights": [], "singers": []}
+    assert _history(client) == {"nights": [], "singers": [], "most_sung": []}
     Host(client).sings(_entry("a", "Dana", "waiting"))
     assert _history(client)["nights"][0]["songs"] == 1
 

@@ -1,5 +1,6 @@
 /**
- * What the room's shows have sung, as the server wrote it down (`utils/showHistory`): read
+ * What the room's shows have sung, as the server wrote it down (`utils/showHistory`: the
+ * nights, the singers and the songs sung most): read
  * when the host screen opens, again when `reloadKey` changes (the host signed in again),
  * a moment after a song is sung (`sung` goes up: the save that says so writes it down), and
  * when the window is come back to, at most twice a minute.
