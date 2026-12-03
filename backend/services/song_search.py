@@ -35,6 +35,7 @@ from backend import config, server_settings
 logger = logging.getLogger(__name__)
 
 DEEZER_SEARCH_URL = "https://api.deezer.com/search"
+DEEZER_CHART_URL = "https://api.deezer.com/chart/0/tracks"
 ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 SUGGEST_URL = "https://suggestqueries.google.com/complete/search"
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; KaraokeStudio)"}
@@ -387,7 +388,20 @@ def _number(value: Any) -> float | None:
 
 def deezer_songs(query: str, limit: int = CATALOG_RESULTS) -> list[Song]:
     """Deezer's search results for the words, in Deezer's order."""
-    data = _get_json(DEEZER_SEARCH_URL, {"q": query, "limit": limit})
+    return _deezer_tracks(_get_json(DEEZER_SEARCH_URL, {"q": query, "limit": limit}))
+
+
+def deezer_chart(limit: int = CATALOG_RESULTS) -> list[Song]:
+    """The songs of Deezer's chart, first place first: what is played most now. Each says
+    what kind of recording its title names (``versions``), as a searched song does."""
+    songs = _deezer_tracks(_get_json(DEEZER_CHART_URL, {"limit": limit}))
+    for song in songs:
+        song.versions = version_labels(song.title)
+    return songs
+
+
+def _deezer_tracks(data: Any) -> list[Song]:
+    """The songs of a Deezer track list (its search and its chart answer alike)."""
     error = data.get("error") if isinstance(data, dict) else None
     if isinstance(error, dict):
         # Deezer answers 200 with an error body; code 4 is its request quota
@@ -743,7 +757,7 @@ def _available(source: str, sources: tuple[str, ...]) -> bool:
         return source in sources and _PAUSED_UNTIL.get(source, 0.0) <= time.monotonic()
 
 
-def _ask(source: str, call: Callable[..., list], query: str) -> list | None:
+def _ask(source: str, call: Callable[..., list], query: Any) -> list | None:
     """One catalog's answer, or None when it failed (logged; a refusal pauses it)."""
     try:
         return call(query)
@@ -764,6 +778,14 @@ def _result(future: Future | None, deadline: float) -> list | None:
     except Exception:
         # Too slow for this answer; the request finishes on its own and is dropped
         return None
+
+
+def chart_songs(limit: int = CATALOG_RESULTS) -> list[Song] | None:
+    """Deezer's chart (deezer_chart), or None when Deezer is not among
+    ``SONG_SEARCH_SOURCES``, is paused after a refusal, or did not answer."""
+    if not _available("deezer", server_settings.song_search_sources()):
+        return None
+    return _ask("deezer", deezer_chart, limit)
 
 
 def search_songs(query: str, sources: tuple[str, ...] | None = None) -> SearchOutcome:

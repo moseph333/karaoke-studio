@@ -324,6 +324,8 @@ def test_without_a_studio_passphrase_there_is_nothing_to_sign_in_to(monkeypatch)
         ("GET", "/api/project/abc/backdrop", True),
         ("GET", "/api/project/abc/cover", True),
         ("POST", "/api/search", True),
+        ("POST", "/api/search/songs", False),
+        ("GET", "/api/search/picks", False),
         ("POST", "/api/show/videos/search", True),
         ("GET", "/api/show/videos/search", True),
         ("DELETE", "/api/show/videos/search", False),

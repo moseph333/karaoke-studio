@@ -1,16 +1,17 @@
 """Search API router: the song search behind the intake box (songs from the music catalogs,
-see ``services/song_search``) and the YouTube upload search it falls back to. Both mark the
-results that are already in the library."""
+see ``services/song_search``), the YouTube upload search it falls back to, and the songs
+offered to somebody who does not know what to sing (``services/song_picks``). All three
+mark the results that are already in the library."""
 
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.background_jobs import BUSY_PIPELINE_STATES
 from backend.project_store import PROJECTS_LOCK, merge_disk_projects
 from backend.schemas import SearchRequest, SongSearchRequest
-from backend.services import song_search
+from backend.services import song_picks, song_search
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -139,3 +140,95 @@ def search_tracks(req: SearchRequest):
     except Exception as e:
         logger.exception("Search failed")
         raise HTTPException(status_code=500, detail="Search failed. Try again in a moment.") from e
+
+
+# What a song that is ready here says of itself in the picks
+_READY_FIELDS = ("id", "title", "artist", "duration", "thumbnail_url", "created_by")
+
+
+def _ready_snapshots() -> list[dict[str, Any]]:
+    """What the picks need of every library song, each song once. Taken under the lock."""
+    import backend.main as main_mod
+
+    merge_disk_projects(main_mod.projects)
+    fields = (*_READY_FIELDS, "status", "created_at", "favorited_by")
+    with PROJECTS_LOCK:
+        songs = {
+            id(proj): {field: proj.get(field) for field in fields} | {"id": proj.get("id") or key}
+            for key, proj in main_mod.projects.items()
+            if isinstance(proj, dict)
+        }
+    for song in songs.values():
+        song["favorited_by"] = list(song["favorited_by"] or [])
+    return list(songs.values())
+
+
+def _standard(entry: dict[str, Any], library: list[dict[str, Any]]) -> dict[str, Any]:
+    """A standard as a result: Deezer's song for it, else its title and artist alone, with
+    an empty `url` (nothing to start it with: the studio searches for it instead)."""
+    song = entry["song"]
+    if song is not None:
+        result = song.public()
+        in_library = _in_library(library, song.track_ids, song.title, song.artist, song.duration)
+    else:
+        result = {
+            "id": "standard-" + "-".join(song_search.words(f"{entry['title']} {entry['artist']}")),
+            "url": "",
+            "title": entry["title"],
+            "artist": entry["artist"],
+        }
+        in_library = _in_library(library, [], entry["title"], entry["artist"])
+    result["duet"] = entry["duet"]
+    return _mark(result, in_library)
+
+
+@router.get("/api/search/picks", summary="Songs to start with")
+def song_picks_route(
+    user: str | None = Query(
+        default=None,
+        max_length=200,
+        description="The nickname asking: their own songs and favourites are not offered",
+    ),
+    page: int = Query(
+        default=0, ge=0, le=10_000, description="Which page of the standards; they wrap round"
+    ),
+):
+    """Songs for somebody who does not know what to sing, in three lists.
+
+    `ready`: up to five songs other people made here, the most favourited first, each with
+    its `project_id`: they open at once. `standards`: a page of eight songs everybody knows,
+    from the studio's own list, in an order that changes daily; `page` and `pages` say which
+    page this is and how many there are. `popular`: Deezer's chart.
+
+    A standard and a chart song are shaped like a result of `POST /api/search/songs` and
+    start the same way, with `POST /api/process` and their `url`; a standard also says
+    whether it is a `duet`. A standard Deezer does not list, and every one when Deezer is
+    not among `SONG_SEARCH_SOURCES` or does not answer, has an empty `url` and no artwork:
+    search for it by its title and artist. `popular` is empty then.
+
+    Deezer is asked by this route alone, so nothing is sent there until somebody asks for
+    the lists."""
+    try:
+        picks = song_picks.catalog_picks(page)
+        snapshots = _ready_snapshots()
+    except Exception as e:
+        logger.exception("Song picks failed")
+        raise HTTPException(status_code=500, detail="That did not work. Try again.") from e
+    library = _library_songs()
+    return {
+        "ready": [
+            {field: song.get(field) for field in _READY_FIELDS}
+            | {"project_id": song["id"], "project_status": "ready"}
+            for song in song_picks.ready_songs(snapshots, user or "")
+        ],
+        "standards": [_standard(entry, library) for entry in picks["standards"]],
+        "page": picks["page"],
+        "pages": picks["pages"],
+        "popular": [
+            _mark(
+                song.public(),
+                _in_library(library, song.track_ids, song.title, song.artist, song.duration),
+            )
+            for song in picks["popular"]
+        ],
+    }

@@ -11,16 +11,21 @@
  * (YouTube, SoundCloud, Bandcamp, Vimeo, the Internet Archive; Spotify, Apple Music, TIDAL
  * or Deezer, found on YouTube) starts at once. Or an audio file is uploaded. Advanced
  * options hold the stem separation quality and custom lyrics.
+ *
+ * While the box is empty, "What should I sing?" under it lists songs to start with
+ * (`useSongPicks`, `track-search/SongPicks`) where the search results go; typing puts them
+ * away.
  */
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
-import { SearchResult, ProjectState, SeparationPreset } from '../types';
+import { SearchResult, ProjectState, SeparationPreset, SongPick } from '../types';
 import { LocalAudioUploader, type UploadTrackParams } from './track-search/LocalAudioUploader';
 import { ProjectLibrary, type LibraryCounts } from './track-search/ProjectLibrary';
 import { SungHeadline } from './track-search/SungHeadline';
 import { SongRequests } from './track-search/SongRequests';
 import { SongSearchResults } from './track-search/SongSearchResults';
+import { SongPicks } from './track-search/SongPicks';
 import { SeparationQualityPicker } from './quality/SeparationQualityPicker';
 import { Button } from './ui/Button';
 import { SegmentedControl } from './ui/SegmentedControl';
@@ -32,6 +37,7 @@ import { TEXT_LIMITS } from '../utils/textLimits';
 import { LyricsLimitNote } from './LyricsLimitNote';
 import { useCapabilities } from '../hooks/useCapabilities';
 import { useSongSearch } from '../hooks/useSongSearch';
+import { useSongPicks } from '../hooks/useSongPicks';
 import { useSongPreview } from '../hooks/useSongPreview';
 import { useSongRequests } from '../hooks/useSongRequests';
 import { cleanSongRequest, type SongRequest } from '../utils/songRequests';
@@ -133,6 +139,15 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const showResults =
     intakeMode === 'youtube' && (search.phase !== 'idle' || search.videosPhase !== 'idle');
   const isLink = Boolean(linkSite(query.trim()));
+  // Songs to start with, offered while there is nothing in the box to search for
+  const picks = useSongPicks(currentUser);
+  const picksId = useId();
+  const offerPicks = intakeMode === 'youtube' && !query.trim() && !showResults;
+  const showPicks = offerPicks && picks.open;
+  const { open: picksOpen, hide: hidePicks } = picks;
+  useEffect(() => {
+    if (picksOpen && !offerPicks) hidePicks();
+  }, [picksOpen, offerPicks, hidePicks]);
   // First visit (no songs of their own yet): the full-size headline and how it works. A
   // returning visitor gets a compact headline, so the search and the songs come first. Decided once, from what this browser remembered, and not changed when
   // the library answers: taking those sections away then would make the page jump. The
@@ -185,6 +200,14 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
     }
   };
 
+  // "Find it" on a song offered by name alone: its title and artist are searched
+  const findPick = (song: SongPick) => {
+    setQuery([song.title, song.artist].filter(Boolean).join(' '));
+    setError(null);
+    setFinding(null);
+    searchInputRef.current?.focus();
+  };
+
   // "Find it" on a request: its words go in the song search, which lists the recordings
   const findRequest = (request: SongRequest) => {
     setIntakeMode('youtube');
@@ -215,7 +238,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' && showResults) {
+    if (e.key === 'ArrowDown' && (showResults || showPicks)) {
       const first = resultsRef.current?.querySelector<HTMLButtonElement>('[data-result-primary]');
       if (first) {
         e.preventDefault();
@@ -225,6 +248,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
       e.preventDefault();
       preview.stop();
       search.clear();
+    } else if (e.key === 'Escape' && showPicks) {
+      e.preventDefault();
+      picks.hide();
     }
   };
 
@@ -304,7 +330,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   onKeyDown={handleSearchKeyDown}
                   aria-label="Search for a song or artist, or paste a song link"
                   aria-describedby={linkHintId}
-                  aria-controls={showResults ? resultsId : undefined}
+                  aria-controls={showResults ? resultsId : showPicks ? picksId : undefined}
                   placeholder="Song, artist or link"
                   autoComplete="off"
                   autoCorrect="off"
@@ -363,6 +389,32 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   isLoading={isLoading}
                   onCreate={createFromResult}
                   onOpen={openFromResult}
+                  onReturnFocus={() => searchInputRef.current?.focus({ preventScroll: true })}
+                />
+              )}
+              {offerPicks && (
+                <Button
+                  size="sm"
+                  className="mt-3"
+                  data-guide="home-picks"
+                  aria-expanded={showPicks}
+                  aria-controls={showPicks ? picksId : undefined}
+                  onClick={() => (showPicks ? picks.hide() : picks.show())}
+                >
+                  What should I sing?
+                </Button>
+              )}
+              {showPicks && (
+                <SongPicks
+                  ref={resultsRef}
+                  id={picksId}
+                  className="mt-3"
+                  picks={picks}
+                  preview={preview}
+                  isLoading={isLoading}
+                  onCreate={(result) => onSelectTrack(result.url, customLyrics.trim() || undefined)}
+                  onOpen={openFromResult}
+                  onFind={findPick}
                   onReturnFocus={() => searchInputRef.current?.focus({ preventScroll: true })}
                 />
               )}

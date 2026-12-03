@@ -21,6 +21,16 @@ const NO_LINES = 'This song has no lyric lines yet. Add its lyrics first.';
 
 export const FEATURES: Feature[] = [
   {
+    id: 'song-picks',
+    group: 'Start a song',
+    screen: 'home',
+    // The button is there while the search box is empty; otherwise the box is pointed at
+    anchors: ['home-picks', 'home-search', 'intake-mode'],
+    title: 'Get songs to start with',
+    text: 'Songs everybody knows, what is popular now, and songs other people already made here.',
+    how: 'With the search box empty, press What should I sing? under it and pick a song. Press its picture to hear it first.',
+  },
+  {
     id: 'upload-audio',
     group: 'Start a song',
     screen: 'home',
