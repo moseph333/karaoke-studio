@@ -23,6 +23,7 @@ import {
   type PassTally,
 } from '../utils/practiceScore';
 import { bestSongScore, keepSongScore } from '../utils/practiceScoreStorage';
+import { notePracticePass } from '../utils/achievementLog';
 
 export interface UsePracticeScoreOptions {
   /** The microphone is on and the song has a melody: there is something to score. */
@@ -116,6 +117,7 @@ export function usePracticeScore({
     const whole = score.lines.length === state.scorable.length;
     if (whole && state.songId) top = keepSongScore(state.songId, score.share);
     setBest(top);
+    notePracticePass({ songId: state.songId, share: score.share, whole });
   }, []);
 
   // Tally every reading while the song plays

@@ -1,6 +1,6 @@
 /**
  * Screens the library (the first thing a visitor sees) does not need: the studio, the
- * export and help dialogs, the command palette and the guided tour.
+ * export and help dialogs, the command palette, the guided tour and the achievements list.
  *
  * They are split out of the first-load script and fetched when first shown.
  * preloadDeferredScreens() fetches them in the background once the page is idle, so opening
@@ -117,6 +117,7 @@ const help = chunk(() => import('./components/HelpModal'));
 const palette = chunk(() => import('./components/commandPalette/CommandPalette'));
 const guide = chunk(() => import('./components/guide/GuideTour'));
 const admin = chunk(() => import('./components/admin/ServerSettingsDialog'));
+const achievements = chunk(() => import('./components/achievements/AchievementsDialog'));
 
 // The studio's chunk is fetched when a song opens, before there is anything to lose, so a
 // missing one reloads the page. Help and the palette open over a studio that may hold unsaved
@@ -134,6 +135,8 @@ export const CommandPalette = deferred(palette, (m) => m.CommandPalette);
 export const GuideTour = deferred(guide, (m) => m.GuideTour);
 // The owner's page, opened over the library or a song: a failure only leaves it closed
 export const ServerSettingsDialog = deferred(admin, (m) => m.ServerSettingsDialog);
+// The list of achievements, opened from a notice, the profile dialog or the palette
+export const AchievementsDialog = deferred(achievements, (m) => m.AchievementsDialog);
 
 // The pages that take the app's place (main.tsx mounts one of them, or App): a stage window,
 // a show's host screen, a guest's sign-up page and the printable slips. Each is the whole
@@ -164,9 +167,14 @@ export const SlipsSheet = deferred(
 
 /** Fetches every deferred chunk now; resolves when all have arrived. */
 export function loadDeferredScreens(): Promise<void> {
-  return Promise.all([studio.load(), help.load(), palette.load(), guide.load(), admin.load()]).then(
-    () => undefined
-  );
+  return Promise.all([
+    studio.load(),
+    help.load(),
+    palette.load(),
+    guide.load(),
+    admin.load(),
+    achievements.load(),
+  ]).then(() => undefined);
 }
 
 let preloadStarted = false;

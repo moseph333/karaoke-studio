@@ -39,6 +39,7 @@ import {
 } from '../utils/showResume';
 import type { PlayerReport, StageScene } from '../utils/stageLink';
 import { getStoredMasterVolume, setStoredMasterVolume } from '../utils/volumeStorage';
+import { noteMark } from '../utils/achievementLog';
 import { useShowStage, type UseShowStage } from './useShowStage';
 import { useStudioAudio, type UseStudioAudioReturn } from './useStudioAudio';
 import type { ShowVideoInfo } from './useShowVideos';
@@ -207,6 +208,9 @@ export function useShowPlayer({
       setVideo(null);
       setSongFailure(null);
       if (id) latest.current.dispatch({ type: how, id });
+      // A singer seen through their song counts towards the host's achievements. Nothing
+      // is said here: the studio tells them the next time it is open
+      if (id && how === 'finish') noteMark('singers');
     },
     [audioRef, keepPlace, placeNow]
   );
