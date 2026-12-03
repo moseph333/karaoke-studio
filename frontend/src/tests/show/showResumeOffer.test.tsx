@@ -263,7 +263,7 @@ describe('a video that is over', () => {
     act(() => player.setState(YT_STATE.playing, 83));
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
 
     expect(loadShowResume()).toBeNull();
     expect(host.getByRole('button', { name: 'Start the song' })).toBeInTheDocument();

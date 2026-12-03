@@ -266,7 +266,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   variant="ghost"
                   className="min-h-[44px] shrink-0"
                   leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                  aria-label={`Put ${entry.singer} back in the queue`}
+                  aria-label={`Again: put ${entry.singer} back in the queue`}
                   onClick={() => onAgain(entry.id)}
                 >
                   Again

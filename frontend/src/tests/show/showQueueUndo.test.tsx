@@ -89,7 +89,9 @@ describe('a singer taken off the queue', () => {
 
     expect(waiting(host).join()).not.toContain('Bo');
     expect(sung(host)).toContain('Bo');
-    expect(host.getByRole('button', { name: 'Put Bo back in the queue' })).toBeInTheDocument();
+    expect(
+      host.getByRole('button', { name: 'Again: put Bo back in the queue' })
+    ).toBeInTheDocument();
   });
 
   it('says so, with a way to undo it', () => {
