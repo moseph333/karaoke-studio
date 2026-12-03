@@ -80,12 +80,14 @@ test.describe('songs to start with @everywhere', () => {
     expect(asked).toHaveLength(1);
     await expect(lists.getByRole('button', { name: 'Find it: Africa – Toto' })).toBeVisible();
 
-    // The song made here shows the studio's own small cover
+    // The song made here shows the studio's own small cover. Read with `evaluate`, not
+    // `toHaveJSProperty`, and with no axe run here: both look from the page's own world,
+    // and Playwright's Firefox crashes a page whose `aria-labelledby` names were read from
+    // there after a locator read them (README.md, "Writing one")
     const cover = lists.getByRole('list', { name: 'Ready to sing' }).locator('img');
-    await expect(cover).toHaveJSProperty('complete', true);
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
     expect(await brokenPictures(page)).toEqual([]);
     expect(await sidewaysOverflow(page)).toBe(0);
-    expect(await violations(page)).toEqual([]);
   });
 
   test('open a song that is ready here, and search for one known by name alone', async ({
@@ -112,6 +114,16 @@ test.describe('songs to start with @everywhere', () => {
     await expect(page.getByTestId('stage-frame')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`project=${SONG.id}`));
   });
+});
+
+test('the songs to start with pass the accessibility checks', async ({ page }) => {
+  await page.route('**/api/search/picks*', (route) => route.fulfill({ json: LISTS }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'What should I sing?' }).click();
+  const lists = page.getByRole('region', { name: 'Songs to start with' });
+  await expect(lists.getByRole('list', { name: 'Popular now' })).toBeVisible();
+
+  expect(await violations(page)).toEqual([]);
 });
 
 test.describe('songs to start with, on a phone @phone', () => {

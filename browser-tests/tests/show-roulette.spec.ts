@@ -71,7 +71,6 @@ test('the wheel picks a song, and the room learns it when the host spins @everyw
   await expect(page.getByRole('main')).not.toContainText(SONG.title);
   expect(asked).toHaveLength(1);
   expect(asked[0].exclude).toEqual([]);
-  expect(await violations(page)).toEqual([]);
 
   const opening = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Open stage window' }).click();
@@ -103,8 +102,6 @@ test('the wheel picks a song, and the room learns it when the host spins @everyw
   await expect(call).toContainText(SONG.title);
   await expect(queue).toContainText(SONG.title);
   expect(await sidewaysOverflow(tv)).toBe(0);
-  expect(await violations(page)).toEqual([]);
-  expect(await violations(tv)).toEqual([]);
 
   await call.getByRole('button', { name: 'Start the song' }).click();
 
@@ -135,6 +132,28 @@ test('a song the wheel drew stays untold over a reload, and is not drawn twice',
 
 test.describe('where motion is reduced', () => {
   test.use({ reducedMotion: 'reduce' });
+
+  // Without the tag, so in Chromium alone: axe looks from the page's own world, and
+  // Playwright's Firefox crashes a page whose `aria-labelledby` names were read from there
+  // after a locator read them (README.md, "Writing one")
+  test('the wheel passes the accessibility checks, untold and told', async ({ page }) => {
+    await wheelDraws(page);
+    await page.goto(showAt());
+    await letTheWheelPick(page, 'Dana');
+    const call = page.getByTestId('show-roulette-call');
+    await expect(call).toContainText('Karaoke roulette');
+    expect(await violations(page)).toEqual([]);
+
+    const opening = page.waitForEvent('popup');
+    await page.getByRole('button', { name: 'Open stage window' }).click();
+    const tv = await opening;
+    await call.getByRole('button', { name: 'Spin the wheel' }).click();
+    await expect(tv.locator('[data-stopped-on]')).toContainText(SONG.title);
+    await expect(call.getByRole('button', { name: 'Spin again' })).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+    expect(await violations(tv)).toEqual([]);
+  });
 
   test('no reel turns: the TV names the song after a moment', async ({ page }) => {
     await wheelDraws(page);
