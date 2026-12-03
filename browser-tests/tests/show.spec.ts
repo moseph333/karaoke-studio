@@ -124,3 +124,32 @@ test('what was sung outlasts the night, and a regular’s song is one press away
   await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Harbor Lights');
   await expect(singer).toHaveValue('');
 });
+
+test('the songs a room sings again and again are counted as its most sung', async ({ page }) => {
+  await page.goto(showAt());
+  const nowSinging = page.getByRole('region', { name: 'Now singing' });
+  const mostSung = page.getByRole('region', { name: 'Most sung' });
+  const sing = async (singer: string) => {
+    // By its label: the field offers the names of those who have sung once there are some
+    await page.getByLabel('Singer', { exact: true }).fill(singer);
+    await page.getByRole('tab', { name: 'Library' }).click();
+    await page.getByRole('button', { name: 'Add the song Harbor Lights' }).click();
+    await page.getByRole('button', { name: 'Start the song' }).click();
+    await expect(nowSinging).toContainText(singer);
+    await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+    await expect(page.getByRole('region', { name: 'Nobody is on' })).toBeVisible();
+  };
+
+  // A song sung once is not yet one the room sings again and again
+  await sing('Dana');
+  await expect(page.getByRole('region', { name: /^Past nights/ })).toBeVisible();
+  await expect(mostSung).toBeHidden();
+
+  await sing('Lee');
+  await expect(mostSung.getByRole('listitem')).toHaveCount(1);
+  await expect(mostSung.getByRole('listitem')).toContainText('Harbor Lights');
+  await expect(mostSung.getByRole('listitem')).toContainText('Sung twice by 2 singers');
+  expect(await violations(page)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 780 });
+  expect(await sidewaysOverflow(page)).toBe(0);
+});

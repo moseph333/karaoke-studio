@@ -4,10 +4,12 @@
  * when handed their ticket, the TV carries the code, and a second computer can take the
  * show over or run a separate one. A guest takes their song back from the phone, and asks
  * for one no search finds. What the venue does not take (its do-not-play list) is kept from
- * the phone and marked for the host. Each window is a browser of its own, as each device is.
+ * the phone and marked for the host. A phone that sang here finds its song again another
+ * night, and no other phone does. Each window is a browser of its own, as each device is.
  */
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES } from './support/servers';
 import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
@@ -259,6 +261,61 @@ test('an artist the venue does not take is kept from the phone and marked for th
   await guest.getByRole('tab', { name: 'Songs made here' }).click();
   await expect(offered).toBeVisible();
 
+  await pocket.close();
+  await bar.close();
+});
+
+test('a phone finds the song it sang here on another night, and no other phone does', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+  // A phone that has not sung here is offered nothing but the search
+  await expect(guest.getByText('Search for the song and pick a karaoke video of it.')).toBeVisible();
+  await expect(guest.getByTestId('join-sung-yours')).toHaveCount(0);
+
+  // Dana signs up from the phone, the host adds her, and she sings
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await expect(host.getByTestId('show-signups')).toContainText('Dana');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await host.getByRole('button', { name: 'Start the song' }).click();
+  const nowSinging = host.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging).toContainText('Dana');
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+  // The song is written down, and the night after is another night
+  await expect(host.getByRole('region', { name: /^Past nights/ })).toBeVisible();
+  await host.getByRole('button', { name: 'Start a new night' }).click();
+  await host.getByRole('alertdialog').getByRole('button', { name: 'Clear the queue' }).click();
+  await expect(host.getByText('Sung tonight')).toBeHidden();
+
+  // The phone opens the venue's page again: her song is there, one press away
+  await guest.reload();
+  const yours = guest.getByTestId('join-sung-yours');
+  await expect(yours).toContainText('You sang these here');
+  await expect(yours).toContainText('Harbor Lights');
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  expect(await violations(guest)).toEqual([]);
+  await yours.getByRole('button', { name: 'Pick your song Harbor Lights' }).click();
+  await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
+  await expect(guest.getByTestId('join-pending')).toContainText('Now tell the host');
+  await expect(host.getByTestId('show-signups')).toContainText('Harbor Lights');
+
+  // Somebody else's phone, with the same code and even the same name, is shown none of it
+  const other = await device(browser, { viewport: { width: 390, height: 780 } });
+  const stranger = await other.newPage();
+  await stranger.goto(address);
+  await stranger.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await expect(
+    stranger.getByText('Search for the song and pick a karaoke video of it.')
+  ).toBeVisible();
+  await expect(stranger.getByTestId('join-sung-yours')).toHaveCount(0);
+
+  await other.close();
   await pocket.close();
   await bar.close();
 });
