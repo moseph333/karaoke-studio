@@ -4,8 +4,9 @@
  */
 
 import type { Page } from '@playwright/test';
+import { violations } from './support/axe';
 import { SONG } from './support/servers';
-import { expect, showAt, test } from './support/fixtures';
+import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const showTime = (page: Page): Promise<number> =>
   page.getByTestId('show-audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
@@ -75,4 +76,51 @@ test('a night: add a singer, open the TV, start the song, end it', async ({ page
   await expect(page.getByRole('region', { name: 'Nobody is on' })).toBeVisible();
   await expect(tv.getByTestId('stage-show-idle')).toBeVisible();
   await expect(page.getByText('Sung tonight')).toBeVisible();
+});
+
+test('what was sung outlasts the night, and a regular’s song is one press away', async ({
+  page,
+}) => {
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', 'Harbor Lights');
+  await page.getByRole('button', { name: 'Start the song' }).click();
+  const nowSinging = page.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging).toContainText('Dana');
+  await expect.poll(() => showTime(page)).toBeGreaterThan(0.2);
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+
+  // The night joins the list once its first song has ended, and opens on who sang what
+  const past = page.getByRole('region', { name: /^Past nights/ });
+  const night = past.getByRole('button', { name: /1 song, 1 singer$/ });
+  await expect(night).toBeVisible();
+  await night.click();
+  const songs = page.getByTestId('show-past-night-songs');
+  await expect(songs.getByRole('listitem')).toHaveCount(1);
+  await expect(songs).toContainText('Dana');
+  await expect(songs).toContainText('Harbor Lights');
+  expect(await violations(page)).toEqual([]);
+
+  // A new night empties the queue and leaves the history
+  await page.getByRole('button', { name: 'Start a new night' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear the queue' }).click();
+  await expect(page.getByText('Sung tonight')).toBeHidden();
+  await expect(past.getByRole('button', { name: /1 song, 1 singer$/ })).toBeVisible();
+
+  // Dana is back another night: her name is known, and her song is there to add again
+  const singer = page.getByLabel('Singer', { exact: true });
+  await expect(page.getByTestId('show-singer-names').locator('option')).toHaveCount(1);
+  await singer.fill('dana');
+  const before = page.getByTestId('show-sung-before');
+  await expect(before).toContainText('Dana has sung here before');
+  await expect(before).toContainText('Harbor Lights');
+  expect(await violations(page)).toEqual([]);
+
+  // On a screen as narrow as a phone nothing of it runs off the side
+  await page.setViewportSize({ width: 390, height: 780 });
+  expect(await sidewaysOverflow(page)).toBe(0);
+
+  await before.getByRole('button', { name: 'Add again: Harbor Lights' }).click();
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('dana');
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Harbor Lights');
+  await expect(singer).toHaveValue('');
 });
