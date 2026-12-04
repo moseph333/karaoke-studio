@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.0](https://github.com/moseph333/karaoke-studio/compare/v2.24.0...v2.25.0) (2026-12-04)
+
+
+### Features
+
+* **show:** run a show from the host's phone ([35b871b](https://github.com/moseph333/karaoke-studio/commit/35b871b725827752fcf556c734452cd38ffce820))
+
 ## [2.24.0](https://github.com/moseph333/karaoke-studio/compare/v2.23.0...v2.24.0) (2026-12-04)
 
 
