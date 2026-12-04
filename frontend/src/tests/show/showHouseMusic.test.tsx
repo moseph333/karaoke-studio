@@ -58,6 +58,8 @@ interface Server {
   /** What a search finds, and whether a catalog answered. */
   found: Array<{ title: string; artist: string; duration: number; year?: number }>;
   sources: string[];
+  /** Set when what was typed is a playlist's link. */
+  playlist: { name: string; more: boolean } | null;
   /** What a change answers when it is refused. */
   refusal: { status: number; detail: string } | null;
   calls: { method: string; url: string; body: string }[];
@@ -90,6 +92,7 @@ beforeEach(() => {
     limit: 200,
     found: [],
     sources: ['deezer'],
+    playlist: null,
     refusal: null,
     calls: [],
   };
@@ -112,6 +115,7 @@ beforeEach(() => {
           server.tracks.some((t) => t.title === found.title && t.artist === found.artist);
         return json({
           sources: server.sources,
+          playlist: server.playlist,
           results: server.found.map((found) => ({ ...found, album: '', listed: have(found) })),
         });
       }
@@ -126,15 +130,33 @@ beforeEach(() => {
         server.tracks = [...server.tracks, added];
         return json({ track: added, ...listing() });
       }
+      if (url === '/api/show/music/all') {
+        const sent = JSON.parse(body) as { songs: { title: string; artist: string }[] };
+        const room = Math.max(0, server.limit - server.tracks.length);
+        const added = sent.songs.slice(0, room).map((one, n) =>
+          song(`all${server.tracks.length + n}`, one.title, one.artist, {
+            status: 'fetching',
+            progress: 0,
+            url: null,
+          })
+        );
+        server.tracks = [...server.tracks, ...added];
+        return json({
+          added: added.length,
+          already: 0,
+          left_out: sent.songs.length - added.length,
+          ...listing(),
+        });
+      }
       if (url === '/api/show/music/closing') {
         server.closing = (JSON.parse(body) as { track: string | null }).track;
         return json(listing());
       }
       const id = url.split('?')[0].split('/')[4];
       if (method === 'DELETE') server.tracks = server.tracks.filter((t) => t.id !== id);
-      if (method === 'POST' && url.includes('/fetch')) {
+      if (method === 'POST' && (url.includes('/fetch') || url.includes('/another'))) {
         server.tracks = server.tracks.map((t) =>
-          t.id === id ? { ...t, status: 'fetching', progress: 0, error: null } : t
+          t.id === id ? { ...t, status: 'fetching', progress: 0, error: null, url: null } : t
         );
       }
       return json(listing());
@@ -431,6 +453,49 @@ describe('the house music player', () => {
     expect(playing(audio())).toBe('/api/show/music/audio/bbb2');
   });
 
+  it('plays the song the host asks to hear, from the top', async () => {
+    const { audio } = await openPlayer([DREAMS, JOLENE]);
+    await pass(HOUSE_FADE_IN_MS);
+    expect(playing(audio())).toBe(DREAMS.url);
+
+    act(() => house.playNow('bbb2'));
+    await pass(0);
+
+    expect(playing(audio())).toBe(JOLENE.url);
+    expect(house.sounding).toBe(true);
+
+    // Asked for again, it starts over
+    audio()!.currentTime = 42;
+    act(() => house.playNow('bbb2'));
+
+    expect(audio()!.currentTime).toBe(0);
+  });
+
+  it('plays nothing on request while a singer has the stage', async () => {
+    const { audio, set } = await openPlayer([DREAMS, JOLENE]);
+    await set({ onStage: true });
+    await pass(HOUSE_FADE_OUT_MS);
+
+    act(() => house.playNow('bbb2'));
+    await pass(0);
+
+    expect(playing(audio())).toBe(DREAMS.url);
+    expect(house.sounding).toBe(false);
+  });
+
+  it('moves on when the song it is playing is given another recording', async () => {
+    const { audio } = await openPlayer([DREAMS, JOLENE]);
+    expect(playing(audio())).toBe(DREAMS.url);
+
+    await act(async () => {
+      await house.another('aaa1');
+    });
+    await pass(0);
+
+    expect(asked('POST', '/api/show/music/aaa1/another?room=main')).toHaveLength(1);
+    expect(playing(audio())).toBe(JOLENE.url);
+  });
+
   it('moves on when the song it is playing is taken off the list', async () => {
     const { audio } = await openPlayer([DREAMS, JOLENE]);
 
@@ -674,5 +739,161 @@ describe('House music on the host screen', () => {
     fireEvent.click(panel(host).getByRole('button', { name: 'Show all 11 songs' }));
 
     expect(rows(host)).toHaveLength(11);
+  });
+
+  const LINK = 'https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe?si=0123456789abcdef';
+  const lookUp = (host: Screen, typed: string) => {
+    const section = panel(host);
+    fireEvent.change(section.getByLabelText('Song for the house music'), {
+      target: { value: typed },
+    });
+    fireEvent.click(section.getByRole('button', { name: 'Look up' }));
+  };
+
+  it('lists a pasted playlist’s songs and adds them all at once', async () => {
+    server.tracks = [DREAMS];
+    server.playlist = { name: 'Sluggos between singers', more: false };
+    server.found = [
+      { title: 'Dreams', artist: 'Fleetwood Mac', duration: 257 },
+      { title: 'Jolene', artist: 'Dolly Parton', duration: 162 },
+      { title: 'Closing Time', artist: 'Semisonic', duration: 267 },
+    ];
+    const host = openHost();
+
+    lookUp(host, LINK);
+
+    const playlist = within(await host.findByTestId('show-house-music-playlist'));
+    expect(host.getByTestId('show-house-music-playlist')).toHaveTextContent(
+      'Sluggos between singers 3 songs'
+    );
+    expect(JSON.parse(asked('POST', '/api/show/music/search')[0].body).query).toBe(LINK);
+
+    // The one the list has is not sent again
+    fireEvent.click(playlist.getByRole('button', { name: 'Add all 2 songs' }));
+
+    await waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(JSON.parse(asked('POST', '/api/show/music/all')[0].body)).toEqual({
+      room: 'main',
+      songs: [
+        { title: 'Jolene', artist: 'Dolly Parton', duration: 162 },
+        { title: 'Closing Time', artist: 'Semisonic', duration: 267 },
+      ],
+    });
+    expect(
+      panel(host).getByText(/^2 songs added\. The server gets them one after another/)
+    ).toBeInTheDocument();
+    expect(host.getByTestId('show-house-music-progress')).toHaveTextContent(
+      'Getting the songs: 1 of 3 are ready.'
+    );
+    const all = playlist.getByRole('button', { name: 'All on the list' });
+    expect(all).toBeDisabled();
+    expect(
+      within(host.getByTestId('show-house-music-found')).queryByRole('button', { name: /^Add / })
+    ).toBeNull();
+  });
+
+  it('says how many songs of a playlist did not fit', async () => {
+    server.limit = 2;
+    server.tracks = [DREAMS];
+    server.playlist = { name: 'Long one', more: false };
+    server.found = [
+      { title: 'Jolene', artist: 'Dolly Parton', duration: 162 },
+      { title: 'Closing Time', artist: 'Semisonic', duration: 267 },
+    ];
+    const host = openHost();
+    lookUp(host, LINK);
+
+    fireEvent.click(await panel(host).findByRole('button', { name: 'Add all 2 songs' }));
+
+    expect(
+      await panel(host).findByText(
+        'One song added. The server gets them one after another, so a long playlist takes a while. One was left out: the list was full, or it is too long to be a song.'
+      )
+    ).toBeInTheDocument();
+    // The one left out can still be added once there is room
+    expect(
+      within(host.getByTestId('show-house-music-found')).getByRole('button', {
+        name: 'Add Closing Time by Semisonic',
+      })
+    ).toBeDisabled();
+  });
+
+  it('says that Spotify shows only the start of a long playlist, and keeps what it found short', async () => {
+    server.playlist = { name: 'All Out 80s', more: true };
+    server.found = Array.from({ length: 100 }, (_, n) => ({
+      title: `Song ${n}`,
+      artist: 'Band',
+      duration: 200,
+    }));
+    const host = openHost();
+
+    lookUp(host, LINK);
+
+    const found = () => within(host.getByTestId('show-house-music-found')).getAllByRole('listitem');
+    await waitFor(() => expect(found()).toHaveLength(8));
+    expect(host.getByTestId('show-house-music-playlist')).toHaveTextContent(
+      'Spotify shows only the first 100 songs of a playlist.'
+    );
+
+    fireEvent.click(panel(host).getByRole('button', { name: 'Show all 100 songs found' }));
+
+    expect(found()).toHaveLength(100);
+    expect(panel(host).getByRole('button', { name: 'Show fewer songs found' })).toBeInTheDocument();
+  });
+
+  it('shows why a playlist could not be read', async () => {
+    server.refusal = {
+      status: 404,
+      detail: 'That playlist could not be read. Only a public playlist can be.',
+    };
+    const host = openHost();
+
+    lookUp(host, LINK);
+
+    expect(await panel(host).findByRole('alert')).toHaveTextContent(
+      'That playlist could not be read. Only a public playlist can be.'
+    );
+    expect(host.queryByTestId('show-house-music-playlist')).toBeNull();
+  });
+
+  it('plays a song of the list now, to hear which recording it is', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    server.tracks = [DREAMS, JOLENE];
+    const host = openHost();
+    const state = () => host.getByTestId('show-house-music-state');
+    await waitFor(() => expect(state()).toHaveTextContent('Playing Dreams by Fleetwood Mac.'));
+
+    fireEvent.click(panel(host).getByRole('button', { name: 'Play Jolene by Dolly Parton' }));
+
+    await waitFor(() => expect(state()).toHaveTextContent('Playing Jolene by Dolly Parton.'));
+
+    // With the music off there is nothing to hear it on
+    fireEvent.click(host.getByTestId('show-house-music-on'));
+    await waitFor(() =>
+      expect(
+        panel(host).getByRole('button', { name: 'Play Jolene by Dolly Parton' })
+      ).toBeDisabled()
+    );
+  });
+
+  it('looks for another recording of a song that is the wrong version', async () => {
+    server.tracks = [DREAMS, JOLENE];
+    const host = openHost();
+    await waitFor(() => expect(rows(host)).toHaveLength(2));
+
+    fireEvent.click(
+      panel(host).getByRole('button', { name: 'Other version of Dreams by Fleetwood Mac' })
+    );
+
+    await waitFor(() => expect(rows(host)[0]).toContain('Getting it'));
+    expect(asked('POST', '/api/show/music/aaa1/another?room=main')).toHaveLength(1);
+    // A song that is being fetched has nothing to play or to turn down
+    expect(
+      panel(host).getByRole('button', { name: 'Remove Dreams by Fleetwood Mac' })
+    ).toBeInTheDocument();
+    expect(panel(host).queryByRole('button', { name: 'Play Dreams by Fleetwood Mac' })).toBeNull();
+    expect(
+      panel(host).queryByRole('button', { name: 'Other version of Dreams by Fleetwood Mac' })
+    ).toBeNull();
   });
 });

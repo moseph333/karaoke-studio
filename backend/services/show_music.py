@@ -27,6 +27,16 @@ these copies off with the videos': a server that keeps no copies plays no house 
 
 One song of the list can be the **closing song**: the host screen plays it from the top
 when the night's credits roll.
+
+**Many songs at once.** A playlist's songs are added in one go (``add_many``;
+``show_playlists`` reads them from its link), so fetches wait in a queue (``_queue``) that
+one job works through, a song at a time (``run_queue``): a hundred songs wait for one
+thread, not a hundred.
+
+**The wrong recording.** A host who hears a version they did not mean (a re-recording, a
+radio edit) turns it down (``another``): the upload is written on the song as ``rejected``,
+its copy goes, and the next fetch takes the best upload that is not one of those. When
+YouTube has no other, the rejections are forgotten, so trying again brings the first back.
 """
 
 import json
@@ -37,6 +47,7 @@ import subprocess
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -76,10 +87,11 @@ AUDIO_BITRATE = "128k"
 FFMPEG_TIMEOUT_SEC = 300
 # The best sound YouTube has, AAC first: it is what the copy is kept as
 AUDIO_FORMAT = "ba[acodec^=mp4a]/ba/b"
-# What a job's cancel event is registered under, so a host update waits for a running fetch
+# The uploads a host turned down that a song remembers
+MAX_REJECTED = 8
+# What the job's cancel event is registered under, so a host update waits for running fetches
 CANCEL_SUFFIX = "_show_music"
-# One fetch at a time: each is a search, a download and an FFmpeg pass
-FETCH_SEMAPHORE = threading.Semaphore(1)
+WORKER_KEY = f"house{CANCEL_SUFFIX}"
 FAILED_KEPT = 256
 
 FULL_DETAIL = (
@@ -87,10 +99,17 @@ FULL_DETAIL = (
 )
 NOT_FOUND_DETAIL = "No recording of that song could be found. Look for another version of it."
 FETCH_FAILED_DETAIL = "That song could not be fetched. Try again in a moment."
+NO_OTHER_DETAIL = (
+    "No other recording of that song could be found. Try again to get back the one it had."
+)
 
 _lock = threading.RLock()
 # "<room>/<track id>" -> {"status": "fetching" | "failed", "progress": 0..100, "error": str | None}
 _jobs: dict[str, dict[str, Any]] = {}
+# The fetches that wait their turn, as "<room>/<track id>", and whether a job is working
+# through them: one fetch at a time, each is a search, a download and an FFmpeg pass
+_queue: deque[str] = deque()
+_working = False
 
 
 class ListFull(Exception):
@@ -154,6 +173,7 @@ def _track(raw: Any) -> dict[str, Any] | None:
     known = isinstance(duration, int | float) and not isinstance(duration, bool) and duration > 0
     video_id = raw.get("video_id")
     added_at = raw.get("added_at")
+    rejected = raw.get("rejected")
     return {
         "id": track_id,
         "title": title,
@@ -163,6 +183,11 @@ def _track(raw: Any) -> dict[str, Any] | None:
         if isinstance(video_id, str) and _VIDEO_ID.fullmatch(video_id)
         else None,
         "added_at": added_at if isinstance(added_at, int) and not isinstance(added_at, bool) else 0,
+        "rejected": [vid for vid in rejected if isinstance(vid, str) and _VIDEO_ID.fullmatch(vid)][
+            -MAX_REJECTED:
+        ]
+        if isinstance(rejected, list)
+        else [],
     }
 
 
@@ -276,6 +301,28 @@ def on_list(songs: list[tuple[str, str]], title: str, artist: str) -> bool:
     return any(_same(t, title) and _same(a, artist) for t, a in songs)
 
 
+def _new_track(title: str, artist: str, duration: float | None) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4().hex[:12],
+        "title": title,
+        "artist": artist,
+        "duration": float(duration) if duration else None,
+        "video_id": None,
+        "added_at": int(time.time()),
+        "rejected": [],
+    }
+
+
+def _make_way(rooms: dict[str, dict[str, Any]], room: str) -> None:
+    """A new room past MAX_ROOMS takes the place of the one added to longest ago."""
+    if room in rooms or len(rooms) < MAX_ROOMS:
+        return
+    idle = [name for name in rooms if name != MAIN_ROOM]
+    if idle:
+        oldest = min(idle, key=lambda name: max(t["added_at"] for t in rooms[name]["tracks"]))
+        del rooms[oldest]
+
+
 def add(
     title: str, artist: str, duration: float | None = None, room: str = MAIN_ROOM
 ) -> dict[str, Any]:
@@ -302,25 +349,48 @@ def add(
         if len(kept["tracks"]) >= MAX_TRACKS:
             raise ListFull()
         before = _used(rooms)
-        if room not in rooms and len(rooms) >= MAX_ROOMS:
-            idle = [name for name in rooms if name != MAIN_ROOM]
-            if idle:
-                oldest = min(
-                    idle, key=lambda name: max(t["added_at"] for t in rooms[name]["tracks"])
-                )
-                del rooms[oldest]
-        track = {
-            "id": uuid.uuid4().hex[:12],
-            "title": title,
-            "artist": artist,
-            "duration": float(duration) if duration else None,
-            "video_id": None,
-            "added_at": int(time.time()),
-        }
+        _make_way(rooms, room)
+        track = _new_track(title, artist, duration)
         rooms[room] = {"tracks": [*kept["tracks"], track], "closing": kept["closing"]}
         _write(rooms)
         _drop_unused(before, rooms)
         return track
+
+
+def add_many(songs: list[tuple[str, str, float | None]], room: str = MAIN_ROOM) -> dict[str, Any]:
+    """Puts a playlist's songs on the room's list in one write, in their order. Answers the
+    songs ``added`` as stored (their copies are still to fetch), how many the list had
+    ``already``, and how many were ``left_out``: the list was full, or the entry is not a
+    song (no title, or longer than MAX_TRACK_SEC). Raises OSError when the disk refuses the
+    write."""
+    with _lock:
+        rooms = _read()
+        kept = rooms.get(room) or {"tracks": [], "closing": None}
+        tracks = list(kept["tracks"])
+        have = {(t["title"].casefold(), t["artist"].casefold()) for t in tracks}
+        added: list[dict[str, Any]] = []
+        already = left_out = 0
+        for raw_title, raw_artist, duration in songs:
+            title = clean(raw_title, TITLE_MAX)
+            artist = clean(raw_artist, ARTIST_MAX)
+            if not title or (duration is not None and not 0 < duration <= MAX_TRACK_SEC):
+                left_out += 1
+            elif (title.casefold(), artist.casefold()) in have:
+                already += 1
+            elif len(tracks) >= MAX_TRACKS:
+                left_out += 1
+            else:
+                track = _new_track(title, artist, duration)
+                have.add((title.casefold(), artist.casefold()))
+                tracks.append(track)
+                added.append(track)
+        if added:
+            before = _used(rooms)
+            _make_way(rooms, room)
+            rooms[room] = {"tracks": tracks, "closing": kept["closing"]}
+            _write(rooms)
+            _drop_unused(before, rooms)
+        return {"added": added, "already": already, "left_out": left_out}
 
 
 def remove(track_id: str, room: str = MAIN_ROOM) -> bool:
@@ -341,6 +411,42 @@ def remove(track_id: str, room: str = MAIN_ROOM) -> bool:
         _drop_unused(before, rooms)
         _jobs.pop(job_key(room, track_id), None)
         return True
+
+
+def another(track_id: str, room: str = MAIN_ROOM) -> bool | None:
+    """Turns down the recording a song has: the upload is written on it as rejected and its
+    copy goes (unless another song plays it), so the next fetch takes another upload. None
+    when the list has no song with that id, False when the song has no recording to turn
+    down. Raises OSError when the disk refuses the write."""
+    with _lock:
+        rooms = _read()
+        kept = rooms.get(room)
+        track = next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        if track is None:
+            return None
+        if not track["video_id"]:
+            return False
+        before = _used(rooms)
+        track["rejected"] = [*track["rejected"], track["video_id"]][-MAX_REJECTED:]
+        track["video_id"] = None
+        _write(rooms)
+        _drop_unused(before, rooms)
+        _jobs.pop(job_key(room, track_id), None)
+        return True
+
+
+def _forget_rejected(room: str, track_id: str) -> None:
+    """No other upload was found: the song may have the ones it turned down again."""
+    with _lock:
+        rooms = _read()
+        kept = rooms.get(room)
+        track = next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        if track and track["rejected"]:
+            track["rejected"] = []
+            try:
+                _write(rooms)
+            except OSError as e:
+                logger.warning(f"Could not save the house music: {e}")
 
 
 def set_closing(track_id: str | None, room: str = MAIN_ROOM) -> bool:
@@ -367,8 +473,9 @@ def set_closing(track_id: str | None, room: str = MAIN_ROOM) -> bool:
 
 
 def claim_fetch(room: str, track_id: str) -> bool:
-    """Marks the song as being fetched. False when it has its copy or a fetch already runs,
-    so two requests for one song start one job."""
+    """Marks the song as being fetched and puts it in the queue. False when it has its copy
+    or waits already, so two requests for one song fetch it once. The caller then starts
+    the job that works through the queue, unless one runs (``claim_worker``)."""
     key = job_key(room, track_id)
     with _lock:
         track = find(track_id, room)
@@ -377,6 +484,18 @@ def claim_fetch(room: str, track_id: str) -> bool:
         if (_jobs.get(key) or {}).get("status") == "fetching":
             return False
         _jobs[key] = {"status": "fetching", "progress": 0, "error": None}
+        _queue.append(key)
+        return True
+
+
+def claim_worker() -> bool:
+    """True when songs wait and no job is working through them: the caller registers the
+    job's cancel event under WORKER_KEY and starts ``run_queue``."""
+    global _working
+    with _lock:
+        if _working or not _queue:
+            return False
+        _working = True
         return True
 
 
@@ -495,9 +614,11 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
 
 def _candidates(track: dict[str, Any], search: Callable[..., list[dict[str, Any]]]) -> list[str]:
     """The uploads to try for a song, best first: the one matched before (its copy is gone),
-    then the uploads of the same recording YouTube lists now. Raises SongNotFound when
-    YouTube lists none and RuntimeError when it does not answer."""
+    then the uploads of the same recording YouTube lists now, without the ones the host
+    turned down. Raises SongNotFound when YouTube lists none and RuntimeError when it does
+    not answer."""
     known = [track["video_id"]] if track["video_id"] else []
+    rejected = set(track["rejected"])
     info = SongInfo(
         title=track["title"],
         artists=[track["artist"]] if track["artist"] else [],
@@ -509,7 +630,7 @@ def _candidates(track: dict[str, Any], search: Callable[..., list[dict[str, Any]
         if not known:
             raise
         found = []
-    ids = [vid for vid in [*known, *found] if _VIDEO_ID.fullmatch(vid)]
+    ids = [vid for vid in [*known, *found] if _VIDEO_ID.fullmatch(vid) and vid not in rejected]
     return list(dict.fromkeys(ids))[:MATCH_ATTEMPTS]
 
 
@@ -533,8 +654,9 @@ def _matched(room: str, track_id: str, video_id: str) -> None:
 
 def fetch(room: str, track_id: str, search: Callable[..., list[dict[str, Any]]]) -> None:
     """Finds the song's recording and keeps its copy. Raises SongNotFound when no upload of
-    the recording is found or none could be downloaded, RuntimeError when YouTube does not
-    answer."""
+    the recording is found or none could be downloaded (for a song whose recording was
+    turned down: no other one, and the rejections are forgotten), RuntimeError when YouTube
+    does not answer."""
     key = job_key(room, track_id)
     track = find(track_id, room)
     if track is None or has_audio(track["video_id"]):
@@ -542,6 +664,9 @@ def fetch(room: str, track_id: str, search: Callable[..., list[dict[str, Any]]])
     try:
         candidates = _candidates(track, search)
     except SongNotFound as e:
+        if track["rejected"]:
+            _forget_rejected(room, track_id)
+            raise SongNotFound(NO_OTHER_DETAIL) from e
         # The lookup's own words are for somebody pasting a link in the studio
         raise SongNotFound(NOT_FOUND_DETAIL) from e
     refused: str | None = None
@@ -560,21 +685,17 @@ def fetch(room: str, track_id: str, search: Callable[..., list[dict[str, Any]]])
                 _remove_partials(video_id)
         _matched(room, track_id, video_id)
         return
+    if track["rejected"]:
+        _forget_rejected(room, track_id)
+        raise SongNotFound(NO_OTHER_DETAIL)
     raise SongNotFound(refused or NOT_FOUND_DETAIL)
 
 
-def run_fetch(key: str) -> None:
-    """The background job behind adding a song and ``POST /api/show/music/{id}/fetch``. The
-    route claimed the fetch and registered its cancel event; this releases both."""
-    import backend.main as main_mod
-    from backend.background_jobs import release_cancel_event
-
+def _fetch_one(key: str, search: Callable[..., list[dict[str, Any]]]) -> None:
+    """One song of the queue: its copy is kept, or why it could not be is remembered."""
     room, _, track_id = key.partition("/")
-    cancel_key = f"{key}{CANCEL_SUFFIX}"
-    event = main_mod.active_cancellations.get(cancel_key)
     try:
-        with FETCH_SEMAPHORE:
-            fetch(room, track_id, main_mod.downloader.search_tracks_or_raise)
+        fetch(room, track_id, search)
         with _lock:
             _jobs.pop(key, None)
     except SongNotFound as e:
@@ -582,12 +703,37 @@ def run_fetch(key: str) -> None:
     except Exception:
         logger.exception(f"Fetching house music {key} failed")
         _note_failed(key, FETCH_FAILED_DETAIL)
+
+
+def run_queue() -> None:
+    """The background job behind every fetch (adding a song or a playlist, ``…/fetch``,
+    ``…/another``): works through the queue until it is empty. The route claimed the job
+    (``claim_worker``) and registered its cancel event; this releases both."""
+    global _working
+    import backend.main as main_mod
+    from backend.background_jobs import release_cancel_event
+
+    event = main_mod.active_cancellations.get(WORKER_KEY)
+    try:
+        while True:
+            with _lock:
+                if not _queue:
+                    # Under the lock, so a song queued after this starts a job of its own
+                    _working = False
+                    break
+                key = _queue.popleft()
+            _fetch_one(key, main_mod.downloader.search_tracks_or_raise)
     finally:
+        with _lock:
+            _working = False
         if event is not None:
-            release_cancel_event(main_mod.active_cancellations, cancel_key, event)
+            release_cancel_event(main_mod.active_cancellations, WORKER_KEY, event)
 
 
 def reset() -> None:
     """Forgets jobs (between tests)."""
+    global _working
     with _lock:
         _jobs.clear()
+        _queue.clear()
+        _working = False

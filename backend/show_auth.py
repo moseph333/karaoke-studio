@@ -85,9 +85,10 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     # asks for a copy again, chooses the closing song and plays the copies
     (_READ | _POST, re.compile(r"/api/show/music")),
     (_POST, re.compile(r"/api/show/music/search")),
+    (_POST, re.compile(r"/api/show/music/all")),
     (frozenset({"PUT"}), re.compile(r"/api/show/music/closing")),
     (frozenset({"DELETE"}), re.compile(r"/api/show/music/[0-9a-f]{1,32}")),
-    (_POST, re.compile(r"/api/show/music/[0-9a-f]{1,32}/fetch")),
+    (_POST, re.compile(r"/api/show/music/[0-9a-f]{1,32}/(?:fetch|another)")),
     (_READ, re.compile(r"/api/show/music/audio/[^/]+")),
     # What the room's shows have sung: it reads the nights and a singer's songs, and removes
     # no night

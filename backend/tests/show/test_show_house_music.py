@@ -7,11 +7,13 @@ that recording, keeps its sound at one loudness, and says where each song's copy
 
 import copy
 import errno
+import json
 import shutil
 import subprocess
 from typing import ClassVar
 
 import pytest
+import requests
 import yt_dlp
 from fastapi.testclient import TestClient
 
@@ -20,7 +22,7 @@ from backend import config, show_auth
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_routes
-from backend.services import show_music, song_search
+from backend.services import show_music, show_playlists, song_search
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.tests.helpers.song_catalogs import FakeCatalogs, deezer_entry
@@ -521,6 +523,8 @@ def test_a_guest_reaches_none_of_it(client, youtube):
     assert phone.get("/api/show/music").status_code in (401, 403)
     assert phone.post("/api/show/music", json=JOLENE).status_code in (401, 403)
     assert phone.get("/api/show/music/audio/dreamsAAAAA").status_code in (401, 403)
+    assert _add_all(phone, [JOLENE]).status_code in (401, 403)
+    assert _another(phone, _music(client)["tracks"][0]).status_code in (401, 403)
     assert _titles(client) == [("Dreams", "ready")]
 
 
@@ -528,6 +532,422 @@ def test_only_a_video_id_names_a_copy(client):
     assert client.get("/api/show/music/audio/..%2Fshow_music").status_code == 404
     assert client.get("/api/show/music/audio/nothere0000").status_code == 404
     assert show_auth.allows("GET", "/api/show/music/audio/a/b") is False
+
+
+# --- A playlist's songs, read from its link ---
+
+PLAYLIST_ID = "37i9dQZF1DX4UtSsGT1Sbe"
+PLAYLIST_LINK = f"https://open.spotify.com/playlist/{PLAYLIST_ID}?si=0123456789abcdef"
+
+
+def _entry(title, artists, millis, **extra) -> dict:
+    """One song as Spotify's embed page lists it (the fields this app reads, and a few of
+    the ones it does not)."""
+    return {
+        "uri": "spotify:track:3sK8wGT43QFpWrvNQsrQya",
+        "uid": "357844753330554b48466b",
+        "title": title,
+        "subtitle": artists,
+        "isExplicit": False,
+        "duration": millis,
+        "isPlayable": True,
+        "entityType": "track",
+        **extra,
+    }
+
+
+BAR_SONGS = [
+    _entry("Dreams", "Fleetwood Mac", 257800),
+    # Artists are joined with a comma and a no-break space
+    _entry("Jolene", "Dolly Parton,\xa0Somebody Else", 161533, isExplicit=True),
+    _entry("The Joe Show #12", "Joe", 3_600_000, entityType="episode"),
+    _entry("Dreams", "Fleetwood Mac", 257800),
+    _entry("", "Nobody", 1000),
+]
+
+
+def _embed_page(songs=BAR_SONGS, name="Sluggos between singers") -> str:
+    entity = {"type": "playlist", "name": name, "title": name, "trackList": songs}
+    data = {"props": {"pageProps": {"state": {"data": {"entity": entity}}}}}
+    return (
+        '<!DOCTYPE html><html><body><div id="__next"></div>'
+        f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>'
+        "</body></html>"
+    )
+
+
+GONE_PAGE = (
+    '<script id="__NEXT_DATA__" type="application/json">'
+    '{"props": {"pageProps": {"status": 404, "title": "Page not found"}}}</script>'
+)
+
+
+@pytest.fixture
+def spotify(monkeypatch):
+    """Spotify's embed pages by address; ``asked`` records what was read."""
+    pages = {f"https://open.spotify.com/embed/playlist/{PLAYLIST_ID}": _embed_page()}
+    asked: list[str] = []
+
+    def get_page(url):
+        asked.append(url)
+        page = pages.get(url)
+        if isinstance(page, Exception):
+            raise page
+        return page if page is not None else GONE_PAGE
+
+    monkeypatch.setattr(show_playlists, "_get_page", get_page)
+    get_page.pages = pages
+    get_page.asked = asked
+    return get_page
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        PLAYLIST_LINK,
+        f"https://open.spotify.com/playlist/{PLAYLIST_ID}",
+        f"open.spotify.com/playlist/{PLAYLIST_ID}",
+        f"https://open.spotify.com/intl-de/playlist/{PLAYLIST_ID}?si=abc&pi=xyz",
+        f"https://open.spotify.com/embed/playlist/{PLAYLIST_ID}",
+        f"spotify:playlist:{PLAYLIST_ID}",
+        f"spotify:user:spotify:playlist:{PLAYLIST_ID}",
+        f"  https://OPEN.SPOTIFY.COM/playlist/{PLAYLIST_ID}  ",
+    ],
+)
+def test_a_playlists_link_is_known_however_it_was_copied(typed):
+    assert show_playlists.playlist_id(typed) == PLAYLIST_ID
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "dreams fleetwood mac",
+        "https://open.spotify.com/track/3sK8wGT43QFpWrvNQsrQya",
+        "https://open.spotify.com/album/1bt6q2SruMsBtcerNVtpZB",
+        "https://open.spotify.com/playlist/tooshort",
+        f"https://example.com/playlist/{PLAYLIST_ID}",
+        f"playlist {PLAYLIST_ID}",
+        "",
+    ],
+)
+def test_what_is_not_a_playlists_link(typed):
+    assert show_playlists.playlist_id(typed) is None
+
+
+def test_a_playlist_is_read_as_songs_with_a_title_the_first_artist_and_a_length():
+    playlist = show_playlists.parse(_embed_page())
+
+    assert playlist.name == "Sluggos between singers"
+    assert [(s.title, s.artist, s.duration, s.explicit) for s in playlist.songs] == [
+        ("Dreams", "Fleetwood Mac", 257.8, False),
+        ("Jolene", "Dolly Parton", 161.533, True),
+    ]
+    assert playlist.more is False
+
+
+def test_a_playlist_of_a_hundred_listed_songs_may_hold_more():
+    songs = [_entry(f"Song {n}", "Band", 200_000) for n in range(show_playlists.PAGE_SONGS)]
+
+    playlist = show_playlists.parse(_embed_page(songs))
+
+    assert len(playlist.songs) == 100
+    assert playlist.more is True
+
+
+@pytest.mark.parametrize("page", [GONE_PAGE, "<html>Something else</html>", "", _embed_page([])])
+def test_a_page_with_no_playlist_in_it_says_so(page):
+    with pytest.raises(show_playlists.PlaylistUnreadable):
+        show_playlists.parse(page)
+
+
+def test_a_playlist_spotify_refuses_cannot_be_read_and_one_it_cannot_serve_is_no_answer(spotify):
+    def http_error(status):
+        response = requests.Response()
+        response.status_code = status
+        return requests.HTTPError(f"{status}", response=response)
+
+    address = f"https://open.spotify.com/embed/playlist/{PLAYLIST_ID}"
+    spotify.pages[address] = http_error(404)
+    with pytest.raises(show_playlists.PlaylistUnreadable):
+        show_playlists.read(PLAYLIST_ID)
+
+    spotify.pages[address] = http_error(503)
+    with pytest.raises(show_playlists.PlaylistNotAnswering):
+        show_playlists.read(PLAYLIST_ID)
+
+    spotify.pages[address] = requests.ConnectionError("no route")
+    with pytest.raises(show_playlists.PlaylistNotAnswering):
+        show_playlists.read(PLAYLIST_ID)
+
+
+def test_a_pasted_playlist_lists_its_songs_to_add(client, youtube, spotify):
+    _add(client)
+
+    res = client.post("/api/show/music/search", json={"query": PLAYLIST_LINK})
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["playlist"] == {"name": "Sluggos between singers", "more": False}
+    assert body["sources"] == ["spotify"]
+    assert [
+        (s["title"], s["artist"], s["duration"], s["explicit"], s["listed"])
+        for s in body["results"]
+    ] == [
+        ("Dreams", "Fleetwood Mac", 257.8, False, True),
+        ("Jolene", "Dolly Parton", 161.533, True, False),
+    ]
+    assert spotify.asked == [f"https://open.spotify.com/embed/playlist/{PLAYLIST_ID}"]
+
+
+def test_a_search_for_words_names_no_playlist(client, monkeypatch):
+    _catalogs(monkeypatch)
+
+    assert (
+        client.post("/api/show/music/search", json={"query": "dreams"}).json()["playlist"] is None
+    )
+
+
+def test_a_private_playlist_says_it_has_to_be_public(client, spotify):
+    spotify.pages.clear()
+
+    res = client.post("/api/show/music/search", json={"query": PLAYLIST_LINK})
+
+    assert res.status_code == 404
+    assert res.json()["detail"] == show_playlists.UNREADABLE_DETAIL
+
+
+def test_spotify_not_answering_is_said_in_words(client):
+    # No test reaches Spotify: unstubbed, the page cannot be fetched
+    res = client.post("/api/show/music/search", json={"query": PLAYLIST_LINK})
+
+    assert res.status_code == 502
+    assert res.json()["detail"] == show_playlists.NO_ANSWER_DETAIL
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://open.spotify.com/track/3sK8wGT43QFpWrvNQsrQya",
+        "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb",
+        "spotify:album:1bt6q2SruMsBtcerNVtpZB",
+    ],
+)
+def test_a_link_that_is_not_a_playlist_is_not_searched_as_words(client, monkeypatch, link):
+    catalogs = _catalogs(monkeypatch)
+
+    res = client.post("/api/show/music/search", json={"query": link})
+
+    assert res.status_code == 422
+    assert res.json()["detail"] == show_playlists.NOT_A_PLAYLIST_DETAIL
+    assert catalogs.requests == []
+
+
+# --- Many songs at once ---
+
+REISSUED = {"title": "Dreams", "artist": "Fleetwood Mac", "duration": 257.8}
+
+
+def _add_all(client, songs, room=None):
+    return client.post(
+        "/api/show/music/all", json={"songs": songs, **({"room": room} if room else {})}
+    )
+
+
+def test_a_playlists_songs_are_added_in_one_go_and_fetched_one_after_another(client, youtube):
+    res = _add_all(client, [DREAMS, JOLENE])
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["added"], body["already"], body["left_out"]) == (2, 0, 0)
+    # The answer came before the fetches: both were still to get
+    assert [(t["title"], t["status"]) for t in body["tracks"]] == [
+        ("Dreams", "fetching"),
+        ("Jolene", "fetching"),
+    ]
+    assert _titles(client) == [("Dreams", "ready"), ("Jolene", "ready")]
+    assert youtube.downloaded == ["dreamsAAAAA", "joleneAAAAA"]
+    # One job did both, and it is over
+    assert show_music.WORKER_KEY not in main_mod.active_cancellations
+    assert show_music.claim_worker() is False
+
+
+def test_songs_the_list_has_are_counted_not_added_again(client, youtube):
+    _add(client)
+
+    body = _add_all(client, [{**DREAMS, "title": "DREAMS"}, JOLENE, JOLENE]).json()
+
+    assert (body["added"], body["already"], body["left_out"]) == (1, 2, 0)
+    assert _titles(client) == [("Dreams", "ready"), ("Jolene", "ready")]
+
+
+def test_a_playlist_longer_than_the_list_has_room_for_is_added_as_far_as_it_goes(
+    client, youtube, monkeypatch
+):
+    monkeypatch.setattr(show_music, "MAX_TRACKS", 2)
+    _add(client)
+    podcast = {"title": "The Joe Show", "artist": "Joe", "duration": 3600}
+
+    body = _add_all(client, [podcast, JOLENE, {"title": "Landslide", "artist": "x"}]).json()
+
+    assert (body["added"], body["already"], body["left_out"]) == (1, 0, 2)
+    assert [title for title, _ in _titles(client)] == ["Dreams", "Jolene"]
+
+
+def test_adding_many_needs_songs_and_a_server_that_keeps_copies(client, youtube, monkeypatch):
+    assert _add_all(client, []).status_code == 422
+    assert _add_all(client, [{"artist": "No title"}]).status_code == 422
+
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+    assert _add_all(client, [DREAMS]).status_code == 409
+    assert _music(client)["tracks"] == []
+
+
+def test_a_full_disk_adds_none_of_the_playlist(client, youtube, monkeypatch):
+    def full(path, text):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(show_music, "write_text_atomically", full)
+
+    res = _add_all(client, [DREAMS, JOLENE])
+
+    assert res.status_code == 507
+    assert res.json()["detail"] == SAVE_FAILED_DETAIL
+
+
+def test_a_song_asked_for_while_the_job_works_waits_for_that_job(client, youtube, monkeypatch):
+    claims: list[bool] = []
+
+    def asked_meanwhile(video_id, on_progress):
+        if video_id == "dreamsAAAAA":
+            jolene = show_music.add(**JOLENE)
+            assert show_music.claim_fetch("main", jolene["id"]) is True
+            # A job is at work already: nobody starts a second
+            claims.append(show_music.claim_worker())
+        return youtube.download(video_id, on_progress)
+
+    monkeypatch.setattr(show_music, "download_audio", asked_meanwhile)
+
+    _add(client)
+
+    assert claims == [False]
+    assert _titles(client) == [("Dreams", "ready"), ("Jolene", "ready")]
+    assert youtube.downloaded == ["dreamsAAAAA", "joleneAAAAA"]
+
+
+def test_a_song_that_fails_does_not_hold_up_the_ones_behind_it(client, youtube):
+    youtube.failing = {"dreamsAAAAA"}
+
+    _add_all(client, [DREAMS, JOLENE])
+
+    assert _titles(client) == [("Dreams", "failed"), ("Jolene", "ready")]
+
+
+# --- The wrong recording ---
+
+
+def _another(client, track, room=None):
+    return client.post(f"/api/show/music/{track['id']}/another" + (f"?room={room}" if room else ""))
+
+
+def test_a_recording_the_host_turns_down_makes_way_for_another(client, youtube):
+    youtube.uploads = [DREAMS_UPLOAD, DREAMS_REISSUE]
+    track = _add(client).json()["track"]
+    assert _copies() == ["dreamsAAAAA.m4a"]
+
+    res = _another(client, track)
+
+    assert res.status_code == 200, res.text
+    # The answer came before the fetch: the first copy is gone, the next is on its way
+    (answered,) = res.json()["tracks"]
+    assert (answered["status"], answered["url"]) == ("fetching", None)
+    (listed,) = _music(client)["tracks"]
+    assert (listed["status"], listed["url"]) == ("ready", "/api/show/music/audio/dreamsBBBBB")
+    assert _copies() == ["dreamsBBBBB.m4a"]
+    assert youtube.downloaded == ["dreamsAAAAA", "dreamsBBBBB"]
+
+
+def test_a_recording_turned_down_stays_turned_down(client, youtube):
+    youtube.uploads = [DREAMS_UPLOAD, DREAMS_REISSUE]
+    track = _add(client).json()["track"]
+    _another(client, track)
+    # The copy is lost: fetching again does not go back to the upload the host turned down
+    show_music.audio_file("dreamsBBBBB").unlink()
+
+    client.post(f"/api/show/music/{track['id']}/fetch")
+
+    assert youtube.downloaded == ["dreamsAAAAA", "dreamsBBBBB", "dreamsBBBBB"]
+
+
+def test_with_no_other_recording_the_song_says_so_and_trying_again_brings_the_first_back(
+    client, youtube
+):
+    track = _add(client).json()["track"]
+
+    _another(client, track)
+
+    (listed,) = _music(client)["tracks"]
+    assert (listed["status"], listed["error"]) == ("failed", show_music.NO_OTHER_DETAIL)
+    assert _copies() == []
+
+    client.post(f"/api/show/music/{track['id']}/fetch")
+
+    assert _titles(client) == [("Dreams", "ready")]
+    assert _copies() == ["dreamsAAAAA.m4a"]
+
+
+def test_youtube_not_answering_keeps_what_was_turned_down(client, youtube):
+    youtube.uploads = [DREAMS_UPLOAD, DREAMS_REISSUE]
+    track = _add(client).json()["track"]
+    youtube.down = True
+
+    _another(client, track)
+
+    (listed,) = _music(client)["tracks"]
+    assert (listed["status"], listed["error"]) == ("failed", show_music.FETCH_FAILED_DETAIL)
+
+    youtube.down = False
+    client.post(f"/api/show/music/{track['id']}/fetch")
+
+    assert _music(client)["tracks"][0]["url"] == "/api/show/music/audio/dreamsBBBBB"
+
+
+def test_only_a_song_with_a_recording_can_have_another(client, youtube):
+    youtube.uploads = []
+    track = _add(client).json()["track"]
+
+    none_yet = _another(client, track)
+    unknown = _another(client, {"id": "0a1b2c3d4e5f"})
+    other_room = _another(client, track, room="patio")
+
+    assert none_yet.status_code == 409
+    assert none_yet.json()["detail"] == show_routes.NO_RECORDING_DETAIL
+    assert unknown.status_code == 404
+    assert other_room.status_code == 404
+
+
+def test_another_recording_in_one_room_leaves_the_other_rooms_copy(client, youtube):
+    youtube.uploads = [DREAMS_UPLOAD, DREAMS_REISSUE]
+    track = _add(client).json()["track"]
+    _add(client, room="patio")
+
+    _another(client, track)
+
+    assert _copies() == ["dreamsAAAAA.m4a", "dreamsBBBBB.m4a"]
+    assert _music(client)["tracks"][0]["url"] == "/api/show/music/audio/dreamsBBBBB"
+    assert _music(client, "patio")["tracks"][0]["url"] == "/api/show/music/audio/dreamsAAAAA"
+
+
+def test_a_venue_adds_a_playlist_and_turns_a_recording_down(venue, youtube, spotify):
+    youtube.uploads = [DREAMS_UPLOAD, DREAMS_REISSUE, JOLENE_UPLOAD]
+
+    found = venue.post("/api/show/music/search", json={"query": PLAYLIST_LINK})
+    assert found.status_code == 200, found.text
+    songs = [{k: s[k] for k in ("title", "artist", "duration")} for s in found.json()["results"]]
+    assert _add_all(venue, songs).status_code == 200
+    assert _titles(venue) == [("Dreams", "ready"), ("Jolene", "ready")]
+    dreams = _music(venue)["tracks"][0]
+    assert _another(venue, dreams).status_code == 200
+    assert _music(venue)["tracks"][0]["url"] == "/api/show/music/audio/dreamsBBBBB"
 
 
 # --- What yt-dlp and FFmpeg are asked for ---

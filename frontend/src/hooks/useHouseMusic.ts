@@ -29,11 +29,13 @@ import {
   HOUSE_FADE_OUT_MS,
   HOUSE_POLL_MS,
   NO_HOUSE_MUSIC,
+  addAllHouseMusic,
   addHouseMusic,
   cleanHouseVolume,
   fadeLevel,
   fetchHouseMusic,
   fetchHouseTrackAgain,
+  findAnotherHouseTrack,
   heardAfter,
   houseWanted,
   loadHouseChoice,
@@ -42,6 +44,7 @@ import {
   saveHouseChoice,
   searchHouseMusic,
   setHouseClosing,
+  type HouseAddAllResult,
   type HouseFade,
   type HouseMusic,
   type HouseMusicResult,
@@ -93,10 +96,16 @@ export interface UseHouseMusic {
   held: boolean;
   /** Goes to another song of the list. */
   skip: () => void;
+  /** Plays that song of the list from the top, now; nothing while the music may not sound. */
+  playNow: (id: string) => void;
   search: (query: string) => Promise<HouseSearchResult>;
   add: (song: Pick<HouseSong, 'title' | 'artist' | 'duration'>) => Promise<HouseMusicResult>;
+  /** A playlist's songs in one go. */
+  addAll: (songs: Pick<HouseSong, 'title' | 'artist' | 'duration'>[]) => Promise<HouseAddAllResult>;
   remove: (id: string) => Promise<HouseMusicResult>;
   fetchAgain: (id: string) => Promise<HouseMusicResult>;
+  /** The song has the wrong recording: the server looks for another. */
+  another: (id: string) => Promise<HouseMusicResult>;
   setClosing: (id: string | null) => Promise<HouseMusicResult>;
   /** For the host screen's `<audio>` element; null while the player has no song. */
   audioProps:
@@ -173,7 +182,19 @@ export function useHouseMusic({
       addHouseMusic(room, song).then(keep),
     [room, keep]
   );
+  const addAll = useCallback(
+    (songs: Pick<HouseSong, 'title' | 'artist' | 'duration'>[]) =>
+      addAllHouseMusic(room, songs).then((result) => {
+        if (result.ok) keep(result);
+        return result;
+      }),
+    [room, keep]
+  );
   const remove = useCallback((id: string) => removeHouseMusic(room, id).then(keep), [room, keep]);
+  const another = useCallback(
+    (id: string) => findAnotherHouseTrack(room, id).then(keep),
+    [room, keep]
+  );
   const fetchAgain = useCallback(
     (id: string) => fetchHouseTrackAgain(room, id).then(keep),
     [room, keep]
@@ -315,6 +336,23 @@ export function useHouseMusic({
     }
   }, [pick, play]);
 
+  /** That song from the top, now: the host wants to hear which recording it is. */
+  const playNow = useCallback(
+    (id: string) => {
+      const { music: list, trackId: now, wanted: sounds } = latest.current;
+      const chosen = list.tracks.find((t) => t.id === id && t.status === 'ready' && t.url);
+      if (!chosen || !sounds) return;
+      heard.current = heardAfter(heard.current, id, list.tracks);
+      if (id === now && audioRef.current) {
+        audioRef.current.currentTime = 0;
+        play();
+      } else {
+        setTrackId(id);
+      }
+    },
+    [play]
+  );
+
   // With no song of its own (none yet, or the one it had left the list) the player takes one
   const ready = music.tracks.some((track) => track.status === 'ready');
   useEffect(() => {
@@ -434,10 +472,13 @@ export function useHouseMusic({
     due: wanted && current !== null && !sounding,
     held: held && wanted,
     skip: advance,
+    playNow,
     search,
     add,
+    addAll,
     remove,
     fetchAgain,
+    another,
     setClosing,
     audioProps,
   };

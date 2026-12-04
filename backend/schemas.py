@@ -396,7 +396,11 @@ class ShowBlockCreate(BaseModel):
 class ShowMusicSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     room: str = _show_room()
-    query: str = Field(..., max_length=120, description="The song to find for the house music")
+    query: str = Field(
+        ...,
+        max_length=300,
+        description="The song to find for the house music, or the link of a Spotify playlist",
+    )
 
 
 class ShowMusicAdd(BaseModel):
@@ -409,6 +413,23 @@ class ShowMusicAdd(BaseModel):
     duration: float | None = Field(
         default=None, gt=0, description="The recording's length in seconds, when it is known"
     )
+
+
+class ShowMusicSong(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicAddAll(BaseModel):
+    """A playlist's songs for a room's house music."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    songs: list[ShowMusicSong] = Field(..., min_length=1, max_length=200)
 
 
 class ShowMusicClosing(BaseModel):

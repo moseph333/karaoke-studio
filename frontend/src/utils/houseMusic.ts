@@ -135,10 +135,22 @@ function asSong(value: unknown): HouseSong | null {
   };
 }
 
+/** A pasted playlist: its name, and whether it may hold songs past the ones listed. */
+export interface HousePlaylist {
+  name: string;
+  more: boolean;
+}
+
 export type HouseMusicResult = { ok: true; music: HouseMusic } | { ok: false; error: string };
 export type HouseSearchResult =
-  /** `answered` is false when no music catalog could be asked. */
-  { ok: true; songs: HouseSong[]; answered: boolean } | { ok: false; error: string };
+  /** `answered` is false when no music catalog could be asked. `playlist` is set when the
+   *  typed text was a playlist's link: the songs are then that playlist's, in its order. */
+  | { ok: true; songs: HouseSong[]; answered: boolean; playlist: HousePlaylist | null }
+  | { ok: false; error: string };
+export type HouseAddAllResult =
+  /** How many songs were added, how many the list had already, how many did not fit. */
+  | { ok: true; music: HouseMusic; added: number; already: number; leftOut: number }
+  | { ok: false; error: string };
 
 const UNREACHABLE = 'Could not reach the server. Try again in a moment.';
 
@@ -172,12 +184,24 @@ export async function searchHouseMusic(room: string, query: string): Promise<Hou
       body: JSON.stringify({ room, query }),
     });
     if (!response.ok) return { ok: false, error: await readApiError(response, fallback) };
-    const body = (await response.json()) as { results?: unknown; sources?: unknown } | null;
+    const body = (await response.json()) as {
+      results?: unknown;
+      sources?: unknown;
+      playlist?: { name?: unknown; more?: unknown } | null;
+    } | null;
     const results = Array.isArray(body?.results) ? body.results : [];
+    const playlist = body?.playlist;
     return {
       ok: true,
       songs: results.map(asSong).filter((song): song is HouseSong => song !== null),
       answered: Array.isArray(body?.sources) && body.sources.length > 0,
+      playlist:
+        playlist && typeof playlist === 'object'
+          ? {
+              name: typeof playlist.name === 'string' && playlist.name ? playlist.name : 'Playlist',
+              more: playlist.more === true,
+            }
+          : null,
     };
   } catch {
     return { ok: false, error: UNREACHABLE };
@@ -206,6 +230,42 @@ export async function addHouseMusic(
   }
 }
 
+/** Puts a playlist's songs on the room's list in one go; the server fetches them in turn. */
+export async function addAllHouseMusic(
+  room: string,
+  songs: Pick<HouseSong, 'title' | 'artist' | 'duration'>[]
+): Promise<HouseAddAllResult> {
+  const fallback = 'Those songs could not be added.';
+  try {
+    const response = await apiFetch('/api/show/music/all', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        room,
+        songs: songs.map((song) => ({
+          title: song.title,
+          artist: song.artist,
+          ...(song.duration ? { duration: song.duration } : {}),
+        })),
+      }),
+    });
+    if (!response.ok) return { ok: false, error: await readApiError(response, fallback) };
+    const body = (await response.json()) as Record<string, unknown> | null;
+    const music = parseHouseMusic(body);
+    if (!music) return { ok: false, error: fallback };
+    const count = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0);
+    return {
+      ok: true,
+      music,
+      added: count(body?.added),
+      already: count(body?.already),
+      leftOut: count(body?.left_out),
+    };
+  } catch {
+    return { ok: false, error: UNREACHABLE };
+  }
+}
+
 /** Takes a song off the room's list. */
 export async function removeHouseMusic(room: string, id: string): Promise<HouseMusicResult> {
   try {
@@ -226,6 +286,19 @@ export async function fetchHouseTrackAgain(room: string, id: string): Promise<Ho
       { method: 'POST' }
     );
     return await answer(response, 'That song could not be fetched.');
+  } catch {
+    return { ok: false, error: UNREACHABLE };
+  }
+}
+
+/** Turns down the recording a song has (the wrong version) and has the server find another. */
+export async function findAnotherHouseTrack(room: string, id: string): Promise<HouseMusicResult> {
+  try {
+    const response = await apiFetch(
+      `/api/show/music/${encodeURIComponent(id)}/another?${inRoom(room)}`,
+      { method: 'POST' }
+    );
+    return await answer(response, 'Another recording could not be looked for.');
   } catch {
     return { ok: false, error: UNREACHABLE };
   }

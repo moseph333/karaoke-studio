@@ -42,6 +42,50 @@ async function withHouseMusic(page: Page): Promise<void> {
   );
 }
 
+const PLAYLIST = 'https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe?si=0123456789abcdef';
+
+/** A pasted playlist as the server would answer it (reading one asks Spotify, which no test
+ *  does): ten songs, the first of them on the list already. */
+async function lookUpPlaylist(page: Page): Promise<void> {
+  const songs = Array.from({ length: 10 }, (_, n) => ({
+    title: n === 0 ? DREAMS.title : `A song with quite a long name, number ${n}`,
+    artist: n === 0 ? DREAMS.artist : 'Some Band or Other',
+    album: '',
+    year: null,
+    duration: 200 + n,
+    explicit: false,
+    listed: n === 0,
+  }));
+  await page.route(
+    (address) => address.pathname === '/api/show/music/search',
+    (route) =>
+      route.fulfill({
+        json: {
+          query: PLAYLIST,
+          sources: ['spotify'],
+          playlist: { name: 'Between singers at the bar', more: true },
+          results: songs,
+        },
+      })
+  );
+  await page.getByRole('textbox', { name: 'Song for the house music' }).fill(PLAYLIST);
+  await page.getByRole('button', { name: 'Look up' }).click();
+  await expect(page.getByRole('button', { name: 'Add all 9 songs' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Songs found' }).getByRole('listitem')).toHaveCount(
+    8
+  );
+}
+
+/** How far the panel's controls reach past the right edge of the window, in pixels. */
+const pastTheEdge = (page: Page) =>
+  page.getByTestId('show-house-music').evaluate((panel) => {
+    const edge = document.documentElement.clientWidth;
+    const reach = [...panel.querySelectorAll('button, input, [role="switch"]')].map(
+      (control) => control.getBoundingClientRect().right
+    );
+    return Math.max(0, Math.ceil(Math.max(...reach) - edge));
+  });
+
 const music = (page: Page) => page.getByTestId('show-house-music-audio');
 const heard = (page: Page) =>
   music(page).evaluate((audio: HTMLAudioElement) => ({
@@ -109,6 +153,7 @@ test('the house music list passes the accessibility checks', async ({ page }) =>
   const list = page.getByRole('list', { name: 'House music' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByRole('listitem').nth(1)).toContainText('Getting it, 40%');
+  await lookUpPlaylist(page);
 
   expect(await violations(page)).toEqual([]);
 });
@@ -119,7 +164,10 @@ test('the house music list fits a phone @phone', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'House music' }).getByRole('listitem')).toHaveCount(
     2
   );
+  await lookUpPlaylist(page);
 
   expect(await sidewaysOverflow(page)).toBe(0);
+  // A row's controls wrap; none is cut off by the edge of the screen
+  expect(await pastTheEdge(page)).toBe(0);
   expect(await violations(page)).toEqual([]);
 });
