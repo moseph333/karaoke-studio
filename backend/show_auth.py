@@ -9,7 +9,7 @@ itself (the song's audio, a video's copy, the cover art), in the ``show_token`` 
 
 A show token opens only what a show reads (``ALLOWED``): the list of songs, one song, its
 cover art (as the stage and as lists draw it), the capabilities, the YouTube search, the
-show's video routes, the request list (to read and to add to, never to remove from), the
+show's video routes, the roulette's draw, the request list (to read and to add to, never to remove from), the
 venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``),
 what the room's shows have sung (to read, never to remove a night from:
 ``services/show_history``) and the media under ``/static``. Anything else answers 403, never 401: the studio takes a
@@ -62,6 +62,8 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_POST, re.compile(r"/api/show/videos/[^/]+/fetch")),
     # The host's like or dislike of a video: the show's own memory, nothing of the library
     (frozenset({"PUT"}), re.compile(r"/api/show/videos/[^/]+/mark")),
+    # The roulette: a song drawn for a singer who lets the wheel pick. It changes nothing
+    (_POST, re.compile(r"/api/show/roulette")),
     # The songs it could not find: it reads the list and adds to it, and removes nothing
     (_READ | _POST, re.compile(r"/api/show/requests")),
     # The night itself: the queue it runs, that it is the host, the sign-ups it collects

@@ -9,9 +9,9 @@
  * made in this window, so a prompt asks for one.
  *
  * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, the count
- * that walks a singer on, the night's credits (`StageCredits`), or a karaoke video, which
- * plays here (`StageVideo`) and reports back to the host. With a scene of `lyrics`, or none,
- * the window shows the lyrics stage it is sent.
+ * that walks a singer on, the night's credits (`StageCredits`), the roulette's wheel
+ * (`StageRoulette`), or a karaoke video, which plays here (`StageVideo`) and reports back to
+ * the host. With a scene of `lyrics`, or none, the window shows the lyrics stage it is sent.
  *
  * Several windows may send a stage: two studio tabs, or a studio tab beside a show. Each
  * sender's stage is kept apart. While a show's scene is on, the stage drawn is the one the
@@ -49,6 +49,7 @@ import {
 } from '../../utils/stageLink';
 import { ShowIdleCard, StudioIdleCard, UpNextCard, WalkOnCard } from './StageCards';
 import { CreditsCard } from './StageCredits';
+import { StageRoulette } from './StageRoulette';
 import { FileVideo, YouTubeVideo, type StageVideoHandle } from './StageVideo';
 
 const SEEK_STEP_SEC = 5;
@@ -301,6 +302,16 @@ export const StageWindow: React.FC = () => {
   } else if (scene?.kind === 'credits') {
     // Rolled again, they start again from the top
     content = <CreditsCard key={scene.play} credits={scene.credits} />;
+  } else if (scene?.kind === 'roulette') {
+    content = (
+      <StageRoulette
+        title={scene.title}
+        singer={scene.singer}
+        reel={scene.reel}
+        spin={scene.spin}
+        landed={scene.landed}
+      />
+    );
   } else if (held && !scene) {
     content = <ShowIdleCard title={held} next={[]} />;
   } else if (state) {

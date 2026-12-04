@@ -103,6 +103,12 @@ export default {
           from: { transform: 'translateY(100vh)' },
           to: { transform: 'translateY(-100%)' },
         },
+        // A show's roulette: the wheel's rows running up to the one it stops on. The element
+        // says how far that is (--reel-end) and how long it takes
+        'reel-spin': {
+          from: { transform: 'translateY(0)' },
+          to: { transform: 'translateY(var(--reel-end))' },
+        },
       },
       animation: {
         'dialog-in': 'dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1)',
@@ -114,6 +120,7 @@ export default {
         // Each piece and each roll sets its own duration
         'confetti-fall': 'confetti-fall 6s linear infinite',
         'credits-roll': 'credits-roll 30s linear both',
+        'reel-spin': 'reel-spin 6000ms cubic-bezier(0.3, 0.5, 0.45, 1) both',
       },
     },
   },

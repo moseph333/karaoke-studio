@@ -14,7 +14,8 @@
  * name when nobody is waiting. A song that ends is marked done and the card comes back.
  * The cards carry the host's shout-out while one is up, and what the room's history says of
  * the singer called (`noteFor`); with nobody on, the night's credits take their place while
- * the host rolls them.
+ * the host rolls them. While the roulette's wheel is spun for the next singer, the stage
+ * shows that instead of either (`interlude`).
  *
  * A singer is counted in (`walkOn`, `utils/showWalkOn`): started from the top with a stage
  * window open, their song waits `WALK_ON_MS` while that window counts 3, 2, 1. A library
@@ -105,6 +106,9 @@ export interface UseShowPlayerOptions {
   /** The night's credits, on the stage window while nobody is on; `play` tells one rolling
    *  from the next. */
   credits?: { credits: StageCredits; play: number } | null;
+  /** What the stage shows in place of its card while nobody is on: the roulette's wheel
+   *  (`useShowRoulette`). */
+  interlude?: StageScene | null;
 }
 
 export interface UseShowPlayer {
@@ -172,6 +176,7 @@ export function useShowPlayer({
   noteFor,
   shout = null,
   credits = null,
+  interlude = null,
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -522,6 +527,7 @@ export function useShowPlayer({
       return note ? { ...billingOf(entry), note } : billingOf(entry);
     };
     if (!current) {
+      if (interlude) return interlude;
       if (credits) return { kind: 'credits', credits: credits.credits, play: credits.play };
       return waiting.length > 0
         ? {
@@ -567,6 +573,7 @@ export function useShowPlayer({
     noteFor,
     credits,
     countingNow,
+    interlude,
   ]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);

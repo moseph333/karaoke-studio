@@ -19,7 +19,9 @@ class FakeCatalogs:
     """Stands in for ``song_search._get_json``: answers from ``deezer``, ``itunes`` and
     ``suggest`` (query → entries; a query not listed finds nothing) and records every
     request as ``(service, query)``. A service in ``down`` raises instead, and one in
-    ``refusing`` answers with its rate-limit refusal."""
+    ``refusing`` answers with its rate-limit refusal. ``chart`` is Deezer's chart, asked
+    for as the service ``chart`` with no query; it is Deezer's, so it is down and refuses
+    when ``deezer`` does."""
 
     def __init__(
         self,
@@ -28,7 +30,9 @@ class FakeCatalogs:
         suggest: dict[str, list] | None = None,
         down: tuple[str, ...] = (),
         refusing: tuple[str, ...] = (),
+        chart: list | None = None,
     ):
+        self.chart = chart or []
         self.deezer = LISTINGS["deezer"] if deezer is None else deezer
         self.itunes = LISTINGS["itunes"] if itunes is None else itunes
         self.suggest = LISTINGS["suggest"] if suggest is None else suggest
@@ -43,16 +47,20 @@ class FakeCatalogs:
     def __call__(self, url: str, params: dict[str, Any]) -> Any:
         service = {
             song_search.DEEZER_SEARCH_URL: "deezer",
+            song_search.DEEZER_CHART_URL: "chart",
             song_search.ITUNES_SEARCH_URL: "itunes",
             song_search.SUGGEST_URL: "suggest",
         }[url]
-        query = params["term"] if service == "itunes" else params["q"]
+        query = "" if service == "chart" else params["term" if service == "itunes" else "q"]
         self.requests.append((service, query))
         self.params.append(dict(params))
-        if service in self.down:
-            raise ConnectionError(f"{service} is down")
-        if service in self.refusing:
+        asked = "deezer" if service == "chart" else service
+        if asked in self.down:
+            raise ConnectionError(f"{asked} is down")
+        if asked in self.refusing:
             raise song_search.CatalogRefused("HTTP 429")
+        if service == "chart":
+            return {"data": self.chart[: params["limit"]]}
         if service == "deezer":
             return {"data": self.deezer.get(query, [])}
         if service == "itunes":

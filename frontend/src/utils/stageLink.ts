@@ -112,6 +112,18 @@ export type StageScene =
   | { kind: 'walkon'; title: string; now: StageBilling; until: number }
   /** The night's credits. `play` tells one rolling of them from the next. */
   | { kind: 'credits'; credits: StageCredits; play: number }
+  /** Karaoke roulette: the wheel is spun for the singer who is up (`utils/showRoulette`).
+   *  `reel` is what it passes, top to bottom, and its last row is the song it stops on.
+   *  `spin` tells one spin from the next; `landed` says the wheel has stopped, which is when
+   *  the song is told. The host keeps the time: a stage window only draws what it is sent. */
+  | {
+      kind: 'roulette';
+      title: string;
+      singer: string;
+      reel: { title: string; artist: string }[];
+      spin: number;
+      landed: boolean;
+    }
   /** A song from the library: the stage the host's window sends (`state`, `transport`). */
   | { kind: 'lyrics' }
   /** A YouTube video in YouTube's own player. `play` tells one playing of it from the next.

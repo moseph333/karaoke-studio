@@ -95,6 +95,14 @@ a value plus its options.
   (`LOCKED` in `tests/support/servers.ts`).
 - YouTube is not reachable from a test, and refuses to embed on `127.0.0.1` anyway, so shows
   are tested with library songs.
+- `toHaveJSProperty` and axe (`support/axe.ts`) look from the page's own world, every other
+  assertion from Playwright's. In Playwright's Firefox (1.65, Firefox 159) a page crashes
+  ("Page crashed") when the name an element takes from `aria-labelledby` is read from both:
+  a region found with `getByRole('region', { name })` and then, itself or something inside
+  it, checked with `toHaveJSProperty`, or the page checked with axe. A blank page with one
+  labelled `<section>` shows it; the studio has no part in it. So in a test tagged
+  `@everywhere`, read a property with `locator.evaluate(...)` inside `expect.poll`, and run
+  axe in a test without the tag (Chromium alone), as `accessibility.spec.ts` does.
 - The delivery budgets in `tests/delivery.spec.ts` are ceilings. Raise one only as a
   decision, in the commit that makes the visit heavier.
 
