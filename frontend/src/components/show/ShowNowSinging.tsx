@@ -5,6 +5,10 @@
  * video plays on the stage window, and here once more without sound, following that one
  * (`ShowStageMonitor`); the host likes or dislikes it here, while it is being sung to
  * (`ShowVideoVerdict`).
+ *
+ * The singer called is shown with what the stage window says of them (`nextNote`: "First
+ * time here"), so the host knows what the room is reading. Under the start button is the
+ * switch for counting singers in; while the stage window counts one in, this says so.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -18,7 +22,7 @@ import type { UseVisualThemeReturn } from '../../hooks/useVisualTheme';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import type { ShowEntry } from '../../utils/showQueue';
-import { Button, ProgressBar, Slider } from '../ui';
+import { Button, ProgressBar, Slider, Switch } from '../ui';
 import { ShowStageMonitor } from './ShowStageMonitor';
 import { ShowVideoVerdict } from './ShowVideoVerdict';
 
@@ -32,6 +36,12 @@ export interface ShowNowSingingProps {
    *  player's own otherwise. */
   onFinish?: () => void;
   onSkip?: () => void;
+  /** What the stage window's card says of the singer called, from the room's history. */
+  nextNote?: string | null;
+  /** Whether the stage window counts singers in; without `onWalkOnChange` the switch for
+   *  it is not shown. */
+  walkOn?: boolean;
+  onWalkOnChange?: (on: boolean) => void;
 }
 
 const label = 'text-sm font-semibold uppercase tracking-wide';
@@ -183,6 +193,9 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   onOpenStage,
   onFinish = player.finish,
   onSkip = player.skip,
+  nextNote = null,
+  walkOn = false,
+  onWalkOnChange,
 }) => {
   const { current, project, trouble } = player;
 
@@ -200,6 +213,11 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
               {next.singer}
             </p>
             <p className="text-lg text-theme-text">{songOf(next)}</p>
+            {nextNote && (
+              <p data-testid="show-next-note" className="text-sm text-theme-text-muted">
+                The stage window says: {nextNote}
+              </p>
+            )}
             {place === null ? (
               <div>
                 <Button
@@ -245,6 +263,16 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
             Add a singer and their song, then start them from here.
           </p>
         )}
+        {onWalkOnChange && (
+          <Switch
+            checked={walkOn}
+            onChange={onWalkOnChange}
+            label="Count singers in"
+            description="The stage window counts 3, 2, 1 before a song starts"
+            testId="show-walk-on"
+            className="max-w-md"
+          />
+        )}
       </section>
     );
   }
@@ -274,6 +302,11 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
       )}
 
       {trouble && <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />}
+      {player.countingIn && (
+        <p role="status" data-testid="show-counting-in" className="text-sm text-theme-text">
+          The stage window is counting {current.singer} in. The song starts with it.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -297,7 +330,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
           variant="secondary"
           className="min-h-[44px]"
           leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-          disabled={!ready}
+          disabled={!ready || player.countingIn}
           onClick={player.restart}
         >
           From the top

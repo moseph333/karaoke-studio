@@ -16,6 +16,13 @@
  * past nights (`ShowPastNights`), as the songs it sings most (`ShowMostSung`) and, in Add a
  * singer, as the songs a regular sang before.
  *
+ * Three things are for the room's fun, all drawn by the stage window. A singer is counted
+ * in when their song starts, on a card that says what the history knows of them
+ * (`utils/showWalkOn`; a switch turns the count off). The host puts a shout-out on the cards
+ * between songs (`ShowShoutOut`). And at the end of the night the credits roll everybody
+ * who sang (`ShowCredits`), from the history's songs of tonight or, where those cannot be
+ * read, from the queue's.
+ *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
  * host to add, when the singer hands over their ticket, or join by themselves where the
@@ -59,17 +66,23 @@ import {
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
+import { creditOfPast, creditsOf, sungInQueue, tonight } from '../../utils/showCredits';
 import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
 import type { ShowSignup } from '../../utils/showNight';
+import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
+import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
+import type { StageCredits } from '../../utils/stageLink';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
+import { ShowCredits } from './ShowCredits';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
+import { ShowShoutOut } from './ShowShoutOut';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
 
@@ -165,7 +178,37 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The address guests sign up at goes on the TV's cards while the host shows it there.
   // It is known before the player is, and the player's state is what the sync reports
   const [stageJoin, setStageJoin] = useState<string | null>(null);
-  const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy, join: stageJoin });
+
+  // What the room's shows have sung, read again a moment after each song ends
+  const sung = useMemo(() => queue.filter((entry) => entry.status === 'done').length, [queue]);
+  const history = useShowHistory(room, session, sung);
+
+  // For the room's fun: singers are counted in, with what the history knows of them; a
+  // shout-out heads the cards between songs; the credits roll when the night is over
+  const [walkOn, setWalkOn] = useState(loadShowWalkOn);
+  useEffect(() => saveShowWalkOn(walkOn), [walkOn]);
+  const { singers: pastSingers, nights: pastNights } = history;
+  const noteFor = useCallback(
+    (entry: { singer: string }) =>
+      singerNote(entry.singer, { singers: pastSingers, nights: pastNights }),
+    [pastSingers, pastNights]
+  );
+  const [shout, setShout] = useState<ShowShout | null>(loadShowShout);
+  useEffect(() => saveShowShout(shout), [shout]);
+  const [credits, setCredits] = useState<{ credits: StageCredits; play: number } | null>(null);
+
+  const player = useShowPlayer({
+    queue,
+    dispatch,
+    title,
+    videos,
+    fetchCopy,
+    join: stageJoin,
+    walkOn,
+    noteFor,
+    shout,
+    credits,
+  });
   const { stage, current, project, audio, audioEvents } = player;
   useScreenWakeLock(player.isPlaying);
   // A singer took their song back from their phone: they are set aside like one the host
@@ -303,6 +346,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
+    // A shout-out and the credits were the night's that is over
+    setShout(null);
+    setCredits(null);
     // Sign-ups nobody collected belong to the night that is over
     newNightOnServer();
     toast.success('A new night: the queue is empty');
@@ -332,13 +378,30 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const blocklist = useShowBlocklist(room, session);
   const { blocked } = blocklist;
 
-  // What the room's shows have sung, read again a moment after each song ends
-  const sung = useMemo(() => queue.filter((entry) => entry.status === 'done').length, [queue]);
-  const history = useShowHistory(room, session, sung);
-
   // Space plays and pauses the song on stage
   const { toggle } = player;
   const onStage = Boolean(current);
+
+  // The credits: tonight's songs as the server wrote them down, every one of them in the
+  // order sung; or the ones still in the queue, where the server has fewer (it could not be
+  // reached, or the night is kept in this browser alone). A song takes them down
+  const { readNight } = history;
+  const lastNight = tonight(pastNights);
+  const creditsPlay = useRef(0);
+  const rollCredits = useCallback(async () => {
+    const written = lastNight ? ((await readNight(lastNight.id)) ?? []) : [];
+    const kept = sungInQueue(queueNow.current);
+    const made = creditsOf(title, written.length >= kept.length ? written.map(creditOfPast) : kept);
+    if (!made) {
+      toast.info('Nobody has sung yet tonight');
+      return;
+    }
+    setCredits({ credits: made, play: ++creditsPlay.current });
+    if (!stage.isOpen) toast.info('The credits roll on the stage window, and none is open');
+  }, [lastNight, readNight, title, stage.isOpen, toast]);
+  useEffect(() => {
+    if (onStage) setCredits(null);
+  }, [onStage]);
   useEffect(() => {
     if (!onStage) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -442,6 +505,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onOpenStage={openStage}
             onFinish={endSong}
             onSkip={skipSong}
+            nextNote={waiting[0] ? noteFor(waiting[0]) : null}
+            walkOn={walkOn}
+            onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
           />
           {!signup.auto && (
             <ShowSignUps
@@ -488,6 +554,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               onNewCode={sync.newCode}
               behind={sync.behind}
             />
+          )}
+          {stage.canOpen && (
+            <>
+              <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
+              <ShowCredits
+                up={credits !== null}
+                sung={sung > 0 || lastNight !== null}
+                onStage={onStage}
+                onRoll={rollCredits}
+                onTakeDown={() => setCredits(null)}
+              />
+            </>
           )}
           <ShowRequests requests={requests} />
           <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />

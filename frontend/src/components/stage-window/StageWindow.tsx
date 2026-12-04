@@ -8,9 +8,10 @@
  * play, pause and seek; F fills the screen, which a browser only allows from a key or click
  * made in this window, so a prompt asks for one.
  *
- * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, or a
- * karaoke video, which plays here (`StageVideo`) and reports back to the host. With a scene
- * of `lyrics`, or none, the window shows the lyrics stage it is sent.
+ * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, the count
+ * that walks a singer on, the night's credits (`StageCredits`), or a karaoke video, which
+ * plays here (`StageVideo`) and reports back to the host. With a scene of `lyrics`, or none,
+ * the window shows the lyrics stage it is sent.
  *
  * Several windows may send a stage: two studio tabs, or a studio tab beside a show. Each
  * sender's stage is kept apart. While a show's scene is on, the stage drawn is the one the
@@ -46,7 +47,8 @@ import {
   type StageState,
   type StageTransport,
 } from '../../utils/stageLink';
-import { ShowIdleCard, StudioIdleCard, UpNextCard } from './StageCards';
+import { ShowIdleCard, StudioIdleCard, UpNextCard, WalkOnCard } from './StageCards';
+import { CreditsCard } from './StageCredits';
 import { FileVideo, YouTubeVideo, type StageVideoHandle } from './StageVideo';
 
 const SEEK_STEP_SEC = 5;
@@ -282,10 +284,23 @@ export const StageWindow: React.FC = () => {
     );
   } else if (scene?.kind === 'upnext') {
     content = (
-      <UpNextCard title={scene.title} now={scene.now} next={scene.next} join={scene.join} />
+      <UpNextCard
+        title={scene.title}
+        now={scene.now}
+        next={scene.next}
+        join={scene.join}
+        shout={scene.shout}
+      />
     );
   } else if (scene?.kind === 'idle') {
-    content = <ShowIdleCard title={scene.title} next={scene.next} join={scene.join} />;
+    content = (
+      <ShowIdleCard title={scene.title} next={scene.next} join={scene.join} shout={scene.shout} />
+    );
+  } else if (scene?.kind === 'walkon') {
+    content = <WalkOnCard title={scene.title} now={scene.now} until={scene.until} />;
+  } else if (scene?.kind === 'credits') {
+    // Rolled again, they start again from the top
+    content = <CreditsCard key={scene.play} credits={scene.credits} />;
   } else if (held && !scene) {
     content = <ShowIdleCard title={held} next={[]} />;
   } else if (state) {

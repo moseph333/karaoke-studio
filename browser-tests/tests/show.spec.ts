@@ -60,9 +60,16 @@ test('a night: add a singer, open the TV, start the song, end it', async ({ page
 
   await page.getByRole('button', { name: 'Start the song' }).click();
 
+  // The TV counts Dana in, and the host screen says so
+  const walkOn = tv.getByTestId('stage-walk-on');
+  await expect(walkOn).toContainText('Dana');
+  await expect(tv.getByTestId('stage-count')).toHaveText(/^[123]$/);
   const nowSinging = page.getByRole('region', { name: 'Now singing' });
   await expect(nowSinging).toContainText('Dana');
-  await expect.poll(() => showTime(page)).toBeGreaterThan(0.5);
+  await expect(nowSinging).toContainText('The stage window is counting Dana in.');
+  // The song starts with the end of the count
+  await expect.poll(() => showTime(page), { timeout: 15_000 }).toBeGreaterThan(0.5);
+  await expect(walkOn).toBeHidden();
   // The TV draws the song's stage, and sings the line the host jumps to
   await expect(tv.getByTestId('stage-frame')).toBeVisible();
   await nowSinging.getByRole('slider', { name: 'Song position' }).fill('7');
@@ -76,6 +83,75 @@ test('a night: add a singer, open the TV, start the song, end it', async ({ page
   await expect(page.getByRole('region', { name: 'Nobody is on' })).toBeVisible();
   await expect(tv.getByTestId('stage-show-idle')).toBeVisible();
   await expect(page.getByText('Sung tonight')).toBeVisible();
+});
+
+test('a shout-out heads the TV’s cards and the credits end the night', async ({ page }) => {
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', SONG.title);
+  await addSinger(page, 'Lee', 'Harbor Lights');
+  const opening = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Open stage window' }).click();
+  const tv = await opening;
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  await expect(tv.getByTestId('stage-up-next')).toContainText('Dana');
+
+  // A shout-out, with confetti, over the singer the card calls and never across the name
+  const shout = page.getByRole('region', { name: 'Shout-out' });
+  await shout.getByLabel('What it says').fill('Happy birthday Sam!');
+  await shout.getByRole('checkbox', { name: 'With confetti' }).check();
+  await shout.getByRole('button', { name: 'Put it up' }).click();
+  await expect(tv.getByTestId('stage-shout')).toHaveText('Happy birthday Sam!');
+  await expect(tv.getByTestId('stage-confetti')).toBeVisible();
+  const line = await tv.getByTestId('stage-shout').boundingBox();
+  const name = await tv.getByRole('heading', { name: 'Dana' }).boundingBox();
+  expect(line!.y).toBeGreaterThanOrEqual(0);
+  expect(line!.y + line!.height).toBeLessThanOrEqual(name!.y);
+  expect(await violations(page)).toEqual([]);
+
+  // Two songs sung, started at once: the count is the host's to turn off
+  await page.getByRole('switch', { name: 'Count singers in' }).click();
+  for (const singer of ['Dana', 'Lee']) {
+    await page.getByRole('button', { name: 'Start the song' }).click();
+    const nowSinging = page.getByRole('region', { name: 'Now singing' });
+    await expect(nowSinging).toContainText(singer);
+    await expect(tv.getByTestId('stage-walk-on')).toHaveCount(0);
+    await expect.poll(() => showTime(page)).toBeGreaterThan(0.2);
+    await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+    await expect(tv.getByTestId('stage-shout')).toBeVisible();
+  }
+  await shout.getByRole('button', { name: 'Take the shout-out down' }).click();
+  await expect(tv.getByTestId('stage-shout')).toHaveCount(0);
+
+  // The credits: everybody who sang, rolling, each row as tall as the roll's length takes
+  // it to be
+  const credits = page.getByRole('region', { name: 'Credits' });
+  await credits.getByRole('button', { name: 'Roll the credits' }).click();
+  const roll = tv.getByTestId('stage-credits-roll');
+  await expect(roll).toContainText('Dana');
+  await expect(roll).toContainText('Harbor Lights');
+  await expect(roll).toContainText('2 songs · 2 singers');
+  await expect(roll).toContainText('Opened the night');
+  const sizes = await roll.evaluate((element: HTMLElement) => {
+    const rows = [...element.querySelectorAll<HTMLElement>('[style*="height"]')];
+    return {
+      roll: element.getBoundingClientRect().height,
+      rows: rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0),
+      wide: rows.some((row) => row.scrollWidth > row.clientWidth),
+    };
+  });
+  expect(Math.abs(sizes.roll - sizes.rows)).toBeLessThan(2);
+  expect(sizes.wide).toBe(false);
+  const from = (await roll.boundingBox())!.y;
+  await expect.poll(async () => (await roll.boundingBox())!.y).toBeLessThan(from - 20);
+  await expect(credits).toContainText('The credits are on the stage window.');
+  expect(await violations(page)).toEqual([]);
+
+  await credits.getByRole('button', { name: 'Take the credits down' }).click();
+  await expect(tv.getByTestId('stage-show-idle')).toBeVisible();
+
+  // On a screen as narrow as a phone nothing of the host's side runs off it
+  await page.setViewportSize({ width: 390, height: 780 });
+  expect(await sidewaysOverflow(page)).toBe(0);
 });
 
 test('what was sung outlasts the night, and a regular’s song is one press away', async ({

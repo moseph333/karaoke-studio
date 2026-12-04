@@ -68,19 +68,50 @@ export type StageCommand = { name: 'play' } | { name: 'pause' } | { name: 'seek'
 // window the room watches). The host sends the `scene`; a video's player lives in the stage
 // window, takes `player` commands and sends back `report`s.
 
-/** A singer and their song, as the cards name them. */
+/** A singer and their song, as the cards name them. `note` is what the room's history says
+ *  of the singer ("First time here", "10th song here"), on the card that calls them. */
 export interface StageBilling {
   singer: string;
   title: string;
   artist?: string;
+  note?: string;
+}
+
+/** A line the host puts on the cards between songs ("Happy birthday Sam!"). */
+export interface StageShout {
+  text: string;
+  confetti?: boolean;
+}
+
+/** The end of the night, as the credits roll it: everybody who sang, in the order they
+ *  first did, with their songs; how many there were; and who opened, closed and sang most. */
+export interface StageCredits {
+  title: string;
+  cast: { singer: string; songs: string[] }[];
+  songs: number;
+  singers: number;
+  honours: { label: string; name: string }[];
 }
 
 export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
    *  sign up at, drawn as a QR, while the host shows it on the TV. */
-  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string }
+  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string; shout?: StageShout }
   /** A singer has been called and has not started. */
-  | { kind: 'upnext'; title: string; now: StageBilling; next: StageBilling[]; join?: string }
+  | {
+      kind: 'upnext';
+      title: string;
+      now: StageBilling;
+      next: StageBilling[];
+      join?: string;
+      shout?: StageShout;
+    }
+  /** The singer's song is about to start: their name, and a count down to `until`, the
+   *  host's `Date.now()` at which the song starts. Both windows are on one computer, so
+   *  they read the same clock. */
+  | { kind: 'walkon'; title: string; now: StageBilling; until: number }
+  /** The night's credits. `play` tells one rolling of them from the next. */
+  | { kind: 'credits'; credits: StageCredits; play: number }
   /** A song from the library: the stage the host's window sends (`state`, `transport`). */
   | { kind: 'lyrics' }
   /** A YouTube video in YouTube's own player. `play` tells one playing of it from the next.
