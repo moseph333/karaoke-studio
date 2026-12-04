@@ -8,6 +8,11 @@
  * ticket where the venue uses them. A guest takes a song of their own back (`takeBack`): one
  * that is in the queue leaves it when the host screen has taken it off, and is `leaving`
  * until then. A song nobody could find is asked for (`askForSong`), for another night.
+ * Songs to pick without a search (`readSungHere`): the ones this phone signed up for and
+ * sang here before, and the ones this room sings most. Nobody's name comes with either, and
+ * a phone is shown its own sign-ups only, never what somebody else sang.
+ * Tonight's songs of one singer (`readSetlist`), for the picture the phone makes of them
+ * (`utils/setlist`): this phone's own, and a paper slip's by the name the host called.
  * What the venue does not take (its do-not-play list, `utils/showBlocklist`) a guest is
  * never offered: a search says what it ran into (`GuestSearch.blocked`), and a sign-up or
  * a request for one is refused in words.
@@ -17,6 +22,9 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
 import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
+import { parseSetlist, type Setlist } from './setlist';
+import { asSource } from './showHistory';
+import { cleanShowTheme } from './showThemes';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
 
 export {
@@ -83,6 +91,8 @@ export interface LineEntry {
 /** The night as a guest sees it. */
 export interface ShowLine {
   title: string;
+  /** The night's holiday theme (`utils/showThemes`), which the page wears; '' for none. */
+  theme: string;
   open: boolean;
   /** A sign-up waits for the host to add it (the venue takes a ticket), rather than joining
    *  the line by itself. */
@@ -94,6 +104,8 @@ export interface ShowLine {
   pending: LineEntry[];
   /** How many songs a phone may have waiting. */
   limit: number;
+  /** How many songs of the queue have been sung: when it moves, a song has ended. */
+  sung: number;
 }
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
@@ -176,6 +188,7 @@ function asLine(raw: unknown): ShowLine {
   const now = value.now as LineEntry | null | undefined;
   return {
     title: typeof value.title === 'string' && value.title ? value.title : 'Karaoke night',
+    theme: cleanShowTheme(value.theme),
     open: value.open === true,
     held: value.held !== false,
     hostOn: value.host_on === true,
@@ -186,6 +199,7 @@ function asLine(raw: unknown): ShowLine {
     waiting: entries(value.waiting),
     pending: entries(value.pending),
     limit: typeof value.limit === 'number' ? value.limit : 3,
+    sung: typeof value.sung === 'number' ? value.sung : 0,
   };
 }
 
@@ -234,6 +248,51 @@ export async function takeBack(code: string, device: string, id: string): Promis
     { method: 'DELETE' }
   );
   return asLine(data?.line);
+}
+
+/** A song that was sung here before, ready to be picked. */
+export interface SungHereSong {
+  source: ShowSource;
+  times: number;
+  /** When it was last sung, in seconds since 1970; 0 where the venue does not say. */
+  lastAt: number;
+}
+
+export interface SungHere {
+  /** What this phone signed up for and sang, the one sung last first. */
+  yours: SungHereSong[];
+  /** What this room sings most, the most sung first, without the phone's own. */
+  most: SungHereSong[];
+}
+
+export const NOTHING_SUNG_HERE: SungHere = { yours: [], most: [] };
+
+function asSungHere(list: unknown): SungHereSong[] {
+  if (!Array.isArray(list)) return [];
+  return (list as Array<Record<string, unknown> | null>).flatMap((item) => {
+    const source = asSource(item?.source);
+    if (!source) return [];
+    const number = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0);
+    return [{ source, times: number(item?.times) || 1, lastAt: number(item?.last_at) }];
+  });
+}
+
+/** The songs this phone sang here before and the ones the room sings most. A venue whose
+ *  server is from before this names none. */
+export async function readSungHere(code: string, device: string): Promise<SungHere> {
+  const data = await ask<{ yours?: unknown; most?: unknown }>(
+    code,
+    `/api/show/sung-here?device=${encodeURIComponent(device)}`
+  );
+  return { yours: asSungHere(data?.yours), most: asSungHere(data?.most) };
+}
+
+/** What this singer sang tonight, in the order they sang it: the songs sung from this
+ *  phone's sign-ups and, with `name`, the ones sung under the name the host called (a singer
+ *  who signed up on a paper slip). A venue whose server is from before setlists has none. */
+export async function readSetlist(code: string, device: string, name = ''): Promise<Setlist> {
+  const asked = `device=${encodeURIComponent(device)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+  return parseSetlist(await ask<unknown>(code, `/api/show/setlist?${asked}`));
 }
 
 /** A song asked for, as the venue kept it, and how many times it has been asked for. */

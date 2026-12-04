@@ -144,6 +144,20 @@ describe('Toast Component & ToastProvider', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1); // only "Dismiss notification"
   });
 
+  it('gives its dismiss button a fingertip’s width, and a smaller one only under a mouse', () => {
+    render(
+      <ToastItem
+        toast={{ id: 'plain', message: 'Saved', type: 'success', createdAt: 1 }}
+        onDismiss={vi.fn()}
+      />
+    );
+    const dismiss = screen.getByRole('button', { name: 'Dismiss notification' });
+    expectTouchTarget(dismiss);
+    expect(dismiss.className).toContain('min-w-[44px]');
+    expect(dismiss.className).toContain('mouse:min-h-[36px]');
+    expect(dismiss.className).not.toMatch(/(?<![\w:-])min-[hw]-\[36px\]/);
+  });
+
   it('auto-dismisses after duration elapsed using fake timers', () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();

@@ -13,6 +13,7 @@ import { ToastProvider } from '../../hooks/useToast';
 import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
 import { YT_STATE } from '../../utils/youtube';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const entry = (id: string, singer: string, title: string): ShowQueue[number] => ({
   id,
@@ -37,6 +38,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  startSongsAtOnce();
   installFakeYouTube();
   localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(queue));
   vi.stubGlobal(
@@ -89,7 +91,9 @@ describe('a singer taken off the queue', () => {
 
     expect(waiting(host).join()).not.toContain('Bo');
     expect(sung(host)).toContain('Bo');
-    expect(host.getByRole('button', { name: 'Put Bo back in the queue' })).toBeInTheDocument();
+    expect(
+      host.getByRole('button', { name: 'Again: put Bo back in the queue' })
+    ).toBeInTheDocument();
   });
 
   it('says so, with a way to undo it', () => {

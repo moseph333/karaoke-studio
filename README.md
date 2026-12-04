@@ -11,7 +11,8 @@ Type a song's title, paste a link (YouTube, SoundCloud, Bandcamp, Vimeo, the Int
 - **Your key, your mix.** Shift the key without changing the tempo, sing along with the original singer, or keep the backing vocals or your duet partner in.
 - **Practice.** Repeat a hard part, switch the original singer on and off, see your pitch against the melody and get a score for each pass.
 - **Videos and files.** 1080p60 videos in five looks, 16:9 or 9:16 Shorts, plus `.lrc` and `.ass` subtitles, stems and a chord sheet.
-- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, and sign-ups by phone.
+- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, and sign-ups by phone. The TV counts each singer in, carries the host's shout-outs and rolls the credits when the night is over; karaoke roulette lets the wheel pick for a singer who cannot decide, and a holiday theme dresses the night.
+- **A night to remember.** Every song is written down as it ends: past nights, the songs a regular sang before and the room's stats for the host, and for each singer a setlist of their night as a picture to share or download.
 - **On your phone.** Install it as an app and share songs to it from YouTube or Spotify.
 
 | | |
@@ -47,9 +48,9 @@ Running it for other people, on a cloud GPU or behind a passphrase: see [docs/SE
 
 ## Your first song
 
-The studio shows these steps on a card the first time you open a finished song, and **Help** (<kbd>?</kbd>) has them too. **Show me around**, on that card or under "How it works", rings one part of the screen at a time and says what it does.
+The studio shows these steps on a card the first time you open a finished song, and **Help** (<kbd>?</kbd>) has them too. **Show me around**, on that card or under "How it works", rings one part of the screen at a time and says what it does. **Achievements**, behind the button with your nickname, lists ten things to try for a start and twelve more that regulars earn.
 
-1. **Add a song.** Type its title, its artist or both and pick it from the songs listed under the box (small typos are fine, and the artwork plays a 30-second preview). Or paste a song link (YouTube, SoundCloud, Bandcamp, Vimeo, the Internet Archive, Spotify, Apple Music, TIDAL or Deezer), or switch to **Local Audio File** and upload one. **Advanced options** holds the stem quality (Fast, Balanced, Best) and a box for your own lyrics.
+1. **Add a song.** Type its title, its artist or both and pick it from the songs listed under the box (small typos are fine, and the artwork plays a 30-second preview). Not sure which? **What should I sing?** under the box lists songs everybody knows, what is popular now and songs other people already made here. Or paste a song link (YouTube, SoundCloud, Bandcamp, Vimeo, the Internet Archive, Spotify, Apple Music, TIDAL or Deezer), or switch to **Local Audio File** and upload one. **Advanced options** holds the stem quality (Fast, Balanced, Best) and a box for your own lyrics.
 2. **Wait a few minutes.** The screen shows the stage it is on and a time estimate. You can leave: the song keeps processing and waits in your library, and the studio says so when it is ready, wherever you are in it by then. Best quality on a CPU, and a server's first Balanced or Best song (it downloads its model once), take longer.
 3. **Play and sing.** Press <kbd>Space</kbd>. The words light up as they are sung. To learn a hard part, press **Practice** next to the song's title and let that part go round.
 4. **Check the lyrics.** Everything is automatic, so now and then a lyric is wrong or a line is out of time. The **check-up** button next to the song's title counts what looks off and takes you to each fix; **Needs review** above the timeline shows the lines the aligner was unsure about.
@@ -84,12 +85,12 @@ The studio shows these steps on a card the first time you open a finished song, 
 
 | | |
 | :--- | :--- |
-| [docs/FEATURES.md](docs/FEATURES.md) | Every feature in detail: stems and vocal parts, whole albums, lyrics and sync, practice, the five looks, exports, the library, karaoke nights, phones, keyboard shortcuts |
-| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings page, restoring the library, the API, tools |
+| [docs/FEATURES.md](docs/FEATURES.md) | Every feature in detail: stems and vocal parts, whole albums, lyrics and sync, practice, the five looks, exports, the library, achievements, karaoke nights, phones, keyboard shortcuts |
+| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings and Server stats pages, restoring the library, the API, tools |
 | [docs/WHATS_NEW.md](docs/WHATS_NEW.md) | Highlights of each release; every change is in [CHANGELOG.md](CHANGELOG.md) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built: routes, background jobs, worker protocols, the design system |
 
-**New in 2.20:** the studio loads faster on a slow connection, says when the server cannot be reached, names every control by the words on it, and every change is tested in Chromium, Firefox and WebKit.
+**New in 2.24:** a karaoke night keeps what was sung (past nights, stats, a setlist picture for every singer), counts singers in and rolls the credits on the TV, lets the wheel pick a song and wears a holiday theme; the home screen suggests what to sing, the studio has achievements, and the server's owner gets a stats page.
 
 ## Development and tests
 

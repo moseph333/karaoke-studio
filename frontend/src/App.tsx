@@ -15,8 +15,15 @@ import { StudioModals } from './components/StudioModals';
 import { InstallAppDialog } from './components/InstallAppDialog';
 import { StudioSkeleton, WhenShown } from './components/studio/StudioSkeleton';
 import { showStageOnPhone } from './components/studio/workspacePanels';
-import { GuideTour, ServerSettingsDialog, StudioWorkspace, TransportDock } from './deferredScreens';
-import { opensServerSettings, urlWithoutAdminParam } from './utils/adminLink';
+import {
+  AchievementsDialog,
+  GuideTour,
+  ServerSettingsDialog,
+  ServerStatsDialog,
+  StudioWorkspace,
+  TransportDock,
+} from './deferredScreens';
+import { adminPageAt, urlWithoutAdminParam, type AdminPage } from './utils/adminLink';
 import { LyricLine, ProjectState, SyncDisplayMode, StudioWorkspaceTab } from './types';
 import type { EditedMetadata } from './components/EditMetadataModal';
 import { useProjectChords } from './hooks/useProjectChords';
@@ -58,6 +65,8 @@ import { isFavorite, saveFavorite } from './utils/favorites';
 import { requestDemoSong } from './utils/demoSong';
 import { stillBeingMade, watchSong } from './utils/readyNotice';
 import { useReadyNotice } from './hooks/useReadyNotice';
+import { useAchievementNotices } from './hooks/useAchievements';
+import { noteFavorite, noteMark, noteSongOpened } from './utils/achievementLog';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
@@ -96,17 +105,24 @@ export const AppContent: React.FC = () => {
   const [guide, setGuide] = useState<GuideRequest | null>(null);
   const endGuide = useCallback(() => setGuide(null), []);
   const [showInstallSteps, setShowInstallSteps] = useState(false);
-  // The owner's Server settings page. `/?admin=1` opens it (a link the owner can keep); the
-  // parameter then leaves the address. Its code is fetched the first time it opens.
-  const [showServerSettings, setShowServerSettings] = useState(() =>
-    opensServerSettings(window.location.search)
+  // The owner's pages, Server settings and Server stats, one open at a time. `/?admin=1`
+  // opens the settings and `/?admin=stats` the stats (links the owner can keep); the
+  // parameter then leaves the address. Their code is fetched the first time one opens.
+  const [serverPage, setServerPage] = useState<AdminPage | null>(() =>
+    adminPageAt(window.location.search)
   );
-  const [serverSettingsOpened, setServerSettingsOpened] = useState(showServerSettings);
-  if (showServerSettings && !serverSettingsOpened) setServerSettingsOpened(true);
+  const [serverPagesOpened, setServerPagesOpened] = useState(serverPage !== null);
+  if (serverPage && !serverPagesOpened) setServerPagesOpened(true);
+  const closeServerPage = useCallback(() => setServerPage(null), []);
   useEffect(() => {
-    if (!opensServerSettings(window.location.search)) return;
+    if (!adminPageAt(window.location.search)) return;
     window.history.replaceState(window.history.state, '', urlWithoutAdminParam(window.location));
   }, []);
+  // The list of achievements. Its code is fetched the first time it opens.
+  const [showAchievements, setShowAchievements] = useState(false);
+  const [achievementsOpened, setAchievementsOpened] = useState(false);
+  if (showAchievements && !achievementsOpened) setAchievementsOpened(true);
+  const openAchievements = useCallback(() => setShowAchievements(true), []);
   const openInstallSteps = useCallback(() => setShowInstallSteps(true), []);
   const installApp = useInstallPrompt(openInstallSteps);
 
@@ -144,6 +160,9 @@ export const AppContent: React.FC = () => {
     isAuthLocked,
     signOut,
   } = useStudioAuth();
+
+  // Achievements are the nickname's own: what it earns is said once, in a toast
+  useAchievementNotices({ user: currentUser, enabled: !showAuthModal, onSee: openAchievements });
 
   // Audio Playback Hook
   const audio = useStudioAudio(project);
@@ -245,7 +264,10 @@ export const AppContent: React.FC = () => {
     setOpeningDemo(true);
     try {
       const songId = await requestDemoSong();
-      if (songId) fetchAndOpenProject(songId);
+      if (songId) {
+        fetchAndOpenProject(songId);
+        noteMark('demo');
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not open the demo song');
     } finally {
@@ -329,6 +351,14 @@ export const AppContent: React.FC = () => {
   useRenderOutcomeToast(project, openExport);
   // First finished song in this browser: the studio shows its getting-started steps
   const firstSong = useFirstSongGuide();
+  // A finished song this nickname made is open: the first one is an achievement here and
+  // now, without waiting for the library to count them
+  const openSongStatus = project?.status;
+  const openSongMaker = project?.created_by;
+  useEffect(() => {
+    if (!openSongStatus) return;
+    noteSongOpened({ status: openSongStatus, created_by: openSongMaker }, currentUser);
+  }, [openSongStatus, openSongMaker, currentUser]);
 
   // A song that is being made is waited for from here on: wherever the studio is when it
   // ends, in the library, in another song or behind another tab, it says so
@@ -409,7 +439,9 @@ export const AppContent: React.FC = () => {
     initialSemitones: project?.semitones ?? 0,
     initialGuideVolume: project?.guide_volume ?? 0,
     initialVocalLevels: project?.vocal_levels,
-    onApplied: ({ semitones, guideVolume, vocalLevels, masterAudioUrl }) =>
+    onApplied: ({ semitones, guideVolume, vocalLevels, masterAudioUrl }) => {
+      // A mix asked for again in the key the song already had is not a change of key
+      if (semitones !== 0 && semitones !== (project?.semitones ?? 0)) noteMark('key');
       setProject((prev) =>
         prev
           ? {
@@ -422,7 +454,8 @@ export const AppContent: React.FC = () => {
               master_stale: false,
             }
           : prev
-      ),
+      );
+    },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to apply audio mix'),
   });
 
@@ -484,6 +517,7 @@ export const AppContent: React.FC = () => {
     onStartTour: () => {
       leavePractice();
       setGuide({ tour: 'studio' });
+      noteMark('tour');
     },
     onCloseGuidance: () => {
       setShowCheckup(false);
@@ -525,6 +559,7 @@ export const AppContent: React.FC = () => {
         setProject((prev) =>
           prev ? { ...prev, lines: updatedLines, master_stale: masterStale } : null
         );
+        noteMark('edits');
       } else {
         throw new Error(await readApiError(res, 'Server returned non-200 while saving lyrics'));
       }
@@ -616,11 +651,16 @@ export const AppContent: React.FC = () => {
   const toggleFavorite = () => {
     if (!project) return;
     const songId = project.id;
-    saveFavorite(project, currentUser, !favorite, (names) =>
+    const keeping = !favorite;
+    saveFavorite(project, currentUser, keeping, (names) =>
       setProject((prev) => (prev && prev.id === songId ? { ...prev, favorited_by: names } : prev))
-    ).catch((err) =>
-      toast.error(err instanceof Error ? err.message : 'Could not save your favorites')
-    );
+    )
+      .then(() => {
+        if (keeping) noteFavorite(currentUser);
+      })
+      .catch((err) =>
+        toast.error(err instanceof Error ? err.message : 'Could not save your favorites')
+      );
   };
 
   // Signing out leaves nothing of this person's on the screen behind the gate: the open song
@@ -655,6 +695,11 @@ export const AppContent: React.FC = () => {
   const handlers = useStableHandlers({
     toggleHelp,
     openAuth: () => setShowAuthModal(true),
+    // The profile dialog steps aside for the list it opens
+    openAchievementsFromProfile: () => {
+      setShowAuthModal(false);
+      setShowAchievements(true);
+    },
     signOut: handleSignOut,
     toggleFavorite,
     newSong: resetToLibrary,
@@ -665,7 +710,11 @@ export const AppContent: React.FC = () => {
     // Help steps aside for the page it opens
     openServerSettings: () => {
       setShowHelpModal(false);
-      setShowServerSettings(true);
+      setServerPage('settings');
+    },
+    openServerStats: () => {
+      setShowHelpModal(false);
+      setServerPage('stats');
     },
     // Help steps aside for the guide it starts
     startTour: () => {
@@ -673,6 +722,7 @@ export const AppContent: React.FC = () => {
       // The tour walks the studio as it opens, timeline included
       leavePractice();
       setGuide({ tour: view === 'library' ? 'home' : 'studio' });
+      noteMark('tour');
     },
     showFeature: (feature: string) => {
       setShowHelpModal(false);
@@ -714,8 +764,10 @@ export const AppContent: React.FC = () => {
     quality,
     onInstallApp: installApp.canInstall ? installApp.install : undefined,
     onOpenServerSettings: adminEnabled ? handlers.openServerSettings : undefined,
+    onOpenServerStats: adminEnabled ? handlers.openServerStats : undefined,
     onSignOut: canSignOut ? handlers.signOut : undefined,
     onOpenDemoSong: openDemoSong,
+    onOpenAchievements: openAchievements,
   });
 
   const guideScreen = view === 'studio' ? 'studio' : view === 'library' ? 'home' : null;
@@ -933,6 +985,7 @@ export const AppContent: React.FC = () => {
           authDismissable={!isAuthLocked}
           authRequiresPassword={authRequired}
           onSignOut={canSignOut ? handlers.signOut : undefined}
+          onOpenAchievements={handlers.openAchievementsFromProfile}
           showHelpModal={showHelpModal}
           helpTab={helpTab}
           onCloseHelp={() => setShowHelpModal(false)}
@@ -958,18 +1011,41 @@ export const AppContent: React.FC = () => {
           onClose={() => setShowInstallSteps(false)}
           onHideButton={installApp.showHeaderButton ? installApp.hideHeaderButton : undefined}
         />
-        {/* The owner's page waits behind the studio passphrase, and a chunk that cannot load
-            leaves it closed rather than taking the studio down */}
-        {serverSettingsOpened && (
+        {/* The owner's pages wait behind the studio passphrase, and a chunk that cannot load
+            leaves them closed rather than taking the studio down */}
+        {serverPagesOpened && (
           <ErrorBoundary
             fallback={() => null}
-            resetKey={showServerSettings}
-            onError={() => setShowServerSettings(false)}
+            resetKey={serverPage !== null}
+            onError={closeServerPage}
           >
             <Suspense fallback={null}>
               <ServerSettingsDialog
-                isOpen={showServerSettings && !showAuthModal}
-                onClose={() => setShowServerSettings(false)}
+                isOpen={serverPage === 'settings' && !showAuthModal}
+                onClose={closeServerPage}
+                onOpenStats={handlers.openServerStats}
+              />
+              <ServerStatsDialog
+                isOpen={serverPage === 'stats' && !showAuthModal}
+                onClose={closeServerPage}
+                onOpenSettings={handlers.openServerSettings}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {/* The list of achievements, opened over the library or a song: a chunk that cannot
+            load leaves it closed */}
+        {achievementsOpened && (
+          <ErrorBoundary
+            fallback={() => null}
+            resetKey={showAchievements}
+            onError={() => setShowAchievements(false)}
+          >
+            <Suspense fallback={null}>
+              <AchievementsDialog
+                isOpen={showAchievements && !showAuthModal}
+                onClose={() => setShowAchievements(false)}
+                user={currentUser}
               />
             </Suspense>
           </ErrorBoundary>

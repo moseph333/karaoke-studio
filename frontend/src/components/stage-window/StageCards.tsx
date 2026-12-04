@@ -2,17 +2,55 @@
  * The stage window's cards: what the room sees when no song is on. Without a show it is the
  * app's name; a show names the night and who is coming up, and calls the next singer. While
  * the host takes sign-ups by phone and shows the code on the TV, each card carries it in a
- * corner as a QR.
+ * corner as a QR. A night with a holiday theme has its cards dressed in it (`ThemedCard`):
+ * the theme's colours, bulbs along the edges and pieces drifting behind the words.
+ *
+ * Three things make a moment of it. The card that calls a singer says what the room's
+ * history knows of them (`note`: "First time here", "10th song here"). When the host starts
+ * their song the walk-on card counts them in: 3, 2, 1, to the moment the host screen starts
+ * the song (`until`, read off the one clock both windows share). And a shout-out the host
+ * typed ("Happy birthday Sam!") heads the cards between songs, with confetti when asked:
+ * flat pieces in the look's own colours that fall behind the words, never across them, and
+ * none at all for somebody who asked their computer for less motion.
  */
 
-import React from 'react';
-import type { StageBilling } from '../../utils/stageLink';
+import React, { useEffect, useState } from 'react';
+import type { StageBilling, StageShout } from '../../utils/stageLink';
 import { QrCode } from '../ui/QrCode';
 import { joinUrlShown } from '../../utils/showJoin';
+import { countAt } from '../../utils/showWalkOn';
+import { showTheme, themeVariables } from '../../utils/showThemes';
+import { CardDressing } from '../show-theme/CardDressing';
 import { cn } from '../../utils/cn';
 
 const card = 'flex h-full flex-col items-center justify-center gap-6 px-10 text-center';
 const label = 'text-xl font-semibold text-theme-text-muted sm:text-2xl';
+/** The line over a themed card's name is lit in the theme's colour. */
+const labelOf = (themed: boolean) => cn(label, themed && 'text-theme-accent');
+
+/**
+ * A show's card, in the night's holiday theme when it has one: the theme's colours hold for
+ * everything inside, and its dressing is drawn under the words. `isolate` keeps the dressing
+ * above the card's ground and below what the card says.
+ */
+const ThemedCard: React.FC<{ theme?: string; testId: string; children: React.ReactNode }> = ({
+  theme,
+  testId,
+  children,
+}) => {
+  const worn = showTheme(theme);
+  return (
+    <div
+      className={cn(card, 'relative isolate bg-theme-bg text-theme-text')}
+      data-testid={testId}
+      data-show-theme={worn?.id}
+      style={themeVariables(worn) as React.CSSProperties}
+    >
+      {worn && <CardDressing theme={worn} />}
+      {children}
+    </div>
+  );
+};
 
 const songOf = (billing: StageBilling) =>
   billing.artist ? `${billing.title} · ${billing.artist}` : billing.title;
@@ -54,6 +92,69 @@ const SignUpCode: React.FC<{ join?: string }> = ({ join }) =>
     </div>
   ) : null;
 
+/** What the room's history says of the singer called. */
+const SingerNote: React.FC<{ note?: string }> = ({ note }) =>
+  note ? (
+    <p
+      data-testid="stage-singer-note"
+      className="ks-display text-[32px] font-black text-theme-accent sm:text-[56px]"
+    >
+      {note}
+    </p>
+  ) : null;
+
+const CONFETTI_PIECES = 48;
+const CONFETTI_COLOURS = ['bg-theme-accent', 'bg-theme-text', 'bg-theme-text-muted'];
+
+/** Where piece `index` falls, how big it is and how long it takes: the same every time, so
+ *  the card draws the same on every render. */
+function confettiPiece(index: number): React.CSSProperties {
+  // Spread by multiples of primes: neighbours land far apart
+  const seconds = 5 + ((index * 7) % 5);
+  const size = 1.2 + ((index * 5) % 4) * 0.5;
+  return {
+    left: `${(index * 37) % 100}%`,
+    width: `${size}vh`,
+    height: `${index % 3 === 0 ? size * 2 : size}vh`,
+    animationDuration: `${seconds}s`,
+    // A negative delay starts a piece part-way down: the screen is full from the start
+    animationDelay: `-${((index * 11) % 10) * 0.1 * seconds}s`,
+  };
+}
+
+const Confetti: React.FC = () => (
+  <div
+    data-testid="stage-confetti"
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-0 -z-10 overflow-hidden motion-reduce:hidden"
+  >
+    {Array.from({ length: CONFETTI_PIECES }, (_, index) => (
+      <span
+        key={index}
+        className={cn(
+          'absolute top-0 animate-confetti-fall',
+          CONFETTI_COLOURS[index % CONFETTI_COLOURS.length]
+        )}
+        style={confettiPiece(index)}
+      />
+    ))}
+  </div>
+);
+
+/** The host's shout-out, at the head of a card between songs. */
+const Shout: React.FC<{ shout?: StageShout }> = ({ shout }) =>
+  shout ? (
+    <>
+      {shout.confetti && <Confetti />}
+      <p
+        data-testid="stage-shout"
+        className="ks-display max-w-[90vw] text-balance break-words border-b-2 border-theme-accent pb-[2vh] text-[40px] font-black text-theme-accent sm:text-[9vh]"
+      >
+        {shout.text}
+      </p>
+    </>
+  ) : null;
+
 export const StudioIdleCard: React.FC = () => (
   <div className={card} data-testid="stage-idle">
     <h1 className="ks-display text-[64px] font-black text-theme-text sm:text-[128px]">
@@ -65,24 +166,27 @@ export const StudioIdleCard: React.FC = () => (
   </div>
 );
 
-export const ShowIdleCard: React.FC<{ title: string; next: StageBilling[]; join?: string }> = ({
-  title,
-  next,
-  join,
-}) => (
-  <div className={cn(card, 'relative')} data-testid="stage-show-idle">
+export const ShowIdleCard: React.FC<{
+  title: string;
+  next: StageBilling[];
+  join?: string;
+  shout?: StageShout;
+  theme?: string;
+}> = ({ title, next, join, shout, theme }) => (
+  <ThemedCard theme={theme} testId="stage-show-idle">
+    <Shout shout={shout} />
     <h1 className="ks-display text-balance text-[64px] font-black text-theme-text sm:text-[128px]">
       {title}
     </h1>
     {next.length === 0 ? (
-      <p className={label}>
+      <p className={labelOf(Boolean(showTheme(theme)))}>
         {join ? 'Pick your song from your phone.' : 'Tell the host what you want to sing.'}
       </p>
     ) : (
       <ComingUp heading="Coming up" next={next} />
     )}
     <SignUpCode join={join} />
-  </div>
+  </ThemedCard>
 );
 
 export const UpNextCard: React.FC<{
@@ -90,14 +194,52 @@ export const UpNextCard: React.FC<{
   now: StageBilling;
   next: StageBilling[];
   join?: string;
-}> = ({ title, now, next, join }) => (
-  <div className={cn(card, 'relative')} data-testid="stage-up-next">
-    <p className={label}>{title} · Up next</p>
+  shout?: StageShout;
+  theme?: string;
+}> = ({ title, now, next, join, shout, theme }) => (
+  <ThemedCard theme={theme} testId="stage-up-next">
+    <Shout shout={shout} />
+    <p className={labelOf(Boolean(showTheme(theme)))}>{title} · Up next</p>
     <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
       {now.singer}
     </h1>
     <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
+    <SingerNote note={now.note} />
     <ComingUp heading="Then" next={next} />
     <SignUpCode join={join} />
-  </div>
+  </ThemedCard>
 );
+
+/** How often the count looks at the clock: often enough that a number never comes late. */
+const COUNT_TICK_MS = 100;
+
+/** The singer's song is about to start: their name, and 3, 2, 1 down to `until`. */
+export const WalkOnCard: React.FC<{ title: string; now: StageBilling; until: number }> = ({
+  title,
+  now,
+  until,
+}) => {
+  const [count, setCount] = useState(() => countAt(until - Date.now()));
+  useEffect(() => {
+    const tick = () => setCount(countAt(until - Date.now()));
+    tick();
+    const timer = setInterval(tick, COUNT_TICK_MS);
+    return () => clearInterval(timer);
+  }, [until]);
+  return (
+    <div className={card} data-testid="stage-walk-on">
+      <p className={label}>{title} · Give it up for</p>
+      <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
+        {now.singer}
+      </h1>
+      <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
+      <SingerNote note={now.note} />
+      <p
+        data-testid="stage-count"
+        className="ks-display text-[120px] font-black tabular-nums text-theme-accent sm:text-[24vh]"
+      >
+        {count}
+      </p>
+    </div>
+  );
+};

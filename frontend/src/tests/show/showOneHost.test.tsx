@@ -22,6 +22,7 @@ import {
   removeFakeLocks,
 } from '../helpers/fakeLocks';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const queue: ShowQueue = [
   {
@@ -44,6 +45,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  startSongsAtOnce();
   installFakeLocks();
   installFakeYouTube();
   status = { auth_required: false, authenticated: true, show: false };

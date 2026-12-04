@@ -82,7 +82,8 @@ export const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
         className={cn(
-          '-m-1 inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center text-theme-text-muted transition-colors hover:bg-theme-surface-subtle hover:text-theme-text',
+          // A fingertip's 44 px, drawn into the toast's own padding so the toast is no taller
+          '-m-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-theme-text-muted transition-colors hover:bg-theme-surface-subtle hover:text-theme-text mouse:-m-1 mouse:min-h-[36px] mouse:min-w-[36px]',
           focusRing
         )}
       >

@@ -15,6 +15,7 @@ import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
 import { loadShowResume } from '../../utils/showResume';
 import { YT_STATE } from '../../utils/youtube';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const VIDEO = 'a3vO3thiYV4';
 
@@ -70,6 +71,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  startSongsAtOnce();
   installFakeYouTube();
   vi.stubGlobal(
     'fetch',
@@ -263,7 +265,7 @@ describe('a video that is over', () => {
     act(() => player.setState(YT_STATE.playing, 83));
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
 
     expect(loadShowResume()).toBeNull();
     expect(host.getByRole('button', { name: 'Start the song' })).toBeInTheDocument();

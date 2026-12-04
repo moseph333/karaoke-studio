@@ -12,6 +12,16 @@
  *
  * Between singers the stage window shows a card: the next singer in line, or the night's
  * name when nobody is waiting. A song that ends is marked done and the card comes back.
+ * The cards carry the host's shout-out while one is up, and what the room's history says of
+ * the singer called (`noteFor`); with nobody on, the night's credits take their place while
+ * the host rolls them. While the roulette's wheel is spun for the next singer, the stage
+ * shows that instead of either (`interlude`).
+ *
+ * A singer is counted in (`walkOn`, `utils/showWalkOn`): started from the top with a stage
+ * window open, their song waits `WALK_ON_MS` while that window counts 3, 2, 1. A library
+ * song loads meanwhile and starts as the count ends; a video's player is made then. A song
+ * that cannot start at once (a video whose copy is still to fetch) is not counted in, and
+ * neither is one that is resumed.
  *
  * Where the song on stage is gets written down as it goes (`utils/showResume`), so a song
  * that was cut off (the host's page reloaded, a wrong button undone, a sign-in that ended)
@@ -37,8 +47,11 @@ import {
   saveShowResume,
   type ShowResume,
 } from '../utils/showResume';
-import type { PlayerReport, StageScene } from '../utils/stageLink';
+import { stageShout, type ShowShout } from '../utils/showShout';
+import { WALK_ON_MS } from '../utils/showWalkOn';
+import type { PlayerReport, StageBilling, StageCredits, StageScene } from '../utils/stageLink';
 import { getStoredMasterVolume, setStoredMasterVolume } from '../utils/volumeStorage';
+import { noteMark } from '../utils/achievementLog';
 import { useShowStage, type UseShowStage } from './useShowStage';
 import { useStudioAudio, type UseStudioAudioReturn } from './useStudioAudio';
 import type { ShowVideoInfo } from './useShowVideos';
@@ -83,8 +96,22 @@ export interface UseShowPlayerOptions {
   join?: string | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
+  /** The night's holiday theme, which the stage's cards are dressed in; '' for none. */
+  theme?: string;
   videos: Record<string, ShowVideoInfo>;
   fetchCopy: (videoId: string) => void;
+  /** Whether the stage window counts a singer in before their song starts. */
+  walkOn?: boolean;
+  /** What the room's history says of an entry's singer, for the cards that call them. */
+  noteFor?: (entry: ShowEntry) => string | null;
+  /** The host's line on the cards between songs. */
+  shout?: ShowShout | null;
+  /** The night's credits, on the stage window while nobody is on; `play` tells one rolling
+   *  from the next. */
+  credits?: { credits: StageCredits; play: number } | null;
+  /** What the stage shows in place of its card while nobody is on: the roulette's wheel
+   *  (`useShowRoulette`). */
+  interlude?: StageScene | null;
 }
 
 export interface UseShowPlayer {
@@ -109,6 +136,8 @@ export interface UseShowPlayer {
   isPlaying: boolean;
   /** The song is being loaded or is starting. */
   isLoading: boolean;
+  /** The stage window is counting the singer in: the song starts when the count ends. */
+  countingIn: boolean;
   /** A video's position; a library song's is on the playback clock (`audio.clock`). */
   videoTime: number;
   duration: number;
@@ -146,6 +175,12 @@ export function useShowPlayer({
   videos,
   fetchCopy,
   join = null,
+  walkOn = false,
+  noteFor,
+  shout = null,
+  credits = null,
+  interlude = null,
+  theme = '',
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -179,8 +214,30 @@ export function useShowPlayer({
   const playCounter = useRef(0);
   const pendingPlay = useRef(false);
   const loadingId = useRef<string | null>(null);
-  const latest = useRef({ currentId, video, fetchCopy, dispatch, volume });
-  latest.current = { currentId, video, fetchCopy, dispatch, volume };
+
+  // --- Counting a singer in ---------------------------------------------------------------
+  /** The entry the stage window is counting in, and when its song starts. */
+  const [counting, setCounting] = useState<{ entryId: string; until: number } | null>(null);
+  const countTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A library song that has loaded waits for the end of the count. */
+  const heldBack = useRef(false);
+  /** The song's element has said it can play, while it was held back. */
+  const couldPlay = useRef(false);
+  const stopCount = useCallback(() => {
+    if (countTimer.current) clearTimeout(countTimer.current);
+    countTimer.current = null;
+    heldBack.current = false;
+    setCounting(null);
+  }, []);
+  useEffect(
+    () => () => {
+      if (countTimer.current) clearTimeout(countTimer.current);
+    },
+    []
+  );
+
+  const latest = useRef({ currentId, video, fetchCopy, dispatch, volume, counting: false });
+  latest.current = { currentId, video, fetchCopy, dispatch, volume, counting: counting !== null };
 
   /** Where the entry on stage is now: a video's last report, a library song's element. */
   const placeNow = useCallback((): { time: number; duration: number } | null => {
@@ -200,6 +257,7 @@ export function useShowPlayer({
       if (!kept) saveShowResume(null);
       setResume(kept);
       written.current = '';
+      stopCount();
       pendingPlay.current = false;
       loadingId.current = null;
       audioRef.current?.pause();
@@ -207,8 +265,11 @@ export function useShowPlayer({
       setVideo(null);
       setSongFailure(null);
       if (id) latest.current.dispatch({ type: how, id });
+      // A singer seen through their song counts towards the host's achievements. Nothing
+      // is said here: the studio tells them the next time it is open
+      if (id && how === 'finish') noteMark('singers');
     },
-    [audioRef, keepPlace, placeNow]
+    [audioRef, keepPlace, placeNow, stopCount]
   );
   const finish = useCallback(() => leaveStage('finish', true), [leaveStage]);
   const skip = useCallback(() => leaveStage('skip', true), [leaveStage]);
@@ -262,19 +323,23 @@ export function useShowPlayer({
     },
     [ended, keepPlace]
   );
-  const stage = useShowStage(onReport, title);
+  const stage = useShowStage(onReport, title, theme);
   const { show, command } = stage;
 
   // --- Putting an entry on stage --------------------------------------------------------
-  const start = useCallback(
+  /** Starts the song's element, which has said it can play. */
+  const playSong = useCallback(() => {
+    const element = audioRef.current;
+    if (!element) return;
+    pendingPlay.current = false;
+    element.volume = latest.current.volume;
+    void element.play()?.catch(() => setIsPlaying(false));
+  }, [audioRef, setIsPlaying]);
+
+  /** Loads the entry's song and plays it: a video in the stage window, a library song here. */
+  const begin = useCallback(
     (entry: ShowEntry, at?: number) => {
-      audioRef.current?.pause();
-      setSongFailure(null);
-      // From the top, or another singer's song: the place that was kept is no use now
-      if (at === undefined || loadShowResume()?.entryId !== entry.id) saveShowResume(null);
-      setResume(null);
-      written.current = '';
-      dispatch({ type: 'start', id: entry.id });
+      couldPlay.current = false;
       if (entry.source.kind === 'youtube') {
         pendingPlay.current = false;
         loadingId.current = null;
@@ -320,7 +385,61 @@ export function useShowPlayer({
           setSongFailure(SONG_FAILED);
         });
     },
-    [audioRef, dispatch, queueSeek]
+    [queueSeek]
+  );
+
+  /** Whether an entry started now is counted in: only where the room would see the count
+   *  and the song can follow it at once. */
+  const countsIn = (entry: ShowEntry): boolean => {
+    if (!walkOn || !stage.isOpen) return false;
+    if (entry.source.kind === 'library') return true;
+    const { videoId } = entry.source;
+    const how = videoMode(videos[videoId], foundBlocked.has(videoId));
+    return how === 'embed' || how === 'file';
+  };
+  const countsInRef = useRef(countsIn);
+  countsInRef.current = countsIn;
+
+  const start = useCallback(
+    (entry: ShowEntry, at?: number) => {
+      audioRef.current?.pause();
+      setSongFailure(null);
+      // From the top, or another singer's song: the place that was kept is no use now
+      if (at === undefined || loadShowResume()?.entryId !== entry.id) saveShowResume(null);
+      setResume(null);
+      written.current = '';
+      stopCount();
+      dispatch({ type: 'start', id: entry.id });
+      if (at !== undefined || !countsInRef.current(entry)) {
+        begin(entry, at);
+        return;
+      }
+      // Counted in: the stage window shows the count, and the song starts when it ends. A
+      // library song loads meanwhile and waits; a video's player is only made then
+      setCounting({ entryId: entry.id, until: Date.now() + WALK_ON_MS });
+      if (entry.source.kind === 'library') {
+        heldBack.current = true;
+        begin(entry);
+      } else {
+        pendingPlay.current = false;
+        loadingId.current = null;
+        setProject(null);
+        setVideo(null);
+      }
+      countTimer.current = setTimeout(() => {
+        countTimer.current = null;
+        setCounting(null);
+        if (entry.source.kind !== 'library') {
+          begin(entry);
+          return;
+        }
+        heldBack.current = false;
+        const element = audioRef.current;
+        const ready = couldPlay.current || (element?.readyState ?? 0) >= 3;
+        if (pendingPlay.current && ready) playSong();
+      }, WALK_ON_MS);
+    },
+    [audioRef, dispatch, begin, playSong, stopCount]
   );
 
   // A song that failed part-way goes on from where it was
@@ -359,23 +478,23 @@ export function useShowPlayer({
     const was = wasOn.current;
     wasOn.current = currentId;
     if (currentId || !was) return;
+    stopCount();
     pendingPlay.current = false;
     loadingId.current = null;
     audioRef.current?.pause();
     setProject(null);
     setVideo(null);
     setSongFailure(null);
-  }, [currentId, audioRef]);
+  }, [currentId, audioRef, stopCount]);
 
   // --- The library song's <audio> element -----------------------------------------------
   const audioEvents = useMemo(
     () => ({
       onCanPlay: () => {
-        const element = audioRef.current;
-        if (!element || !pendingPlay.current) return;
-        pendingPlay.current = false;
-        element.volume = latest.current.volume;
-        void element.play()?.catch(() => setIsPlaying(false));
+        if (!audioRef.current || !pendingPlay.current) return;
+        // The singer is still being counted in: the song starts when the count ends
+        if (heldBack.current) couldPlay.current = true;
+        else playSong();
       },
       onTimeUpdate: () => {
         handleTimeUpdate();
@@ -390,7 +509,7 @@ export function useShowPlayer({
         if (latest.current.currentId) setSongFailure(SONG_FAILED);
       },
     }),
-    [audioRef, setIsPlaying, ended, handleTimeUpdate, keepPlace]
+    [audioRef, setIsPlaying, ended, handleTimeUpdate, keepPlace, playSong]
   );
 
   // --- What the stage window shows ------------------------------------------------------
@@ -403,31 +522,46 @@ export function useShowPlayer({
   const projectId = current?.source.kind === 'library' ? current.source.projectId : null;
   const songOnStage = project && project.id === projectId ? project : null;
 
+  const countingNow = counting && counting.entryId === currentId ? counting : null;
   const scene = useMemo<StageScene>(() => {
     const waiting = waitingEntries(queue);
     // Between singers the room can sign up: the cards carry the address while the host
-    // shows it
-    const signUp = join ? { join } : {};
+    // shows it, and the host's shout-out while one is up; they wear the night's theme
+    const between = {
+      ...(join ? { join } : {}),
+      ...stageShout(shout),
+      ...(theme ? { theme } : {}),
+    };
+    // The singer a card calls, with what the room's history says of them
+    const called = (entry: ShowEntry): StageBilling => {
+      const note = noteFor?.(entry);
+      return note ? { ...billingOf(entry), note } : billingOf(entry);
+    };
     if (!current) {
+      if (interlude) return interlude;
+      if (credits) return { kind: 'credits', credits: credits.credits, play: credits.play };
       return waiting.length > 0
         ? {
             kind: 'upnext',
             title,
-            now: billingOf(waiting[0]),
+            now: called(waiting[0]),
             next: waiting.slice(1, 4).map(billingOf),
-            ...signUp,
+            ...between,
           }
-        : { kind: 'idle', title, next: [], ...signUp };
+        : { kind: 'idle', title, next: [], ...between };
     }
-    const called: StageScene = {
+    if (countingNow) {
+      return { kind: 'walkon', title, now: called(current), until: countingNow.until };
+    }
+    const calling: StageScene = {
       kind: 'upnext',
       title,
-      now: billingOf(current),
+      now: called(current),
       next: waiting.slice(0, 3).map(billingOf),
-      ...signUp,
+      ...between,
     };
     if (songOnStage) return { kind: 'lyrics' };
-    if (!videoOnStage || videoOnStage.failure) return called;
+    if (!videoOnStage || videoOnStage.failure) return calling;
     // A playing that was asked to start part-way says where
     const from = videoOnStage.at ? { at: videoOnStage.at } : {};
     if (mode === 'embed') {
@@ -436,8 +570,23 @@ export function useShowPlayer({
     if (mode === 'file' && copyUrl) {
       return { kind: 'file', url: copyUrl, play: videoOnStage.play, ...from };
     }
-    return called;
-  }, [queue, current, title, songOnStage, videoOnStage, mode, copyUrl, join]);
+    return calling;
+  }, [
+    queue,
+    current,
+    title,
+    songOnStage,
+    videoOnStage,
+    mode,
+    copyUrl,
+    join,
+    shout,
+    noteFor,
+    credits,
+    countingNow,
+    interlude,
+    theme,
+  ]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
@@ -466,7 +615,8 @@ export function useShowPlayer({
   // --- Transport ------------------------------------------------------------------------
   const isPlaying = isVideo ? videoOnStage?.status === 'playing' : audio.isPlaying;
   const toggle = useCallback(() => {
-    if (!latest.current.currentId) return;
+    // A singer being counted in starts with the count, not before it
+    if (!latest.current.currentId || latest.current.counting) return;
     const playing = latest.current.video;
     if (playing) command({ name: playing.status === 'playing' ? 'pause' : 'play' });
     else audio.handleTogglePlay();
@@ -484,6 +634,7 @@ export function useShowPlayer({
     [audio, command]
   );
   const restart = useCallback(() => {
+    if (latest.current.counting) return;
     seek(0);
     const playing = latest.current.video;
     if (playing) command({ name: 'play' });
@@ -505,9 +656,10 @@ export function useShowPlayer({
   const isLoading =
     Boolean(current) &&
     !trouble &&
-    (isVideo
-      ? videoOnStage?.status === 'loading'
-      : !songOnStage || (!audio.isPlaying && pendingPlay.current));
+    (countingNow !== null ||
+      (isVideo
+        ? videoOnStage?.status === 'loading'
+        : !songOnStage || (!audio.isPlaying && pendingPlay.current)));
 
   return {
     stage,
@@ -519,6 +671,7 @@ export function useShowPlayer({
     isVideo,
     isPlaying: Boolean(isPlaying),
     isLoading,
+    countingIn: countingNow !== null,
     videoTime: videoOnStage?.time ?? 0,
     duration: isVideo ? (videoOnStage?.duration ?? 0) : audio.duration,
     trouble,

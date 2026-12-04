@@ -561,6 +561,35 @@ export interface SongSearchResponse {
   sources?: string[];
 }
 
+/** A song offered to start with (GET /api/search/picks). With an empty `url` and no
+ * `project_id` it is known by title and artist alone: it is searched for, not started. */
+export interface SongPick extends SongSearchResult {
+  /** A song for two voices. */
+  duet?: boolean;
+}
+
+/** A library song among the picks: made here by somebody else, so it opens at once. */
+export interface ReadySongPick {
+  id: string;
+  title: string;
+  artist?: string | null;
+  duration?: number | null;
+  thumbnail_url?: string | null;
+  created_by?: string | null;
+  project_id: string;
+  project_status: string;
+}
+
+export interface SongPicksResponse {
+  ready?: ReadySongPick[];
+  /** A page of the studio's list of songs everybody knows, in the day's order. */
+  standards?: SongPick[];
+  page?: number;
+  pages?: number;
+  /** Deezer's chart; empty when Deezer is not asked or did not answer. */
+  popular?: SongPick[];
+}
+
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 /** A button on a toast: clicking it runs `onClick`, then dismisses the toast. */

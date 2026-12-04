@@ -8,19 +8,31 @@
  * on the request list (`utils/songRequests`), for the owner to make. A video or a
  * library song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and
  * can still be added: the host decides.
+ *
+ * The room's history (`utils/showHistory`) helps with regulars: the Singer field offers the
+ * names of people who have sung here as one is typed, and once the name is one of theirs,
+ * the songs they sang before are listed under it to add again (`ShowSungBefore`).
+ *
+ * Or the singer lets the wheel pick (the Roulette tab, `utils/showRoulette`): the server
+ * draws a song and the singer joins the line with it untold, here as everywhere, until the
+ * host spins the wheel for the room.
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ListPlus, Plus, Search } from 'lucide-react';
+import { Dices, ListPlus, Plus, Search } from 'lucide-react';
 import { apiFetch } from '../../api';
+import { ROULETTE_AWAY, drawRoulette } from '../../hooks/useShowRoulette';
 import { fetchShowVideo } from '../../hooks/useShowVideos';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
+import type { PastSinger, SungBefore } from '../../utils/showHistory';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
+import type { ShowRoulette } from '../../utils/showRoulette';
 import {
   markShowVideo,
   searchShowVideos,
+  videoSource,
   withMark,
   type ShowVideoMark,
   type ShowVideoResult,
@@ -29,46 +41,54 @@ import { cleanSongRequest } from '../../utils/songRequests';
 import { youtubeVideoId } from '../../utils/youtube';
 import { VideoResults } from '../show-videos/VideoResults';
 import { Button, Field, Input, Spinner, Tabs } from '../ui';
+import { ShowSungBefore } from './ShowSungBefore';
 
-type SongTab = 'videos' | 'library';
+type SongTab = 'videos' | 'library' | 'roulette';
 
 const TABS = [
   { id: 'videos' as const, label: 'Karaoke videos', controls: 'show-song-panel' },
   { id: 'library' as const, label: 'Library', controls: 'show-song-panel' },
+  { id: 'roulette' as const, label: 'Roulette', controls: 'show-song-panel' },
 ];
 const row = 'flex items-center gap-3 border-b border-theme-border-subtle py-2';
 const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowAddSingerProps {
-  onAdd: (singer: string, source: ShowSource) => void;
+  /** `roulette` comes with a song the wheel drew: it joins the line untold. */
+  onAdd: (singer: string, source: ShowSource, roulette?: ShowRoulette) => void;
+  /** What tonight's queue already holds (`rouletteTaken`), which the wheel does not draw. */
+  taken?: readonly string[];
   /** Asks for a song that could not be found, with the singer's name when one is typed.
    *  Resolves to whether the request was taken. Without it nothing can be asked for. */
   onRequest?: (song: string, singer: string) => Promise<boolean>;
   /** The venue's do-not-play list: what matches it is marked. */
   blocked?: readonly BlockEntry[];
+  /** Everybody who has sung in the room, whoever sang last first: their names are offered
+   *  as one is typed. */
+  singers?: readonly PastSinger[];
+  /** What somebody of this name has sung here before. Without it nothing is listed. */
+  sungBefore?: (name: string) => Promise<SungBefore[] | null>;
 }
 
-function videoSource(result: ShowVideoResult): ShowSource {
-  return {
-    kind: 'youtube',
-    videoId: result.id,
-    title: result.title,
-    artist: result.artist,
-    duration: result.duration ?? null,
-    thumbnail: result.thumbnail ?? null,
-  };
-}
+/** How many names the Singer field offers: the people who sang last. */
+const NAMES_OFFERED = 200;
+const NOBODY: readonly PastSinger[] = [];
 
 /** The library list is read again once it is this old: songs are made during a night. */
 const LIBRARY_FRESH_MS = 60_000;
 
 const NOTHING_BLOCKED: readonly BlockEntry[] = [];
+const NOTHING_TAKEN: readonly string[] = [];
 
 export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   onAdd,
   onRequest,
   blocked = NOTHING_BLOCKED,
+  singers = NOBODY,
+  sungBefore,
+  taken = NOTHING_TAKEN,
 }) => {
+  const namesId = useId();
   const [singer, setSinger] = useState('');
   const [needsName, setNeedsName] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
@@ -85,6 +105,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   const [libraryLook, setLibraryLook] = useState(0);
   const libraryReadAt = useRef(0);
   const [requesting, setRequesting] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [drawError, setDrawError] = useState<string | null>(null);
   const singerRef = useRef<HTMLInputElement>(null);
   const searchRun = useRef(0);
   const singerId = useId();
@@ -102,23 +124,46 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     setGettingMore(false);
     setSearching(false);
     setSearchError(null);
+    setDrawError(null);
     setLibraryLook((look) => look + 1);
     singerRef.current?.focus();
   }, []);
 
+  /** The singer's name as typed, or null after asking for it. */
+  const named = useCallback((): string | null => {
+    const name = cleanSinger(singer);
+    if (name) return name;
+    setNeedsName(true);
+    singerRef.current?.focus();
+    return null;
+  }, [singer]);
+
   const add = useCallback(
     (source: ShowSource) => {
-      const name = cleanSinger(singer);
-      if (!name) {
-        setNeedsName(true);
-        singerRef.current?.focus();
-        return;
-      }
+      const name = named();
+      if (!name) return;
       onAdd(name, source);
       reset();
     },
-    [singer, onAdd, reset]
+    [named, onAdd, reset]
   );
+
+  // The wheel picks: the server draws a song, and the singer joins the line with it untold
+  const letWheelPick = useCallback(async () => {
+    const name = named();
+    if (!name || drawing) return;
+    setDrawing(true);
+    setDrawError(null);
+    try {
+      const draw = await drawRoulette(taken);
+      onAdd(name, draw.source, draw.roulette);
+      reset();
+    } catch (err) {
+      setDrawError(err instanceof Error ? err.message : ROULETTE_AWAY);
+    } finally {
+      setDrawing(false);
+    }
+  }, [named, drawing, taken, onAdd, reset]);
 
   // What would be asked for: the typed words, unless they are a link to a video
   const wanted = youtubeVideoId(words.trim()) ? '' : cleanSongRequest(words);
@@ -306,18 +351,36 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
           maxLength={40}
           autoComplete="off"
           placeholder="Name"
+          list={singers.length > 0 ? namesId : undefined}
           onChange={(e) => {
             setSinger(e.target.value);
             if (e.target.value.trim()) setNeedsName(false);
           }}
         />
       </Field>
+      {singers.length > 0 && (
+        <datalist id={namesId} data-testid="show-singer-names">
+          {singers.slice(0, NAMES_OFFERED).map((known) => (
+            <option key={known.name} value={known.name} />
+          ))}
+        </datalist>
+      )}
+      {sungBefore && (
+        <ShowSungBefore
+          singer={singer}
+          singers={singers}
+          sungBefore={sungBefore}
+          onAdd={add}
+          blocked={blocked}
+        />
+      )}
 
       <Tabs items={TABS} value={tab} onChange={setTab} ariaLabel="Where the song comes from" />
 
       <form
         role="search"
-        className="flex items-end gap-2"
+        className={tab === 'roulette' ? 'hidden' : 'flex items-end gap-2'}
+        hidden={tab === 'roulette'}
         onSubmit={(e) => {
           e.preventDefault();
           if (tab === 'videos') void searchVideos();
@@ -353,7 +416,29 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
       </form>
 
       <div id="show-song-panel" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-        {tab === 'videos' ? (
+        {tab === 'roulette' ? (
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-theme-text-muted">
+              The wheel picks the song: one everybody knows, or one from the library. Nobody is told
+              which, not even here, until you spin the wheel when the singer is up.
+            </p>
+            {drawError && (
+              <p role="alert" className="text-sm text-theme-danger">
+                {drawError}
+              </p>
+            )}
+            <Button
+              variant="secondary"
+              className="min-h-[44px]"
+              leftIcon={<Dices className="h-4 w-4" aria-hidden="true" />}
+              loading={drawing}
+              loadingLabel="Drawing a song"
+              onClick={() => void letWheelPick()}
+            >
+              Let the wheel pick
+            </Button>
+          </div>
+        ) : tab === 'videos' ? (
           <>
             {searchError && (
               <p role="alert" className="text-sm text-theme-danger">

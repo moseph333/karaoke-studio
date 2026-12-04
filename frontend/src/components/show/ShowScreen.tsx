@@ -6,12 +6,25 @@
  * singer and their song, a karaoke video from YouTube or a song from the library, and starts
  * each in turn; between singers the stage window calls the next one. Singers take turns
  * unless the host turns that off: a singer's next song waits behind everybody who has not
- * been on. The queue, that choice and the night's name are kept in this browser, so a reload
- * does not lose them, and saved to the server (`useShowSync`), so another computer finds
- * the night. A song that cannot be found is asked for instead: requests are kept on the
- * server, for the owner to make. The artists and songs the venue does not take are a list
+ * been on. The queue, that choice, the night's name and its holiday theme (`ShowThemePicker`:
+ * this screen takes the theme's colours, and the cards between singers are dressed in it) are
+ * kept in this browser, so a reload does not lose them, and saved to the server
+ * (`useShowSync`), so another computer finds the night. A singer can also let the wheel pick
+ * (karaoke roulette, `useShowRoulette`): nobody is told that song until the host spins the
+ * wheel for the room. A song that cannot be found is asked for instead: requests are kept on
+ * the server, for the owner to make. The artists and songs the venue does not take are a list
  * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
- * screen marks them wherever a song is picked or waits.
+ * screen marks them wherever a song is picked or waits. What was sung outlasts the queue:
+ * the server writes each song down as it ends, and the screen reads it back as the room's
+ * past nights (`ShowPastNights`), as the songs it sings most (`ShowMostSung`) and, in Add a
+ * singer, as the songs a regular sang before.
+ *
+ * Three things are for the room's fun, all drawn by the stage window. A singer is counted
+ * in when their song starts, on a card that says what the history knows of them
+ * (`utils/showWalkOn`; a switch turns the count off). The host puts a shout-out on the cards
+ * between songs (`ShowShoutOut`). And at the end of the night the credits roll everybody
+ * who sang (`ShowCredits`), from the history's songs of tonight or, where those cannot be
+ * read, from the queue's.
  *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
@@ -27,12 +40,15 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, MonitorUp } from 'lucide-react';
+import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
+import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
+import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useShowSync } from '../../hooks/useShowSync';
+import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSongRequests } from '../../hooks/useSongRequests';
@@ -55,17 +71,30 @@ import {
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
+import { creditOfPast, creditsOf, sungInQueue, tonight } from '../../utils/showCredits';
 import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
+import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
+import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
 import type { ShowSignup } from '../../utils/showNight';
+import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
+import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
+import type { StageCredits } from '../../utils/stageLink';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
+import { ShowCredits } from './ShowCredits';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
+import { ShowMostSung } from './ShowMostSung';
+import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRequests } from './ShowRequests';
+import { ShowShoutOut } from './ShowShoutOut';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
+import { ShowThemePicker } from './ShowThemePicker';
+import { ThemeBulbs } from '../show-theme/ThemeBulbs';
+import { ShowStats } from './ShowStats';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -127,14 +156,20 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [titleText, setTitleText] = useState(() => opening?.title ?? loadShowTitle());
   const title = cleanShowTitle(titleText);
   const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
+  // The night's holiday theme: this screen wears its colours, as the stage's cards do
+  const [themeId, setThemeId] = useState(() => opening?.theme ?? loadShowTheme());
+  const worn = showTheme(themeId);
+  useShowThemeOnPage(themeId);
   // A show that is not the venue's own says so, with the way back to that one
   const [room] = useState(() => showRoom());
   const titleId = useId();
   const { toast } = useToast();
+  const [statsOpen, setStatsOpen] = useState(false);
 
   useEffect(() => saveShowQueue(queue), [queue]);
   useEffect(() => saveShowTitle(title), [title]);
   useEffect(() => saveShowTurns(turns), [turns]);
+  useEffect(() => saveShowTheme(themeId), [themeId]);
   useEffect(() => {
     const previous = document.title;
     document.title = `${title} · Karaoke Studio`;
@@ -159,7 +194,42 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The address guests sign up at goes on the TV's cards while the host shows it there.
   // It is known before the player is, and the player's state is what the sync reports
   const [stageJoin, setStageJoin] = useState<string | null>(null);
-  const player = useShowPlayer({ queue, dispatch, title, videos, fetchCopy, join: stageJoin });
+
+  // What the room's shows have sung, read again a moment after each song ends
+  const sung = useMemo(() => queue.filter((entry) => entry.status === 'done').length, [queue]);
+  const history = useShowHistory(room, session, sung);
+
+  // For the room's fun: singers are counted in, with what the history knows of them; a
+  // shout-out heads the cards between songs; the credits roll when the night is over
+  const [walkOn, setWalkOn] = useState(loadShowWalkOn);
+  useEffect(() => saveShowWalkOn(walkOn), [walkOn]);
+  const { singers: pastSingers, nights: pastNights } = history;
+  const noteFor = useCallback(
+    (entry: { singer: string }) =>
+      singerNote(entry.singer, { singers: pastSingers, nights: pastNights }),
+    [pastSingers, pastNights]
+  );
+  const [shout, setShout] = useState<ShowShout | null>(loadShowShout);
+  useEffect(() => saveShowShout(shout), [shout]);
+  const [credits, setCredits] = useState<{ credits: StageCredits; play: number } | null>(null);
+
+  // The roulette's wheel takes the stage's card while it is spun for the next singer
+  const roulette = useShowRoulette({ queue, dispatch, title });
+  const taken = useMemo(() => rouletteTaken(queue), [queue]);
+  const player = useShowPlayer({
+    queue,
+    dispatch,
+    title,
+    theme: themeId,
+    videos,
+    fetchCopy,
+    join: stageJoin,
+    walkOn,
+    noteFor,
+    shout,
+    credits,
+    interlude: roulette.scene,
+  });
   const { stage, current, project, audio, audioEvents } = player;
   useScreenWakeLock(player.isPlaying);
   // A singer took their song back from their phone: they are set aside like one the host
@@ -184,6 +254,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     start: night,
     queue,
     title,
+    theme: themeId,
     turns,
     playing: player.isPlaying,
     paused: signedOut,
@@ -215,10 +286,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
 
   // A song that did not join the end of the line says where it went
   const addSinger = useCallback(
-    (singer: string, source: ShowSource) => {
+    (singer: string, source: ShowSource, drawn?: ShowRoulette) => {
       const place = joinPlace(queue, singer, turns);
       const ahead = waiting[place - 1];
-      dispatch({ type: 'add', id: newEntryId(), singer, source, turns });
+      dispatch({
+        type: 'add',
+        id: newEntryId(),
+        singer,
+        source,
+        turns,
+        ...(drawn ? { roulette: drawn } : {}),
+      });
       if (place === waiting.length) toast.success(`${singer} is in the queue`);
       else if (ahead) toast.success(`${singer} is in the queue, after ${ahead.singer}`);
       else toast.success(`${singer} is in the queue, next to sing`);
@@ -297,6 +375,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
+    // A shout-out and the credits were the night's that is over
+    setShout(null);
+    setCredits(null);
     // Sign-ups nobody collected belong to the night that is over
     newNightOnServer();
     toast.success('A new night: the queue is empty');
@@ -329,6 +410,27 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Space plays and pauses the song on stage
   const { toggle } = player;
   const onStage = Boolean(current);
+
+  // The credits: tonight's songs as the server wrote them down, every one of them in the
+  // order sung; or the ones still in the queue, where the server has fewer (it could not be
+  // reached, or the night is kept in this browser alone). A song takes them down
+  const { readNight } = history;
+  const lastNight = tonight(pastNights);
+  const creditsPlay = useRef(0);
+  const rollCredits = useCallback(async () => {
+    const written = lastNight ? ((await readNight(lastNight.id)) ?? []) : [];
+    const kept = sungInQueue(queueNow.current);
+    const made = creditsOf(title, written.length >= kept.length ? written.map(creditOfPast) : kept);
+    if (!made) {
+      toast.info('Nobody has sung yet tonight');
+      return;
+    }
+    setCredits({ credits: made, play: ++creditsPlay.current });
+    if (!stage.isOpen) toast.info('The credits roll on the stage window, and none is open');
+  }, [lastNight, readNight, title, stage.isOpen, toast]);
+  useEffect(() => {
+    if (onStage) setCredits(null);
+  }, [onStage]);
   useEffect(() => {
     if (!onStage) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -346,6 +448,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   return (
     <div className="flex min-h-screen flex-col bg-theme-bg font-theme-body text-theme-text">
       <header className="border-b-2 border-theme-border pt-[env(safe-area-inset-top,0px)]">
+        {worn && <ThemeBulbs theme={worn} className="px-2 pt-2" />}
         <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3 sm:px-8">
           {canLeave && (
             <a
@@ -369,6 +472,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               onBlur={() => setTitleText(title)}
             />
           </div>
+          <ShowThemePicker
+            value={themeId}
+            onChange={(next) => setThemeId(cleanShowTheme(next))}
+            className="min-w-[10rem]"
+          />
           {room !== MAIN_ROOM && (
             <p data-testid="show-room" className="text-sm text-theme-text-muted">
               A separate show ({room}).{' '}
@@ -380,21 +488,34 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               </a>
             </p>
           )}
-          {stage.canOpen && (
-            <div className="ml-auto flex items-center gap-3">
-              <p role="status" className="text-sm text-theme-text-muted">
-                {stage.isOpen ? 'The stage window is open' : 'No stage window yet'}
-              </p>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {/* What the room has sung is counted from the nights the server keeps */}
+            {sync.enabled && (
               <Button
-                variant="secondary"
+                variant="ghost"
                 className="min-h-[44px]"
-                leftIcon={<MonitorUp className="h-4 w-4" aria-hidden="true" />}
-                onClick={openStage}
+                leftIcon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => setStatsOpen(true)}
               >
-                {stage.isOpen ? 'Show stage window' : 'Open stage window'}
+                Stats
               </Button>
-            </div>
-          )}
+            )}
+            {stage.canOpen && (
+              <>
+                <p role="status" className="text-sm text-theme-text-muted">
+                  {stage.isOpen ? 'The stage window is open' : 'No stage window yet'}
+                </p>
+                <Button
+                  variant="secondary"
+                  className="min-h-[44px]"
+                  leftIcon={<MonitorUp className="h-4 w-4" aria-hidden="true" />}
+                  onClick={openStage}
+                >
+                  {stage.isOpen ? 'Show stage window' : 'Open stage window'}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -432,6 +553,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onOpenStage={openStage}
             onFinish={endSong}
             onSkip={skipSong}
+            nextNote={waiting[0] ? noteFor(waiting[0]) : null}
+            walkOn={walkOn}
+            onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
+            roulette={roulette}
           />
           {!signup.auto && (
             <ShowSignUps
@@ -464,7 +589,14 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">
-          <ShowAddSinger onAdd={addSinger} onRequest={requestSong} blocked={blocked} />
+          <ShowAddSinger
+            onAdd={addSinger}
+            onRequest={requestSong}
+            blocked={blocked}
+            singers={history.singers}
+            sungBefore={history.sungBefore}
+            taken={taken}
+          />
           {sync.enabled && (
             <ShowSignUpPanel
               signup={signup}
@@ -473,10 +605,39 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               behind={sync.behind}
             />
           )}
+          {stage.canOpen && (
+            <>
+              <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
+              <ShowCredits
+                up={credits !== null}
+                sung={sung > 0 || lastNight !== null}
+                onStage={onStage}
+                onRoll={rollCredits}
+                onTakeDown={() => setCredits(null)}
+              />
+            </>
+          )}
           <ShowRequests requests={requests} />
           <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
+          <ShowPastNights
+            nights={history.nights}
+            readNight={history.readNight}
+            // A venue's show sign-in reads the history and removes nothing from it
+            onRemove={canLeave ? history.remove : undefined}
+          />
+          <ShowMostSung songs={history.mostSung} />
         </div>
       </main>
+
+      {sync.enabled && (
+        <ShowStats
+          isOpen={statsOpen}
+          onClose={() => setStatsOpen(false)}
+          room={room}
+          // A song just sung is counted once the queue without it is saved, a moment later
+          reloadKey={sync.saves}
+        />
+      )}
 
       {project?.master_audio_url && (
         <audio

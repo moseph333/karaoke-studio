@@ -13,6 +13,7 @@ import { ToastProvider } from '../../hooks/useToast';
 import { AUTH_UNAUTHORIZED_EVENT, getShowToken, setAuthToken, setShowToken } from '../../api';
 import type { ProjectState } from '../../types';
 import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const song = {
   id: 'demo',
@@ -58,6 +59,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  startSongsAtOnce();
   server = { signedOut: false, calls: [] };
   setShowToken('show-token-1');
   localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(queue));

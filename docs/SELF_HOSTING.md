@@ -120,7 +120,7 @@ cp .env.example .env
 | `KARAOKE_DATA_DIR` | `./workspace_data` | Audio, stems, renders and `projects.json` |
 | `MAX_SONG_MINUTES` | `60` | The longest recording a pasted link may download, in minutes. A longer video is refused before anything is downloaded, as is a live stream; `0` lifts the length limit. Uploaded files have their own size limit. |
 | `MAX_ALBUM_MINUTES` | `120` | The longest whole-album recording a pasted link may download to pick songs from, in minutes (kept compressed; each picked song is cut out of it). A longer album is refused before anything is downloaded; `0` lifts the limit. |
-| `SONG_SEARCH_SOURCES` | `deezer,itunes,suggest` | The services the song search asks, comma-separated: `deezer` and `itunes` are the music catalogs the songs come from, `suggest` is YouTube's search suggestions, used to respell a misspelled search. Each search sends the typed words to the ones listed. `none` turns the catalog search off (and with it a show's grouping of karaoke videos by whose recording they follow): the studio then lists YouTube uploads, as it does when no catalog answers. |
+| `SONG_SEARCH_SOURCES` | `deezer,itunes,suggest` | The services the song search asks, comma-separated: `deezer` and `itunes` are the music catalogs the songs come from, `suggest` is YouTube's search suggestions, used to respell a misspelled search. Each search sends the typed words to the ones listed. Deezer is also what **What should I sing?** on the home screen asks for the artwork and previews of the songs it lists and for its chart, when somebody presses it; without `deezer` those songs are listed by name only and there is no chart. `none` turns the catalog search off (and with it a show's grouping of karaoke videos by whose recording they follow): the studio then lists YouTube uploads, as it does when no catalog answers. |
 | `SHOW_VIDEO_DOWNLOADS` | `1` | In a show, a YouTube karaoke video whose uploader does not allow embedding is downloaded and played from the server's copy. `0` turns that off: such videos then cannot be played. |
 | `SHOW_VIDEO_CACHE_GB` | `3` | How many gigabytes of those copies are kept (`<data dir>/show_videos`). Past it the least recently used are removed, never the copy of a video still waiting in a night's queue, so the folder can stand over the limit during a busy night; `0` removes the limit. |
 | `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
@@ -206,6 +206,18 @@ For example, to stop offering the heavy video model for song loops and make the 
 - Scripts can read and change the same settings with `GET` and `PUT /api/admin/settings`, sending the passphrase in `X-Admin-Password` (and the studio's in `X-App-Password` when it has one).
 
 Everything else in the tables above is read once at start-up or belongs to the host (paths, secrets, job slots, upload limits) and stays in `.env`.
+
+### Server stats
+
+With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing. It shows:
+
+- **The library**: how many songs and how much music, how many were added in the last 7 and 30 days, how their stems were made, where they came from and who made them.
+- **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, the commonest reason first.
+- **The cloud**: how long the Modal machines ran, by what they did. This is time on a job, which is what the bill counts; waiting for a machine to start is left out.
+- **The disk**: what the studio's files add up to by kind (stems, downloaded audio, mixes and videos, copies of karaoke videos, ...), how much is free, and a warning when that is under `DISK_MIN_FREE_MB`.
+- **Shows**: what every room's shows sang in 30 nights. Each venue reads its own room's numbers from **Stats** on the host screen.
+
+The library and the disk are read as they are when the page opens. Everything else is counted from `<data dir>/activity.jsonl`, to which the server appends a line when a song is made or fails, a video is exported, a cloud machine finishes or a singer finishes a song. Counting starts when the server first runs a version that has the page: nothing earlier is known. The file holds no audio and no lyrics (song titles, singers' names as typed, reasons for failures), is safe to delete (the counts start again), and is cut to its newer half past 16 MB, which is years of a busy venue. Scripts can read the same numbers with `GET /api/admin/stats`, sending the passphrase in `X-Admin-Password`.
 
 ### Restoring the library
 

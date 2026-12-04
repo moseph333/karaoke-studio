@@ -78,6 +78,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(config, "SONG_SEARCH_COUNTRY", "us")
     monkeypatch.setattr(song_search, "_get_json", no_network)
     song_search.reset()
+    # Nor do the songs offered to start with remember what Deezer answered
+    from backend.services import song_picks
+
+    song_picks.reset()
     # What git said about the checkout is kept per server process: each test asks afresh
     monkeypatch.setattr(config, "_LOCAL_GIT", {})
     # The mix cache keeps its default size whatever a developer's .env says

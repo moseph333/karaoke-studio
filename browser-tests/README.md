@@ -30,6 +30,11 @@ ports, so start them once with `sh serve.sh 8811` to save the start-up on every 
 rebuilding the frontend nothing needs restarting: the server reads `frontend/dist` per
 request).
 
+- **Which ports:** 8811 to 8813, or three from `BROWSER_TESTS_PORT` on
+  (`BROWSER_TESTS_PORT=8911 npm run test:chromium` uses 8911 to 8913). A second checkout
+  running at the same time (another worktree) needs ports of its own: a run uses studios
+  already listening on its ports, so it would otherwise test the first checkout's build
+  without saying so.
 - **Which Python:** `$PYTHON`, else the repo's `venv/bin/python`, else `python3`.
 - **Which Chromium:** Playwright's own build, or a browser already installed with
   `BROWSER_CHANNEL=chrome npm run test:chromium` (useful where Playwright's builds do not
@@ -90,6 +95,14 @@ a value plus its options.
   (`LOCKED` in `tests/support/servers.ts`).
 - YouTube is not reachable from a test, and refuses to embed on `127.0.0.1` anyway, so shows
   are tested with library songs.
+- `toHaveJSProperty` and axe (`support/axe.ts`) look from the page's own world, every other
+  assertion from Playwright's. In Playwright's Firefox (1.65, Firefox 159) a page crashes
+  ("Page crashed") when the name an element takes from `aria-labelledby` is read from both:
+  a region found with `getByRole('region', { name })` and then, itself or something inside
+  it, checked with `toHaveJSProperty`, or the page checked with axe. A blank page with one
+  labelled `<section>` shows it; the studio has no part in it. So in a test tagged
+  `@everywhere`, read a property with `locator.evaluate(...)` inside `expect.poll`, and run
+  axe in a test without the tag (Chromium alone), as `accessibility.spec.ts` does.
 - The delivery budgets in `tests/delivery.spec.ts` are ceilings. Raise one only as a
   decision, in the commit that makes the visit heavier.
 

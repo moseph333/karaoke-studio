@@ -14,6 +14,7 @@ import { COPY_POLL_MS, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import {
   asHere,
   asVideoResults,
+  videoSource,
   embedsOnYouTube,
   formatViews,
   markNote,
@@ -500,10 +501,29 @@ describe('a song that more than one artist recorded', () => {
       id: 'whitney houston|i will always love you',
       label: 'Whitney Houston',
       duration: 271,
+      title: 'I Will Always Love You',
+      artist: 'Whitney Houston',
     });
     // Headed by the artist where no heading was given; no length where none is known
-    expect(bare.recording).toEqual({ id: 'dolly', label: 'Dolly Parton', duration: null });
+    expect(bare.recording).toEqual({
+      id: 'dolly',
+      label: 'Dolly Parton',
+      duration: null,
+      artist: 'Dolly Parton',
+    });
     expect(broken.recording).toBeNull();
+
+    // A queue entry made from a video carries the recording it follows, for the show's
+    // stats; one whose recording names no song carries none
+    expect(videoSource(named)).toMatchObject({
+      kind: 'youtube',
+      videoId: SING_KING.id,
+      title: SING_KING.title,
+      song: 'I Will Always Love You',
+      by: 'Whitney Houston',
+    });
+    expect(videoSource(bare)).not.toHaveProperty('song');
+    expect(videoSource(broken)).not.toHaveProperty('by');
   });
 });
 

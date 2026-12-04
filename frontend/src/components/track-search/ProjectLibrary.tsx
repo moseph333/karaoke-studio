@@ -42,6 +42,7 @@ import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { coverArt } from '../../utils/coverArt';
 import { isFavorite, saveFavorite } from '../../utils/favorites';
+import { noteLibrary } from '../../utils/achievementLog';
 import { SONG_FINISHED_EVENT, stillBeingMade } from '../../utils/readyNotice';
 import { formatTime } from '../../utils/format';
 import { openShow } from '../../utils/stageWindowOpen';
@@ -248,6 +249,11 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
       : activeTab === 'favorites'
         ? favoriteProjects
         : libraryProjects;
+
+  // The songs this nickname made and keeps count towards its achievements
+  useEffect(() => {
+    if (loadedOnce) noteLibrary(libraryProjects, currentUser);
+  }, [loadedOnce, libraryProjects, currentUser]);
 
   const myCount = myProjects.length;
   const totalCount = libraryProjects.length;

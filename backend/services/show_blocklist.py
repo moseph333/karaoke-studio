@@ -190,6 +190,18 @@ def _names(text: str, *, artists: bool) -> set[str]:
     return names
 
 
+def names_in(text: str) -> frozenset[str]:
+    """The whole names a title (or an artist) is made of, as the rule reads them, without
+    the parts that only say what kind of video it is ("karaoke version", "with lyrics").
+    "ABBA - Dancing Queen (Karaoke Version)" and "Dancing Queen - ABBA | Karaoke" both give
+    "abba" and "dancing queen": how ``show_history`` tells that two videos are one song."""
+    return frozenset(
+        name
+        for name in _names(text, artists=False)
+        if not all(word in _VERSION_WORDS for word in name.split())
+    )
+
+
 def key_words(words: str) -> list[str]:
     """An entry's words as they are compared: plain, and without a leading "the". Empty for
     words with no letter or digit in them, which match nothing."""

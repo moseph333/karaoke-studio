@@ -21,6 +21,7 @@
 
 import { apiFetch } from '../api';
 import { formatTime } from './format';
+import type { ShowSource } from './showQueue';
 
 /**
  * How a video would reach the stage: YouTube's player plays it (`embed`); it does not, and
@@ -39,6 +40,9 @@ export interface ShowVideoRecording {
   label: string;
   /** How long the record is, in seconds, when the catalogs said. */
   duration: number | null;
+  /** The song and who recorded it, as the catalogs name them. */
+  title?: string;
+  artist?: string;
 }
 
 /** A host's verdict on a video, for this studio. */
@@ -99,6 +103,23 @@ function asRecording(raw: unknown): ShowVideoRecording | null {
     id: value.id,
     label,
     duration: typeof value.duration === 'number' && value.duration > 0 ? value.duration : null,
+    ...(typeof value.title === 'string' && value.title ? { title: value.title } : {}),
+    ...(typeof value.artist === 'string' && value.artist ? { artist: value.artist } : {}),
+  };
+}
+
+/** A found video as a queue entry sings it. It carries the recording it follows, when the
+ *  search named one: the show's stats count every video of a recording as that song. */
+export function videoSource(video: ShowVideoResult): ShowSource {
+  const recording = video.recording;
+  return {
+    kind: 'youtube',
+    videoId: video.id,
+    title: video.title,
+    artist: video.artist,
+    duration: video.duration ?? null,
+    thumbnail: video.thumbnail ?? null,
+    ...(recording?.title ? { song: recording.title, by: recording.artist ?? '' } : {}),
   };
 }
 

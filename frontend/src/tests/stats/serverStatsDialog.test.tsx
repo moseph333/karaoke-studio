@@ -1,0 +1,337 @@
+/**
+ * The Server stats page (`components/admin/ServerStatsDialog`): locked like Server settings,
+ * then what the server holds, what it made, what that took and what its shows have sung.
+ */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ServerStatsDialog } from '../../components/admin/ServerStatsDialog';
+import { ADMIN_TOKEN_KEY } from '../../utils/adminSession';
+import type { ServerStats } from '../../utils/serverStats';
+import { assertZeroHorizontalOverflow, setTestViewport } from '../helpers/responsiveTestUtils';
+import {
+  ADMIN_PASSPHRASE,
+  ADMIN_TOKEN,
+  AdminServer,
+  mockAdminServer,
+} from '../helpers/serverSettingsFixtures';
+import { emptyServerStats, serverStats } from '../helpers/statsFixtures';
+
+let server: AdminServer;
+
+function open(props: Partial<React.ComponentProps<typeof ServerStatsDialog>> = {}) {
+  const onClose = vi.fn();
+  render(<ServerStatsDialog isOpen onClose={onClose} {...props} />);
+  return onClose;
+}
+
+/** The page, already unlocked in this browser. */
+async function openUnlocked(props: Partial<React.ComponentProps<typeof ServerStatsDialog>> = {}) {
+  localStorage.setItem(ADMIN_TOKEN_KEY, ADMIN_TOKEN);
+  const onClose = open(props);
+  await screen.findByRole('heading', { name: 'The library' });
+  return onClose;
+}
+
+const section = (id: string) => within(screen.getByTestId(`server-stats-${id}`));
+
+/** The figure under a label, in a section: its number and its note. */
+const figure = (id: string, label: string) =>
+  section(id).getByText(label, { selector: 'dt' }).parentElement as HTMLElement;
+
+beforeEach(() => {
+  server = mockAdminServer();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  setTestViewport(1280);
+});
+
+describe('opening the page', () => {
+  it('asks for the admin passphrase first and shows no number', async () => {
+    open();
+
+    const field = await screen.findByLabelText('Admin passphrase');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByText(/read its stats/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'The library' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Count again' })).toBeNull();
+    expect(server.statsRequests).toHaveLength(0);
+  });
+
+  it('unlocks with the passphrase, which Server settings then takes too', async () => {
+    const user = userEvent.setup();
+    open();
+
+    await user.type(await screen.findByLabelText('Admin passphrase'), ADMIN_PASSPHRASE);
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+
+    expect(await screen.findByRole('heading', { name: 'The library' })).toBeInTheDocument();
+    expect(localStorage.getItem(ADMIN_TOKEN_KEY)).toBe(ADMIN_TOKEN);
+    expect(server.statsRequests[0]).toContain(`tz=${-new Date().getTimezoneOffset()}`);
+  });
+
+  it('refuses a wrong passphrase and stays locked', async () => {
+    const user = userEvent.setup();
+    open();
+
+    await user.type(await screen.findByLabelText('Admin passphrase'), 'a guess');
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+
+    expect(await screen.findByText('Incorrect admin passphrase')).toBeInTheDocument();
+    expect(screen.getByLabelText('Admin passphrase')).toBeInvalid();
+    expect(screen.queryByRole('heading', { name: 'The library' })).toBeNull();
+  });
+
+  it('says why on a server with no admin passphrase', async () => {
+    server.enabled = false;
+    open();
+
+    expect(await screen.findByText(/has no admin passphrase/)).toBeInTheDocument();
+    expect(screen.getByText(/its stats cannot be read/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Admin passphrase')).toBeNull();
+  });
+
+  it('locks again when the server no longer takes this browser’s unlock', async () => {
+    localStorage.setItem(ADMIN_TOKEN_KEY, 'an.old.token');
+    open();
+
+    expect(await screen.findByLabelText('Admin passphrase')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'The library' })).toBeNull();
+  });
+
+  it('says so when the answer is not the stats, and asks again on request', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(ADMIN_TOKEN_KEY, ADMIN_TOKEN);
+    server.stats = { library: 'unknown' };
+    open();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The stats could not be read');
+
+    server.stats = serverStats();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { name: 'The library' })).toBeInTheDocument();
+  });
+});
+
+describe('the library', () => {
+  it('counts the songs, the music and what is waiting', async () => {
+    await openUnlocked();
+
+    expect(figure('library', 'Songs')).toHaveTextContent('120');
+    expect(figure('library', 'Songs')).toHaveTextContent('2 being made, 3 failed');
+    expect(figure('library', 'Music')).toHaveTextContent('7 h 30 min');
+    expect(figure('library', 'Added in 30 days')).toHaveTextContent('31');
+    expect(figure('library', 'Added in 30 days')).toHaveTextContent('9 in the last 7');
+    expect(figure('library', 'With a video')).toHaveTextContent('14');
+    expect(figure('library', 'With a video')).toHaveTextContent('22 are favourites');
+  });
+
+  it('splits the songs by stems, by where they came from and by who made them', async () => {
+    await openUnlocked();
+
+    const stems = section('library').getByRole('list', {
+      name: 'Songs by how their stems were made',
+    });
+    expect(within(stems).getAllByRole('listitem')[0]).toHaveTextContent('Best');
+    expect(within(stems).getAllByRole('listitem')[0]).toHaveTextContent('80 songs');
+    expect(within(stems).getAllByRole('listitem')[2]).toHaveTextContent('Another way');
+    const sources = section('library').getByRole('list', {
+      name: 'Songs by where they came from',
+    });
+    expect(within(sources).getAllByRole('listitem')[1]).toHaveTextContent('An uploaded file');
+    expect(
+      section('library').getByRole('heading', { name: 'Who made them: the first 2 of 5' })
+    ).toBeInTheDocument();
+  });
+
+  it('draws parts of the library against the whole library', async () => {
+    await openUnlocked();
+
+    const stems = section('library').getByRole('list', {
+      name: 'Songs by how their stems were made',
+    });
+    const bars = Array.from(stems.querySelectorAll<HTMLElement>('[aria-hidden="true"] > div'));
+    expect(bars[1].style.width).toBe(`${(35 / 120) * 100}%`);
+  });
+});
+
+describe('the last 30 days', () => {
+  it('counts songs made, how long one takes and the videos', async () => {
+    await openUnlocked();
+
+    expect(figure('work', 'Songs made')).toHaveTextContent('13');
+    expect(figure('work', 'Songs made')).toHaveTextContent('3 failed, 1 cancelled');
+    expect(figure('work', 'A song takes')).toHaveTextContent('3 min');
+    expect(figure('work', 'Videos exported')).toHaveTextContent('3');
+    expect(figure('work', 'Videos exported')).toHaveTextContent('1 failed');
+    expect(section('work').getByText(/Also finished/)).toHaveTextContent(
+      'Also finished: 3 sets of stems re-made, 1 song loop.'
+    );
+    expect(section('work').getByText(/Counted since/)).toHaveTextContent(
+      '58 songs made and 12 videos exported in all.'
+    );
+  });
+
+  it('draws a column for each day and says each day in words', async () => {
+    await openUnlocked();
+
+    const days = screen.getByRole('list', { name: 'Songs made on each of the last 30 days' });
+    const columns = within(days).getAllByRole('listitem');
+    expect(columns).toHaveLength(30);
+    expect(columns[29]).toHaveTextContent('9 songs made, 2 failed');
+    expect(columns[28]).toHaveTextContent('0 songs made');
+    expect(columns[29].getAttribute('title')).toMatch(/9 songs made, 2 failed$/);
+    // The tallest day fills the chart: its made and failed parts add up to all of it
+    const parts = Array.from(columns[29].querySelectorAll<HTMLElement>('[aria-hidden="true"]'));
+    expect(parts.map((part) => part.className.match(/bg-theme-\w+/)?.[0])).toEqual([
+      'bg-theme-danger',
+      'bg-theme-text',
+    ]);
+    const heights = parts.map((part) => Number.parseFloat(part.style.height));
+    expect(heights[0] + heights[1]).toBeCloseTo(100);
+    expect(columns[0].querySelector('[aria-hidden="true"]')).toBeNull();
+    const chart = screen.getByTestId('server-stats-days');
+    expect(chart).toHaveTextContent('Tallest day: 11');
+    expect(within(chart).getByText('Made')).toBeInTheDocument();
+    expect(within(chart).getByText('Failed')).toBeInTheDocument();
+  });
+
+  it('lists why songs failed, the commonest reason first', async () => {
+    await openUnlocked();
+
+    const rows = within(screen.getByTestId('server-stats-failures')).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('This video is not available');
+    expect(rows[0]).toHaveTextContent('2 times');
+    expect(rows[1]).toHaveTextContent('Sign in to Vimeo to download this video');
+  });
+});
+
+describe('the cloud and the disk', () => {
+  it('adds up how long the cloud machines ran, by what they did', async () => {
+    await openUnlocked();
+
+    const rows = section('cloud').getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Separating stems, on the cloud GPU');
+    expect(rows[0]).toHaveTextContent('25 min in 12 runs');
+    expect(rows[1]).toHaveTextContent('7 min in 3 runs');
+    expect(section('cloud').getByText(/in all since counting began/)).toHaveTextContent(
+      '2 h in all'
+    );
+  });
+
+  it('leaves the cloud out on a server that never used it', async () => {
+    server.stats = {
+      ...serverStats(),
+      activity: { ...serverStats().activity, cloud_all: [], cloud_last_30_days: [] },
+    };
+    await openUnlocked();
+
+    expect(screen.queryByTestId('server-stats-cloud')).toBeNull();
+  });
+
+  it('says what fills the disk and how much is free', async () => {
+    await openUnlocked();
+
+    expect(figure('disk', 'Used by the studio')).toHaveTextContent('12 GB');
+    expect(figure('disk', 'Free on the disk')).toHaveTextContent('18 GB');
+    expect(figure('disk', 'Free on the disk')).toHaveTextContent('of 40 GB');
+    const rows = within(screen.getByTestId('server-stats-folders')).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Stems');
+    expect(rows[0]).toHaveTextContent('8 GB in 480 files');
+    expect(section('disk').queryByRole('alert')).toBeNull();
+  });
+
+  it('warns when the disk is too full for new songs', async () => {
+    const stats = serverStats();
+    server.stats = { ...stats, disk: { ...stats.disk, disk_free: 1024 ** 3 } };
+    await openUnlocked();
+
+    expect(section('disk').getByRole('alert')).toHaveTextContent(
+      'The disk is nearly full: the server takes no new songs below 2 GB free.'
+    );
+  });
+});
+
+describe('the shows', () => {
+  it('counts every room together and names each room', async () => {
+    await openUnlocked();
+
+    expect(figure('shows', 'Songs sung')).toHaveTextContent('42');
+    expect(figure('shows', 'Singers')).toHaveTextContent('17');
+    const songs = section('shows').getByRole('list', { name: 'The songs sung most at shows' });
+    expect(within(songs).getAllByRole('listitem')[0]).toHaveTextContent('Dancing Queen ABBA');
+    expect(section('shows').getByText(/Every room together/)).toHaveTextContent(
+      'main 60, back-bar 12.'
+    );
+  });
+});
+
+describe('a server just installed', () => {
+  it('says what will be counted instead of drawing empty lists', async () => {
+    server.stats = emptyServerStats();
+    await openUnlocked();
+
+    expect(figure('library', 'Songs')).toHaveTextContent('0');
+    expect(section('library').queryByRole('list')).toBeNull();
+    expect(figure('work', 'A song takes')).toHaveTextContent('No song yet');
+    expect(section('work').getByText(/Nothing has been counted yet/)).toBeInTheDocument();
+    expect(screen.queryByTestId('server-stats-failures')).toBeNull();
+    expect(screen.queryByTestId('server-stats-folders')).toBeNull();
+    expect(section('shows').getByText(/No show has sung a song yet/)).toBeInTheDocument();
+    // No day has anything, so the chart needs no key
+    expect(within(screen.getByTestId('server-stats-days')).queryByText('Failed')).toBeNull();
+  });
+});
+
+describe('its footer', () => {
+  it('counts again on request', async () => {
+    const user = userEvent.setup();
+    await openUnlocked();
+    expect(server.statsRequests).toHaveLength(1);
+
+    const stats = serverStats() as ServerStats;
+    server.stats = { ...stats, library: { ...stats.library, songs: 121 } };
+    await user.click(screen.getByRole('button', { name: 'Count again' }));
+
+    await waitFor(() => expect(figure('library', 'Songs')).toHaveTextContent('121'));
+    expect(server.statsRequests).toHaveLength(2);
+  });
+
+  it('goes to Server settings where the studio offers that', async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    await openUnlocked({ onOpenSettings });
+
+    await user.click(screen.getByRole('button', { name: 'Server settings' }));
+
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('says which version is running, and since when', async () => {
+    await openUnlocked();
+
+    expect(screen.getByText(/Karaoke Studio 2\.14\.0, running since .*2025/)).toBeInTheDocument();
+  });
+
+  it('closes', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('on a phone', () => {
+  it('fits the screen', async () => {
+    setTestViewport(375);
+    await openUnlocked({ onOpenSettings: vi.fn() });
+
+    assertZeroHorizontalOverflow(screen.getByRole('dialog', { name: 'Server stats' }), 375);
+  });
+});

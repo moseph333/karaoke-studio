@@ -32,6 +32,7 @@ function venue() {
   const state = {
     line: {
       title: 'Friday at Sluggos',
+      theme: '',
       open: true,
       held: true,
       host_on: true,
@@ -205,6 +206,27 @@ describe('a guest’s page', () => {
     expect(state.sent.every((request) => request.credentials === 'omit')).toBe(true);
     const device = localStorage.getItem(JOIN_DEVICE_STORAGE_KEY)!;
     expect(state.sent[0].url).toBe(`/api/show/line?device=${device}`);
+  });
+
+  it('wears the night’s holiday theme, and takes it off when the host does', async () => {
+    const state = venue();
+    state.line.theme = 'valentines';
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    const root = document.documentElement;
+    await waitFor(() => expect(root).toHaveAttribute('data-show-theme', 'valentines'));
+    expect(root.style.getPropertyValue('--theme-accent')).toBe('#ff7aa8');
+    // A strip of the theme's bulbs, which says nothing to a screen reader and does not move
+    expect(screen.getByTestId('theme-bulbs')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByTestId('card-dressing')).toBeNull();
+
+    state.line.theme = '';
+    await nextLook();
+
+    await waitFor(() => expect(root).not.toHaveAttribute('data-show-theme'));
+    expect(root.style.getPropertyValue('--theme-accent')).toBe('');
+    expect(screen.queryByTestId('theme-bulbs')).toBeNull();
   });
 
   it('signs up with a name and a karaoke video, and is told to see the host', async () => {

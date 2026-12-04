@@ -1,14 +1,18 @@
 """Show API router: the YouTube karaoke videos a host screen queues for the stage window
 (see ``services/show_videos``) and the search that finds them (``services/show_search``),
-the requests for songs the host could not find (see
-``services/show_requests``), and the night itself (see ``services/show_night``): the copy of
-the queue the host screen saves, which screen is the host, and what guests do from their
-phones with the venue's code (see ``show_join``): sign up, take a sign-up back, and ask for a
-song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
+the roulette's draw (``services/show_roulette``), the requests for songs the host could not
+find (see ``services/show_requests``), and the night itself (see ``services/show_night``):
+the copy of the queue the host screen saves, which screen is the host, and what guests do
+from their phones with the venue's code (see ``show_join``): sign up, take a sign-up back,
+and ask for a song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
 kept by the host and holds for its guests: what is on it they are not offered, and cannot
-sign up or ask for."""
+sign up or ask for. What the room's shows have sung, night by night, is read back from
+``services/show_history``: all of it by the host, and by a guest only the songs their own
+phone signed up for and the room's most sung, with no names, and the songs they sang
+tonight, which their phone draws as a setlist to keep."""
 
 import logging
+import re
 import threading
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -29,6 +33,7 @@ from backend.schemas import (
     ShowGuestSearch,
     ShowHostBeat,
     ShowNightSave,
+    ShowRouletteDraw,
     ShowSignUp,
     ShowSignupsTaken,
     ShowSongSource,
@@ -38,9 +43,12 @@ from backend.schemas import (
 )
 from backend.services import (
     show_blocklist,
+    show_history,
     show_night,
     show_requests,
+    show_roulette,
     show_search,
+    show_stats,
     show_video_memory,
     show_videos,
 )
@@ -88,6 +96,32 @@ def search_show_videos(req: ShowVideoSearch):
     recordings over twenty minutes are left out. `more` lists twice as many. 502 when
     YouTube could not be searched."""
     return _karaoke_videos(req.query, req.more)
+
+
+NOTHING_TO_DRAW_DETAIL = (
+    "The wheel has no song left: every one is in the queue already or on the do-not-play list."
+)
+NO_SONG_DRAWN_DETAIL = "The wheel found no song this time. Try again in a moment."
+
+
+@router.post("/api/show/roulette", summary="Draw a song for a singer who lets the wheel pick")
+def draw_roulette_song(req: ShowRouletteDraw):
+    """Karaoke roulette: draws a song for a singer of the room's night, for the host screen
+    to queue without telling anybody which (see `services/show_roulette`). The wheel holds
+    the studio's list of songs everybody knows, each sung to a karaoke video found on
+    YouTube, and the library's finished songs, with even odds between the two; never a song
+    or an artist on the room's do-not-play list, and never one of `exclude`, the keys of
+    what tonight's queue already holds. Answers the song's `key`, the `song` as the wheel
+    names it (`title`, `artist`), the queue `source` that sings it and the `reel`, a few
+    songs the wheel passes before it stops. It changes nothing on the server. 409 when no
+    song is left to draw; 502 when no karaoke video was found for the songs tried and the
+    library has none to draw instead."""
+    try:
+        return show_roulette.draw(req.room, frozenset(req.exclude))
+    except show_roulette.NothingToDraw as e:
+        raise HTTPException(status_code=409, detail=NOTHING_TO_DRAW_DETAIL) from e
+    except show_roulette.SearchAway as e:
+        raise HTTPException(status_code=502, detail=NO_SONG_DRAWN_DETAIL) from e
 
 
 @router.put("/api/show/videos/{video_id}/mark", summary="Like or dislike a karaoke video")
@@ -250,6 +284,157 @@ def remove_from_blocklist(entry_id: str, room: str = ROOM):
     return {"blocked": show_blocklist.listing(room)}
 
 
+# --- What the room's shows have sung -------------------------------------------------------
+
+NO_NIGHT_DETAIL = "That night is not in the history."
+NIGHT_ID = show_history.NIGHT_ID_PATTERN
+
+
+def _sung_before(song: dict, marks: dict[str, dict]) -> dict:
+    """One of a singer's songs as the host screen is told of it: a library song as the
+    library has it now (`gone` when it has left it), a video with YouTube's picture of it and
+    the host's `mark` on it."""
+    source = dict(song["source"])
+    told = {"source": source, "times": song["times"], "last_at": song["last_at"]}
+    if source["kind"] == "library":
+        proj = find_project(source["projectId"])
+        if not proj or proj.get("status") != "ready":
+            return {**told, "gone": True}
+        source["title"] = str(proj.get("title") or source["title"])[:300]
+        source["artist"] = str(proj.get("artist") or "")[:300]
+        if isinstance(proj.get("duration"), int | float):
+            source["duration"] = proj["duration"]
+        if isinstance(proj.get("thumbnail_url"), str):
+            source["thumbnail"] = proj["thumbnail_url"]
+        return told
+    source["thumbnail"] = f"{YOUTUBE_THUMBNAIL}vi/{source['videoId']}/mqdefault.jpg"
+    mark = (marks.get(source["videoId"]) or {}).get("mark")
+    return {**told, "mark": mark} if mark else told
+
+
+def _most_sung(room: str) -> list[dict]:
+    """The room's most sung as the host screen lists them: each named as the video or the
+    library song it was sung to most (a library song with its `artist`)."""
+    listed = []
+    for song in show_history.most_sung(room):
+        top = song["sources"][0]["source"]
+        listed.append(
+            {
+                "title": top["title"],
+                "artist": top["artist"] if top["kind"] == "library" else "",
+                "kind": top["kind"],
+                "times": song["times"],
+                "singers": song["singers"],
+                "last_at": song["last_at"],
+            }
+        )
+    return listed
+
+
+def _history(room: str) -> dict:
+    return {
+        "nights": show_history.nights(room),
+        "singers": show_history.singers(room),
+        "most_sung": _most_sung(room),
+    }
+
+
+@router.get("/api/show/history", summary="The nights a room's shows have sung")
+def read_show_history(room: str = ROOM):
+    """What the room's shows have sung, written down song by song as the host screen's saves
+    say each was sung. `nights`, the latest first: each an `id`, the night's `title`, when
+    its first and last songs ended (`started_at`, `ended_at`, seconds since 1970) and how
+    many `songs` and `singers` it had. `singers`, whoever sang last first: each a `name`, how
+    many `songs` they have sung here and when last (`last_at`). `most_sung`, the songs sung
+    twice or more, the most sung first, twenty at most: each a `title` (and a library song's
+    `artist`), its `kind`, how many `times` it was sung, by how many `singers`, and when last
+    (`last_at`); karaoke videos of one song count as that song, and it is named as the one
+    sung to most. Guests never read this (see `GET /api/show/sung-here`)."""
+    return _history(room)
+
+
+@router.get("/api/show/history/singer", summary="What a singer has sung here before")
+def read_singer_history(
+    name: str = Query(..., min_length=1, max_length=80, description="The singer's name"),
+    room: str = ROOM,
+):
+    """The songs somebody of this name has sung in the room, each once, the one sung last
+    first (capitals and spacing of the name do not count): `singer` is the name as last
+    written, "" for somebody who has not sung here, and `songs` are each a `source` (what a
+    queue entry sings, ready to be added again), how many `times` and when last (`last_at`).
+    A library song is told as the library has it now, and is `gone` when it has left it; a
+    video carries the host's `mark` (`like` or `dislike`) when it has one."""
+    found = show_history.singer_songs(name, room)
+    videos = [s["source"]["videoId"] for s in found["songs"] if s["source"]["kind"] == "youtube"]
+    marks = show_video_memory.known(videos)
+    return {
+        "singer": found["singer"],
+        "songs": [_sung_before(song, marks) for song in found["songs"]],
+    }
+
+
+@router.get("/api/show/history/nights/{night_id}", summary="The songs of one night")
+def read_show_history_night(night_id: str, room: str = ROOM):
+    """One night of the room's history (`night`): what `GET /api/show/history` says of it,
+    and its `songs` in the order they were sung, each a `singer`, the song's `title` and
+    `artist`, its `kind` (`library` or `youtube`) and when it ended (`at`). 404 for a night
+    the room does not have."""
+    found = show_history.night(night_id, room) if re.fullmatch(NIGHT_ID, night_id) else None
+    if not found:
+        raise HTTPException(status_code=404, detail=NO_NIGHT_DETAIL)
+    return {"night": found}
+
+
+@router.delete("/api/show/history/nights/{night_id}", summary="Take a night out of the history")
+def remove_show_history_night(night_id: str, room: str = ROOM):
+    """Removes a night and its songs from the room's history: a trial run, or one somebody
+    asks not to be kept. The studio's own: a show sign-in cannot. Answers what is left, as
+    `GET /api/show/history` does. 404 for a night the room does not have, 507 on a full
+    disk."""
+    try:
+        removed = bool(re.fullmatch(NIGHT_ID, night_id)) and show_history.remove_night(
+            night_id, room
+        )
+    except OSError as e:
+        logger.error(f"Could not save the shows' history: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not removed:
+        raise HTTPException(status_code=404, detail=NO_NIGHT_DETAIL)
+    return _history(room)
+
+
+# --- A venue's numbers: what its shows have sung --------------------------------------------
+
+
+@router.get("/api/show/stats", summary="What a room's shows have sung")
+def read_show_stats(
+    room: str = ROOM,
+    days: int = Query(
+        1,
+        ge=0,
+        le=show_stats.DAYS_MAX,
+        description="How many nights back, tonight included: 1 is tonight, 0 is everything",
+    ),
+    tz: int = Query(
+        0,
+        ge=-show_stats.TZ_MAX_MINUTES,
+        le=show_stats.TZ_MAX_MINUTES,
+        description="How many minutes the asker's clock is ahead of UTC",
+    ),
+):
+    """The room's numbers for the host screen's stats page, over the last `days` nights: how
+    many `songs` were sung by how many `singers` on how many `nights`, how many were signed
+    up for `from_phones`, how many were `library` songs and how many karaoke `videos`, the
+    songs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who
+    sang most (`top_singers`: `singer`, `songs`, `nights`) and each night by itself
+    (`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the
+    first song was counted here, null when none has been. A night is a day that starts at
+    six in the morning by the asker's clock (`tz`), so a show that runs past midnight is
+    one night. A song counts once its singer has finished it; one that was skipped does
+    not. Guests never read it."""
+    return show_stats.summary(room, days=days, tz_minutes=tz)
+
+
 # --- The night: the host screen's copy of the queue, and which screen is the host ----------
 
 HOST_ELSEWHERE_DETAIL = "The show is being run from another screen."
@@ -275,8 +460,8 @@ def _night_conflict(reason: str, host: str, room: str) -> JSONResponse:
 def read_show_night(
     host: str = Query("", max_length=64, description="The screen asking"), room: str = ROOM
 ):
-    """The queue, the night's name, whether singers take turns and the sign-up settings, with
-    the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
+    """The queue, the night's name, its holiday `theme` ("" for none), whether singers take
+    turns and the sign-up settings, with the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
     whether a host screen is there (`host_on`) and whether it is the one asking
     (`host_here`)."""
     return show_night.snapshot(host or None, room)
@@ -284,8 +469,8 @@ def read_show_night(
 
 @router.put("/api/show/night", summary="Save the night from the host screen")
 def save_show_night(req: ShowNightSave):
-    """Saves the queue, the night's name and its settings on top of revision `rev`, and
-    answers the night with its new revision. 409 with `reason: "host"` when another screen
+    """Saves the queue, the night's name, its `theme` and its settings on top of revision
+    `rev`, and answers the night with its new revision. 409 with `reason: "host"` when another screen
     runs the show and `reason: "revision"` when `rev` is not the latest, each with the night
     as it is; 507 on a full disk."""
     try:
@@ -295,6 +480,7 @@ def save_show_night(req: ShowNightSave):
             title=req.title,
             turns=req.turns,
             queue=[entry.stored() for entry in req.queue],
+            theme=req.theme,
             signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
             new_night=req.new_night,
             new_code=req.new_code,
@@ -362,6 +548,13 @@ GUESTS_FULL_DETAIL = "The venue's list of songs asked for is full for now. Tell 
 REQUESTS_WINDOW_SEC = 600.0
 REQUESTS_PER_PHONE = 4
 REQUESTS_PER_ADDRESS = 40
+SUNG_HERE_PER_PHONE = 20
+SUNG_HERE_PER_ADDRESS = 120
+# How many of the room's most sung a phone is offered
+MOST_SUNG_OFFERED = 10
+# A page asks for its setlist again each time the song on stage changes
+SETLIST_PER_PHONE = 20
+SETLIST_PER_ADDRESS = 120
 
 # A guest's routes: the code is checked, and says which show's room the request is for
 guest = Depends(show_join.guest_room)
@@ -399,6 +592,8 @@ def _guest_source(source: ShowSongSource) -> dict:
         artist=show_requests.clean(source.artist, 300),
         duration=source.duration,
         thumbnail=picture,
+        song=show_requests.clean(source.song or "", 300) or None,
+        by=show_requests.clean(source.by or "", 300) or None,
     ).stored()
 
 
@@ -406,10 +601,11 @@ def _guest_source(source: ShowSongSource) -> dict:
 def show_line(
     device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
 ):
-    """The night's name, whether sign-up is `open`, who is on (`now`), who is `waiting` in
+    """The night's name and holiday `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
-    sign-ups the host has not collected yet (`pending`), and how many songs a phone may have
-    waiting (`limit`). Needs the venue's code in `X-Join-Code`."""
+    sign-ups the host has not collected yet (`pending`), how many songs a phone may have
+    waiting (`limit`), and how many songs of the queue have been sung (`sung`). Needs the
+    venue's code in `X-Join-Code`."""
     return show_night.line(device, room)
 
 
@@ -438,6 +634,93 @@ def show_songs(room: str = guest):
         if not show_blocklist.blocked_by(blocked, song["title"], song["artist"])
     ]
     return {"songs": sorted(songs, key=lambda song: (song["title"].casefold(), song["id"]))}
+
+
+def _offered(song: dict, marks: dict[str, dict], blocked: list[dict]) -> dict | None:
+    """A song of the history as a guest is offered it (its `source`, ready to sign up for),
+    or None for one a guest is not offered: a library song that has left the library, a
+    video a host disliked since, and what the venue does not take."""
+    told = _sung_before(song, marks)
+    if told.get("gone") or told.get("mark") == "dislike":
+        return None
+    source = told["source"]
+    if show_blocklist.blocked_by(blocked, source["title"], source.get("artist", "")):
+        return None
+    return source
+
+
+@router.get("/api/show/sung-here", summary="What a guest's phone, and the room, sang before")
+def guest_sung_here(
+    request: Request,
+    device: str = Query("", max_length=64, description="The phone asking"),
+    room: str = guest,
+):
+    """Songs to sign up for without a search. `yours`: what was sung here from this phone's
+    sign-ups on other nights and this one, each song once, the one sung last first, with its
+    `source` (what a sign-up sends), how many `times` and when last (`last_at`). `most`: the
+    songs this room sings most, the most sung first, ten at most, each a `source` (the video
+    or library song it was sung to most) and how many `times`; never who sang them, and
+    without the songs in `yours`. Neither lists a library song that has left the library, a
+    video a host disliked, or what the venue does not take (its do-not-play list). Nothing of
+    what the host typed in is in `yours`: a phone is shown its own sign-ups only."""
+    if device:
+        show_join.throttle(f"sung-here|phone|{device}", SUNG_HERE_PER_PHONE)
+    show_join.throttle(f"sung-here|address|{get_client_ip(request)}", SUNG_HERE_PER_ADDRESS)
+    theirs = show_history.phone_songs(device, room)
+    most = show_history.most_sung(room)
+    videos = [
+        song["source"]["videoId"]
+        for song in (*theirs, *(source for group in most for source in group["sources"]))
+        if song["source"]["kind"] == "youtube"
+    ]
+    marks = show_video_memory.known(videos)
+    blocked = show_blocklist.listing(room)
+
+    def song_id(source: dict) -> tuple[str, str]:
+        return source["kind"], source.get("projectId") or source.get("videoId") or ""
+
+    own = {song_id(song["source"]) for song in theirs}
+    yours = []
+    for song in theirs:
+        source = _offered(song, marks, blocked)
+        if source:
+            yours.append({"source": source, "times": song["times"], "last_at": song["last_at"]})
+    favourites = []
+    for group in most:
+        if any(song_id(song["source"]) in own for song in group["sources"]):
+            continue
+        # The video it was sung to most, unless a guest is not offered that one
+        source = next(filter(None, (_offered(s, marks, blocked) for s in group["sources"])), None)
+        if source:
+            favourites.append({"source": source, "times": group["times"]})
+    return {"yours": yours, "most": favourites[:MOST_SUNG_OFFERED]}
+
+
+@router.get("/api/show/setlist", summary="What a guest sang tonight, for their setlist")
+def guest_setlist(
+    request: Request,
+    device: str = Query("", max_length=64, description="The phone asking"),
+    name: str = Query("", max_length=80, description="The name the host called them by"),
+    room: str = guest,
+):
+    """The songs one singer sang tonight, in the order they sang them: what a guest's phone
+    draws their setlist from, a picture to keep or share. `night` is null when nothing has
+    been sung tonight, else the night's `title` and when its first and last songs ended
+    (`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this
+    phone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do
+    not count: a singer who signed up on a paper slip has no phone to be found by), each a
+    `title`, an `artist` (a video's is its channel), its `kind` and when it ended (`at`).
+    `singer` is the name the last of them was sung under, and `by_name` how many of
+    tonight's songs were sung under `name` (0: nobody was called that tonight).
+
+    Tonight is the night the host screen is running, until it starts a new one or twelve
+    hours pass without a song. A name finds nothing of another night: what it finds was sung
+    to the room and stood in the line every phone is shown. A phone and an address may each
+    ask only so often."""
+    if device:
+        show_join.throttle(f"setlist|phone|{device}", SETLIST_PER_PHONE)
+    show_join.throttle(f"setlist|address|{get_client_ip(request)}", SETLIST_PER_ADDRESS)
+    return show_history.setlist(show_night.night_id(room), device=device, name=name, room=room)
 
 
 @router.post("/api/show/search", summary="Karaoke videos for a guest")

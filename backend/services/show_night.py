@@ -5,9 +5,10 @@ the songs. That screen stays the one that decides: the server does not order sin
 how a song is going. What the server adds is a copy of the night that outlasts the browser,
 and a way in for people who are not the host:
 
-- **The night** (``<data dir>/show_night.json``): the queue, the night's name and whether
-  singers take turns, as the host screen last saved them, with a revision that goes up on
-  every save. Another computer opens the host screen and finds the night there.
+- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its holiday
+  theme and whether singers take turns, as the host screen last saved them, with a revision
+  that goes up on every save. Another computer opens the host screen and finds the night
+  there.
 - **One host across devices.** The host screen says it is there every few seconds
   (``heartbeat``). While one does, a second screen is told the show is run elsewhere and can
   take it over; the first then learns it no longer is the host. A save is taken only from
@@ -31,6 +32,10 @@ and a way in for people who are not the host:
   it off again.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
+- **What was sung.** A save that says a song was sung has it written down for good
+  (``services/show_history``): the queue is emptied for the next night, the history is not.
+  A song that came from a phone's sign-up is written down with whose phone it was
+  (``taken``), so that phone finds it again another night.
 
 A server can run more than one show: each is a **room** with a night of its own (its queue,
 its host, its sign-up code). A venue's host screen is in the room ``main``; a second show,
@@ -56,14 +61,18 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
-from backend.services import show_video_memory
+from backend.services import show_history, show_stats, show_video_memory
 from backend.services.show_requests import clean
+from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
 
 STATE_FILE_NAME = "show_night.json"
 DEFAULT_TITLE = "Karaoke night"
 TITLE_MAX = 60
+# The holiday themes a night can wear (backend/assets/shared/show_themes.json, which the
+# host screen, the stage window and a guest's page draw from); "" is a night without one
+THEMES = frozenset(theme["id"] for theme in load("show_themes")["themes"])
 SINGER_MAX = 40
 # A host that has not been heard from for this long is gone (its screen says it is there
 # every few seconds)
@@ -86,6 +95,8 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 
 MAIN_ROOM = "main"
+# What a guest is told in place of a roulette's song until the wheel has been spun
+ROULETTE_NAME = "Karaoke roulette"
 ROOM_PATTERN = r"^[a-z0-9-]{1,32}$"
 MAX_ROOMS = 200
 
@@ -150,12 +161,18 @@ def _new_night_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def clean_theme(value: Any) -> str:
+    """A holiday theme's id, or "" for no theme and for anything that is not one."""
+    return value if isinstance(value, str) and value in THEMES else ""
+
+
 def _empty() -> dict[str, Any]:
     return {
         "version": 1,
         "night": _new_night_id(),
         "rev": 0,
         "title": DEFAULT_TITLE,
+        "theme": "",
         "turns": True,
         "queue": [],
         "saved_at": 0,
@@ -180,6 +197,7 @@ def _as_night(stored: Any) -> dict[str, Any]:
     if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0:
         night["rev"] = rev
     night["title"] = clean(stored.get("title"), TITLE_MAX) or DEFAULT_TITLE
+    night["theme"] = clean_theme(stored.get("theme"))
     if isinstance(stored.get("turns"), bool):
         night["turns"] = stored["turns"]
     if isinstance(stored.get("queue"), list):
@@ -341,6 +359,7 @@ def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, 
         "night": night["night"],
         "rev": night["rev"],
         "title": night["title"],
+        "theme": night["theme"],
         "turns": night["turns"],
         "queue": copy.deepcopy(night["queue"]),
         "saved_at": night["saved_at"],
@@ -386,6 +405,7 @@ def save(
     title: str,
     turns: bool,
     queue: list[dict[str, Any]],
+    theme: str | None = None,
     signup: dict[str, bool] | None = None,
     new_night: bool = False,
     new_code: bool = False,
@@ -396,6 +416,8 @@ def save(
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
     latest (the caller reads the night again), TooManyRooms when this would be one room too
     many, and OSError when the disk refuses the write.
+    ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
+    from before the themes sends, keeps the one it has.
     ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
     replaces the code in the QR, so slips and screens showing the old one stop working."""
     with _write_lock, _lock:
@@ -406,9 +428,22 @@ def save(
             raise StaleRevision()
         night = copy.deepcopy(current)
         night["title"] = clean(title, TITLE_MAX) or DEFAULT_TITLE
+        if theme is not None:
+            night["theme"] = clean_theme(theme)
         night["turns"] = bool(turns)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
         sung = _newly_sung(current["queue"], night["queue"])
+        # A room nobody has saved is being given a browser's own queue, old songs and all:
+        # only a night the server has followed says what was sung while it was away
+        found = _found_sung(current["queue"], night["queue"]) if current["rev"] > 0 else []
+        undone = _sung_undone(current["queue"], night["queue"])
+        # Whose phone each of those was signed up from: read here, since a save that starts
+        # a new night forgets it
+        phones = {
+            entry["id"]: current["taken"][entry["id"]]
+            for entry in (*sung, *found)
+            if entry["id"] in current["taken"]
+        }
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
@@ -425,26 +460,58 @@ def save(
         _commit(room, night)
         _touch(room, host_id)
         saved = _public(room, night, host_id)
-    # Outside the locks: it is a file of its own, and the night is saved whatever it does
-    for source in sung:
-        show_video_memory.played(
-            source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
-        )
+    # Outside the locks: they are files of their own, and the night is saved whatever they do
+    for entry_id in undone:
+        show_stats.unsung(room, entry_id)
+    for entry in sung:
+        show_stats.sung(room, entry, saved["title"], entry["id"] in phones)
+        source = entry["source"]
+        if source.get("kind") == "youtube":
+            show_video_memory.played(
+                source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
+            )
+    # Under the night the songs were sung in: a save that starts a new one ends that one
+    show_history.record(
+        room,
+        current["night"],
+        night["title"],
+        sung=sung,
+        found=found,
+        undone=undone,
+        phones=phones,
+    )
     return saved
 
 
 def _newly_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The YouTube videos of the songs this save says were sung and the last one did not:
-    entries that were waiting or on stage and are done. An entry first seen already done is
-    not one (another screen's old queue, saved into a room, would count a night twice), nor
-    is one that was skipped."""
+    """The entries this save says were sung and the last one did not: they were waiting or on
+    stage and are done. An entry first seen already done is not one (another screen's old
+    queue, saved into a room, would count a night twice), nor is one that was skipped."""
     was = {entry["id"]: entry["status"] for entry in before}
     return [
-        entry["source"]
+        entry
         for entry in after
-        if entry["status"] == "done"
-        and was.get(entry["id"]) in ("waiting", "playing")
-        and entry["source"].get("kind") == "youtube"
+        if entry["status"] == "done" and was.get(entry["id"]) in ("waiting", "playing")
+    ]
+
+
+def _found_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries this save shows for the first time, already done: added and sung while the
+    server could not be reached. The history takes each once (``show_history.record``); the
+    videos' memory does not count them."""
+    was = {entry["id"] for entry in before}
+    return [entry for entry in after if entry["status"] == "done" and entry["id"] not in was]
+
+
+def _sung_undone(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[str]:
+    """The ids of the entries that were done and wait or play again: a song ended by mistake
+    and put back, or a singer going again (the history and the stats each tell them apart by
+    how long ago the song ended)."""
+    was = {entry["id"]: entry["status"] for entry in before}
+    return [
+        entry["id"]
+        for entry in after
+        if entry["status"] in ("waiting", "playing") and was.get(entry["id"]) == "done"
     ]
 
 
@@ -573,12 +640,29 @@ def take_back(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
         _commit(room, night)
 
 
+def song_told(entry: dict[str, Any]) -> str:
+    """The song of a queue entry as a guest is told it. A song the roulette drew
+    (``services/show_roulette``) is not told before the host has spun the wheel for the
+    room: until then it is "Karaoke roulette". Once spun it is the song's own name, not the
+    title of the video it is sung to."""
+    roulette = entry.get("roulette")
+    if isinstance(roulette, dict):
+        if roulette.get("shown") is not True:
+            return ROULETTE_NAME
+        song = roulette.get("song")
+        if isinstance(song, dict) and isinstance(song.get("title"), str) and song["title"]:
+            return song["title"]
+    return entry["source"]["title"]
+
+
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
-    """The night as a guest sees it: its name, who is on, who is waiting in order (names and
+    """The night as a guest sees it: its name and holiday theme, who is on, who is waiting in order (names and
     songs, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
-    the host screen has taken it off the queue."""
+    the host screen has taken it off the queue. ``sung`` is how many songs of the queue
+    have been sung: when it moves a song has ended, and a phone reads its setlist again.
+    A roulette's song is told as ``song_told`` tells it."""
     with _lock:
         night = _night(room)
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
@@ -586,19 +670,18 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
         on_stage = next((e for e in night["queue"] if e["status"] == "playing"), None)
         return {
             "title": night["title"],
+            "theme": night["theme"],
             "open": night["signup"]["open"],
             # Whether a sign-up waits for the host to add it (a ticket is handed over)
             "held": not night["signup"]["auto"],
             "host_on": _host(room) is not None,
             "now": (
-                {"singer": on_stage["singer"], "title": on_stage["source"]["title"]}
-                if on_stage
-                else None
+                {"singer": on_stage["singer"], "title": song_told(on_stage)} if on_stage else None
             ),
             "waiting": [
                 {
                     "singer": e["singer"],
-                    "title": e["source"]["title"],
+                    "title": song_told(e),
                     "yours": e["id"] in theirs,
                     # Only the phone's own: an id is what a song is taken back by
                     **({"id": e["id"], "leaving": e["id"] in cancels} if e["id"] in theirs else {}),
@@ -612,7 +695,15 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                 if device and s["device"] == device
             ],
             "limit": WAITING_PER_DEVICE,
+            "sung": sum(1 for e in night["queue"] if e["status"] == "done"),
         }
+
+
+def night_id(room: str = MAIN_ROOM) -> str:
+    """Which night the room's host screen is running: what "Start a new night" replaces, and
+    what the history keeps a night's songs under."""
+    with _lock:
+        return str(_night(room)["night"])
 
 
 # --- For the copies of videos ---------------------------------------------------------------

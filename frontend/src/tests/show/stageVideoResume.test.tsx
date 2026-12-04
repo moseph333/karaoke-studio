@@ -21,6 +21,7 @@ import {
 import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
 import { YT_STATE } from '../../utils/youtube';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const VIDEO = 'a3vO3thiYV4';
 
@@ -37,6 +38,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  startSongsAtOnce();
   installFakeYouTube();
   localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(queue));
   vi.stubGlobal(
@@ -213,7 +215,7 @@ describe('a stage window opened again during a YouTube video', () => {
     const { host, stageWindow, player } = await startVideo();
     act(() => player.setState(YT_STATE.playing, 83));
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
     fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
     await act(async () => {});
 

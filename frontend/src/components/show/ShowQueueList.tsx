@@ -10,7 +10,8 @@
  * A row starts its singer only while nobody is on: with a song on stage the host ends or
  * skips it first, from "Now singing", so one press on a row cannot cut a singer off. A
  * waiting singer whose song the venue does not take (`utils/showBlocklist`) is marked
- * "Do not play": the host added it, or it joined before the list named it.
+ * "Do not play": the host added it, or it joined before the list named it. A song the
+ * roulette drew reads "Karaoke roulette" until the wheel has been spun for it.
  *
  * "Clear the list" and "Start a new night" (everybody, waiting and sung) ask first, in
  * place: neither has an undo.
@@ -29,6 +30,7 @@ import { cn } from '../../utils/cn';
 import { ordinal } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import type { ShowEntry } from '../../utils/showQueue';
+import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, IconButton, InlineConfirm, Switch } from '../ui';
 
 export interface ShowQueueListProps {
@@ -66,11 +68,16 @@ const SongLine: React.FC<{
 }> = ({ entry, note, warning }) => (
   <div className="min-w-0 flex-1">
     <p className="truncate text-base font-semibold text-theme-text">{entry.singer}</p>
-    <p className="truncate text-sm text-theme-text-muted">
-      {entry.source.title}
-      {entry.source.kind === 'library' && entry.source.artist ? ` · ${entry.source.artist}` : ''}
-      {entry.source.kind === 'youtube' ? ' · Video' : ''}
-    </p>
+    {isRouletteHidden(entry) ? (
+      // The wheel's secret until it is spun, on this screen too
+      <p className="truncate text-sm text-theme-text-muted">{ROULETTE_NAME}</p>
+    ) : (
+      <p className="truncate text-sm text-theme-text-muted">
+        {entry.source.title}
+        {entry.source.kind === 'library' && entry.source.artist ? ` · ${entry.source.artist}` : ''}
+        {entry.source.kind === 'youtube' ? ' · Video' : ''}
+      </p>
+    )}
     {note && <p className="text-sm text-theme-warning">{note}</p>}
     {warning && (
       <p
@@ -84,6 +91,7 @@ const SongLine: React.FC<{
 );
 
 function refusedNote(blocked: readonly BlockEntry[], entry: ShowEntry): string | null {
+  // Said of a song the wheel has not told, too: the venue's list comes before the surprise
   const refused = blockedBy(blocked, entry.source.title, entry.source.artist);
   return refused ? doNotPlayNote(refused) : null;
 }
@@ -266,7 +274,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   variant="ghost"
                   className="min-h-[44px] shrink-0"
                   leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                  aria-label={`Put ${entry.singer} back in the queue`}
+                  aria-label={`Again: put ${entry.singer} back in the queue`}
                   onClick={() => onAgain(entry.id)}
                 >
                   Again

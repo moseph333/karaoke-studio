@@ -4,10 +4,15 @@
  * when handed their ticket, the TV carries the code, and a second computer can take the
  * show over or run a separate one. A guest takes their song back from the phone, and asks
  * for one no search finds. What the venue does not take (its do-not-play list) is kept from
- * the phone and marked for the host. Each window is a browser of its own, as each device is.
+ * the phone and marked for the host. A phone that sang here finds its song again another
+ * night, and no other phone does. A singer's phone draws a setlist of what they sang
+ * tonight and saves it as a picture; a paper slip's songs are found by name, and the host
+ * makes anybody's. Each window is a browser of its own, as each device is.
  */
 
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
+import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES } from './support/servers';
 import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
@@ -259,6 +264,176 @@ test('an artist the venue does not take is kept from the phone and marked for th
   await guest.getByRole('tab', { name: 'Songs made here' }).click();
   await expect(offered).toBeVisible();
 
+  await pocket.close();
+  await bar.close();
+});
+
+test('a phone finds the song it sang here on another night, and no other phone does', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+  // A phone that has not sung here is offered nothing but the search
+  await expect(
+    guest.getByText('Search for the song and pick a karaoke video of it.')
+  ).toBeVisible();
+  await expect(guest.getByTestId('join-sung-yours')).toHaveCount(0);
+
+  // Dana signs up from the phone, the host adds her, and she sings
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await expect(host.getByTestId('show-signups')).toContainText('Dana');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await host.getByRole('button', { name: 'Start the song' }).click();
+  const nowSinging = host.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging).toContainText('Dana');
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+  // The song is written down, and the night after is another night
+  await expect(host.getByRole('region', { name: /^Past nights/ })).toBeVisible();
+  await host.getByRole('button', { name: 'Start a new night' }).click();
+  await host.getByRole('alertdialog').getByRole('button', { name: 'Clear the queue' }).click();
+  await expect(host.getByText('Sung tonight')).toBeHidden();
+
+  // The phone opens the venue's page again: her song is there, one press away
+  await guest.reload();
+  const yours = guest.getByTestId('join-sung-yours');
+  await expect(yours).toContainText('You sang these here');
+  await expect(yours).toContainText('Harbor Lights');
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  expect(await violations(guest)).toEqual([]);
+  await yours.getByRole('button', { name: 'Pick your song Harbor Lights' }).click();
+  await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
+  await expect(guest.getByTestId('join-pending')).toContainText('Now tell the host');
+  await expect(host.getByTestId('show-signups')).toContainText('Harbor Lights');
+
+  // Somebody else's phone, with the same code and even the same name, is shown none of it
+  const other = await device(browser, { viewport: { width: 390, height: 780 } });
+  const stranger = await other.newPage();
+  await stranger.goto(address);
+  await stranger.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await expect(
+    stranger.getByText('Search for the song and pick a karaoke video of it.')
+  ).toBeVisible();
+  await expect(stranger.getByTestId('join-sung-yours')).toHaveCount(0);
+
+  await other.close();
+  await pocket.close();
+  await bar.close();
+});
+
+/** What a setlist's canvas holds: its size, and whether the one yellow and the off-white
+ *  were painted on its black (a canvas nothing was drawn on is all one colour). */
+async function drawn(picture: Locator) {
+  return picture.locator('canvas').evaluate((element) => {
+    const canvas = element as HTMLCanvasElement;
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let yellow = 0;
+    let light = 0;
+    let dark = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      const [red, green, blue] = [data[at], data[at + 1], data[at + 2]];
+      if (red > 230 && green > 180 && blue < 80) yellow += 1;
+      else if (red > 220 && green > 220 && blue > 200) light += 1;
+      else if (red < 16 && green < 16 && blue < 16) dark += 1;
+    }
+    return { width: canvas.width, height: canvas.height, yellow, light, dark };
+  });
+}
+
+test('a singer takes home a setlist of what they sang tonight @everywhere', async ({
+  browser,
+  browserName,
+}) => {
+  // axe is Chromium's to run, as everywhere else in these tests
+  const scanned = browserName === 'chromium';
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+  // Nothing has been sung: there is no setlist to offer anybody
+  await expect(guest.getByTestId('join-setlist')).toHaveCount(0);
+
+  // Dana signs up from the phone and sings; Robin hands in a paper slip and sings
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await host.getByRole('button', { name: 'Start the song' }).click();
+  const nowSinging = host.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging).toContainText('Dana');
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+  await host.getByRole('textbox', { name: 'Singer' }).fill('Robin');
+  await host.getByRole('tab', { name: 'Library' }).click();
+  await host.getByRole('button', { name: 'Add the song Ember Hour' }).click();
+  await host.getByRole('button', { name: 'Start the song' }).click();
+  await expect(nowSinging).toContainText('Robin');
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+
+  // The phone finds its own song by itself, and draws it
+  const setlist = guest.getByTestId('join-setlist');
+  await expect(setlist).toContainText('The song you sang tonight', { timeout: 20_000 });
+  const picture = setlist.getByTestId('setlist-picture');
+  await expect(picture.getByRole('img')).toHaveAccessibleName(
+    /^Setlist of Dana, .*: Harbor Lights by Coastline Echo$/
+  );
+  const save = setlist.getByRole('button', { name: 'Download my setlist' });
+  await expect(save).toBeEnabled();
+  const sheet = await drawn(picture);
+  expect([sheet.width, sheet.height]).toEqual([1080, 1080]);
+  // The singer's name in yellow, the song in off-white, on black
+  expect(sheet.yellow).toBeGreaterThan(5_000);
+  expect(sheet.light).toBeGreaterThan(5_000);
+  expect(sheet.dark).toBeGreaterThan(sheet.width * sheet.height * 0.7);
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  if (scanned) expect(await violations(guest)).toEqual([]);
+
+  // It is saved as a picture named for the singer and the day
+  const saving = guest.waitForEvent('download');
+  await save.click();
+  const saved = await saving;
+  expect(saved.suggestedFilename()).toMatch(/^setlist-dana-\d{4}-\d{2}-\d{2}\.png$/);
+  const file = readFileSync(await saved.path());
+  expect(file.subarray(1, 4).toString('latin1')).toBe('PNG');
+  expect(file.length).toBeGreaterThan(5_000);
+
+  // Robin signed up on paper: another phone finds those songs by the name the host called
+  const other = await device(browser, { viewport: { width: 390, height: 780 } });
+  const robin = await other.newPage();
+  await robin.goto(address);
+  const theirs = robin.getByTestId('join-setlist');
+  await expect(theirs).toContainText('After you sing');
+  await expect(theirs.getByTestId('setlist-picture')).toHaveCount(0);
+  await theirs.getByRole('button', { name: 'Signed up on paper?' }).click();
+  await theirs.getByRole('textbox', { name: 'The name the host called you' }).fill('robin');
+  await theirs.getByRole('button', { name: 'Find my songs' }).click();
+  await expect(theirs.getByRole('img')).toHaveAccessibleName(
+    /^Setlist of Robin, .*: Ember Hour by /
+  );
+  await expect(theirs.getByRole('button', { name: 'Download my setlist' })).toBeEnabled();
+  if (scanned) expect(await violations(robin)).toEqual([]);
+
+  // The host makes anybody's from the night's songs
+  const past = host.getByRole('region', { name: /^Past nights/ });
+  await past.getByRole('button', { expanded: false }).first().click();
+  await past.getByRole('combobox', { name: 'A singer’s setlist' }).selectOption('Robin · 1 song');
+  await expect(past.getByRole('img')).toHaveAccessibleName(/^Setlist of Robin, /);
+  await expect(past.getByRole('button', { name: 'Download the setlist' })).toBeEnabled();
+  expect((await drawn(past.getByTestId('setlist-picture'))).yellow).toBeGreaterThan(5_000);
+
+  // Sign-up closes before the night is over: the phone keeps the picture it was given
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await guest.reload();
+  await expect(guest.getByTestId('join-ended')).toBeVisible({ timeout: 15_000 });
+  await expect(setlist.getByRole('img')).toHaveAccessibleName(/^Setlist of Dana, /);
+  await expect(save).toBeEnabled();
+
+  await other.close();
   await pocket.close();
   await bar.close();
 });

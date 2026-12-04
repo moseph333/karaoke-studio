@@ -11,6 +11,10 @@
  * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
  * search finds can be asked for, for another night (`JoinAskForSong`). What the venue does
  * not take (its do-not-play list) is not offered: a search that ran into it says so.
+ * Before anything is searched for, the page offers the songs this phone sang here before
+ * and the ones the room sings most (`JoinSungHere`), each picked with one press.
+ * Once they have sung, the page draws their setlist, tonight's songs as a picture to keep
+ * or share (`JoinSetlist`); it stays on the page after the host has closed sign-up.
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -23,14 +27,18 @@ import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
+import { JoinSetlist } from './JoinSetlist';
+import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs } from './JoinYourSongs';
 import {
   JoinError,
+  NOTHING_SUNG_HERE,
   askForSong,
   joinDevice,
   loadJoinName,
   readLine,
   readSongs,
+  readSungHere,
   saveJoinName,
   searchVideos,
   signUp,
@@ -38,9 +46,14 @@ import {
   type GuestSong,
   type GuestVideo,
   type ShowLine,
+  type SungHere,
 } from '../../utils/showJoin';
 import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
 import type { ShowSource } from '../../utils/showQueue';
+import { showTheme } from '../../utils/showThemes';
+import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
+import { ThemeBulbs } from '../show-theme/ThemeBulbs';
+import { videoSource } from '../../utils/showVideos';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
@@ -79,6 +92,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [canMore, setCanMore] = useState(false);
   const [gettingMore, setGettingMore] = useState(false);
   const [songs, setSongs] = useState<GuestSong[] | null>(null);
+  // What this phone sang here before, and what the room sings most
+  const [sungHere, setSungHere] = useState<SungHere>(NOTHING_SUNG_HERE);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<ShowSource | null>(null);
@@ -117,6 +132,19 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     };
   }, [refresh]);
 
+  // Read once: what was sung before tonight does not change while the page is open, and
+  // the page does without it where the venue's server cannot say
+  useEffect(() => {
+    let wanted = true;
+    readSungHere(code, device).then(
+      (sung) => wanted && setSungHere(sung),
+      () => undefined
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [code, device]);
+
   const leaving = line ? line.waiting.some((entry) => entry.yours && entry.leaving) : false;
   useEffect(() => {
     if (!leaving) return;
@@ -127,6 +155,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   }, [leaving, refresh]);
 
   const title = line?.title ?? 'Karaoke night';
+  // The page wears the night's holiday theme, as the host screen and the stage's cards do
+  const worn = showTheme(line?.theme);
+  useShowThemeOnPage(line?.theme);
   useEffect(() => {
     document.title = `Sign up · ${title}`;
   }, [title]);
@@ -250,6 +281,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
       <header className="border-b-2 border-theme-border pb-4">
+        {worn && <ThemeBulbs theme={worn} className="pb-4" />}
         <p className="text-sm font-semibold text-theme-text-muted">Sign up to sing</p>
         <h1 className="ks-display text-balance text-[44px] font-black leading-[0.9] text-theme-text">
           {title}
@@ -383,9 +415,12 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                     <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
                       {tab === 'videos' ? (
                         videos === null ? (
-                          <p className="text-sm text-theme-text-muted">
-                            Search for the song and pick a karaoke video of it.
-                          </p>
+                          <>
+                            <p className="text-sm text-theme-text-muted">
+                              Search for the song and pick a karaoke video of it.
+                            </p>
+                            <JoinSungHere sung={sungHere} onPick={pick} />
+                          </>
                         ) : videos.length === 0 && notTaken.length > 0 ? (
                           notTakenLine
                         ) : videos.length === 0 ? (
@@ -408,16 +443,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                               videos={videos}
                               pickLabel="Pick"
                               pickName={(video) => `Pick the video ${video.title}`}
-                              onPick={(video) =>
-                                pick({
-                                  kind: 'youtube',
-                                  videoId: video.id,
-                                  title: video.title,
-                                  artist: video.artist,
-                                  duration: video.duration ?? null,
-                                  thumbnail: video.thumbnail ?? null,
-                                })
-                              }
+                              onPick={(video) => pick(videoSource(video))}
                               screen="phone"
                               onMore={canMore ? () => void moreVideos() : undefined}
                               loadingMore={gettingMore}
@@ -540,6 +566,13 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )}
         </>
       )}
+
+      <JoinSetlist
+        code={code}
+        device={device}
+        ended={ended}
+        stage={line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null}
+      />
     </main>
   );
 };

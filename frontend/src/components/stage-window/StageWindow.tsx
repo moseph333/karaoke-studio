@@ -8,9 +8,10 @@
  * play, pause and seek; F fills the screen, which a browser only allows from a key or click
  * made in this window, so a prompt asks for one.
  *
- * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, or a
- * karaoke video, which plays here (`StageVideo`) and reports back to the host. With a scene
- * of `lyrics`, or none, the window shows the lyrics stage it is sent.
+ * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, the count
+ * that walks a singer on, the night's credits (`StageCredits`), the roulette's wheel
+ * (`StageRoulette`), or a karaoke video, which plays here (`StageVideo`) and reports back to
+ * the host. With a scene of `lyrics`, or none, the window shows the lyrics stage it is sent.
  *
  * Several windows may send a stage: two studio tabs, or a studio tab beside a show. Each
  * sender's stage is kept apart. While a show's scene is on, the stage drawn is the one the
@@ -46,7 +47,9 @@ import {
   type StageState,
   type StageTransport,
 } from '../../utils/stageLink';
-import { ShowIdleCard, StudioIdleCard, UpNextCard } from './StageCards';
+import { ShowIdleCard, StudioIdleCard, UpNextCard, WalkOnCard } from './StageCards';
+import { CreditsCard } from './StageCredits';
+import { StageRoulette } from './StageRoulette';
 import { FileVideo, YouTubeVideo, type StageVideoHandle } from './StageVideo';
 
 const SEEK_STEP_SEC = 5;
@@ -71,8 +74,8 @@ interface HostedScene {
 export const StageWindow: React.FC = () => {
   const [stage, setStage] = useState<FollowedStage | null>(null);
   const [hosted, setHosted] = useState<HostedScene | null>(null);
-  /** The night's name, kept up after the show's host screen went. */
-  const [held, setHeld] = useState<string | null>(null);
+  /** The night's name and holiday theme, kept up after the show's host screen went. */
+  const [held, setHeld] = useState<{ title: string; theme?: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(
@@ -124,10 +127,10 @@ export const StageWindow: React.FC = () => {
       follow((leader && transportsRef.current.get(leader)) || PAUSED_AT_START);
     };
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
-    const hold = (title: string | null) => {
+    const hold = (title: string | null, theme?: string) => {
       if (holdTimer) clearTimeout(holdTimer);
       holdTimer = title ? setTimeout(() => setHeld(null), STAGE_HOLD_MS) : null;
-      setHeld(title);
+      setHeld(title ? { title, theme } : null);
     };
     const link = openStageLink((message) => {
       if (message.type === 'state') {
@@ -153,7 +156,7 @@ export const StageWindow: React.FC = () => {
         } else if (message.from === hostRef.current) {
           hostRef.current = null;
           setHosted(null);
-          hold(message.title || null);
+          hold(message.title || null, message.theme);
           lead();
         }
       } else if (message.type === 'player') {
@@ -282,12 +285,42 @@ export const StageWindow: React.FC = () => {
     );
   } else if (scene?.kind === 'upnext') {
     content = (
-      <UpNextCard title={scene.title} now={scene.now} next={scene.next} join={scene.join} />
+      <UpNextCard
+        title={scene.title}
+        now={scene.now}
+        next={scene.next}
+        join={scene.join}
+        shout={scene.shout}
+        theme={scene.theme}
+      />
     );
   } else if (scene?.kind === 'idle') {
-    content = <ShowIdleCard title={scene.title} next={scene.next} join={scene.join} />;
+    content = (
+      <ShowIdleCard
+        title={scene.title}
+        next={scene.next}
+        join={scene.join}
+        shout={scene.shout}
+        theme={scene.theme}
+      />
+    );
+  } else if (scene?.kind === 'walkon') {
+    content = <WalkOnCard title={scene.title} now={scene.now} until={scene.until} />;
+  } else if (scene?.kind === 'credits') {
+    // Rolled again, they start again from the top
+    content = <CreditsCard key={scene.play} credits={scene.credits} />;
+  } else if (scene?.kind === 'roulette') {
+    content = (
+      <StageRoulette
+        title={scene.title}
+        singer={scene.singer}
+        reel={scene.reel}
+        spin={scene.spin}
+        landed={scene.landed}
+      />
+    );
   } else if (held && !scene) {
-    content = <ShowIdleCard title={held} next={[]} />;
+    content = <ShowIdleCard title={held.title} next={[]} theme={held.theme} />;
   } else if (state) {
     content = (
       <LyricDisplay

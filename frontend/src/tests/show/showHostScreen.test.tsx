@@ -16,6 +16,7 @@ import type { ProjectState, SearchResult } from '../../types';
 import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
 import { YT_STATE } from '../../utils/youtube';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
+import { startSongsAtOnce } from '../helpers/showCountIn';
 
 const ZOOM = 'a3vO3thiYV4';
 const SINGKING = 'WHayJZ3eMcE';
@@ -87,6 +88,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
+  startSongsAtOnce();
   installFakeYouTube();
   server = {
     videos: { [ZOOM]: videoInfo(), [SINGKING]: videoInfo({ embeddable: false }) },
@@ -390,7 +392,7 @@ describe('singers taking turns', () => {
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
     expect(order(host)).toEqual(['Bo', 'Cy', 'Bo']);
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
 
     expect(order(host)).toEqual(['Bo', 'Cy', 'Alex', 'Bo']);
   });
@@ -515,7 +517,7 @@ describe('a show beside its stage window', () => {
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
     expect(host.getByRole('heading', { name: 'Nobody is on' })).toBeInTheDocument();
 
-    fireEvent.click(host.getByRole('button', { name: 'Put Alex back in the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Alex back in the queue' }));
     expect(queuedSingers(host)[0]).toContain('Alex');
     expect(host.queryByTestId('show-sung')).toBeNull();
   });

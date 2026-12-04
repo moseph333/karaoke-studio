@@ -16,6 +16,7 @@
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
 import { roomKey, showRoom } from './showRoom';
+import { cleanShowTheme } from './showThemes';
 import {
   cleanShowTitle,
   restoreInterrupted,
@@ -57,6 +58,8 @@ export interface ShowSignup {
 export interface ShowNight {
   rev: number;
   title: string;
+  /** The night's holiday theme (`utils/showThemes`); '' for none. */
+  theme: string;
   turns: boolean;
   queue: ShowQueue;
   /** When it was last saved, in seconds; 0 for a night nobody has saved. */
@@ -158,6 +161,7 @@ export function asShowNight(raw: unknown): ShowNight | null {
   return {
     rev: value.rev,
     title: cleanShowTitle(typeof value.title === 'string' ? value.title : ''),
+    theme: cleanShowTheme(value.theme),
     turns: value.turns !== false,
     // A song that was on stage when its host went is waiting again, at the head of the line
     queue: restoreInterrupted(validShowQueue(value.queue)),
@@ -185,6 +189,7 @@ export interface NightToSave {
   host: string;
   rev: number;
   title: string;
+  theme: string;
   turns: boolean;
   queue: ShowQueue;
   signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>;
