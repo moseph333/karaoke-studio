@@ -10,8 +10,10 @@
  *
  * A show's host screen (`/?show=1`) also sends a `scene`: a card between singers, the count
  * that walks a singer on, the night's credits (`StageCredits`), the roulette's wheel
- * (`StageRoulette`), or a karaoke video, which plays here (`StageVideo`) and reports back to
- * the host. With a scene of `lyrics`, or none, the window shows the lyrics stage it is sent.
+ * (`StageRoulette`), the applause meter after a song (`StageApplause`), or a karaoke video,
+ * which plays here (`StageVideo`) and reports back to the host. With a scene of `lyrics`, or
+ * none, the window shows the lyrics stage it is sent. Cheers from the room's phones float up
+ * the edges over whichever of those is on (`StageCheers`).
  *
  * Several windows may send a stage: two studio tabs, or a studio tab beside a show. Each
  * sender's stage is kept apart. While a show's scene is on, the stage drawn is the one the
@@ -48,6 +50,8 @@ import {
   type StageTransport,
 } from '../../utils/stageLink';
 import { ShowIdleCard, StudioIdleCard, UpNextCard, WalkOnCard } from './StageCards';
+import { ApplauseCard, type StageApplauseHandle } from './StageApplause';
+import { StageCheers, type StageCheersHandle } from './StageCheers';
 import { CreditsCard } from './StageCredits';
 import { StageRoulette } from './StageRoulette';
 import { FileVideo, YouTubeVideo, type StageVideoHandle } from './StageVideo';
@@ -93,6 +97,8 @@ export const StageWindow: React.FC = () => {
   const hostRef = useRef<string | null>(null);
   const linkRef = useRef<StageLink | null>(null);
   const videoRef = useRef<StageVideoHandle>(null);
+  const cheersRef = useRef<StageCheersHandle>(null);
+  const applauseRef = useRef<StageApplauseHandle>(null);
 
   // A TV must not dim between songs either
   useScreenWakeLock(true);
@@ -161,6 +167,10 @@ export const StageWindow: React.FC = () => {
         }
       } else if (message.type === 'player') {
         if (message.from === hostRef.current) videoRef.current?.command(message.command);
+      } else if (message.type === 'cheers') {
+        if (message.from === hostRef.current) cheersRef.current?.add(message.cheers);
+      } else if (message.type === 'level') {
+        if (message.from === hostRef.current) applauseRef.current?.level(message.level);
       } else if (message.type === 'who') {
         link?.post({ type: 'hello' });
       } else if (message.type === 'ping') {
@@ -306,6 +316,19 @@ export const StageWindow: React.FC = () => {
     );
   } else if (scene?.kind === 'walkon') {
     content = <WalkOnCard title={scene.title} now={scene.now} until={scene.until} />;
+  } else if (scene?.kind === 'applause') {
+    // One meter for one round of applause: the next singer's starts from nothing
+    content = (
+      <ApplauseCard
+        key={scene.until}
+        ref={applauseRef}
+        title={scene.title}
+        now={scene.now}
+        until={scene.until}
+        best={scene.best}
+        result={scene.result}
+      />
+    );
   } else if (scene?.kind === 'credits') {
     // Rolled again, they start again from the top
     content = <CreditsCard key={scene.play} credits={scene.credits} />;
@@ -369,6 +392,7 @@ export const StageWindow: React.FC = () => {
         className="fixed inset-0 overflow-hidden bg-theme-bg text-theme-text"
       >
         {content}
+        <StageCheers ref={cheersRef} />
 
         {!isFullscreen && promptVisible && (
           <div className="pointer-events-none absolute inset-x-0 bottom-6 z-[60] flex justify-center px-4">

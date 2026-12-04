@@ -11,7 +11,8 @@ sign up or ask for. What the room's shows have sung, night by night, is read bac
 phone signed up for and the room's most sung, with no names, and the songs they sang
 tonight, which their phone draws as a setlist to keep. A host runs the show from a phone
 through ``services/show_remote``: the phone reads the night and leaves commands, which the
-host screen collects with its heartbeat."""
+host screen collects with its heartbeat. While somebody sings, guests cheer from their
+phones (``services/show_cheers``): the host screen collects the cheers for the stage window."""
 
 import logging
 import re
@@ -31,6 +32,8 @@ from backend.project_store import (
 )
 from backend.schemas import (
     ShowBlockCreate,
+    ShowCheers,
+    ShowCheersCollect,
     ShowGuestRequest,
     ShowGuestSearch,
     ShowHostBeat,
@@ -46,6 +49,7 @@ from backend.schemas import (
 )
 from backend.services import (
     show_blocklist,
+    show_cheers,
     show_history,
     show_night,
     show_remote,
@@ -591,6 +595,22 @@ def send_show_remote_command(req: ShowRemoteCommand):
     return {"id": req.id, "waiting": waiting}
 
 
+# --- Cheers from the room: the host screen's side -------------------------------------------
+
+
+@router.post("/api/show/cheers/collect", summary="The cheers guests sent since the last ask")
+def collect_show_cheers(req: ShowCheersCollect):
+    """Asked by the room's host screen every second or two while a song is on stage. Answers
+    the `cheers` guests tapped on their phones since it last asked, by kind (`heart`,
+    `star`, `fire`, `note`; a kind nobody tapped is left out), and takes them off the
+    server: the host screen passes them to the stage window. Asking is also what tells
+    guests' phones that cheers are shown (`cheers` in `GET /api/show/line`). A screen that
+    is not the room's host is answered none, and its asking counts for nothing."""
+    if show_night.host_id(req.room) != req.host:
+        return {"cheers": {}}
+    return {"cheers": show_cheers.collect(req.room)}
+
+
 # --- Guests: signing up from a phone with the venue's code ----------------------------------
 
 CLOSED_DETAIL = "Sign-up is closed at the moment. Ask the host."
@@ -664,6 +684,15 @@ def _guest_source(source: ShowSongSource) -> dict:
     ).stored()
 
 
+def _line(device: str, room: str) -> dict:
+    """The line as a guest's phone is answered it: the night's own (`show_night.line`), and
+    whether a cheer tapped now would be shown (`cheers`: somebody is on, and the host screen
+    is collecting them)."""
+    line = show_night.line(device, room)
+    line["cheers"] = line["now"] is not None and show_cheers.listening(room)
+    return line
+
+
 @router.get("/api/show/line", summary="The line, as a guest sees it")
 def show_line(
     device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
@@ -671,9 +700,10 @@ def show_line(
     """The night's name and holiday `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
     sign-ups the host has not collected yet (`pending`), how many songs a phone may have
-    waiting (`limit`), and how many songs of the queue have been sung (`sung`). Needs the
+    waiting (`limit`), how many songs of the queue have been sung (`sung`), and whether the
+    phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the
     venue's code in `X-Join-Code`."""
-    return show_night.line(device, room)
+    return _line(device, room)
 
 
 @router.get("/api/show/songs", summary="The venue's own songs, for a guest")
@@ -857,7 +887,7 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
             "singer": signup["singer"],
             "title": signup["source"]["title"],
         },
-        "line": show_night.line(req.device, room),
+        "line": _line(req.device, room),
     }
 
 
@@ -885,7 +915,7 @@ def guest_take_back(
     except OSError as e:
         logger.error(f"Could not save a sign-up taken back: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
-    return {"line": show_night.line(device, room)}
+    return {"line": _line(device, room)}
 
 
 @router.post("/api/show/guest-requests", summary="Ask for a song, from the phone")
@@ -916,3 +946,21 @@ def guest_request_song(req: ShowGuestRequest, request: Request, room: str = gues
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
     logger.info(f"A guest asked for a song: {entry['song']}")
     return {"song": entry["song"], "count": entry["count"]}
+
+
+# --- Guests: cheering the singer who is on ---------------------------------------------------
+
+CHEER_SENDS_PER_ADDRESS = 600
+
+
+@router.post("/api/show/cheers", summary="Cheer the singer who is on, from the phone")
+def guest_cheers(req: ShowCheers, request: Request, room: str = guest):
+    """A guest's phone sends the cheers tapped since it last did: `cheers` is how many of
+    each kind (`heart`, `star`, `fire`, `note`), at most twelve in one request. They wait
+    for the host screen, which shows them on the stage window; no name goes with them and
+    nothing is kept. Answers how many were `taken`: 0 while the host screen is not
+    collecting cheers (nobody is singing, or the host turned them off), and fewer than sent
+    past a phone's share (fifteen in five seconds). 429 past an address's share of
+    requests."""
+    show_join.throttle(f"cheer|address|{get_client_ip(request)}", CHEER_SENDS_PER_ADDRESS)
+    return {"taken": show_cheers.send(room, req.device, req.cheers)}

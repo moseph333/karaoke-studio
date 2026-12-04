@@ -16,6 +16,8 @@
  * What the venue does not take (its do-not-play list, `utils/showBlocklist`) a guest is
  * never offered: a search says what it ran into (`GuestSearch.blocked`), and a sign-up or
  * a request for one is refused in words.
+ * While somebody sings and the host screen shows cheers (`ShowLine.cheers`), a phone sends
+ * the shapes its owner tapped (`sendCheers`, `utils/showCheers`); no name goes with them.
  */
 
 import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
@@ -23,6 +25,7 @@ import { formatApiDetail } from '../api';
 import type { ShowSource } from './showQueue';
 import { parseBlockedNotes, type BlockedNote } from './showBlocklist';
 import { parseSetlist, type Setlist } from './setlist';
+import type { Cheers } from './showCheers';
 import { asSource } from './showHistory';
 import { cleanShowTheme } from './showThemes';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
@@ -106,6 +109,32 @@ export interface ShowLine {
   limit: number;
   /** How many songs of the queue have been sung: when it moves, a song has ended. */
   sung: number;
+  /** Somebody is singing and the host screen shows cheers: a shape tapped now floats up
+   *  the stage window. */
+  cheers: boolean;
+}
+
+/** This phone's turn, when its song is the next to be sung. */
+export interface YourTurn {
+  /** `next`: after the singer who is on. `up`: nobody is on, and the stage is calling. */
+  kind: 'next' | 'up';
+  /** The song this phone signed up for. */
+  song: string;
+  /** Who is singing now, when somebody is. */
+  after?: string;
+  /** What tells this turn from another: the song's id where the line gives one. */
+  key: string;
+}
+
+/** Whether this phone's song is the next to be sung, and how near that is. A song being
+ *  taken back has no turn. */
+export function yourTurn(line: ShowLine | null): YourTurn | null {
+  const first = line?.waiting[0];
+  if (!line || !first?.yours || first.leaving) return null;
+  const key = first.id ?? first.title;
+  return line.now
+    ? { kind: 'next', song: first.title, after: line.now.singer, key }
+    : { kind: 'up', song: first.title, key };
 }
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
@@ -200,6 +229,7 @@ function asLine(raw: unknown): ShowLine {
     pending: entries(value.pending),
     limit: typeof value.limit === 'number' ? value.limit : 3,
     sung: typeof value.sung === 'number' ? value.sung : 0,
+    cheers: value.cheers === true,
   };
 }
 
@@ -293,6 +323,16 @@ export async function readSungHere(code: string, device: string): Promise<SungHe
 export async function readSetlist(code: string, device: string, name = ''): Promise<Setlist> {
   const asked = `device=${encodeURIComponent(device)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
   return parseSetlist(await ask<unknown>(code, `/api/show/setlist?${asked}`));
+}
+
+/** Sends the cheers tapped since the last send, for the singer who is on. Answers how many
+ *  the venue took: none while its host screen is not showing them. */
+export async function sendCheers(code: string, device: string, cheers: Cheers): Promise<number> {
+  const data = await ask<{ taken?: unknown }>(code, '/api/show/cheers', {
+    method: 'POST',
+    body: JSON.stringify({ device, cheers }),
+  });
+  return typeof data?.taken === 'number' && data.taken > 0 ? data.taken : 0;
 }
 
 /** A song asked for, as the venue kept it, and how many times it has been asked for. */

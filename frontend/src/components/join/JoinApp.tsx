@@ -15,6 +15,9 @@
  * and the ones the room sings most (`JoinSungHere`), each picked with one press.
  * Once they have sung, the page draws their setlist, tonight's songs as a picture to keep
  * or share (`JoinSetlist`); it stays on the page after the host has closed sign-up.
+ * When their song is the next one, the head of the page says so and the phone buzzes
+ * (`JoinYourTurn`). While somebody else sings, a bar at the foot of the page cheers them on:
+ * shapes to tap, which float up the stage window (`JoinCheer`).
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -27,9 +30,11 @@ import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
+import { JoinCheer } from './JoinCheer';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs } from './JoinYourSongs';
+import { JoinYourTurn } from './JoinYourTurn';
 import {
   JoinError,
   NOTHING_SUNG_HERE,
@@ -41,6 +46,7 @@ import {
   readSungHere,
   saveJoinName,
   searchVideos,
+  sendCheers,
   signUp,
   takeBack,
   type GuestSong,
@@ -54,6 +60,8 @@ import { showTheme } from '../../utils/showThemes';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { videoSource } from '../../utils/showVideos';
+import type { Cheers } from '../../utils/showCheers';
+import { cn } from '../../utils/cn';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
@@ -257,6 +265,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     }
   };
 
+  // Somebody is singing and the host screen shows cheers: the bar at the foot is up
+  const cheering = !ended && line?.now && line.cheers ? line.now.singer : null;
+  const cheer = useCallback((cheers: Cheers) => sendCheers(code, device, cheers), [code, device]);
+
   // A song being taken off the line is still shown, and no longer counts as waiting
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
   const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
@@ -279,7 +291,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   );
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
+    <main
+      className={cn(
+        'mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text',
+        // The cheer bar is pinned over the foot of the page: the page ends above it
+        cheering
+          ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]'
+          : 'pb-[calc(2rem+env(safe-area-inset-bottom,0px))]'
+      )}
+    >
       <header className="border-b-2 border-theme-border pb-4">
         {worn && <ThemeBulbs theme={worn} className="pb-4" />}
         <p className="text-sm font-semibold text-theme-text-muted">Sign up to sing</p>
@@ -299,6 +319,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
               Cannot reach the venue’s server. This page tries again by itself.
             </p>
           )}
+
+          <JoinYourTurn line={line} />
 
           {tookBack && (
             <p role="status" data-testid="join-took-back" className="text-lg text-theme-text">
@@ -573,6 +595,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         ended={ended}
         stage={line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null}
       />
+
+      {cheering && <JoinCheer singer={cheering} onSend={cheer} />}
     </main>
   );
 };

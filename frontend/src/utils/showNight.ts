@@ -6,7 +6,7 @@
  * change (`saveNight`, on top of the revision it last saw) and reads it from there when it
  * opens, so another computer finds the night. One screen is the host across devices: it says
  * it is there every few seconds (`hostBeat`), which also brings the sign-ups guests left from
- * their phones; a second screen is told the show is run elsewhere and can take it over, or
+ * their phones (their cheers for the singer who is on come by `collectCheers`); a second screen is told the show is run elsewhere and can take it over, or
  * run a separate show in a room of its own (`utils/showRoom`): every request names its room.
  *
  * Every answer is read defensively: a server from before this, or one that cannot be
@@ -15,6 +15,7 @@
 
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
+import { asCheers, type Cheers } from './showCheers';
 import { asCommands, type HostStatus, type SentCommand } from './showRemote';
 import { roomKey, showRoom } from './showRoom';
 import { cleanShowTheme } from './showThemes';
@@ -277,6 +278,24 @@ export async function hostBeat(
       remote: data.remote === true,
       commands: asCommands(data.commands),
     };
+  } catch {
+    return null;
+  }
+}
+
+/** The cheers guests tapped on their phones since this screen last asked, which the server
+ *  hands over once (`utils/showCheers`). Asking is also what tells the phones that cheers
+ *  are shown. Null when the server could not be asked, or is from before there were any. */
+export async function collectCheers(hostId: string): Promise<Cheers | null> {
+  try {
+    const res = await apiFetch('/api/show/cheers/collect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host: hostId, room: showRoom() }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as { cheers?: unknown } | null;
+    return asCheers(data?.cheers);
   } catch {
     return null;
   }
