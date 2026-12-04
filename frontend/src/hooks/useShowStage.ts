@@ -19,6 +19,10 @@
  * host asks every few seconds (`ping`) and takes a window that has stopped answering to be
  * gone. It only starts counting once a window has answered: a stage window from before this
  * was added never answers, and is believed until it says it has closed.
+ *
+ * Two things are passed on as they happen, and are not part of the scene: the cheers guests
+ * tap on their phones (`cheer`) and the applause meter's level (`level`). A stage window
+ * that opens later has missed them, as somebody who walks in has.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,6 +38,7 @@ import {
   type StageScene,
 } from '../utils/stageLink';
 import { canOpenStageWindow, openStageWindow } from '../utils/stageWindowOpen';
+import type { Cheers } from '../utils/showCheers';
 
 export interface UseShowStage {
   /** This host screen's name on the stage link: its scenes and its lyrics stage carry it. */
@@ -47,6 +52,10 @@ export interface UseShowStage {
   show: (scene: StageScene) => void;
   /** Sends a command to the video playing in the stage window. */
   command: (command: PlayerCommand) => void;
+  /** Floats cheers from the room up the stage window. */
+  cheer: (cheers: Cheers) => void;
+  /** Moves the stage window's applause meter: 0 to 1. */
+  level: (level: number) => void;
 }
 
 export function useShowStage(
@@ -153,7 +162,15 @@ export function useShowStage(
       linkRef.current?.post({ type: 'player', from: hostId, command: playerCommand }),
     [hostId]
   );
+  const cheer = useCallback(
+    (cheers: Cheers) => linkRef.current?.post({ type: 'cheers', from: hostId, cheers }),
+    [hostId]
+  );
+  const level = useCallback(
+    (value: number) => linkRef.current?.post({ type: 'level', from: hostId, level: value }),
+    [hostId]
+  );
   const open = useCallback(() => openStageWindow(isOpen) !== null, [isOpen]);
 
-  return { hostId, canOpen: canOpenStageWindow(), isOpen, open, show, command };
+  return { hostId, canOpen: canOpenStageWindow(), isOpen, open, show, command, cheer, level };
 }

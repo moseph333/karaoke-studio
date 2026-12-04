@@ -377,6 +377,22 @@ class ShowGuestRequest(BaseModel):
     device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
 
 
+class ShowCheers(BaseModel):
+    """What a guest's phone tapped while somebody sang (`services/show_cheers`)."""
+
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone cheering")
+    cheers: dict[Annotated[str, StringConstraints(max_length=16)], int] = Field(
+        ..., max_length=16, description="How many of each kind were tapped since the last send"
+    )
+
+
+class ShowCheersCollect(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    host: str = Field(..., min_length=1, max_length=64, description="The screen collecting")
+    room: str = _show_room()
+
+
 class ShowGuestSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120)

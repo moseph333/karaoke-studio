@@ -16,6 +16,7 @@
 import type { ChordSegment, LyricLine, PartNames, SyncDisplayMode } from '../types';
 import type { Aspect, LookId } from '../theme/stageLooks';
 import type { StageBackgroundStyle } from '../theme/stageBackgrounds';
+import type { Cheers } from './showCheers';
 
 export const STAGE_CHANNEL_NAME = 'karaoke-stage';
 /** `/?stage=1` opens the stage window instead of the app. */
@@ -66,7 +67,9 @@ export type StageCommand = { name: 'play' } | { name: 'pause' } | { name: 'seek'
 // A show puts more on the stage window than a song's lyrics: a card between singers, and
 // karaoke videos, which play in the stage window itself (there is one sound, and it is the
 // window the room watches). The host sends the `scene`; a video's player lives in the stage
-// window, takes `player` commands and sends back `report`s.
+// window, takes `player` commands and sends back `report`s. Two things reach the stage window
+// as they happen rather than as a scene: the `cheers` guests tap on their phones, which float
+// up its edges over whatever is on, and the `level` of the applause meter.
 
 /** A singer and their song, as the cards name them. `note` is what the room's history says
  *  of the singer ("First time here", "10th song here"), on the card that calls them. */
@@ -91,6 +94,16 @@ export interface StageCredits {
   songs: number;
   singers: number;
   honours: { label: string; name: string }[];
+}
+
+/** What the applause meter made of a round of applause (`utils/showApplause`): the score
+ *  from 0 to 100, a few words for it, whether it is the night's loudest so far, and whether
+ *  it calls for an encore. */
+export interface StageApplauseResult {
+  score: number;
+  verdict: string;
+  record: boolean;
+  encore: boolean;
 }
 
 export type StageScene =
@@ -119,6 +132,18 @@ export type StageScene =
    *  host's `Date.now()` at which the song starts. Both windows are on one computer, so
    *  they read the same clock. */
   | { kind: 'walkon'; title: string; now: StageBilling; until: number }
+  /** A song has just ended and the room is asked to make some noise for its singer: a
+   *  meter that follows the `level` messages until `until` (the host's `Date.now()`, as for
+   *  the count-in), then the `result`. `best` is the night's loudest so far, the score to
+   *  beat. */
+  | {
+      kind: 'applause';
+      title: string;
+      now: StageBilling;
+      until: number;
+      best?: number;
+      result?: StageApplauseResult;
+    }
   /** The night's credits. `play` tells one rolling of them from the next. */
   | { kind: 'credits'; credits: StageCredits; play: number }
   /** Karaoke roulette: the wheel is spun for the singer who is up (`utils/showRoulette`).
@@ -191,6 +216,12 @@ export type StageMessage =
   | { type: 'scene'; from: string; scene: StageScene | null; title?: string; theme?: string }
   /** From a show's host, to the video playing in the stage window. */
   | { type: 'player'; from: string; command: PlayerCommand }
+  /** From a show's host: cheers guests tapped on their phones (`utils/showCheers`), which
+   *  the stage window floats up its edges. */
+  | { type: 'cheers'; from: string; cheers: Cheers }
+  /** From a show's host, many times a second while the room's applause is measured: what
+   *  the meter shows, 0 to 1. */
+  | { type: 'level'; from: string; level: number }
   /** From a stage window's video player, to the host that put it there. */
   | { type: 'report'; to: string; report: PlayerReport }
   /** From a show's host, every few seconds: is the stage window still there? A window that
