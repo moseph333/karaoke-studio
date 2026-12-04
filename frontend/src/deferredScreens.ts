@@ -140,10 +140,10 @@ export const ServerStatsDialog = deferred(admin, (m) => m.ServerStatsDialog);
 export const AchievementsDialog = deferred(achievements, (m) => m.AchievementsDialog);
 
 // The pages that take the app's place (main.tsx mounts one of them, or App): a stage window,
-// a show's host screen, a guest's sign-up page and the printable slips. Each is the whole
-// page with nothing to lose, opened on whatever network the room has (a guest scans a QR on
-// a venue's Wi-Fi), so a fetch that fails is tried again and a file that is gone reloads the
-// page. Never preloaded: a visitor to the studio does not need them.
+// a show's host screen, its remote, a guest's sign-up page and the printable slips. Each is
+// the whole page with nothing to lose, opened on whatever network the room has (a guest scans
+// a QR on a venue's Wi-Fi), so a fetch that fails is tried again and a file that is gone
+// reloads the page. Never preloaded: a visitor to the studio does not need them.
 const page = { reloadOnFailure: true };
 export const StageWindow = deferred(
   chunk(() => import('./components/stage-window/StageWindow')),
@@ -153,6 +153,11 @@ export const StageWindow = deferred(
 export const ShowApp = deferred(
   chunk(() => import('./components/show/ShowApp')),
   (m) => m.ShowApp,
+  page
+);
+export const RemoteApp = deferred(
+  chunk(() => import('./components/remote/RemoteApp')),
+  (m) => m.RemoteApp,
   page
 );
 export const JoinApp = deferred(

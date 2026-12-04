@@ -16,6 +16,12 @@
  *   their phones. The screen is told of each once (`onTakenBack`: it takes the singer off the
  *   queue), and says it has heard on a later heartbeat, once the queue without them is saved:
  *   the guest's phone shows the song as leaving until then.
+ * - **A phone as a remote** (`utils/showRemote`). The heartbeat says what the player is
+ *   doing (`status`) and brings what a remote asked for (`onCommands`: each command once).
+ *   The screen says it has carried a command out on a later heartbeat, once the queue it
+ *   changed is saved: until then the remote shows what it asked for, and after that what
+ *   the server holds. While a remote is there (`remoteOn`) the heartbeat goes every second,
+ *   so a press on the phone is on stage within about that.
  *
  * Without a `start` (the host screen rendered on its own) it does nothing at all.
  */
@@ -32,9 +38,13 @@ import {
   type ShowSignup,
   type ShowSignupSettings,
 } from '../utils/showNight';
+import type { HostStatus, SentCommand } from '../utils/showRemote';
 import type { NightStart } from './useShowNight';
 
 export const HOST_BEAT_MS = 4000;
+/** How often the screen says it is there while a remote is: what a press on the phone
+ *  waits for. */
+export const REMOTE_BEAT_MS = 1000;
 export const SAVE_DELAY_MS = 300;
 
 export interface UseShowSyncOptions {
@@ -46,11 +56,20 @@ export interface UseShowSyncOptions {
   turns: boolean;
   /** A song is on stage now. */
   playing: boolean;
+  /** The queue this screen opened with had a song on stage, which is waiting again: the
+   *  server still holds it as playing, so the opening state is saved even when nothing else
+   *  differs. Guests and a remote would otherwise be told a song is on that nobody plays. */
+  cutOff?: boolean;
   /** Nothing is sent for now (the sign-in has ended): changes wait, and go once this is
    *  false again. */
   paused?: boolean;
   /** Singers took these sign-ups back from their phones: each is named once. */
   onTakenBack?: (ids: string[]) => void;
+  /** What the player is doing, read as each heartbeat is sent, for a remote to show. */
+  status?: () => HostStatus | null;
+  /** What a remote asked for, in order: each command is handed over once. Without it the
+   *  screen takes none. */
+  onCommands?: (commands: SentCommand[]) => void;
 }
 
 export interface UseShowSync {
@@ -71,6 +90,8 @@ export interface UseShowSync {
   /** How many times the server has taken the night from this screen: what it counts (the
    *  stats page's songs sung) is worth reading again once this goes up. */
   saves: number;
+  /** A remote is there: the host is running the show from a phone. */
+  remoteOn: boolean;
 }
 
 export function useShowSync({
@@ -80,8 +101,11 @@ export function useShowSync({
   theme = '',
   turns,
   playing,
+  cutOff = false,
   paused = false,
   onTakenBack,
+  status,
+  onCommands,
 }: UseShowSyncOptions): UseShowSync {
   const enabled = Boolean(start) && start?.rev !== null;
   const [signup, setSignupState] = useState<ShowSignupSettings>(start?.signup ?? DEFAULT_SIGNUP);
@@ -105,6 +129,20 @@ export function useShowSync({
   const heard = useRef(new Set<string>());
   const onTakenBackRef = useRef(onTakenBack);
   onTakenBackRef.current = onTakenBack;
+  // A remote's commands this screen has carried out and the server still hands over, each
+  // with the hand-over it came in. A hand-over counts as carried out once React has drawn
+  // what its commands changed (`drawn`): only then does `unsaved` know of the change, and a
+  // heartbeat that ran sooner would say "done" of a queue nobody has saved
+  const ran = useRef(new Map<string, number>());
+  const handOvers = useRef(0);
+  const [handedOver, setHandedOver] = useState(0);
+  const drawn = useRef(0);
+  const [remoteOn, setRemoteOn] = useState(false);
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  const onCommandsRef = useRef(onCommands);
+  onCommandsRef.current = onCommands;
+  const beatNow = useRef<(() => void) | null>(null);
   const gone = useRef(false);
   const startRef = useRef(start);
   startRef.current = start;
@@ -186,6 +224,7 @@ export function useShowSync({
   // Every change is saved a moment later. The state the screen opened with is a change too,
   // unless it is the very state the server holds
   const first = useRef(true);
+  const cutOffRef = useRef(cutOff);
   const open = signup.open;
   const auto = signup.auto;
   const onStage = signup.on_stage;
@@ -195,7 +234,7 @@ export function useShowSync({
       first.current = false;
       const sync = loadShowSync();
       const same = sync !== null && !sync.dirty && sync.rev === startRef.current?.rev;
-      if (startRef.current?.fromServer || same) {
+      if ((startRef.current?.fromServer || same) && !cutOffRef.current) {
         noteWhereItStands();
         return;
       }
@@ -223,11 +262,41 @@ export function useShowSync({
       if (!night || asking || gone.current || pausedRef.current) return;
       asking = true;
       try {
-        const answer = await hostBeat(night.hostId, latest.current.playing);
+        // A command is acknowledged once what it changed is saved: the remote shows what it
+        // asked for until then, and what the server holds from then on
+        const settledNow = !unsaved() && !due.current && !saving.current;
+        const takes = onCommandsRef.current !== undefined;
+        const answer = await hostBeat(
+          night.hostId,
+          latest.current.playing,
+          false,
+          takes
+            ? {
+                status: statusRef.current?.() ?? null,
+                ran: settledNow
+                  ? [...ran.current].filter(([, at]) => at <= drawn.current).map(([id]) => id)
+                  : [],
+              }
+            : {}
+        );
         if (gone.current || !answer) return;
         if (!answer.hostHere) {
           night.onLost();
           return;
+        }
+        setRemoteOn(answer.remote);
+        if (takes) {
+          // Carried out here and no longer handed over: the server has heard
+          const handed = new Set(answer.commands.map((command) => command.id));
+          for (const id of ran.current.keys()) if (!handed.has(id)) ran.current.delete(id);
+          const fresh = answer.commands.filter((command) => !ran.current.has(command.id));
+          if (fresh.length > 0) {
+            const handOver = (handOvers.current += 1);
+            fresh.forEach((command) => ran.current.set(command.id, handOver));
+            onCommandsRef.current?.(fresh);
+            // Drawn with whatever the commands changed, in one go
+            setHandedOver(handOver);
+          }
         }
         // Dealt with here but still listed there: the server is told again
         const listed = new Set(answer.inbox.map((entry) => entry.id));
@@ -260,12 +329,26 @@ export function useShowSync({
       }
     };
     void beat();
+    beatNow.current = () => void beat();
     const timer = setInterval(() => void beat(), HOST_BEAT_MS);
     return () => {
       gone.current = true;
+      beatNow.current = null;
       clearInterval(timer);
     };
   }, [enabled, save, unsaved]);
+
+  // After the effect above that counts a change, in the same pass
+  useEffect(() => {
+    drawn.current = handedOver;
+  }, [handedOver]);
+
+  // A remote is there: the screen says so more often, and a press on the phone waits less
+  useEffect(() => {
+    if (!enabled || !remoteOn) return;
+    const timer = setInterval(() => beatNow.current?.(), REMOTE_BEAT_MS);
+    return () => clearInterval(timer);
+  }, [enabled, remoteOn]);
 
   // Signed in again: what changed meanwhile is saved now
   useEffect(() => {
@@ -297,5 +380,5 @@ export function useShowSync({
     void takeSignups(night.hostId, ids);
   }, []);
 
-  return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind, saves };
+  return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind, saves, remoteOn };
 }

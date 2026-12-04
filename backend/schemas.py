@@ -173,12 +173,182 @@ class ShowNightSave(BaseModel):
     new_code: bool = Field(default=False, description="Replace the sign-up code")
 
 
+# --- A show run from a phone (services/show_remote) -------------------------------------
+
+# A shout-out is a line the room reads from the back (utils/showShout's SHOUT_MAX)
+SHOW_SHOUT_MAX = 60
+# The commands of a remote that name one queue entry (or one sign-up) and nothing else
+SHOW_REMOTE_OF_ENTRY = (
+    "end",
+    "skip",
+    "start",
+    "spin",
+    "take-off",
+    "recall",
+    "again",
+    "signup-add",
+    "signup-turn-away",
+)
+SHOW_REMOTE_ID = r"^[A-Za-z0-9_-]{6,40}$"
+
+
+class ShowHostTrouble(BaseModel):
+    """Why the song on stage is not playing, as the host screen says it."""
+
+    model_config = ConfigDict(extra="ignore")
+    kind: Literal["no-stage", "blocked", "fetching", "failed"]
+    message: str = Field(default="", max_length=300)
+    progress: float = Field(default=0, ge=0, le=100)
+
+
+class ShowHostResume(BaseModel):
+    """The singer whose song was cut off, and where it would be picked up."""
+
+    model_config = ConfigDict(extra="ignore")
+    entry: str = Field(..., min_length=1, max_length=64)
+    at: float = Field(..., ge=0, le=86400)
+
+
+class ShowHostShout(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    text: str = Field(..., min_length=1, max_length=SHOW_SHOUT_MAX)
+    confetti: bool = False
+
+
+class ShowHostStatus(BaseModel):
+    """What the host screen's player is doing, for a remote to show: who is on, whether
+    their song plays, where it is, and what stands in its way. Kept in memory only."""
+
+    model_config = ConfigDict(extra="ignore")
+    entry: str | None = Field(default=None, max_length=64, description="The entry on stage")
+    playing: bool = False
+    loading: bool = Field(default=False, description="The song is being loaded or is starting")
+    counting: bool = Field(default=False, description="The stage window is counting the singer in")
+    time: float = Field(default=0, ge=0, le=86400)
+    duration: float = Field(default=0, ge=0, le=86400)
+    volume: float = Field(default=1, ge=0, le=1)
+    stage: bool = Field(default=False, description="A stage window is open")
+    trouble: ShowHostTrouble | None = None
+    resume: ShowHostResume | None = None
+    shout: ShowHostShout | None = None
+
+
 class ShowHostBeat(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64)
     room: str = _show_room()
     playing: bool = Field(default=False, description="A song is on stage now")
     take: bool = Field(default=False, description="Take the show from the screen that has it")
+    status: ShowHostStatus | None = Field(
+        default=None, description="What the player is doing, for a remote to show"
+    )
+    ran: list[Annotated[str, StringConstraints(max_length=40)]] = Field(
+        default_factory=list,
+        max_length=200,
+        description="The remote's commands this screen has carried out",
+    )
+
+    @field_validator("status", mode="wrap")
+    @classmethod
+    def _a_status_or_none(cls, value: Any, handler: Any) -> Any:
+        """A status that is not one is left out: a heartbeat never fails over it, since the
+        heartbeat is also how the host screen stays the host and collects its sign-ups."""
+        try:
+            return handler(value)
+        except ValueError:
+            return None
+
+
+class ShowRemoteCommand(BaseModel):
+    """One thing a remote asks the host screen to do (`services/show_remote`). `id` is the
+    remote's own name for it: sent twice, a command is carried out once."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    id: str = Field(..., pattern=SHOW_REMOTE_ID)
+    name: Literal[
+        "play",
+        "pause",
+        "restart",
+        "retry",
+        "clear-finished",
+        "shout-down",
+        "end",
+        "skip",
+        "start",
+        "spin",
+        "take-off",
+        "recall",
+        "again",
+        "signup-add",
+        "signup-turn-away",
+        "add",
+        "move",
+        "volume",
+        "signup",
+        "turns",
+        "shout",
+    ]
+    entry: str | None = Field(
+        default=None, min_length=1, max_length=64, description="The queue entry or the sign-up"
+    )
+    resume: bool = Field(default=False, description="`start`: from where the song was cut off")
+    head: bool = Field(default=False, description="`recall`: as the next to sing")
+    singer: str | None = Field(default=None, min_length=1, max_length=TEXT_LIMITS["singer"])
+    source: ShowSongSource | None = None
+    roulette: ShowRoulette | None = None
+    anchor: str | None = Field(
+        default=None, min_length=1, max_length=64, description="`move`: the entry to stand beside"
+    )
+    after: bool = Field(default=False, description="`move`: behind the anchor, not ahead of it")
+    volume: float | None = Field(default=None, ge=0, le=1)
+    on: bool | None = Field(default=None, description="`signup` and `turns`: the switch")
+    text: str | None = Field(default=None, max_length=SHOW_SHOUT_MAX)
+    confetti: bool = False
+
+    @model_validator(mode="after")
+    def _says_what_it_needs(self) -> "ShowRemoteCommand":
+        name = self.name
+        if name in SHOW_REMOTE_OF_ENTRY and not self.entry:
+            raise ValueError(f"`{name}` names an entry")
+        if name == "add" and not (self.entry and self.singer and self.source):
+            raise ValueError("`add` needs the entry's id, the singer and the song")
+        if name == "move" and not (self.entry and self.anchor):
+            raise ValueError("`move` names an entry and the one it goes beside")
+        if name == "volume" and self.volume is None:
+            raise ValueError("`volume` needs the volume")
+        if name in ("signup", "turns") and self.on is None:
+            raise ValueError(f"`{name}` needs `on`")
+        if name == "shout" and not (self.text or "").strip():
+            raise ValueError("`shout` needs its words")
+        return self
+
+    def stored(self) -> dict:
+        """As the host screen is handed it: its id, its name and only what that name reads."""
+        name = self.name
+        told: dict[str, Any] = {"id": self.id, "name": name}
+        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move"):
+            told["entry"] = self.entry
+        if name == "start" and self.resume:
+            told["resume"] = True
+        if name == "recall" and self.head:
+            told["head"] = True
+        if name == "add" and self.source:
+            told["singer"] = self.singer
+            told["source"] = self.source.stored()
+            if self.roulette:
+                told["roulette"] = self.roulette.model_dump()
+        if name == "move":
+            told["anchor"] = self.anchor
+            told["after"] = self.after
+        if name == "volume":
+            told["volume"] = self.volume
+        if name in ("signup", "turns"):
+            told["on"] = self.on
+        if name == "shout":
+            told["text"] = (self.text or "").strip()
+            told["confetti"] = self.confetti
+        return told
 
 
 class ShowSignupsTaken(BaseModel):

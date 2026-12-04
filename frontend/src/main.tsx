@@ -11,7 +11,8 @@
  * `StageWindow` in place of the app, which would otherwise sign in, poll, offer updates and
  * save stage settings from a window that only shows what the studio's window sends it.
  * `/?show=1` is a show's host screen (the queue of a karaoke night): it mounts `ShowApp`,
- * which signs in and has no library to edit.
+ * which signs in and has no library to edit. `/?remote=1` is that screen's remote, the
+ * host's phone at the bar: it mounts `RemoteApp`.
  */
 
 import React, { Suspense } from 'react';
@@ -24,9 +25,11 @@ import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';
 import { joinCode, slipsCode } from './utils/joinLink';
+import { isRemoteUrl } from './utils/remoteLink';
 import {
   JoinApp,
   preloadDeferredScreens,
+  RemoteApp,
   ShowApp,
   SlipsSheet,
   StageWindow,
@@ -40,12 +43,15 @@ const isStageWindow = isStageWindowUrl(window.location.search);
 const guestCode = isStageWindow ? null : joinCode(window.location.search);
 const sheetCode = isStageWindow || guestCode ? null : slipsCode(window.location.search);
 const isGuestPage = Boolean(guestCode || sheetCode);
+// The remote of a show: the host's phone, which asks the host screen and plays nothing
+const isRemote = !isStageWindow && !isGuestPage && isRemoteUrl(window.location.search);
 // A show's host screen: the queue of a karaoke night, in place of the library and studio.
 // A browser signed in for the show only (a venue's) has nothing else to open, so the app's
 // own address is the host screen there too
 const isShow =
   !isStageWindow &&
   !isGuestPage &&
+  !isRemote &&
   (isShowUrl(window.location.search) || (Boolean(getShowToken()) && !getAuthToken()));
 
 // Before React mounts: the browser can offer installation as soon as the page loads
@@ -69,6 +75,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Suspense fallback={null}>
             <SlipsSheet code={sheetCode} />
           </Suspense>
+        ) : isRemote ? (
+          <Suspense fallback={null}>
+            <RemoteApp />
+          </Suspense>
         ) : isShow ? (
           <Suspense fallback={null}>
             <ShowApp />
@@ -82,4 +92,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 );
 
 // After the first render is under way: nothing on the first screen waits for these
-if (!isStageWindow && !isShow && !isGuestPage) preloadDeferredScreens();
+if (!isStageWindow && !isShow && !isRemote && !isGuestPage) preloadDeferredScreens();

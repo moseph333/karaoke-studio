@@ -219,10 +219,47 @@ describe('the host screen and the server’s copy', () => {
     );
     // The song that was on when that computer went is called again, ahead of who waited
     expect(waitingSingers()).toEqual(['Bo', 'Cy']);
-    // Nothing is saved back: it is the server's own copy
+    // The server is told so, once: guests and a remote read from it who is on stage
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.saves).toHaveLength(1);
+    expect((server.saves[0].queue as ShowQueue).map((e) => [e.singer, e.status])).toEqual([
+      ['Ana', 'done'],
+      ['Bo', 'waiting'],
+      ['Cy', 'waiting'],
+    ]);
+    expect(JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY)!)).toHaveLength(3);
+  });
+
+  it('saves nothing back for a night the server left with nobody on stage', async () => {
+    server.night = {
+      ...server.night,
+      rev: 7,
+      queue: [entry('a', 'Ana', 'done'), entry('c', 'Cy')],
+      saved_at: Math.floor(Date.now() / 1000) - 60,
+    };
+    openHostScreen();
+    await hostScreen();
+
+    expect(waitingSingers()).toEqual(['Cy']);
+    // It is the server's own copy
     await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
     expect(server.saves).toHaveLength(0);
-    expect(JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY)!)).toHaveLength(3);
+  });
+
+  it('tells the server a song was cut off when this browser reopens on its own queue', async () => {
+    const left = [entry('a', 'Ana', 'playing'), entry('b', 'Bo')];
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify(left));
+    localStorage.setItem(SHOW_HOST_ID_STORAGE_KEY, 'this-pc');
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 3, dirty: false }));
+    server.host = 'this-pc';
+    server.night = { ...server.night, rev: 3, queue: left, saved_at: 1000 };
+    openHostScreen();
+    await hostScreen();
+
+    expect(waitingSingers()).toEqual(['Ana', 'Bo']);
+    await pass(SAVE_DELAY_MS + 50);
+    expect(server.saves).toHaveLength(1);
+    expect((server.night.queue as ShowQueue).map((e) => e.status)).toEqual(['waiting', 'waiting']);
   });
 
   it('keeps this browser’s queue when it is the one the server has', async () => {

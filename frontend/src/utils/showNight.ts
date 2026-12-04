@@ -15,6 +15,7 @@
 
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
+import { asCommands, type HostStatus, type SentCommand } from './showRemote';
 import { roomKey, showRoom } from './showRoom';
 import { cleanShowTheme } from './showThemes';
 import {
@@ -68,6 +69,9 @@ export interface ShowNight {
   inbox: ShowSignup[];
   /** Whether this screen is the host (or nobody is). */
   hostHere: boolean;
+  /** The server's copy had a song on stage (here it is waiting again): its host screen went
+   *  while the song played, and the server has not been told. */
+  interrupted?: boolean;
 }
 
 /** What a heartbeat brings back. */
@@ -78,6 +82,19 @@ export interface HostBeat {
   inbox: ShowSignup[];
   /** The ids of the sign-ups their singers took back, until this screen says it has heard. */
   cancels: string[];
+  /** A remote is there (the host's phone, `utils/showRemote`): it is worth saying more
+   *  often that this screen is there. */
+  remote: boolean;
+  /** What a remote asked for, until this screen says it has carried it out. */
+  commands: SentCommand[];
+}
+
+/** What a host screen says to a remote with its heartbeat. */
+export interface BeatForRemote {
+  /** What the player is doing. */
+  status?: HostStatus | null;
+  /** The remote's commands this screen has carried out. */
+  ran?: string[];
 }
 
 export type SaveResult =
@@ -134,7 +151,7 @@ export function saveShowSync(sync: ShowSync): void {
   }
 }
 
-function asSignupSettings(raw: unknown): ShowSignupSettings | null {
+export function asSignupSettings(raw: unknown): ShowSignupSettings | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   return {
@@ -145,7 +162,7 @@ function asSignupSettings(raw: unknown): ShowSignupSettings | null {
   };
 }
 
-function asSignups(raw: unknown): ShowSignup[] {
+export function asSignups(raw: unknown): ShowSignup[] {
   if (!Array.isArray(raw)) return [];
   // A sign-up is a queue entry in waiting: the same checks apply
   return validShowQueue(raw.map((item) => ({ ...(item as object), status: 'waiting' }))).map(
@@ -158,13 +175,15 @@ export function asShowNight(raw: unknown): ShowNight | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.rev !== 'number' || !Array.isArray(value.queue)) return null;
+  const saved = validShowQueue(value.queue);
   return {
     rev: value.rev,
     title: cleanShowTitle(typeof value.title === 'string' ? value.title : ''),
     theme: cleanShowTheme(value.theme),
     turns: value.turns !== false,
     // A song that was on stage when its host went is waiting again, at the head of the line
-    queue: restoreInterrupted(validShowQueue(value.queue)),
+    queue: restoreInterrupted(saved),
+    interrupted: saved.some((entry) => entry.status === 'playing'),
     savedAt: typeof value.saved_at === 'number' ? value.saved_at : 0,
     signup: asSignupSettings(value.signup) ?? DEFAULT_SIGNUP,
     inbox: asSignups(value.inbox),
@@ -228,13 +247,22 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
 export async function hostBeat(
   hostId: string,
   playing: boolean,
-  take = false
+  take = false,
+  forRemote: BeatForRemote = {}
 ): Promise<HostBeat | null> {
+  const { status, ran } = forRemote;
   try {
     const res = await apiFetch('/api/show/host', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: hostId, room: showRoom(), playing, take }),
+      body: JSON.stringify({
+        host: hostId,
+        room: showRoom(),
+        playing,
+        take,
+        ...(status ? { status } : {}),
+        ...(ran && ran.length > 0 ? { ran } : {}),
+      }),
     });
     if (!res.ok) return null;
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -246,6 +274,8 @@ export async function hostBeat(
       cancels: Array.isArray(data.cancels)
         ? data.cancels.filter((id): id is string => typeof id === 'string')
         : [],
+      remote: data.remote === true,
+      commands: asCommands(data.commands),
     };
   } catch {
     return null;

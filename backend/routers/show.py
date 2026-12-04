@@ -9,7 +9,9 @@ kept by the host and holds for its guests: what is on it they are not offered, a
 sign up or ask for. What the room's shows have sung, night by night, is read back from
 ``services/show_history``: all of it by the host, and by a guest only the songs their own
 phone signed up for and the room's most sung, with no names, and the songs they sang
-tonight, which their phone draws as a setlist to keep."""
+tonight, which their phone draws as a setlist to keep. A host runs the show from a phone
+through ``services/show_remote``: the phone reads the night and leaves commands, which the
+host screen collects with its heartbeat."""
 
 import logging
 import re
@@ -33,6 +35,7 @@ from backend.schemas import (
     ShowGuestSearch,
     ShowHostBeat,
     ShowNightSave,
+    ShowRemoteCommand,
     ShowRouletteDraw,
     ShowSignUp,
     ShowSignupsTaken,
@@ -45,6 +48,7 @@ from backend.services import (
     show_blocklist,
     show_history,
     show_night,
+    show_remote,
     show_requests,
     show_roulette,
     show_search,
@@ -503,8 +507,20 @@ def show_host(req: ShowHostBeat):
     saying so; `take` takes the show from the screen that has it. Answers whether this
     screen is the host (`host_here`), the night's revision, the sign-up settings, the
     sign-ups waiting to be collected (`inbox`) and the ids of the ones their singers took
-    back (`cancels`), which the host screen takes off its queue."""
-    return show_night.heartbeat(req.host, playing=req.playing, take=req.take, room=req.room)
+    back (`cancels`), which the host screen takes off its queue.
+
+    It is also how a phone runs the show (`GET /api/show/remote`). The host screen says what
+    its player is doing (`status`) and which of the phone's commands it has carried out
+    (`ran`); the answer says whether a remote is there (`remote`: the screen then says it is
+    there every second) and hands over the `commands` still to carry out, the oldest first.
+    A screen that is not the host is handed none."""
+    beat = show_night.heartbeat(req.host, playing=req.playing, take=req.take, room=req.room)
+    if beat["host_here"]:
+        status = req.status.model_dump() if req.status else None
+        beat.update(show_remote.host_beat(req.room, req.host, status, req.ran))
+    else:
+        beat.update({"remote": False, "commands": []})
+    return beat
 
 
 @router.post("/api/show/signups/taken", summary="Sign-ups the host has dealt with")
@@ -522,6 +538,57 @@ def take_show_signups(req: ShowSignupsTaken):
     except OSError as e:
         logger.error(f"Could not save the show's night: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+
+
+# --- The host's phone: a remote for the host screen -----------------------------------------
+
+NO_HOST_SCREEN_DETAIL = (
+    "No host screen is running the show. Open it on the karaoke computer, then try again."
+)
+NOT_COLLECTING_DETAIL = "The host screen is not answering. Look at the karaoke computer."
+
+
+@router.get("/api/show/remote", summary="The night and its player, for the host's phone")
+def read_show_remote(room: str = ROOM):
+    """What a remote shows (`/?remote=1`, the host's phone at the bar): the night as the host
+    screen last saved it (`title`, `theme`, `turns`, `queue`, `signup`, the `inbox` of
+    sign-ups waiting, `rev`), whether a host screen is there (`host_on`), what that screen
+    last said of its player (`status`: the `entry` on stage, whether it is `playing`,
+    `loading` or being counted in (`counting`), its `time` and `duration`, the `volume`,
+    whether a `stage` window is open, what stands in the song's way (`trouble`), the place a
+    cut-off song would `resume` from, the `shout`-out that is up, and the `age` of all that
+    in seconds; null when no host screen has said anything lately) and the ids of this
+    room's commands the host screen has not carried out yet (`waiting`). Reading it is what
+    tells the host screen a remote is there. It changes nothing of the night."""
+    night = show_night.snapshot(room=room)
+    night.pop("host_here", None)
+    return {**night, **show_remote.watch(room, show_night.host_id(room))}
+
+
+@router.post("/api/show/remote/commands", summary="Ask the host screen to do something")
+def send_show_remote_command(req: ShowRemoteCommand):
+    """Leaves a command for the room's host screen, which collects it with its next
+    heartbeat (within about a second while a remote is there) and carries it out as if its
+    own button had been pressed: `play`, `pause`, `restart`, `retry`; `start` an `entry`
+    (with `resume`, from where its song was cut off), `end` or `skip` the one on stage,
+    `spin` the roulette's wheel for the singer who is up; `add` a singer (`entry` is the new
+    entry's id, with the `singer`, the `source` and a `roulette` when the wheel drew it),
+    `take-off`, `recall` (with `head`, as the next to sing), `again`, `move` an `entry`
+    beside an `anchor` (`after` it, else ahead of it), `clear-finished`; `signup-add` and
+    `signup-turn-away` a sign-up from the inbox; `volume`; `signup` and `turns` (`on`);
+    `shout` (`text`, `confetti`) and `shout-down`. The server checks only that a command is
+    well formed: the host screen decides, and one that no longer fits (a singer who has
+    been started meanwhile) does nothing. `id` is the remote's name for the command: sent
+    twice, it is carried out once. Answers the ids `waiting`. 409 when no host screen is
+    there, or when the one that is has stopped collecting; 422 for a command that lacks what
+    its name needs."""
+    if show_night.host_id(req.room) is None:
+        raise HTTPException(status_code=409, detail=NO_HOST_SCREEN_DETAIL)
+    try:
+        waiting = show_remote.send(req.room, req.stored())
+    except show_remote.TooMany as e:
+        raise HTTPException(status_code=409, detail=NOT_COLLECTING_DETAIL) from e
+    return {"id": req.id, "waiting": waiting}
 
 
 # --- Guests: signing up from a phone with the venue's code ----------------------------------

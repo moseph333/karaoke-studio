@@ -31,6 +31,10 @@
  * host to add, when the singer hands over their ticket, or join by themselves where the
  * venue wants that.
  *
+ * The host need not stand at this screen. From a phone (`ShowRemotePanel` shows its address)
+ * they start and end songs, add singers and move the queue; the phone asks, and this screen
+ * does it with its own handlers (`useShowRemoteHost`, `utils/showRemote`).
+ *
  * The queue outlasts the night, so the screen can tell an old one: opened with a queue last
  * saved more than half a day ago, it says which day that was and offers to start a new night
  * (an empty queue). "Start a new night" is under the queue at any time, too.
@@ -46,6 +50,7 @@ import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
+import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
 import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useShowSync } from '../../hooks/useShowSync';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
@@ -58,7 +63,8 @@ import {
   cleanShowTitle,
   finishedEntries,
   isOldQueue,
-  joinPlace,
+  joinedNote,
+  leftOnStage,
   loadShowQueue,
   loadShowSavedAt,
   loadShowTitle,
@@ -88,6 +94,7 @@ import { ShowNowSinging } from './ShowNowSinging';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
+import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
@@ -148,6 +155,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Read once: the night this screen opens on, the server's when another screen saved last
   const [opening] = useState(() => night?.fromServer ?? null);
   const [oldQueue, setOldQueue] = useState(() => oldQueueAtOpening(night));
+  // A song was on stage when this queue was left: the server is told it is waiting again
+  const [cutOff] = useState(() => (opening ? opening.interrupted === true : leftOnStage()));
   const [queue, dispatch] = useReducer(
     showQueueReducer,
     undefined,
@@ -250,6 +259,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [toast]
   );
+  // What a phone asks this screen to do is carried out by the handlers below, which need
+  // the sync themselves: it reaches them through this
+  const remoteHost = useRef<ShowRemoteHost | null>(null);
   const sync = useShowSync({
     start: night,
     queue,
@@ -257,8 +269,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     theme: themeId,
     turns,
     playing: player.isPlaying,
+    cutOff,
     paused: signedOut,
     onTakenBack: takenBack,
+    status: () => remoteHost.current?.status() ?? null,
+    onCommands: (commands) => remoteHost.current?.run(commands),
   });
   const { signup } = sync;
   const joinAddress =
@@ -284,24 +299,14 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     if (!stage.open()) toast.warning(POPUP_BLOCKED);
   }, [stage, toast]);
 
-  // A song that did not join the end of the line says where it went
+  // A song that did not join the end of the line says where it went. A singer added from
+  // the phone comes with the id the phone gave the entry
   const addSinger = useCallback(
-    (singer: string, source: ShowSource, drawn?: ShowRoulette) => {
-      const place = joinPlace(queue, singer, turns);
-      const ahead = waiting[place - 1];
-      dispatch({
-        type: 'add',
-        id: newEntryId(),
-        singer,
-        source,
-        turns,
-        ...(drawn ? { roulette: drawn } : {}),
-      });
-      if (place === waiting.length) toast.success(`${singer} is in the queue`);
-      else if (ahead) toast.success(`${singer} is in the queue, after ${ahead.singer}`);
-      else toast.success(`${singer} is in the queue, next to sing`);
+    (singer: string, source: ShowSource, drawn?: ShowRoulette, id: string = newEntryId()) => {
+      dispatch({ type: 'add', id, singer, source, turns, ...(drawn ? { roulette: drawn } : {}) });
+      toast.success(joinedNote(queue, singer, turns));
     },
-    [queue, waiting, turns, toast]
+    [queue, turns, toast]
   );
 
   // A guest's sign-up joins the queue like a singer the host typed in, under the id the
@@ -310,15 +315,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const { settle } = sync;
   const addSignup = useCallback(
     (entry: ShowSignup) => {
-      const place = joinPlace(queue, entry.singer, turns);
-      const ahead = waiting[place - 1];
       dispatch({ type: 'add', id: entry.id, singer: entry.singer, source: entry.source, turns });
       settle([entry.id]);
-      if (place === waiting.length) toast.success(`${entry.singer} is in the queue`);
-      else if (ahead) toast.success(`${entry.singer} is in the queue, after ${ahead.singer}`);
-      else toast.success(`${entry.singer} is in the queue, next to sing`);
+      toast.success(joinedNote(queue, entry.singer, turns));
     },
-    [queue, waiting, turns, settle, toast]
+    [queue, turns, settle, toast]
   );
   const turnAway = useCallback(
     (entry: ShowSignup) => {
@@ -366,10 +367,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   );
   const endSong = useCallback(() => offStage('finish'), [offStage]);
   const skipSong = useCallback(() => offStage('skip'), [offStage]);
+  // Going again is a new song from the top, not the one that was cut off
+  const { forgetPlace } = player;
+  const goAgain = useCallback(
+    (id: string) => {
+      forgetPlace(id);
+      dispatch({ type: 'again', id, turns });
+    },
+    [forgetPlace, turns]
+  );
 
   // A new night: nobody waiting, nobody sung, no song to pick up. The name of the night and
   // whether singers take turns are the venue's and stay
-  const { forgetPlace } = player;
   const { newNight: newNightOnServer } = sync;
   const newNight = useCallback(() => {
     dispatch({ type: 'clear' });
@@ -406,6 +415,31 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // What the venue does not take: the server holds guests to it, this screen marks it
   const blocklist = useShowBlocklist(room, session);
   const { blocked } = blocklist;
+
+  // The host's phone: what it asks for is done with the handlers above
+  remoteHost.current = useShowRemoteHost({
+    queue,
+    dispatch,
+    inbox: sync.inbox,
+    turns,
+    signup,
+    player,
+    shout,
+    addSinger,
+    takeOff,
+    endSong,
+    skipSong,
+    again: goAgain,
+    addSignup,
+    turnAway,
+    spin: (id) => {
+      const entry = queueNow.current.find((e) => e.id === id);
+      if (entry) roulette.spinFor(entry);
+    },
+    setTurns,
+    setSignupOpen: (open) => sync.setSignup({ open }),
+    setShout,
+  });
 
   // Space plays and pauses the song on stage
   const { toggle } = player;
@@ -576,11 +610,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onMove={(id, by) => dispatch({ type: 'move', id, by })}
             onPlace={(id, at) => dispatch({ type: 'place', id, at })}
             onRemove={takeOff}
-            onAgain={(id) => {
-              // Going again is a new song from the top, not the one that was cut off
-              player.forgetPlace(id);
-              dispatch({ type: 'again', id, turns });
-            }}
+            onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
@@ -605,6 +635,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               behind={sync.behind}
             />
           )}
+          {sync.enabled && <ShowRemotePanel room={room} connected={sync.remoteOn} />}
           {stage.canOpen && (
             <>
               <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
