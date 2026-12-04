@@ -73,6 +73,17 @@ test.describe('accessibility', () => {
     expect(await violations(page)).toEqual([]);
   });
 
+  test('the achievements list, opened from the notice of one', async ({ page }) => {
+    // The demo library's songs are made under the nickname a first visit has, so the home
+    // screen says "Opening night" at once
+    await page.goto('/');
+    await page.getByRole('button', { name: 'See achievements' }).click();
+    const list = page.getByRole('dialog', { name: 'Achievements' });
+    await expect(list.getByRole('heading', { name: 'Earned: Opening night' })).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
   test('help', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /^Help and studio usage guide/ }).click();

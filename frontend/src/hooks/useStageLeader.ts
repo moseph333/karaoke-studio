@@ -23,6 +23,7 @@ import {
   type StageTransport,
 } from '../utils/stageLink';
 import { canOpenStageWindow, openStageWindow } from '../utils/stageWindowOpen';
+import { noteMark } from '../utils/achievementLog';
 
 /**
  * The name a stage signs its messages with, in place of one of its own. A show's host screen
@@ -137,7 +138,12 @@ export function useStageLeader({
     });
   }, [enabled, studioId, clock, transportNow, isPlaying, playbackRate, fallbackTime]);
 
-  const open = useCallback(() => openStageWindow(isOpen) !== null, [isOpen]);
+  const open = useCallback(() => {
+    const opened = openStageWindow(isOpen) !== null;
+    // A window that was open already was only brought forward
+    if (opened && !isOpen) noteMark('stage');
+    return opened;
+  }, [isOpen]);
 
   return { canOpen: enabled && canOpenStageWindow(), isOpen, open };
 }

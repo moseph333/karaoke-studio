@@ -34,6 +34,7 @@ import {
   Smartphone,
   Stethoscope,
   Trash2,
+  Trophy,
   Undo,
   Upload,
   Users,
@@ -99,6 +100,8 @@ export interface UseStudioCommandsOptions {
   onSignOut?: () => void;
   /** Opens the demo song, which the server makes first if it is not in the library. */
   onOpenDemoSong?: () => void;
+  /** Opens the list of achievements. */
+  onOpenAchievements?: () => void;
 }
 
 const SONG_CACHE_MS = 30_000;
@@ -545,6 +548,17 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
           opts.onOpenDemoSong?.();
         }
       },
+    });
+  }
+  if (opts.onOpenAchievements) {
+    add({
+      id: 'achievements',
+      title: 'Achievements',
+      subtitle: 'What you have earned, and what there is still to try',
+      group: 'Navigate',
+      icon: <Trophy />,
+      keywords: ['badges', 'trophies', 'awards', 'progress', 'milestones', 'goals', 'fun'],
+      run: opts.onOpenAchievements,
     });
   }
   add({

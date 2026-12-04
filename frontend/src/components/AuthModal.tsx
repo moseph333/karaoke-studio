@@ -5,15 +5,18 @@
  * layer. While a passphrase is required and nobody is signed in it cannot be dismissed (no
  * close button, Escape and backdrop clicks ignored); opened from the profile button to switch
  * nickname it can be closed, and when the server has no passphrase it only asks for the
- * nickname. Opened that way on a server with a passphrase it also signs this browser out.
+ * nickname. Opened that way on a server with a passphrase it also signs this browser out,
+ * and on any server it says how many achievements the nickname has, with the way to them.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { apiFetch, getAuthUser, setAuthToken, setAuthUser, readApiError } from '../api';
 import { Dialog } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
+import { ACHIEVEMENTS } from '../utils/achievements';
+import { readAchievements } from '../utils/achievementLog';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -25,6 +28,8 @@ interface AuthModalProps {
   requirePassword?: boolean;
   /** Signs this browser out. Offered while switching profile on a server with a passphrase. */
   onSignOut?: () => Promise<void> | void;
+  /** Opens the list of achievements. Offered while switching profile. */
+  onOpenAchievements?: () => void;
 }
 
 const inputCls =
@@ -38,8 +43,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   dismissable = false,
   requirePassword = true,
   onSignOut,
+  onOpenAchievements,
 }) => {
   const canDismiss = dismissable && Boolean(onClose);
+  // The signed-in nickname's achievements, read each time the dialog opens
+  const showAchievements = isOpen && canDismiss && Boolean(onOpenAchievements);
+  const earnedCount = useMemo(
+    () => (showAchievements ? Object.keys(readAchievements().earned).length : 0),
+    [showAchievements]
+  );
   // Only someone signed in to a studio with a passphrase has anything to sign out of
   const canSignOut = canDismiss && requirePassword && Boolean(onSignOut);
   const [signingOut, setSigningOut] = useState(false);
@@ -220,6 +232,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </Button>
           )}
         </form>
+
+        {showAchievements && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t-2 border-theme-border pt-4">
+            <p className="text-sm text-theme-text-muted">
+              <span className="tabular-nums">
+                {earnedCount} of {ACHIEVEMENTS.length}
+              </span>{' '}
+              achievements earned under {getAuthUser()}.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={onOpenAchievements}
+              data-testid="open-achievements"
+            >
+              Achievements
+            </Button>
+          </div>
+        )}
 
         {canSignOut && (
           <div className="space-y-3 border-t-2 border-theme-border pt-4">

@@ -49,6 +49,8 @@ export interface StudioModalsProps {
   authRequiresPassword?: boolean;
   /** Signs this browser out of the studio. */
   onSignOut?: () => Promise<void> | void;
+  /** Opens the list of achievements from the profile dialog. */
+  onOpenAchievements?: () => void;
   showHelpModal: boolean;
   /** The tab Help opens on (its shortcut list unless guidance asked for another). */
   helpTab?: HelpTab;
@@ -100,6 +102,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   authDismissable = false,
   authRequiresPassword = true,
   onSignOut,
+  onOpenAchievements,
   showHelpModal,
   helpTab,
   onCloseHelp,
@@ -167,6 +170,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
         dismissable={authDismissable}
         requirePassword={authRequiresPassword}
         onSignOut={onSignOut}
+        onOpenAchievements={onOpenAchievements}
       />
 
       {/* Help & Usage Guide Modal */}
