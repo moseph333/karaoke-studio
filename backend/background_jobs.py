@@ -79,6 +79,10 @@ async def run_job(func: Callable[..., Any], *args: Any) -> None:
         logger.info(f"Job {name}{subject} ended after {time.monotonic() - started:.1f}s")
     finally:
         write_jobs_active()
+        # For the owner's stats page: what the job was and how it went, read from its song
+        from backend.services import server_stats
+
+        server_stats.job_ended(name, args, time.monotonic() - started)
 
 
 def job_active(proj: dict, field: str) -> bool:

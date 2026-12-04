@@ -5,6 +5,7 @@
 
 import React, { useCallback, useRef } from 'react';
 import {
+  BarChart3,
   Download,
   Gauge,
   Heart,
@@ -96,6 +97,8 @@ export interface UseStudioCommandsOptions {
   onInstallApp?: () => void;
   /** Opens the owner's Server settings page; only on a server that has an admin passphrase. */
   onOpenServerSettings?: () => void;
+  /** Opens the owner's Server stats page (servers with an admin passphrase). */
+  onOpenServerStats?: () => void;
   /** Signs this browser out; only while signed in to a studio that has a passphrase. */
   onSignOut?: () => void;
   /** Opens the demo song, which the server makes first if it is not in the library. */
@@ -602,6 +605,17 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       icon: <SlidersHorizontal />,
       keywords: ['admin', 'owner', 'options', 'defaults', 'models', 'limits', 'passphrase'],
       run: opts.onOpenServerSettings,
+    });
+  }
+  if (opts.onOpenServerStats) {
+    add({
+      id: 'server-stats',
+      title: 'Server stats',
+      subtitle: 'What this server holds and has made, for its owner',
+      group: 'Help',
+      icon: <BarChart3 />,
+      keywords: ['admin', 'owner', 'numbers', 'statistics', 'usage', 'disk', 'cloud', 'shows'],
+      run: opts.onOpenServerStats,
     });
   }
   if (opts.onSignOut) {

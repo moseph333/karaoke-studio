@@ -40,7 +40,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, MonitorUp } from 'lucide-react';
+import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
@@ -94,6 +94,7 @@ import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
 import { ShowThemePicker } from './ShowThemePicker';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
+import { ShowStats } from './ShowStats';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -163,6 +164,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [room] = useState(() => showRoom());
   const titleId = useId();
   const { toast } = useToast();
+  const [statsOpen, setStatsOpen] = useState(false);
 
   useEffect(() => saveShowQueue(queue), [queue]);
   useEffect(() => saveShowTitle(title), [title]);
@@ -486,21 +488,34 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               </a>
             </p>
           )}
-          {stage.canOpen && (
-            <div className="ml-auto flex items-center gap-3">
-              <p role="status" className="text-sm text-theme-text-muted">
-                {stage.isOpen ? 'The stage window is open' : 'No stage window yet'}
-              </p>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {/* What the room has sung is counted from the nights the server keeps */}
+            {sync.enabled && (
               <Button
-                variant="secondary"
+                variant="ghost"
                 className="min-h-[44px]"
-                leftIcon={<MonitorUp className="h-4 w-4" aria-hidden="true" />}
-                onClick={openStage}
+                leftIcon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => setStatsOpen(true)}
               >
-                {stage.isOpen ? 'Show stage window' : 'Open stage window'}
+                Stats
               </Button>
-            </div>
-          )}
+            )}
+            {stage.canOpen && (
+              <>
+                <p role="status" className="text-sm text-theme-text-muted">
+                  {stage.isOpen ? 'The stage window is open' : 'No stage window yet'}
+                </p>
+                <Button
+                  variant="secondary"
+                  className="min-h-[44px]"
+                  leftIcon={<MonitorUp className="h-4 w-4" aria-hidden="true" />}
+                  onClick={openStage}
+                >
+                  {stage.isOpen ? 'Show stage window' : 'Open stage window'}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -613,6 +628,16 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           <ShowMostSung songs={history.mostSung} />
         </div>
       </main>
+
+      {sync.enabled && (
+        <ShowStats
+          isOpen={statsOpen}
+          onClose={() => setStatsOpen(false)}
+          room={room}
+          // A song just sung is counted once the queue without it is saved, a moment later
+          reloadKey={sync.saves}
+        />
+      )}
 
       {project?.master_audio_url && (
         <audio

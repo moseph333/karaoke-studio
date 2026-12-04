@@ -1,0 +1,377 @@
+/**
+ * Server Stats
+ *
+ * The owner's other page: what this server holds, what it has made and what that took. The
+ * library as it is now, the last 30 days of songs made and songs that failed (and why), how
+ * long the cloud machines ran, where the disk went, and what every room's shows have sung.
+ * It opens locked like Server settings, by the same admin passphrase, and changes nothing.
+ */
+
+import React from 'react';
+import { useServerStats } from '../../hooks/useServerStats';
+import {
+  cloudWorkName,
+  otherJobsWords,
+  presetName,
+  type ServerStats,
+} from '../../utils/serverStats';
+import { countWords, dateWords, durationWords, plural, sizeWords } from '../../utils/statsFormat';
+import { DayColumns } from '../stats/DayColumns';
+import { RankedBars } from '../stats/RankedBars';
+import { StatFigures } from '../stats/StatFigures';
+import { Button } from '../ui/Button';
+import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
+import { AdminGate } from './AdminGate';
+
+export interface ServerStatsDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  /** Goes to the owner's other page, Server settings. */
+  onOpenSettings?: () => void;
+}
+
+const HEADING = 'ks-display border-b-2 border-theme-border pb-1 text-[24px] text-theme-text';
+const SUBHEADING = 'mt-5 text-sm font-semibold text-theme-text';
+const NOTE = 'text-sm text-theme-text-muted';
+
+const Section: React.FC<{ id: string; title: string; children: React.ReactNode }> = ({
+  id,
+  title,
+  children,
+}) => (
+  <section aria-labelledby={`server-stats-${id}`} data-testid={`server-stats-${id}`}>
+    <h3 id={`server-stats-${id}`} className={HEADING}>
+      {title}
+    </h3>
+    <div className="mt-3">{children}</div>
+  </section>
+);
+
+const Library: React.FC<{ library: ServerStats['library'] }> = ({ library }) => {
+  const waiting = [
+    library.making > 0 ? `${countWords(library.making)} being made` : '',
+    library.failed > 0 ? `${countWords(library.failed)} failed` : '',
+  ].filter(Boolean);
+  return (
+    <Section id="library" title="The library">
+      <StatFigures
+        figures={[
+          { label: 'Songs', value: countWords(library.songs), note: waiting.join(', ') },
+          { label: 'Music', value: durationWords(library.music_seconds) },
+          {
+            label: 'Added in 30 days',
+            value: countWords(library.added_30_days),
+            note: `${countWords(library.added_7_days)} in the last 7`,
+          },
+          {
+            label: 'With a video',
+            value: countWords(library.with_video),
+            note: library.favourites > 0 ? `${countWords(library.favourites)} are favourites` : '',
+          },
+        ]}
+      />
+      {library.songs > 0 && (
+        <>
+          <h4 className={SUBHEADING}>How their stems were made</h4>
+          <RankedBars
+            label="Songs by how their stems were made"
+            unordered
+            full={library.songs}
+            rows={library.by_preset.map((row) => ({
+              key: row.preset,
+              name: presetName(row.preset),
+              amount: row.songs,
+              figure: plural(row.songs, 'song'),
+            }))}
+          />
+          <h4 className={SUBHEADING}>Where they came from</h4>
+          <RankedBars
+            label="Songs by where they came from"
+            full={library.songs}
+            rows={library.by_source.map((row) => ({
+              key: row.source,
+              name: row.source,
+              amount: row.songs,
+              figure: plural(row.songs, 'song'),
+            }))}
+          />
+          <h4 className={SUBHEADING}>
+            Who made them
+            {library.maker_count > library.makers.length &&
+              `: the first ${library.makers.length} of ${countWords(library.maker_count)}`}
+          </h4>
+          <RankedBars
+            label="Songs by who made them"
+            rows={library.makers.map((row) => ({
+              key: row.name,
+              name: row.name,
+              amount: row.songs,
+              figure: plural(row.songs, 'song'),
+            }))}
+          />
+        </>
+      )}
+    </Section>
+  );
+};
+
+const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const recent = activity.last_30_days;
+  const others = otherJobsWords(recent.other_jobs);
+  const troubles = [
+    recent.songs_failed > 0 ? `${countWords(recent.songs_failed)} failed` : '',
+    recent.songs_cancelled > 0 ? `${countWords(recent.songs_cancelled)} cancelled` : '',
+  ].filter(Boolean);
+  return (
+    <Section id="work" title="The last 30 days">
+      <StatFigures
+        figures={[
+          { label: 'Songs made', value: countWords(recent.songs), note: troubles.join(', ') },
+          {
+            label: 'A song takes',
+            value:
+              recent.song_seconds === null ? 'No song yet' : durationWords(recent.song_seconds),
+            note: recent.song_seconds === null ? '' : 'From asked for to ready, the middle one',
+          },
+          { label: 'Music made', value: durationWords(recent.music_seconds) },
+          {
+            label: 'Videos exported',
+            value: countWords(recent.videos),
+            note: recent.videos_failed > 0 ? `${countWords(recent.videos_failed)} failed` : '',
+          },
+        ]}
+      />
+      <h4 className={SUBHEADING}>Songs made, day by day</h4>
+      <DayColumns
+        label="Songs made on each of the last 30 days"
+        measure="Made"
+        troubleMeasure="Failed"
+        testId="server-stats-days"
+        days={activity.days.map((day) => ({
+          day: day.day,
+          amount: day.songs,
+          trouble: day.failed,
+          words:
+            `${plural(day.songs, 'song')} made` +
+            (day.failed > 0 ? `, ${countWords(day.failed)} failed` : ''),
+        }))}
+      />
+      {activity.failures.length > 0 && (
+        <>
+          <h4 className={SUBHEADING}>Why songs failed</h4>
+          <RankedBars
+            label="Why songs failed, the commonest reason first"
+            testId="server-stats-failures"
+            rows={activity.failures.map((failure) => ({
+              key: failure.reason,
+              name: failure.reason,
+              amount: failure.count,
+              figure: plural(failure.count, 'time'),
+            }))}
+          />
+        </>
+      )}
+      {others && <p className={`mt-4 ${NOTE}`}>Also finished: {others}.</p>}
+      <p className={`mt-4 ${NOTE}`}>
+        {activity.since
+          ? `Counted since ${dateWords(activity.since)}: ${plural(activity.all.songs, 'song')} made and ${plural(activity.all.videos, 'video')} exported in all.`
+          : 'Nothing has been counted yet: songs and videos are counted as they are made from now on.'}
+      </p>
+    </Section>
+  );
+};
+
+const Cloud: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const recent = activity.cloud_last_30_days;
+  const all = activity.cloud_all.reduce((sum, run) => sum + run.seconds, 0);
+  if (activity.cloud_all.length === 0) return null;
+  return (
+    <Section id="cloud" title="The cloud, in 30 days">
+      {recent.length === 0 ? (
+        <p className={NOTE}>Nothing ran in the cloud in the last 30 days.</p>
+      ) : (
+        <RankedBars
+          label="How long the cloud machines ran, by what they did"
+          rows={recent.map((run) => ({
+            key: run.what,
+            name: cloudWorkName(run.what),
+            amount: run.seconds,
+            figure: durationWords(run.seconds),
+            note: `in ${plural(run.runs, 'run')}`,
+          }))}
+        />
+      )}
+      <p className={`mt-4 ${NOTE}`}>
+        Time a cloud machine spent on a job, which is what a cloud bill counts; waiting for one to
+        start is left out. {durationWords(all)} in all since counting began.
+      </p>
+    </Section>
+  );
+};
+
+const Disk: React.FC<{ disk: ServerStats['disk'] }> = ({ disk }) => {
+  const low = disk.disk_free !== null && disk.min_free > 0 && disk.disk_free < disk.min_free;
+  return (
+    <Section id="disk" title="The disk">
+      <StatFigures
+        figures={[
+          { label: 'Used by the studio', value: sizeWords(disk.used_by_studio) },
+          {
+            label: 'Free on the disk',
+            value: disk.disk_free === null ? 'Not known' : sizeWords(disk.disk_free),
+            note: disk.disk_total === null ? '' : `of ${sizeWords(disk.disk_total)}`,
+          },
+        ]}
+      />
+      {low && (
+        <p role="alert" className="mt-3 text-sm text-theme-danger">
+          The disk is nearly full: the server takes no new songs below {sizeWords(disk.min_free)}{' '}
+          free.
+        </p>
+      )}
+      {disk.folders.length > 0 && (
+        <>
+          <h4 className={SUBHEADING}>What fills it</h4>
+          <RankedBars
+            label="The studio's files by what they are, the largest first"
+            testId="server-stats-folders"
+            rows={disk.folders.map((folder) => ({
+              key: folder.id,
+              name: folder.name,
+              amount: folder.bytes,
+              figure: sizeWords(folder.bytes),
+              note: `in ${plural(folder.files, 'file')}`,
+            }))}
+          />
+        </>
+      )}
+    </Section>
+  );
+};
+
+const Shows: React.FC<{ shows: ServerStats['shows'] }> = ({ shows }) => (
+  <Section id="shows" title="Shows, in 30 nights">
+    {shows.songs === 0 ? (
+      <p className={NOTE}>
+        {shows.since
+          ? 'Nobody has sung at a show in the last 30 nights.'
+          : 'No show has sung a song yet. A song counts once its singer has finished it.'}
+      </p>
+    ) : (
+      <>
+        <StatFigures
+          figures={[
+            { label: 'Songs sung', value: countWords(shows.songs) },
+            { label: 'Singers', value: countWords(shows.singers) },
+            { label: 'Nights', value: countWords(shows.nights) },
+            { label: 'From phones', value: countWords(shows.from_phones) },
+          ]}
+        />
+        <h4 className={SUBHEADING}>Sung most</h4>
+        <RankedBars
+          label="The songs sung most at shows"
+          rows={shows.top_songs.slice(0, 5).map((song, at) => ({
+            key: `${at}:${song.title}`,
+            name: song.title,
+            detail: song.source === 'youtube' ? undefined : song.artist || undefined,
+            amount: song.count,
+            figure: plural(song.count, 'time'),
+          }))}
+        />
+        {shows.rooms.length > 1 && (
+          <p className={`mt-4 ${NOTE}`}>
+            Every room together. Songs ever sung in each:{' '}
+            {shows.rooms.map((room) => `${room.room} ${countWords(room.songs)}`).join(', ')}.
+          </p>
+        )}
+      </>
+    )}
+  </Section>
+);
+
+export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
+  isOpen,
+  onClose,
+  onOpenSettings,
+}) => {
+  const { phase, stats, error, busy, unlock, refresh, reload } = useServerStats(isOpen);
+
+  return (
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      titleId="server-stats-title"
+      descriptionId="server-stats-desc"
+      size="3xl"
+      dataModal="server-stats"
+      showDragHandle
+      testId="server-stats-dialog"
+    >
+      <DialogHeader
+        title="Server stats"
+        titleId="server-stats-title"
+        description="What this server holds, what it has made and what that took."
+        descriptionId="server-stats-desc"
+        onClose={onClose}
+        closeLabel="Close server stats"
+      />
+
+      <AdminGate
+        open={isOpen}
+        phase={phase}
+        error={error}
+        busy={busy}
+        onUnlock={unlock}
+        onRetry={() => void reload()}
+        fieldId="server-stats-passphrase"
+        ownerCan="read its stats"
+        without="its stats cannot be read"
+      />
+
+      {phase === 'ready' && stats && (
+        <>
+          <div className="space-y-8">
+            <Library library={stats.library} />
+            <Work activity={stats.activity} />
+            <Cloud activity={stats.activity} />
+            <Disk disk={stats.disk} />
+            <Shows shows={stats.shows} />
+          </div>
+          <p className={`mt-6 ${NOTE}`}>
+            Karaoke Studio {stats.server.version}, running since{' '}
+            {dateWords(stats.server.started_at)}.
+          </p>
+          {error && (
+            <p role="alert" className="mt-4 text-sm text-theme-danger">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+
+      <DialogFooter>
+        {onOpenSettings && (
+          <Button variant="ghost" fullWidth="mobile" onClick={onOpenSettings}>
+            Server settings
+          </Button>
+        )}
+        {phase === 'ready' && (
+          <Button
+            variant="ghost"
+            fullWidth="mobile"
+            loading={busy}
+            loadingLabel="Counting"
+            onClick={() => void refresh()}
+          >
+            Count again
+          </Button>
+        )}
+        <Button variant="secondary" fullWidth="mobile" onClick={onClose}>
+          Close
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+};
+
+export default ServerStatsDialog;

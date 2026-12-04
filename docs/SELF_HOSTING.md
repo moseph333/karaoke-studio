@@ -207,6 +207,18 @@ For example, to stop offering the heavy video model for song loops and make the 
 
 Everything else in the tables above is read once at start-up or belongs to the host (paths, secrets, job slots, upload limits) and stays in `.env`.
 
+### Server stats
+
+With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing. It shows:
+
+- **The library**: how many songs and how much music, how many were added in the last 7 and 30 days, how their stems were made, where they came from and who made them.
+- **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, the commonest reason first.
+- **The cloud**: how long the Modal machines ran, by what they did. This is time on a job, which is what the bill counts; waiting for a machine to start is left out.
+- **The disk**: what the studio's files add up to by kind (stems, downloaded audio, mixes and videos, copies of karaoke videos, ...), how much is free, and a warning when that is under `DISK_MIN_FREE_MB`.
+- **Shows**: what every room's shows sang in 30 nights. Each venue reads its own room's numbers from **Stats** on the host screen.
+
+The library and the disk are read as they are when the page opens. Everything else is counted from `<data dir>/activity.jsonl`, to which the server appends a line when a song is made or fails, a video is exported, a cloud machine finishes or a singer finishes a song. Counting starts when the server first runs a version that has the page: nothing earlier is known. The file holds no audio and no lyrics (song titles, singers' names as typed, reasons for failures), is safe to delete (the counts start again), and is cut to its newer half past 16 MB, which is years of a busy venue. Scripts can read the same numbers with `GET /api/admin/stats`, sending the passphrase in `X-Admin-Password`.
+
 ### Restoring the library
 
 The library is one file, `projects.json` in the data folder, with every song's lyrics, timing and settings; the audio, stems and videos are files beside it. `projects.json.bak` follows it within a minute, which recovers a file cut off mid-write. For anything slower to notice (songs deleted by mistake, a library that came up empty after an update), the server keeps a copy per day in `<data dir>/snapshots` (`LIBRARY_SNAPSHOT_DAYS`), named for the day it was made: `projects-2026-11-28.json.gz` is the library as it stood when the server first looked that day. To go back to one, stop the server first (a running server writes its own copy of the library over the file):

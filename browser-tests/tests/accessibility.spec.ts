@@ -4,7 +4,7 @@
  */
 
 import { violations } from './support/axe';
-import { LOCKED } from './support/servers';
+import { LOCKED, PASSPHRASES, SONG } from './support/servers';
 import { showAt, expect, headline, openSong, test } from './support/fixtures';
 
 // The sign-in screen's requests are answered 401 until somebody signs in
@@ -98,6 +98,54 @@ test.describe('accessibility', () => {
     await page.getByRole('tab', { name: 'Library' }).click();
     await page.getByRole('button', { name: 'Add the song Neon Skyline' }).click();
     await expect(page.getByRole('region', { name: 'Up next' })).toBeVisible();
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('the stats of a show, after a song', async ({ page }) => {
+    await page.goto(showAt());
+    // A song counts when the server has seen its singer waiting or singing first, so the
+    // night is saved with Dana in it before her song ends (a real song lasts longer)
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        response.url().includes('/api/show/night') &&
+        (response.request().postData() ?? '').includes('Dana')
+    );
+    await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+    await page.getByRole('tab', { name: 'Library' }).click();
+    await page.getByRole('button', { name: `Add the song ${SONG.title}` }).click();
+    await page.getByRole('button', { name: 'Start the song' }).click();
+    await saved;
+    await page
+      .getByRole('region', { name: 'Now singing' })
+      .getByRole('button', { name: 'Song is over' })
+      .click();
+
+    await page.getByRole('button', { name: 'Stats' }).click();
+    const stats = page.getByRole('dialog', { name: 'Show stats' });
+    await stats.getByRole('radio', { name: '30 nights' }).click();
+    await expect(stats.getByRole('list', { name: 'Each night, the latest first' })).toContainText(
+      '1 song'
+    );
+
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('the server stats, unlocked', async ({ page }) => {
+    await page.goto(`${LOCKED.url}/?admin=stats`);
+    const welcome = page.getByRole('dialog', { name: 'Welcome to Karaoke Studio' });
+    await welcome.getByRole('textbox', { name: 'Studio passphrase' }).fill(PASSPHRASES.studio);
+    await welcome.getByRole('textbox', { name: 'Your nickname' }).fill('Tester');
+    await welcome.getByRole('button', { name: 'Enter Studio' }).click();
+
+    const stats = page.getByRole('dialog', { name: 'Server stats' });
+    await stats.getByLabel('Admin passphrase').fill(PASSPHRASES.owner);
+    await stats.getByRole('button', { name: 'Unlock' }).click();
+    await expect(stats.getByRole('heading', { name: 'The library' })).toBeVisible();
+    await expect(
+      stats.getByRole('list', { name: 'Songs made on each of the last 30 days' })
+    ).toBeVisible();
 
     expect(await violations(page)).toEqual([]);
   });

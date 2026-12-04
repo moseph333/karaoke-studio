@@ -67,6 +67,10 @@ class ShowSongSource(BaseModel):
     artist: str = Field(default="", max_length=TEXT_LIMITS["artist"])
     duration: float | None = Field(default=None, ge=0, le=86400)
     thumbnail: str | None = Field(default=None, max_length=1000)
+    # The recording a karaoke video follows, as the search that found it named it: what the
+    # show's stats count the video as (services/show_stats)
+    song: str | None = Field(default=None, max_length=TEXT_LIMITS["title"])
+    by: str | None = Field(default=None, max_length=TEXT_LIMITS["artist"])
 
     @model_validator(mode="after")
     def _names_its_song(self) -> "ShowSongSource":
@@ -80,6 +84,10 @@ class ShowSongSource(BaseModel):
         """As a queue entry holds it: only the id of its own kind."""
         source = self.model_dump(by_alias=True, exclude_none=True)
         source.pop("videoId" if self.kind == "library" else "projectId", None)
+        if self.kind == "library" or not (source.get("song") or "").strip():
+            # A library song is its own recording, and an artist alone names none
+            source.pop("song", None)
+            source.pop("by", None)
         return source
 
 

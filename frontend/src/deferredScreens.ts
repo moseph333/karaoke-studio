@@ -116,7 +116,7 @@ const studio = chunk(() => import('./components/studio/studioBundle'));
 const help = chunk(() => import('./components/HelpModal'));
 const palette = chunk(() => import('./components/commandPalette/CommandPalette'));
 const guide = chunk(() => import('./components/guide/GuideTour'));
-const admin = chunk(() => import('./components/admin/ServerSettingsDialog'));
+const admin = chunk(() => import('./components/admin/adminBundle'));
 const achievements = chunk(() => import('./components/achievements/AchievementsDialog'));
 
 // The studio's chunk is fetched when a song opens, before there is anything to lose, so a
@@ -133,8 +133,9 @@ export const HelpModal = deferred(help, (m) => m.HelpModal);
 export const CommandPalette = deferred(palette, (m) => m.CommandPalette);
 // The tour opens over the studio too: a failure only leaves it closed
 export const GuideTour = deferred(guide, (m) => m.GuideTour);
-// The owner's page, opened over the library or a song: a failure only leaves it closed
+// The owner's pages, opened over the library or a song: a failure only leaves them closed
 export const ServerSettingsDialog = deferred(admin, (m) => m.ServerSettingsDialog);
+export const ServerStatsDialog = deferred(admin, (m) => m.ServerStatsDialog);
 // The list of achievements, opened from a notice, the profile dialog or the palette
 export const AchievementsDialog = deferred(achievements, (m) => m.AchievementsDialog);
 

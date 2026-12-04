@@ -82,12 +82,22 @@ def run_modal_job(
         modal_errors.ConnectionError,
         modal_errors.InternalFailure,
     )
+    # For the owner's stats page: how long a cloud machine worked on the job, from when it
+    # started it to when this server let go of it, however that came about
+    ran_from: list[float] = []
+    ended_well = False
+
+    def started() -> None:
+        ran_from.append(time.monotonic())
+        if on_started:
+            on_started()
+
     try:
         function = modal.Function.from_name(remote_app_name(), function_name)
         with modal.Queue.ephemeral() as lines:
             call = function.spawn(**kwargs, lines=lines)
             try:
-                return _follow(
+                outcome, result = _follow(
                     call,
                     lines,
                     on_line,
@@ -95,16 +105,25 @@ def run_modal_job(
                     timeout_s=timeout_s,
                     stall_s=stall_s,
                     queue_s=queue_s,
-                    on_started=on_started,
+                    on_started=started,
                     on_waiting=on_waiting,
                     job_timeout=modal_errors.FunctionTimeoutError,
                     unavailable=unavailable,
                     resource=resource,
                     queue_setting=queue_setting,
                 )
+                ended_well = outcome.returncode == 0
+                return outcome, result
             except BaseException:
                 _cancel(call)
                 raise
+            finally:
+                if ran_from:
+                    from backend.services import server_stats
+
+                    server_stats.cloud_job(
+                        function_name, time.monotonic() - ran_from[0], ended_well
+                    )
     except modal_errors.Error as exc:
         # Not only the four above: a spending limit, a rate limit, a request too large or a
         # server error would otherwise pass the callers' fallbacks and fail the whole job

@@ -68,6 +68,9 @@ export interface UseShowSync {
   settle: (ids: string[]) => void;
   /** The server has not taken the latest changes (it cannot be reached). */
   behind: boolean;
+  /** How many times the server has taken the night from this screen: what it counts (the
+   *  stats page's songs sung) is worth reading again once this goes up. */
+  saves: number;
 }
 
 export function useShowSync({
@@ -84,6 +87,7 @@ export function useShowSync({
   const [signup, setSignupState] = useState<ShowSignupSettings>(start?.signup ?? DEFAULT_SIGNUP);
   const [inbox, setInbox] = useState<ShowSignup[]>([]);
   const [behind, setBehind] = useState(false);
+  const [saves, setSaves] = useState(0);
 
   const rev = useRef(start?.rev ?? loadShowSync()?.rev ?? 0);
   const latest = useRef({ queue, title, theme, turns, signup, playing });
@@ -150,6 +154,7 @@ export function useShowSync({
           taken.current = sentChanges;
           noteWhereItStands();
           setBehind(false);
+          setSaves((n) => n + 1);
           const code = result.night?.signup.code;
           if (code !== undefined) {
             setSignupState((current) => (current.code === code ? current : { ...current, code }));
@@ -292,5 +297,5 @@ export function useShowSync({
     void takeSignups(night.hostId, ids);
   }, []);
 
-  return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind };
+  return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind, saves };
 }

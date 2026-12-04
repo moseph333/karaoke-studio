@@ -61,7 +61,7 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
-from backend.services import show_history, show_video_memory
+from backend.services import show_history, show_stats, show_video_memory
 from backend.services.show_requests import clean
 from backend.shared_assets import load
 
@@ -461,7 +461,11 @@ def save(
         _touch(room, host_id)
         saved = _public(room, night, host_id)
     # Outside the locks: they are files of their own, and the night is saved whatever they do
-    for source in (entry["source"] for entry in sung):
+    for entry_id in undone:
+        show_stats.unsung(room, entry_id)
+    for entry in sung:
+        show_stats.sung(room, entry, saved["title"], entry["id"] in phones)
+        source = entry["source"]
         if source.get("kind") == "youtube":
             show_video_memory.played(
                 source["videoId"], str(source.get("title") or ""), str(source.get("artist") or "")
@@ -501,8 +505,8 @@ def _found_sung(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> li
 
 def _sung_undone(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[str]:
     """The ids of the entries that were done and wait or play again: a song ended by mistake
-    and put back, or a singer going again (the history tells them apart by how long ago the
-    song ended)."""
+    and put back, or a singer going again (the history and the stats each tell them apart by
+    how long ago the song ended)."""
     was = {entry["id"]: entry["status"] for entry in before}
     return [
         entry["id"]

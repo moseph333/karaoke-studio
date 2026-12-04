@@ -32,6 +32,7 @@ import type { ShowRoulette } from '../../utils/showRoulette';
 import {
   markShowVideo,
   searchShowVideos,
+  videoSource,
   withMark,
   type ShowVideoMark,
   type ShowVideoResult,
@@ -72,17 +73,6 @@ export interface ShowAddSingerProps {
 /** How many names the Singer field offers: the people who sang last. */
 const NAMES_OFFERED = 200;
 const NOBODY: readonly PastSinger[] = [];
-
-function videoSource(result: ShowVideoResult): ShowSource {
-  return {
-    kind: 'youtube',
-    videoId: result.id,
-    title: result.title,
-    artist: result.artist,
-    duration: result.duration ?? null,
-    thumbnail: result.thumbnail ?? null,
-  };
-}
 
 /** The library list is read again once it is this old: songs are made during a night. */
 const LIBRARY_FRESH_MS = 60_000;

@@ -53,6 +53,7 @@ import type { ShowSource } from '../../utils/showQueue';
 import { showTheme } from '../../utils/showThemes';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
+import { videoSource } from '../../utils/showVideos';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
@@ -442,16 +443,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                               videos={videos}
                               pickLabel="Pick"
                               pickName={(video) => `Pick the video ${video.title}`}
-                              onPick={(video) =>
-                                pick({
-                                  kind: 'youtube',
-                                  videoId: video.id,
-                                  title: video.title,
-                                  artist: video.artist,
-                                  duration: video.duration ?? null,
-                                  thumbnail: video.thumbnail ?? null,
-                                })
-                              }
+                              onPick={(video) => pick(videoSource(video))}
                               screen="phone"
                               onMore={canMore ? () => void moreVideos() : undefined}
                               loadingMore={gettingMore}

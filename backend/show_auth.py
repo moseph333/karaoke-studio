@@ -12,7 +12,8 @@ cover art (as the stage and as lists draw it), the capabilities, the YouTube sea
 show's video routes, the roulette's draw, the request list (to read and to add to, never to remove from), the
 venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``),
 what the room's shows have sung (to read, never to remove a night from:
-``services/show_history``) and the media under ``/static``. Anything else answers 403, never 401: the studio takes a
+``services/show_history``; and its numbers, ``services/show_stats``) and the media under
+``/static``. Anything else answers 403, never 401: the studio takes a
 401 from any route to mean its session ended. With SHOW_PASSWORD unset there are no show tokens and the show is run
 with the studio passphrase; on a server with no studio passphrase everything is open anyway.
 
@@ -78,6 +79,8 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/show/history")),
     (_READ, re.compile(r"/api/show/history/singer")),
     (_READ, re.compile(r"/api/show/history/nights/[0-9a-f]{1,32}")),
+    # The venue's own numbers: what its shows have sung
+    (_READ, re.compile(r"/api/show/stats")),
 )
 
 

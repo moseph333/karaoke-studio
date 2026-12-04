@@ -1,10 +1,12 @@
-"""The Server settings page's API: the owner unlocks it with the admin passphrase, reads every
-setting and saves changes, which take effect at once (see backend.admin_auth for who the
-owner is, backend.services.admin_settings for the settings)."""
+"""The owner's pages' API. Server settings: the owner unlocks it with the admin passphrase,
+reads every setting and saves changes, which take effect at once (see backend.admin_auth for
+who the owner is, backend.services.admin_settings for the settings). Server stats: what the
+server holds, what it has made and what that took (backend.services.server_stats), unlocked
+by the same passphrase."""
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from backend import admin_auth
 from backend.auth import (
@@ -15,7 +17,7 @@ from backend.auth import (
 )
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.schemas import AdminLoginRequest, AdminSettingsUpdate
-from backend.services import admin_settings
+from backend.services import admin_settings, server_stats, show_stats
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -71,3 +73,21 @@ def save_settings(req: AdminSettingsUpdate, request: Request):
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from exc
     logger.info(f"Server settings changed from {get_client_ip(request)}: {', '.join(changed)}")
     return admin_settings.describe()
+
+
+@router.get("/api/admin/stats", dependencies=[Depends(admin_auth.require_admin)])
+def read_stats(
+    tz: int = Query(
+        0,
+        ge=-show_stats.TZ_MAX_MINUTES,
+        le=show_stats.TZ_MAX_MINUTES,
+        description="How many minutes the asker's clock is ahead of UTC",
+    ),
+):
+    """The Server stats page: `server` (version, running since), `library` (songs, music,
+    how they were made, where they came from, who made them), `activity` (songs made and
+    failed day by day for 30 days, the last 30 days and everything counted, why songs
+    failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
+    what is free) and `shows` (what every room's shows have sung in 30 nights). Days are the
+    asker's (`tz`). Only the owner reads it."""
+    return server_stats.summary(tz)

@@ -83,6 +83,15 @@ test('a night: add a singer, open the TV, start the song, end it', async ({ page
   await expect(page.getByRole('region', { name: 'Nobody is on' })).toBeVisible();
   await expect(tv.getByTestId('stage-show-idle')).toBeVisible();
   await expect(page.getByText('Sung tonight')).toBeVisible();
+
+  // The room's stats count the song now that its singer has finished it
+  await page.getByRole('button', { name: 'Stats' }).click();
+  const stats = page.getByRole('dialog', { name: 'Show stats' });
+  await expect(stats.getByRole('list', { name: 'The singers who sang most' })).toContainText(
+    'Dana'
+  );
+  await expect(stats.getByRole('list', { name: 'The songs sung most' })).toContainText(SONG.title);
+  await expect(stats.getByTestId('show-stats-figures')).toContainText('Songs sung1');
 });
 
 test('a shout-out heads the TV’s cards and the credits end the night', async ({ page }) => {
