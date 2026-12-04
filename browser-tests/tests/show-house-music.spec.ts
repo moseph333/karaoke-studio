@@ -1,0 +1,125 @@
+/**
+ * A show's house music: what the room hears while nobody is singing. The host screen plays
+ * it from a real `<audio>` element, and what matters cannot be seen in jsdom: that the
+ * sound comes up, makes way for a singer, and picks up where it left off after them.
+ *
+ * The list is the server's, and adding to it fetches a recording from YouTube, which no
+ * test does. The tests answer for the list instead and point its one song at a file the
+ * demo library really has, so the player plays real sound.
+ */
+
+import type { Page } from '@playwright/test';
+import { violations } from './support/axe';
+import { SONG } from './support/servers';
+import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
+
+const DREAMS = { id: 'aaa111', title: 'Dreams', artist: 'Fleetwood Mac', duration: 62 };
+const JOLENE = { id: 'bbb222', title: 'Jolene', artist: 'Dolly Parton', duration: 162 };
+
+// The page is answered for here, so no service worker may answer first (WebKit would let it)
+test.use({ serviceWorkers: 'block' });
+
+/** The room's list as the server would give it: one song that plays, one being fetched. */
+async function withHouseMusic(page: Page): Promise<void> {
+  const song = await page.request.get(`/api/project/${SONG.id}`);
+  const { master_audio_url: url } = (await song.json()) as { master_audio_url: string };
+  const ready = { status: 'ready', progress: 100, error: null, url };
+  const fetching = { status: 'fetching', progress: 40, error: null, url: null };
+  await page.route(
+    (address) => address.pathname === '/api/show/music',
+    (route) =>
+      route.fulfill({
+        json: {
+          tracks: [
+            { ...DREAMS, ...ready },
+            { ...JOLENE, ...fetching },
+          ],
+          closing: null,
+          limit: 200,
+          downloads: true,
+        },
+      })
+  );
+}
+
+const music = (page: Page) => page.getByTestId('show-house-music-audio');
+const heard = (page: Page) =>
+  music(page).evaluate((audio: HTMLAudioElement) => ({
+    paused: audio.paused,
+    volume: audio.volume,
+    time: audio.currentTime,
+  }));
+
+test('house music plays while nobody sings, makes way for a singer and picks up after', async ({
+  page,
+}) => {
+  await withHouseMusic(page);
+  await page.goto(showAt());
+  // A browser starts no sound in a window nobody has pressed anything in
+  await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+  const state = page.getByTestId('show-house-music-state');
+
+  await expect(state).toHaveText('Playing Dreams by Fleetwood Mac.');
+  // It comes up to the host's volume, and time passes in it
+  await expect.poll(async () => (await heard(page)).volume, { timeout: 10_000 }).toBe(0.5);
+  await expect.poll(async () => (await heard(page)).time).toBeGreaterThan(1);
+  expect((await heard(page)).paused).toBe(false);
+
+  // A singer starts: the music goes down and is paused, and their song has the room
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: `Add the song ${SONG.title}` }).click();
+  await page.getByRole('button', { name: 'Start the song' }).click();
+  await expect.poll(async () => (await heard(page)).paused).toBe(true);
+  const left = await heard(page);
+  expect(left.volume).toBe(0);
+  await expect
+    .poll(() => page.getByTestId('show-audio').evaluate((a: HTMLAudioElement) => a.currentTime))
+    .toBeGreaterThan(0.5);
+  await expect(state).toHaveText('It comes back when the song on stage is over.');
+
+  // The song is over: after the applause the music is back, from where it was
+  await page
+    .getByRole('region', { name: 'Now singing' })
+    .getByRole('button', { name: 'Song is over' })
+    .click();
+  await expect.poll(async () => (await heard(page)).paused, { timeout: 10_000 }).toBe(false);
+  await expect(state).toHaveText('Playing Dreams by Fleetwood Mac.');
+  expect((await heard(page)).time).toBeGreaterThanOrEqual(left.time);
+  await expect.poll(async () => (await heard(page)).volume, { timeout: 10_000 }).toBe(0.5);
+});
+
+test('the host switches the house music off, and it stays off', async ({ page }) => {
+  await withHouseMusic(page);
+  await page.goto(showAt());
+  await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+  await expect.poll(async () => (await heard(page)).paused).toBe(false);
+
+  await page.getByRole('switch', { name: 'Play house music' }).click();
+
+  await expect(page.getByTestId('show-house-music-state')).toHaveText('The music is off.');
+  await expect.poll(async () => (await heard(page)).paused).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Play house music' })).not.toBeChecked();
+  await expect(page.getByTestId('show-house-music-state')).toHaveText('The music is off.');
+});
+
+test('the house music list passes the accessibility checks', async ({ page }) => {
+  await withHouseMusic(page);
+  await page.goto(showAt());
+  const list = page.getByRole('list', { name: 'House music' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('listitem').nth(1)).toContainText('Getting it, 40%');
+
+  expect(await violations(page)).toEqual([]);
+});
+
+test('the house music list fits a phone @phone', async ({ page }) => {
+  await withHouseMusic(page);
+  await page.goto(showAt());
+  await expect(page.getByRole('list', { name: 'House music' }).getByRole('listitem')).toHaveCount(
+    2
+  );
+
+  expect(await sidewaysOverflow(page)).toBe(0);
+  expect(await violations(page)).toEqual([]);
+});

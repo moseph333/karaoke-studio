@@ -17,7 +17,7 @@ import logging
 import re
 import threading
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from backend import show_join
@@ -34,6 +34,9 @@ from backend.schemas import (
     ShowGuestRequest,
     ShowGuestSearch,
     ShowHostBeat,
+    ShowMusicAdd,
+    ShowMusicClosing,
+    ShowMusicSearch,
     ShowNightSave,
     ShowRemoteCommand,
     ShowRouletteDraw,
@@ -47,6 +50,7 @@ from backend.schemas import (
 from backend.services import (
     show_blocklist,
     show_history,
+    show_music,
     show_night,
     show_remote,
     show_requests,
@@ -55,6 +59,7 @@ from backend.services import (
     show_stats,
     show_video_memory,
     show_videos,
+    song_search,
 )
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
@@ -286,6 +291,172 @@ def remove_from_blocklist(entry_id: str, room: str = ROOM):
     if not removed:
         raise HTTPException(status_code=404, detail="That is not on the list.")
     return {"blocked": show_blocklist.listing(room)}
+
+
+# --- The venue's house music ---------------------------------------------------------------
+
+NO_TITLE_DETAIL = "Pick a song to add."
+TOO_LONG_DETAIL = "That recording is too long for the list. Pick the song itself."
+NOT_ON_MUSIC_LIST_DETAIL = "That song is not on the list."
+NO_COPIES_DETAIL = "This server keeps no copies, so it has no house music."
+TRACK_ID = show_music.TRACK_ID_PATTERN
+# Songs a search for the house music lists
+MUSIC_RESULTS = 8
+
+
+def _music(room: str) -> dict:
+    return {
+        **show_music.listing(room),
+        "limit": show_music.MAX_TRACKS,
+        "downloads": show_videos.downloads_enabled(),
+    }
+
+
+def _start_music_fetch(room: str, track_id: str, bg_tasks: BackgroundTasks) -> None:
+    """Starts the job that finds a song's recording and keeps its copy, unless one runs."""
+    import backend.main as main_mod
+
+    if not show_music.claim_fetch(room, track_id):
+        return
+    key = show_music.job_key(room, track_id)
+    with PROJECTS_LOCK:
+        main_mod.active_cancellations[f"{key}{show_music.CANCEL_SUFFIX}"] = threading.Event()
+    bg_tasks.add_task(run_job, show_music.run_fetch, key)
+
+
+def _ensure_music_can_fetch() -> None:
+    if not show_videos.downloads_enabled():
+        raise HTTPException(status_code=409, detail=NO_COPIES_DETAIL)
+    ensure_free_space()
+    # An update that is waiting for a night to end must not stop the night's own music
+    if not show_night.active():
+        ensure_not_draining()
+
+
+@router.get("/api/show/music", summary="A room's house music")
+def read_show_music(room: str = ROOM):
+    """The songs the room plays while nobody is singing (`tracks`, in the order they were
+    added): each has an `id`, a `title`, an `artist`, a `duration` in seconds or null, and
+    where its copy stands: `status` is `ready` (with the `url` to play), `fetching` (with
+    `progress`), `failed` (with `error`) or `missing`. `closing` is the id of the song played
+    when the credits roll, or null. `limit` is how many songs a list takes, and `downloads`
+    whether this server keeps copies at all."""
+    return _music(room)
+
+
+@router.post("/api/show/music/search", summary="Songs to add to the house music")
+def search_show_music(req: ShowMusicSearch):
+    """Songs for the typed words, best first, from the music catalogs the studio's own song
+    search asks: each has a `title`, an `artist`, an `album`, a `year`, a `duration`, whether
+    it is `explicit`, and `listed` when the room's list has it already. `sources` lists the
+    catalogs that answered; when it is empty there are no `results`. 422 without a letter or
+    digit, 502 when the search itself fails."""
+    typed = " ".join(req.query.split())
+    if not any(char.isalnum() for char in typed):
+        raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
+    try:
+        outcome = song_search.search_songs(typed)
+    except Exception as e:
+        logger.exception("House music search failed")
+        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
+    have = show_music.listed(req.room)
+    return {
+        "query": typed,
+        "sources": list(outcome.sources),
+        "results": [
+            {
+                "title": song.title,
+                "artist": song.artist,
+                "album": song.album,
+                "year": song.year,
+                "duration": song.duration,
+                "explicit": song.explicit,
+                "listed": show_music.on_list(have, song.title, song.artist),
+            }
+            for song in outcome.results[:MUSIC_RESULTS]
+        ],
+    }
+
+
+@router.post("/api/show/music", summary="Add a song to the house music")
+def add_show_music(req: ShowMusicAdd, bg_tasks: BackgroundTasks):
+    """Puts a song on the room's list and starts finding its recording in the background:
+    read `GET /api/show/music` until its `status` is `ready` or `failed`. A song that is on
+    the list already is answered as it is. Answers the `track` and the whole list. 422
+    without a title or for a recording over twenty minutes, 409 when the list is full or
+    this server keeps no copies, 507 on a full disk."""
+    _ensure_music_can_fetch()
+    try:
+        track = show_music.add(req.title, req.artist, req.duration, req.room)
+    except ValueError as e:
+        too_long = req.duration is not None and req.duration > show_music.MAX_TRACK_SEC
+        raise HTTPException(
+            status_code=422, detail=TOO_LONG_DETAIL if too_long else NO_TITLE_DETAIL
+        ) from e
+    except show_music.ListFull as e:
+        raise HTTPException(status_code=409, detail=show_music.FULL_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save the house music: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    _start_music_fetch(req.room, track["id"], bg_tasks)
+    listed = _music(req.room)
+    return {"track": next(t for t in listed["tracks"] if t["id"] == track["id"]), **listed}
+
+
+@router.put("/api/show/music/closing", summary="Choose the song the credits roll to")
+def set_show_music_closing(req: ShowMusicClosing):
+    """Makes a song of the room's list its closing song, which the host screen plays from the
+    top when the credits roll; `track` null leaves the room without one. Answers the list.
+    404 for a song that is not on the room's list, 507 on a full disk."""
+    try:
+        found = show_music.set_closing(req.track, req.room)
+    except OSError as e:
+        logger.error(f"Could not save the house music: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not found:
+        raise HTTPException(status_code=404, detail=NOT_ON_MUSIC_LIST_DETAIL)
+    return _music(req.room)
+
+
+@router.post("/api/show/music/{track_id}/fetch", summary="Fetch a house music song again")
+def fetch_show_music(
+    bg_tasks: BackgroundTasks, track_id: str = Path(..., pattern=TRACK_ID), room: str = ROOM
+):
+    """Looks for the song's recording again, after a fetch that failed or one the server did
+    not finish. A song that has its copy, or is being fetched, starts nothing. Answers the
+    list. 404 for a song that is not on the room's list, 409 when this server keeps no
+    copies."""
+    if show_music.find(track_id, room) is None:
+        raise HTTPException(status_code=404, detail=NOT_ON_MUSIC_LIST_DETAIL)
+    _ensure_music_can_fetch()
+    _start_music_fetch(room, track_id, bg_tasks)
+    return _music(room)
+
+
+@router.delete("/api/show/music/{track_id}", summary="Take a song off the house music")
+def remove_show_music(track_id: str = Path(..., pattern=TRACK_ID), room: str = ROOM):
+    """Removes a song, and the server's copy of it. Answers the list that is left. 404 for a
+    song that is not on the room's list, 507 on a full disk."""
+    try:
+        removed = show_music.remove(track_id, room)
+    except OSError as e:
+        logger.error(f"Could not save the house music: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not removed:
+        raise HTTPException(status_code=404, detail=NOT_ON_MUSIC_LIST_DETAIL)
+    return _music(room)
+
+
+@router.get("/api/show/music/audio/{video_id}", summary="The server's copy of a house music song")
+def show_music_audio(video_id: str):
+    """The sound kept for a song of a house music list, as the `url` of a `ready` track names
+    it (ranges are served, so the player can pick up part-way). 404 when there is none."""
+    vid = _video_id(video_id)
+    if not show_music.has_audio(vid):
+        raise HTTPException(status_code=404, detail="There is no copy of that song.")
+    return FileResponse(
+        show_music.audio_file(vid), media_type="audio/mp4", headers={"Cache-Control": "no-cache"}
+    )
 
 
 # --- What the room's shows have sung -------------------------------------------------------

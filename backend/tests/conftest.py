@@ -170,6 +170,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(show_videos, "_oembed", lambda video_id: (None, {}))
     for name in ("SHOW_VIDEO_DOWNLOADS", "SHOW_VIDEO_CACHE_GB"):
         monkeypatch.delenv(name, raising=False)
+    # House music: no test starts with another's fetches
+    from backend.services import show_music
+
+    show_music.reset()
 
     # Re-target mounted Starlette StaticFiles directories to isolated test directories
     for route in app.routes:

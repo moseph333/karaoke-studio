@@ -393,6 +393,34 @@ class ShowBlockCreate(BaseModel):
     )
 
 
+class ShowMusicSearch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    query: str = Field(..., max_length=120, description="The song to find for the house music")
+
+
+class ShowMusicAdd(BaseModel):
+    """A song for a room's house music, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicClosing(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    track: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{1,32}$",
+        description="The song played when the credits roll; null for none",
+    )
+
+
 class ShowVideoSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120, description="The song to find karaoke videos of")

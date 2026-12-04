@@ -48,6 +48,7 @@ import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
+import { useHouseMusic } from '../../hooks/useHouseMusic';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
@@ -60,6 +61,7 @@ import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
 import { useVisualTheme } from '../../hooks/useVisualTheme';
 import {
+  billingOf,
   cleanShowTitle,
   finishedEntries,
   isOldQueue,
@@ -90,6 +92,7 @@ import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowCredits } from './ShowCredits';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
+import { ShowHouseMusic } from './ShowHouseMusic';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
@@ -416,6 +419,32 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const blocklist = useShowBlocklist(room, session);
   const { blocked } = blocklist;
 
+  // The room's music while nobody sings: it goes down under a count-in, comes back after
+  // the applause, leaves alone the songs people are about to sing, and closes the night
+  // under the credits. A singer whose video is still being copied has not started
+  const toSing = useMemo(
+    () =>
+      queue
+        .filter((entry) => entry.status !== 'done')
+        .map((entry) => {
+          const told = billingOf(entry);
+          return {
+            title: entry.roulette?.shown ? told.title : entry.source.title,
+            artist: told.artist ?? entry.source.artist,
+          };
+        }),
+    [queue]
+  );
+  const house = useHouseMusic({
+    room,
+    reloadKey: session,
+    onStage: player.current !== null,
+    countingIn: player.countingIn,
+    waitingForSong: player.trouble?.kind === 'fetching',
+    credits: credits?.play ?? null,
+    songs: toSing,
+  });
+
   // The host's phone: what it asks for is done with the handlers above
   remoteHost.current = useShowRemoteHost({
     queue,
@@ -648,6 +677,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               />
             </>
           )}
+          <ShowHouseMusic house={house} />
           <ShowRequests requests={requests} />
           <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
           <ShowPastNights
@@ -667,6 +697,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           room={room}
           // A song just sung is counted once the queue without it is saved, a moment later
           reloadKey={sync.saves}
+        />
+      )}
+
+      {house.audioProps && (
+        <audio
+          {...house.audioProps}
+          data-testid="show-house-music-audio"
+          crossOrigin="use-credentials"
+          preload="auto"
+          className="hidden"
+          aria-hidden="true"
         />
       )}
 
