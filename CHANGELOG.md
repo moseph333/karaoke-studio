@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.24.0](https://github.com/moseph333/karaoke-studio/compare/v2.23.0...v2.24.0) (2026-12-04)
+
+
+### Features
+
+* **achievements:** things to try for somebody new, and counts for regulars ([33a588d](https://github.com/moseph333/karaoke-studio/commit/33a588d3777704c429acec5e5f696666c40b8b6e))
+* **search:** offer songs to start with under an empty search box ([e271dec](https://github.com/moseph333/karaoke-studio/commit/e271dec38c2012cce58fdbe1237755b68a30b09b))
+* **show:** add karaoke roulette, where the wheel picks a singer's song ([b14d186](https://github.com/moseph333/karaoke-studio/commit/b14d1867df62a63756b93e55d5acc0deb1a59df9))
+* **show:** count singers in, put shout-outs on the tv and roll the night's credits ([0709d44](https://github.com/moseph333/karaoke-studio/commit/0709d44343dfd3d0b99acd26540d37c6d1e71980))
+* **show:** dress a karaoke night in a holiday theme ([db92205](https://github.com/moseph333/karaoke-studio/commit/db92205605bbd5868e651387e673133fa2805cac))
+* **show:** give each singer a setlist of the night to share or download ([9e4d6bd](https://github.com/moseph333/karaoke-studio/commit/9e4d6bd0a7bcf73a965a996237dc08860a416ebc))
+* **show:** keep what was sung night by night, and offer a regular their songs again ([84d438d](https://github.com/moseph333/karaoke-studio/commit/84d438dca08e014a2ab2f2a69b33fe875101695d))
+* **show:** offer a guest the songs their phone sang here before, and the room's most sung ([877b1dc](https://github.com/moseph333/karaoke-studio/commit/877b1dc069791d3129223aaf5dd3f32fb8ffc750))
+* **stats:** add stats pages for a venue's shows and for the server's owner ([22cd5be](https://github.com/moseph333/karaoke-studio/commit/22cd5be102a8e195b636002e0643687d86b38b42))
+
+
+### Bug Fixes
+
+* **show:** name the again button of a sung singer by the word it shows ([7f7f67c](https://github.com/moseph333/karaoke-studio/commit/7f7f67cb6be0bddb3623ada3f79e7b657ffc3ee5))
+* **show:** name the sung list's again button by the word it shows ([ba4489d](https://github.com/moseph333/karaoke-studio/commit/ba4489d2ea64dc0050343b71476c6ec93c34b28e))
+* **toasts:** give a toast's dismiss button a fingertip's width ([7929fe0](https://github.com/moseph333/karaoke-studio/commit/7929fe0df65902eaec8b94596af213eb95b53243))
+
 ## [2.23.0](https://github.com/moseph333/karaoke-studio/compare/v2.22.0...v2.23.0) (2026-12-02)
 
 
