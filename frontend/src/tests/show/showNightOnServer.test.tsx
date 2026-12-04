@@ -102,6 +102,7 @@ describe('which copy of the night a host screen starts from', () => {
   const night = (rev: number, savedAt = 1000): ShowNight => ({
     rev,
     title: 'Friday',
+    theme: '',
     turns: true,
     queue: [entry('a', 'Ana')],
     savedAt,
@@ -137,6 +138,47 @@ describe('which copy of the night a host screen starts from', () => {
     expect(startsFromServer(night(5, 1000), ranHere)).toBe(false);
     // Unless the server's copy is the later one
     expect(startsFromServer(night(5, 3000), ranHere)).toBe(true);
+  });
+});
+
+describe('the night’s theme and the server’s copy', () => {
+  it('saves the theme the host picks, and takes it off again', async () => {
+    openHostScreen();
+    await hostScreen();
+    await pass(SAVE_DELAY_MS + 50);
+    expect(last(server.saves)).toMatchObject({ theme: '' });
+
+    await user().selectOptions(screen.getByLabelText('Theme of the night'), 'Christmas');
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(last(server.saves)).toMatchObject({ theme: 'christmas' });
+    expect(server.night.theme).toBe('christmas');
+
+    await user().selectOptions(screen.getByLabelText('Theme of the night'), 'No theme');
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(last(server.saves)).toMatchObject({ theme: '' });
+    expect(server.night.theme).toBe('');
+  });
+
+  it('opens another computer’s host screen in the theme the night has', async () => {
+    server.night = { ...server.night, rev: 3, theme: 'halloween', queue: [entry('a', 'Ana')] };
+
+    openHostScreen();
+    await hostScreen();
+
+    expect(screen.getByLabelText('Theme of the night')).toHaveValue('halloween');
+    expect(document.documentElement).toHaveAttribute('data-show-theme', 'halloween');
+  });
+
+  it('reads a theme this version does not have as no theme', async () => {
+    server.night = { ...server.night, rev: 3, theme: 'easter', queue: [entry('a', 'Ana')] };
+
+    openHostScreen();
+    await hostScreen();
+
+    expect(screen.getByLabelText('Theme of the night')).toHaveValue('');
+    expect(document.documentElement).not.toHaveAttribute('data-show-theme');
   });
 });
 

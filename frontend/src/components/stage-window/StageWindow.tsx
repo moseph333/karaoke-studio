@@ -74,8 +74,8 @@ interface HostedScene {
 export const StageWindow: React.FC = () => {
   const [stage, setStage] = useState<FollowedStage | null>(null);
   const [hosted, setHosted] = useState<HostedScene | null>(null);
-  /** The night's name, kept up after the show's host screen went. */
-  const [held, setHeld] = useState<string | null>(null);
+  /** The night's name and holiday theme, kept up after the show's host screen went. */
+  const [held, setHeld] = useState<{ title: string; theme?: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(
@@ -127,10 +127,10 @@ export const StageWindow: React.FC = () => {
       follow((leader && transportsRef.current.get(leader)) || PAUSED_AT_START);
     };
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
-    const hold = (title: string | null) => {
+    const hold = (title: string | null, theme?: string) => {
       if (holdTimer) clearTimeout(holdTimer);
       holdTimer = title ? setTimeout(() => setHeld(null), STAGE_HOLD_MS) : null;
-      setHeld(title);
+      setHeld(title ? { title, theme } : null);
     };
     const link = openStageLink((message) => {
       if (message.type === 'state') {
@@ -156,7 +156,7 @@ export const StageWindow: React.FC = () => {
         } else if (message.from === hostRef.current) {
           hostRef.current = null;
           setHosted(null);
-          hold(message.title || null);
+          hold(message.title || null, message.theme);
           lead();
         }
       } else if (message.type === 'player') {
@@ -291,11 +291,18 @@ export const StageWindow: React.FC = () => {
         next={scene.next}
         join={scene.join}
         shout={scene.shout}
+        theme={scene.theme}
       />
     );
   } else if (scene?.kind === 'idle') {
     content = (
-      <ShowIdleCard title={scene.title} next={scene.next} join={scene.join} shout={scene.shout} />
+      <ShowIdleCard
+        title={scene.title}
+        next={scene.next}
+        join={scene.join}
+        shout={scene.shout}
+        theme={scene.theme}
+      />
     );
   } else if (scene?.kind === 'walkon') {
     content = <WalkOnCard title={scene.title} now={scene.now} until={scene.until} />;
@@ -313,7 +320,7 @@ export const StageWindow: React.FC = () => {
       />
     );
   } else if (held && !scene) {
-    content = <ShowIdleCard title={held} next={[]} />;
+    content = <ShowIdleCard title={held.title} next={[]} theme={held.theme} />;
   } else if (state) {
     content = (
       <LyricDisplay

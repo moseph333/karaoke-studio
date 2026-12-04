@@ -96,6 +96,8 @@ export interface UseShowPlayerOptions {
   join?: string | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
+  /** The night's holiday theme, which the stage's cards are dressed in; '' for none. */
+  theme?: string;
   videos: Record<string, ShowVideoInfo>;
   fetchCopy: (videoId: string) => void;
   /** Whether the stage window counts a singer in before their song starts. */
@@ -178,6 +180,7 @@ export function useShowPlayer({
   shout = null,
   credits = null,
   interlude = null,
+  theme = '',
 }: UseShowPlayerOptions): UseShowPlayer {
   const current = playingEntry(queue);
   const currentId = current?.id ?? null;
@@ -320,7 +323,7 @@ export function useShowPlayer({
     },
     [ended, keepPlace]
   );
-  const stage = useShowStage(onReport, title);
+  const stage = useShowStage(onReport, title, theme);
   const { show, command } = stage;
 
   // --- Putting an entry on stage --------------------------------------------------------
@@ -523,8 +526,12 @@ export function useShowPlayer({
   const scene = useMemo<StageScene>(() => {
     const waiting = waitingEntries(queue);
     // Between singers the room can sign up: the cards carry the address while the host
-    // shows it, and the host's shout-out while one is up
-    const between = { ...(join ? { join } : {}), ...stageShout(shout) };
+    // shows it, and the host's shout-out while one is up; they wear the night's theme
+    const between = {
+      ...(join ? { join } : {}),
+      ...stageShout(shout),
+      ...(theme ? { theme } : {}),
+    };
     // The singer a card calls, with what the room's history says of them
     const called = (entry: ShowEntry): StageBilling => {
       const note = noteFor?.(entry);
@@ -578,6 +585,7 @@ export function useShowPlayer({
     credits,
     countingNow,
     interlude,
+    theme,
   ]);
   const sceneKey = JSON.stringify(scene);
   const sceneRef = useRef(scene);

@@ -6,11 +6,13 @@
  * singer and their song, a karaoke video from YouTube or a song from the library, and starts
  * each in turn; between singers the stage window calls the next one. Singers take turns
  * unless the host turns that off: a singer's next song waits behind everybody who has not
- * been on. The queue, that choice and the night's name are kept in this browser, so a reload
- * does not lose them, and saved to the server (`useShowSync`), so another computer finds
- * the night. A singer can also let the wheel pick (karaoke roulette, `useShowRoulette`):
- * nobody is told that song until the host spins the wheel for the room. A song that cannot
- * be found is asked for instead: requests are kept on the server, for the owner to make. The artists and songs the venue does not take are a list
+ * been on. The queue, that choice, the night's name and its holiday theme (`ShowThemePicker`:
+ * this screen takes the theme's colours, and the cards between singers are dressed in it) are
+ * kept in this browser, so a reload does not lose them, and saved to the server
+ * (`useShowSync`), so another computer finds the night. A singer can also let the wheel pick
+ * (karaoke roulette, `useShowRoulette`): nobody is told that song until the host spins the
+ * wheel for the room. A song that cannot be found is asked for instead: requests are kept on
+ * the server, for the owner to make. The artists and songs the venue does not take are a list
  * the host keeps here too (`ShowDoNotPlay`): guests cannot sign up for them, and this
  * screen marks them wherever a song is picked or waits. What was sung outlasts the queue:
  * the server writes each song down as it ends, and the screen reads it back as the room's
@@ -46,6 +48,7 @@ import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useShowSync } from '../../hooks/useShowSync';
+import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSongRequests } from '../../hooks/useSongRequests';
@@ -72,6 +75,7 @@ import { creditOfPast, creditsOf, sungInQueue, tonight } from '../../utils/showC
 import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
 import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
+import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
 import type { ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
@@ -88,6 +92,8 @@ import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
+import { ShowThemePicker } from './ShowThemePicker';
+import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -149,6 +155,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [titleText, setTitleText] = useState(() => opening?.title ?? loadShowTitle());
   const title = cleanShowTitle(titleText);
   const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
+  // The night's holiday theme: this screen wears its colours, as the stage's cards do
+  const [themeId, setThemeId] = useState(() => opening?.theme ?? loadShowTheme());
+  const worn = showTheme(themeId);
+  useShowThemeOnPage(themeId);
   // A show that is not the venue's own says so, with the way back to that one
   const [room] = useState(() => showRoom());
   const titleId = useId();
@@ -157,6 +167,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   useEffect(() => saveShowQueue(queue), [queue]);
   useEffect(() => saveShowTitle(title), [title]);
   useEffect(() => saveShowTurns(turns), [turns]);
+  useEffect(() => saveShowTheme(themeId), [themeId]);
   useEffect(() => {
     const previous = document.title;
     document.title = `${title} · Karaoke Studio`;
@@ -207,6 +218,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     queue,
     dispatch,
     title,
+    theme: themeId,
     videos,
     fetchCopy,
     join: stageJoin,
@@ -240,6 +252,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     start: night,
     queue,
     title,
+    theme: themeId,
     turns,
     playing: player.isPlaying,
     paused: signedOut,
@@ -433,6 +446,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   return (
     <div className="flex min-h-screen flex-col bg-theme-bg font-theme-body text-theme-text">
       <header className="border-b-2 border-theme-border pt-[env(safe-area-inset-top,0px)]">
+        {worn && <ThemeBulbs theme={worn} className="px-2 pt-2" />}
         <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3 sm:px-8">
           {canLeave && (
             <a
@@ -456,6 +470,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               onBlur={() => setTitleText(title)}
             />
           </div>
+          <ShowThemePicker
+            value={themeId}
+            onChange={(next) => setThemeId(cleanShowTheme(next))}
+            className="min-w-[10rem]"
+          />
           {room !== MAIN_ROOM && (
             <p data-testid="show-room" className="text-sm text-theme-text-muted">
               A separate show ({room}).{' '}

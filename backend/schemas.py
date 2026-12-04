@@ -153,6 +153,11 @@ class ShowNightSave(BaseModel):
     room: str = _show_room()
     rev: int = Field(..., ge=0, description="The revision this save was made from")
     title: str = Field(default="", max_length=200)
+    theme: str | None = Field(
+        default=None,
+        max_length=40,
+        description='The night\'s holiday theme, "" for none; left out, it stays as it is',
+    )
     turns: bool = True
     queue: list[ShowQueueEntry] = Field(default_factory=list, max_length=SHOW_QUEUE_MAX)
     signup: ShowSignupSettings | None = None

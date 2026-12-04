@@ -40,7 +40,13 @@ export interface NightStart {
   /** The sign-up settings as the server holds them; null when it did not answer. */
   signup: ShowSignupSettings | null;
   /** The server's night, when the screen starts from it instead of this browser's copy. */
-  fromServer: { queue: ShowQueue; title: string; turns: boolean; savedAt: number } | null;
+  fromServer: {
+    queue: ShowQueue;
+    title: string;
+    theme: string;
+    turns: boolean;
+    savedAt: number;
+  } | null;
   /** This screen is no longer the host (the server said so): it steps aside. */
   onLost: () => void;
 }
@@ -100,6 +106,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
           ? {
               queue: server.queue,
               title: server.title,
+              theme: server.theme,
               turns: server.turns,
               savedAt: server.savedAt * 1000,
             }

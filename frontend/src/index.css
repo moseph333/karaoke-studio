@@ -178,6 +178,37 @@
     text-transform: uppercase;
   }
 
+  /* A show's holiday theme on the cards the stage window shows between singers
+     (stage-window/CardDressing): a row of bulbs along the top and the bottom, and pieces
+     drifting behind the words. Lengths are in container units, so a card of any size is
+     drawn alike. Where each piece goes is in its own custom properties (utils/showThemes). */
+  .ks-card-dressing {
+    container-type: size;
+  }
+  .ks-bulb {
+    width: 1.6cqmin;
+    height: 1.6cqmin;
+    animation: ks-bulb-blink 1.6s steps(1) infinite;
+  }
+  .ks-bulb:nth-child(even) {
+    animation-delay: -0.8s;
+  }
+  .ks-piece {
+    width: var(--piece-size);
+    color: var(--piece-color);
+    transform: translate3d(var(--piece-x), var(--piece-y), 0);
+    animation: ks-piece-drift var(--piece-seconds) linear var(--piece-delay) infinite;
+    will-change: transform;
+  }
+  /* Nothing moves for somebody who asked for that: the pieces rest where they are scattered
+     and every bulb is lit */
+  @media (prefers-reduced-motion: reduce) {
+    .ks-bulb,
+    .ks-piece {
+      animation: none !important;
+    }
+  }
+
   /* Size the live stage from a height budget so stage + timeline fit one screen: the
      default keeps ~500px of the viewport for chrome and the timeline. --stage-h can be
      overridden by the studio workspace (stage size setting). The budget covers the stage's
@@ -502,5 +533,23 @@
   [data-testid='lyric-display-stage'],
   [data-swatch] {
     forced-color-adjust: none;
+  }
+}
+
+/* A show's holiday theme: bulbs take turns being lit, pieces cross the card */
+@keyframes ks-bulb-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes ks-piece-drift {
+  from {
+    transform: translate3d(var(--piece-from-x), var(--piece-from-y), 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--piece-to-x), var(--piece-to-y), 0) rotate(var(--piece-spin));
   }
 }

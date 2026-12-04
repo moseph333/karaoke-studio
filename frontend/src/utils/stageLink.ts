@@ -95,8 +95,16 @@ export interface StageCredits {
 
 export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
-   *  sign up at, drawn as a QR, while the host shows it on the TV. */
-  | { kind: 'idle'; title: string; next: StageBilling[]; join?: string; shout?: StageShout }
+   *  sign up at, drawn as a QR, while the host shows it on the TV. `theme` is the night's
+   *  holiday theme (`utils/showThemes`), which the card is dressed in. */
+  | {
+      kind: 'idle';
+      title: string;
+      next: StageBilling[];
+      join?: string;
+      shout?: StageShout;
+      theme?: string;
+    }
   /** A singer has been called and has not started. */
   | {
       kind: 'upnext';
@@ -105,6 +113,7 @@ export type StageScene =
       next: StageBilling[];
       join?: string;
       shout?: StageShout;
+      theme?: string;
     }
   /** The singer's song is about to start: their name, and a count down to `until`, the
    *  host's `Date.now()` at which the song starts. Both windows are on one computer, so
@@ -177,9 +186,9 @@ export type StageMessage =
   /** From a stage window, to the studio it follows. */
   | { type: 'command'; to: string; command: StageCommand }
   /** From a show's host: what the stage window shows, or null when the host screen went
-   *  (it closed, or is being reloaded). A null scene carries the night's name, which the
-   *  stage window keeps up for a while: a reload is back in a moment. */
-  | { type: 'scene'; from: string; scene: StageScene | null; title?: string }
+   *  (it closed, or is being reloaded). A null scene carries the night's name and holiday
+   *  theme, which the stage window keeps up for a while: a reload is back in a moment. */
+  | { type: 'scene'; from: string; scene: StageScene | null; title?: string; theme?: string }
   /** From a show's host, to the video playing in the stage window. */
   | { type: 'player'; from: string; command: PlayerCommand }
   /** From a stage window's video player, to the host that put it there. */

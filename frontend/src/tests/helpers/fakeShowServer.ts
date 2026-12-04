@@ -22,6 +22,8 @@ export interface FakeShowServer {
   night: {
     rev: number;
     title: string;
+    /** The night's holiday theme; '' for none. */
+    theme: string;
     turns: boolean;
     queue: ShowQueue;
     saved_at: number;
@@ -67,6 +69,7 @@ export function installFakeShowServer(
     night: {
       rev: 0,
       title: 'Karaoke night',
+      theme: '',
       turns: true,
       queue: [],
       saved_at: 0,
@@ -128,6 +131,8 @@ export function installFakeShowServer(
             ...server.night,
             rev: server.night.rev + 1,
             title: String(body.title),
+            // Left out by a host screen from before the themes: the night keeps its own
+            theme: typeof body.theme === 'string' ? body.theme : server.night.theme,
             turns: body.turns !== false,
             queue: body.queue as ShowQueue,
             saved_at: now(),

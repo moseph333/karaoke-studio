@@ -1,8 +1,8 @@
 /**
  * Keeps an open host screen and the server's copy of the night together (`utils/showNight`).
  *
- * - **Saving.** After every change to the queue, the night's name, whether singers take
- *   turns or the sign-up settings, the night is saved on top of the revision last seen, one
+ * - **Saving.** After every change to the queue, the night's name or theme, whether singers
+ *   take turns or the sign-up settings, the night is saved on top of the revision last seen, one
  *   save at a time, the latest state winning. A server that is away is not an error: the
  *   queue is in this browser, the change is marked as not taken, and the next heartbeat that
  *   gets through saves it.
@@ -41,6 +41,8 @@ export interface UseShowSyncOptions {
   start: NightStart | null;
   queue: ShowQueue;
   title: string;
+  /** The night's holiday theme; '' for none. */
+  theme?: string;
   turns: boolean;
   /** A song is on stage now. */
   playing: boolean;
@@ -72,6 +74,7 @@ export function useShowSync({
   start,
   queue,
   title,
+  theme = '',
   turns,
   playing,
   paused = false,
@@ -83,8 +86,8 @@ export function useShowSync({
   const [behind, setBehind] = useState(false);
 
   const rev = useRef(start?.rev ?? loadShowSync()?.rev ?? 0);
-  const latest = useRef({ queue, title, turns, signup, playing });
-  latest.current = { queue, title, turns, signup, playing };
+  const latest = useRef({ queue, title, theme, turns, signup, playing });
+  latest.current = { queue, title, theme, turns, signup, playing };
   const flags = useRef({ new_night: false, new_code: false });
   // Each change to what is saved counts one; `taken` is the count the server last took. A
   // state is saved once, however many things ask for a save meanwhile
@@ -130,6 +133,7 @@ export function useShowSync({
           host: night.hostId,
           rev: rev.current,
           title: now.title,
+          theme: now.theme,
           turns: now.turns,
           queue: now.queue,
           signup: {
@@ -202,7 +206,7 @@ export function useShowSync({
       due.current = false;
       clearTimeout(timer);
     };
-  }, [enabled, queue, title, turns, open, auto, onStage, save, noteWhereItStands]);
+  }, [enabled, queue, title, theme, turns, open, auto, onStage, save, noteWhereItStands]);
 
   // The heartbeat: this screen is the host, and here is what guests have left
   useEffect(() => {

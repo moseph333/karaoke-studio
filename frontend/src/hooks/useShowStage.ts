@@ -52,11 +52,15 @@ export interface UseShowStage {
 export function useShowStage(
   onReport: (report: PlayerReport) => void,
   /** The night's name, left on the stage window when this screen goes. */
-  title = ''
+  title = '',
+  /** The night's holiday theme, left with its name. */
+  theme = ''
 ): UseShowStage {
   const [hostId] = useState(newStudioId);
   const titleRef = useRef(title);
   titleRef.current = title;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
   const [isOpen, setIsOpen] = useState(false);
   const linkRef = useRef<StageLink | null>(null);
   const sceneRef = useRef<StageScene | null>(null);
@@ -117,6 +121,7 @@ export function useShowStage(
         from: hostId,
         scene: null,
         ...(titleRef.current ? { title: titleRef.current } : {}),
+        ...(themeRef.current ? { theme: themeRef.current } : {}),
       });
     // A page kept by the browser and shown again (Back, Forward) said it had left
     const back = (event: PageTransitionEvent) => {
