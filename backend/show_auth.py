@@ -9,7 +9,8 @@ itself (the song's audio, a video's copy, the cover art), in the ``show_token`` 
 
 A show token opens only what a show reads (``ALLOWED``): the list of songs, one song, its
 cover art (as the stage and as lists draw it), the capabilities, the YouTube search, the
-show's video routes, the roulette's draw, the request list (to read and to add to, never to remove from), the
+show's video routes, the roulette's draw, the night and the phone that runs it
+(``services/show_remote``), the request list (to read and to add to, never to remove from), the
 venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``),
 what the room's shows have sung (to read, never to remove a night from:
 ``services/show_history``; and its numbers, ``services/show_stats``) and the media under
@@ -71,6 +72,10 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ | frozenset({"PUT"}), re.compile(r"/api/show/night")),
     (_POST, re.compile(r"/api/show/host")),
     (_POST, re.compile(r"/api/show/signups/taken")),
+    # The host's phone: it reads the night and its player, and leaves commands for the host
+    # screen, which is the only one that carries them out
+    (_READ, re.compile(r"/api/show/remote")),
+    (_POST, re.compile(r"/api/show/remote/commands")),
     # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
     (_READ | _POST, re.compile(r"/api/show/blocklist")),
     (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),

@@ -2,14 +2,16 @@
  * What a second host screen shows: the show is being run from another tab of this browser
  * (`hooks/useShowHostLock`) or from another device (`hooks/useShowNight`). It has nothing of
  * the show on it, so nothing here can change the queue; "Run the show here" takes the show
- * over, and the other screen then shows this.
+ * over, and the other screen then shows this. A screen that only wants to steer the one that
+ * is running it (the host's phone, at the bar) opens the remote instead (`utils/showRemote`).
  */
 
 import React from 'react';
 import { Button } from '../ui';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
-import { newRoomName, roomUrl } from '../../utils/showRoom';
+import { remotePath } from '../../utils/remoteLink';
+import { newRoomName, roomUrl, showRoom } from '../../utils/showRoom';
 
 export interface ShowOneHostProps {
   onTakeOver: () => void;
@@ -36,6 +38,24 @@ export const ShowOneHost: React.FC<ShowOneHostProps> = ({ onTakeOver, where = 't
     <Button variant="primary" size="lg" className="min-h-[44px]" onClick={onTakeOver}>
       Run the show here
     </Button>
+    {where === 'device' && (
+      // The host's phone: it asks the screen that plays the songs, and takes nothing over
+      <p className="max-w-xl text-base text-theme-text-muted">
+        Only want to steer it from here?{' '}
+        <a
+          href={remotePath(showRoom(), window.location)}
+          data-testid="show-open-remote"
+          className={cn(
+            'inline-flex min-h-[44px] items-center font-semibold text-theme-text underline underline-offset-4 mouse:min-h-[32px]',
+            focusRing
+          )}
+        >
+          Use this screen as a remote
+        </a>
+        . The songs keep playing where they are; you start them, end them and add singers from this
+        one.
+      </p>
+    )}
     {where === 'device' && (
       // The way to run a show without touching the one that is on: somebody trying a song
       // out at home while the venue is open

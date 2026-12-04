@@ -20,6 +20,8 @@ export interface ShowSignInProps {
   onClose?: () => void;
   /** Seconds the sign-in still has: the dialog is asking early, before the night. */
   endsIn?: number | null;
+  /** What the sign-in opens, on its button: the host screen, or the host's remote. */
+  opens?: 'host screen' | 'remote';
 }
 
 /** "in about 3 hours", for a sign-in with that long left. */
@@ -34,6 +36,7 @@ export const ShowSignIn: React.FC<ShowSignInProps> = ({
   onSignIn,
   onClose,
   endsIn = null,
+  opens = 'host screen',
 }) => {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +124,7 @@ export const ShowSignIn: React.FC<ShowSignInProps> = ({
             disabled={!passphrase.trim()}
             loading={busy}
           >
-            {again ? 'Sign in' : 'Open the host screen'}
+            {again ? 'Sign in' : `Open the ${opens}`}
           </Button>
           {onClose && (
             <Button

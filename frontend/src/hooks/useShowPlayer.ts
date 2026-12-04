@@ -142,6 +142,9 @@ export interface UseShowPlayer {
   videoTime: number;
   duration: number;
   trouble: ShowTrouble | null;
+  /** The browser would not start a library song's sound, because nobody has clicked in this
+   *  window since it opened. Somebody at this screen presses Play; a remote has to be told. */
+  soundHeld: boolean;
   volume: number;
   setVolume: (volume: number) => void;
   /** Puts an entry on stage; with `at`, from that many seconds in. */
@@ -186,6 +189,7 @@ export function useShowPlayer({
   const currentId = current?.id ?? null;
   const [project, setProject] = useState<ProjectState | null>(null);
   const [songFailure, setSongFailure] = useState<string | null>(null);
+  const [soundHeld, setSoundHeld] = useState(false);
   const [video, setVideo] = useState<VideoPlay | null>(null);
   /** Videos YouTube refused to play in its embedded player this session. */
   const [foundBlocked, setFoundBlocked] = useState<ReadonlySet<string>>(() => new Set());
@@ -333,13 +337,18 @@ export function useShowPlayer({
     if (!element) return;
     pendingPlay.current = false;
     element.volume = latest.current.volume;
-    void element.play()?.catch(() => setIsPlaying(false));
+    void element.play()?.catch((refusal: unknown) => {
+      setIsPlaying(false);
+      // The browser's autoplay rule, not the song: a click in this window lifts it
+      if ((refusal as { name?: unknown } | null)?.name === 'NotAllowedError') setSoundHeld(true);
+    });
   }, [audioRef, setIsPlaying]);
 
   /** Loads the entry's song and plays it: a video in the stage window, a library song here. */
   const begin = useCallback(
     (entry: ShowEntry, at?: number) => {
       couldPlay.current = false;
+      setSoundHeld(false);
       if (entry.source.kind === 'youtube') {
         pendingPlay.current = false;
         loadingId.current = null;
@@ -502,7 +511,10 @@ export function useShowPlayer({
         const id = latest.current.currentId;
         if (element && id) keepPlace(id, element.currentTime, element.duration);
       },
-      onPlay: () => setIsPlaying(true),
+      onPlay: () => {
+        setIsPlaying(true);
+        setSoundHeld(false);
+      },
       onPause: () => setIsPlaying(false),
       onEnded: () => ended(),
       onError: () => {
@@ -675,6 +687,7 @@ export function useShowPlayer({
     videoTime: videoOnStage?.time ?? 0,
     duration: isVideo ? (videoOnStage?.duration ?? 0) : audio.duration,
     trouble,
+    soundHeld: soundHeld && Boolean(current) && !isVideo,
     volume,
     setVolume,
     start,

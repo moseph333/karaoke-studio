@@ -158,6 +158,18 @@ export function joinPlace(queue: ShowQueue, singer: string, turns: boolean): num
   return turns ? turnPlace(queue, singer) : queue.filter((e) => e.status === 'waiting').length;
 }
 
+/** What the host is told when a song joins the line: that it has, and where when that is
+ *  not the end. Read before the song is added. */
+export function joinedNote(queue: ShowQueue, singer: string, turns: boolean): string {
+  const waiting = queue.filter((e) => e.status === 'waiting');
+  const place = joinPlace(queue, singer, turns);
+  if (place === waiting.length) return `${singer} is in the queue`;
+  const ahead = waiting[place - 1];
+  return ahead
+    ? `${singer} is in the queue, after ${ahead.singer}`
+    : `${singer} is in the queue, next to sing`;
+}
+
 /** The queue with a waiting entry put at a place among the waiting ones. */
 function joined(queue: ShowQueue, entry: ShowEntry, at: number): ShowQueue {
   const anchor = queue.filter((e) => e.status === 'waiting')[at];
@@ -344,6 +356,17 @@ export function restoreInterrupted(entries: ShowQueue): ShowQueue {
   const firstWaiting = rest.findIndex((e) => e.status === 'waiting');
   const at = firstWaiting < 0 ? rest.length : firstWaiting;
   return [...rest.slice(0, at), ...waiting, ...rest.slice(at)];
+}
+
+/** Whether the queue saved in this browser was left with a song on stage: its page went
+ *  while the song played, so the copy the server holds still says it is playing. */
+export function leftOnStage(): boolean {
+  try {
+    const raw = window.localStorage.getItem(roomKey(SHOW_QUEUE_STORAGE_KEY));
+    return validShowQueue(raw ? JSON.parse(raw) : []).some((e) => e.status === 'playing');
+  } catch {
+    return false;
+  }
 }
 
 /** The queue saved in this browser, picked up again (`restoreInterrupted`). */

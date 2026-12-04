@@ -46,6 +46,8 @@ export interface NightStart {
     theme: string;
     turns: boolean;
     savedAt: number;
+    /** That night had a song on stage, which is waiting again in `queue`. */
+    interrupted?: boolean;
   } | null;
   /** This screen is no longer the host (the server said so): it steps aside. */
   onLost: () => void;
@@ -109,6 +111,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
               theme: server.theme,
               turns: server.turns,
               savedAt: server.savedAt * 1000,
+              interrupted: server.interrupted === true,
             }
           : null,
       onLost: () => {

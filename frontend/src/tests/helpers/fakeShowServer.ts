@@ -3,10 +3,22 @@
  * saved queue with its revision, which host screen is the host, and the inbox of sign-ups.
  * Tests drive it through `fetch`, and reach into it to play the part of another device or
  * of a guest's phone.
+ *
+ * It also passes a remote's commands on, as `services/show_remote` does: a test of the host
+ * screen plays the phone (`remoteAsks`), a test of the remote plays the host screen
+ * (`hostScreenSays`, `hostScreenRuns`).
  */
 
 import { vi } from 'vitest';
 import type { ShowQueue, ShowSource } from '../../utils/showQueue';
+import {
+  IDLE_STATUS,
+  applyCommand,
+  type HostStatus,
+  type RemoteCommand,
+  type RemoteView,
+  type SentCommand,
+} from '../../utils/showRemote';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -44,6 +56,29 @@ export interface FakeShowServer {
   taken: string[][];
   /** The taken-back sign-ups each acknowledgement said it had heard of. */
   heard: string[][];
+  /** What the host's phone and the host screen say to each other. */
+  remote: {
+    /** A remote has read the night lately. */
+    watching: boolean;
+    /** Commands no host screen has acknowledged. */
+    waiting: SentCommand[];
+    /** Every command a remote sent, in order. */
+    sent: SentCommand[];
+    /** What the host screen last said of its player, as it sent it. */
+    status: Record<string, unknown> | null;
+    /** How old that is, in seconds. */
+    age: number;
+    /** The command ids each heartbeat acknowledged. */
+    ran: string[][];
+    /** The next command is refused with this, once. */
+    refuse: string | null;
+  };
+  /** The host's phone asks for something: the next heartbeat hands it over. */
+  remoteAsks: (command: RemoteCommand, id?: string) => SentCommand;
+  /** A host screen on another device is there, with this to say of its player. */
+  hostScreenSays: (status?: Partial<HostStatus>) => void;
+  /** That host screen carries out what waits, saves the night and says so. */
+  hostScreenRuns: () => void;
   /** A guest's phone leaves a sign-up. */
   guestSignsUp: (singer: string, source: ShowSource, id?: string) => FakeSignup;
   /** A guest takes a sign-up back: it leaves the inbox, and the host is told. */
@@ -83,6 +118,49 @@ export function installFakeShowServer(
     beats: [],
     taken: [],
     heard: [],
+    remote: {
+      watching: false,
+      waiting: [],
+      sent: [],
+      status: null,
+      age: 0.2,
+      ran: [],
+      refuse: null,
+    },
+    remoteAsks(command, id) {
+      made += 1;
+      const sent = { ...command, id: id ?? `cmd-${made}` } as SentCommand;
+      server.remote.watching = true;
+      server.remote.waiting.push(sent);
+      server.remote.sent.push(sent);
+      return sent;
+    },
+    hostScreenSays(status = {}) {
+      server.host = server.host ?? 'karaoke-computer';
+      server.remote.status = { ...IDLE_STATUS, ...status };
+    },
+    hostScreenRuns() {
+      const said = server.remote.status as HostStatus | null;
+      let view: RemoteView = {
+        queue: server.night.queue,
+        inbox: server.night.inbox,
+        turns: server.night.turns,
+        signup: server.night.signup,
+        status: said,
+      };
+      for (const command of server.remote.waiting) view = applyCommand(view, command);
+      server.remote.waiting = [];
+      server.remote.status = view.status && { ...view.status };
+      server.night = {
+        ...server.night,
+        queue: view.queue,
+        inbox: view.inbox as FakeSignup[],
+        turns: view.turns,
+        signup: view.signup,
+        rev: server.night.rev + 1,
+        saved_at: now(),
+      };
+    },
     guestTakesBack(id) {
       server.night.inbox = server.night.inbox.filter((signup) => signup.id !== id);
       server.night.cancels = [...server.night.cancels.filter((c) => c !== id), id];
@@ -153,12 +231,49 @@ export function installFakeShowServer(
           take: body.take === true,
         });
         if (body.take === true || server.host === null) server.host = host;
+        const here = server.host === host;
+        if (here) {
+          if (body.status) server.remote.status = body.status as Record<string, unknown>;
+          const ran = (body.ran as string[] | undefined) ?? [];
+          if (ran.length > 0) {
+            server.remote.ran.push(ran);
+            server.remote.waiting = server.remote.waiting.filter((c) => !ran.includes(c.id));
+          }
+        }
         return json({
-          host_here: server.host === host,
+          host_here: here,
           rev: server.night.rev,
           signup: server.night.signup,
           inbox: server.night.inbox,
           cancels: server.night.cancels,
+          remote: here && server.remote.watching,
+          commands: here ? server.remote.waiting : [],
+        });
+      }
+      if (url.startsWith('/api/show/remote/commands')) {
+        if (server.remote.refuse) {
+          const detail = server.remote.refuse;
+          server.remote.refuse = null;
+          return json({ detail }, 409);
+        }
+        if (server.host === null) return json({ detail: 'No host screen is running.' }, 409);
+        const { room: _room, ...command } = body;
+        const sent = command as unknown as SentCommand;
+        if (!server.remote.sent.some((c) => c.id === sent.id)) {
+          server.remote.waiting.push(sent);
+          server.remote.sent.push(sent);
+        }
+        return json({ id: sent.id, waiting: server.remote.waiting.map((c) => c.id) });
+      }
+      if (url.startsWith('/api/show/remote')) {
+        server.remote.watching = true;
+        const { cancels: _cancels, ...night } = server.night;
+        return json({
+          ...night,
+          night: 'n1',
+          host_on: server.host !== null,
+          status: server.remote.status ? { ...server.remote.status, age: server.remote.age } : null,
+          waiting: server.remote.waiting.map((c) => c.id),
         });
       }
       if (url === '/api/show/signups/taken') {

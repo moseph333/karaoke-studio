@@ -1,0 +1,321 @@
+/**
+ * The remote's "Now singing": who is on the stage of the karaoke computer, and the controls
+ * for their song. With nobody on it calls the next singer, as the host screen does.
+ *
+ * Nothing plays here. What is shown is what the host screen last said of its player
+ * (`HostStatus`), a second or two old, with the song's position carried forward by this
+ * phone's clock while it plays; a press is sent to the host screen (`onCommand`) and shown
+ * at once. What only the karaoke computer can put right (a stage window that is not open,
+ * a browser holding the sound back) is said as that.
+ */
+
+import React, { useEffect, useState } from 'react';
+import { Check, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
+import { formatTime } from '../../utils/format';
+import type { ShowEntry } from '../../utils/showQueue';
+import type { HostStatus, HostTrouble, RemoteCommand } from '../../utils/showRemote';
+import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
+import { Button, ProgressBar, Slider } from '../ui';
+
+export interface RemoteNowSingingProps {
+  /** The entry on stage, as the queue has it. */
+  current: ShowEntry | null;
+  /** The first singer waiting, called when nobody is on. */
+  next: ShowEntry | null;
+  /** What the host screen says of its player; null when it has said nothing lately. */
+  status: HostStatus | null;
+  /** When it said so, by this phone's clock (milliseconds). */
+  statusAt: number;
+  onCommand: (command: RemoteCommand) => void;
+  /** "Song is over" and "Skip": the screen wraps them to offer an undo. */
+  onFinish: (entry: ShowEntry) => void;
+  onSkip: (entry: ShowEntry) => void;
+}
+
+const label = 'text-sm font-semibold uppercase tracking-wide';
+const name = 'ks-display break-words text-[44px] font-black leading-[0.95] text-theme-text';
+
+function songOf(entry: ShowEntry): string {
+  // The wheel's secret until it is spun, on this screen too
+  if (isRouletteHidden(entry)) return ROULETTE_NAME;
+  const { source } = entry;
+  return source.kind === 'library' && source.artist
+    ? `${source.title} · ${source.artist}`
+    : source.title;
+}
+
+/** Where the song is now: where the host screen said it was, plus the time since, while it
+ *  plays. Drawn again twice a second. */
+function useSongTime(status: HostStatus | null, statusAt: number): number {
+  const [, redraw] = useState(0);
+  const playing = status?.playing === true;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => redraw((n) => n + 1), 500);
+    return () => clearInterval(timer);
+  }, [playing]);
+  if (!status) return 0;
+  const time = playing ? status.time + (Date.now() - statusAt) / 1000 : status.time;
+  return Math.max(0, status.duration > 0 ? Math.min(time, status.duration) : time);
+}
+
+const Trouble: React.FC<{ trouble: HostTrouble; onRetry: () => void }> = ({ trouble, onRetry }) => {
+  if (trouble.kind === 'fetching') {
+    return (
+      <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
+        <p>
+          This video only plays on YouTube itself, so the server is fetching a copy. It starts when
+          the copy is ready.
+        </p>
+        <ProgressBar value={trouble.progress} label="Fetching a copy of the video" />
+      </div>
+    );
+  }
+  if (trouble.kind === 'no-stage') {
+    return (
+      <p role="alert" className="text-sm text-theme-warning">
+        A video plays on the stage window, and none is open. Open it on the karaoke computer.
+      </p>
+    );
+  }
+  if (trouble.kind === 'blocked') {
+    return (
+      <p role="alert" className="text-sm text-theme-warning">
+        The browser on the karaoke computer is holding the sound back until somebody clicks there.
+        Click once in the window that plays the song, then press Play.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="alert" className="text-sm text-theme-warning">
+        {trouble.message || 'That song could not be played.'}
+      </p>
+      <Button variant="secondary" className="min-h-[44px]" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+};
+
+const Volume: React.FC<{ volume: number; onSet: (volume: number) => void }> = ({
+  volume,
+  onSet,
+}) => {
+  // While the thumb is held the slider shows where it is, not what the room hears yet
+  const [held, setHeld] = useState<number | null>(null);
+  return (
+    <div className="flex items-center gap-3">
+      <Volume2 className="h-4 w-4 shrink-0 text-theme-text-muted" aria-hidden="true" />
+      <Slider
+        label="Volume in the room"
+        testId="remote-volume"
+        className="min-w-0 flex-1"
+        min={0}
+        max={1}
+        step={0.05}
+        value={held ?? volume}
+        valueText={(value) => `${Math.round(value * 100)}%`}
+        onChange={setHeld}
+        onChangeEnd={(value) => {
+          setHeld(null);
+          if (Math.abs(value - volume) > 0.001) onSet(value);
+        }}
+      />
+    </div>
+  );
+};
+
+export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
+  current,
+  next,
+  status,
+  statusAt,
+  onCommand,
+  onFinish,
+  onSkip,
+}) => {
+  // What the host screen says of the song on stage; of another one it says nothing yet
+  const mine = status && current && status.entry === current.id ? status : null;
+  const time = useSongTime(mine, statusAt);
+
+  if (!current) {
+    const place = next && status?.resume?.entry === next.id ? status.resume.at : null;
+    const hidden = next ? isRouletteHidden(next) : false;
+    return (
+      <section aria-labelledby="remote-now-heading" className="flex flex-col gap-3">
+        <h2 id="remote-now-heading" className={`${label} text-theme-text-muted`}>
+          {next ? 'Up next' : 'Nobody is on'}
+        </h2>
+        {!next ? (
+          <p className="text-lg text-theme-text-muted">
+            Add a singer and their song, then start them from here.
+          </p>
+        ) : (
+          <>
+            <p className={name}>{next.singer}</p>
+            <p className="text-lg text-theme-text">{songOf(next)}</p>
+            {place !== null ? (
+              <>
+                <p className="text-sm text-theme-text-muted">
+                  This song was cut off at {formatTime(place)}.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
+                    onClick={() => onCommand({ name: 'start', entry: next.id, resume: true })}
+                  >
+                    Resume at {formatTime(place)}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    leftIcon={<RotateCcw className="h-5 w-5" aria-hidden="true" />}
+                    onClick={() => onCommand({ name: 'start', entry: next.id })}
+                  >
+                    Start from the top
+                  </Button>
+                </div>
+              </>
+            ) : hidden ? (
+              <>
+                <p className="text-sm text-theme-text-muted">
+                  The wheel picked this song. Spin it on the TV to tell the room which.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    onClick={() => onCommand({ name: 'spin', entry: next.id })}
+                  >
+                    Spin the wheel
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
+                    onClick={() => onCommand({ name: 'start', entry: next.id })}
+                  >
+                    Start the song
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="min-h-[44px]"
+                  leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
+                  onClick={() => onCommand({ name: 'start', entry: next.id })}
+                >
+                  Start the song
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  const trouble = mine?.trouble ?? null;
+  const ready = mine !== null && (!trouble || trouble.kind === 'blocked');
+  const playing = mine?.playing === true;
+  const duration = mine?.duration ?? 0;
+  return (
+    <section aria-labelledby="remote-now-heading" className="flex flex-col gap-4">
+      <h2 id="remote-now-heading" className={`${label} text-theme-accent`}>
+        Now singing
+      </h2>
+      <div>
+        <p className={name}>{current.singer}</p>
+        <p className="text-lg text-theme-text">{songOf(current)}</p>
+      </div>
+
+      {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
+      {mine?.counting && (
+        <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
+          The stage window is counting {current.singer} in. The song starts with it.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          size="lg"
+          className="min-h-[44px] min-w-[8rem]"
+          leftIcon={
+            playing ? (
+              <Pause className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Play className="h-5 w-5" aria-hidden="true" />
+            )
+          }
+          disabled={!ready}
+          loading={mine === null || mine.loading}
+          loadingLabel="Starting"
+          onClick={() => onCommand({ name: playing ? 'pause' : 'play' })}
+        >
+          {playing ? 'Pause' : 'Play'}
+        </Button>
+        <Button
+          variant="secondary"
+          className="min-h-[44px]"
+          leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+          disabled={!ready || mine?.counting === true}
+          onClick={() => onCommand({ name: 'restart' })}
+        >
+          From the top
+        </Button>
+        <Button
+          variant="secondary"
+          className="min-h-[44px]"
+          leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => onFinish(current)}
+        >
+          Song is over
+        </Button>
+        <Button
+          variant="ghost"
+          className="min-h-[44px]"
+          leftIcon={<SkipForward className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => onSkip(current)}
+        >
+          Skip
+        </Button>
+      </div>
+
+      {ready && duration > 0 && (
+        <div className="flex items-center gap-3">
+          <span
+            data-testid="remote-time"
+            className="w-12 text-right text-sm tabular-nums text-theme-text-muted"
+          >
+            {formatTime(time)}
+          </span>
+          <ProgressBar
+            value={time}
+            max={duration}
+            label="Song position"
+            size="sm"
+            className="min-w-0 flex-1"
+          />
+          <span className="w-12 text-sm tabular-nums text-theme-text-muted">
+            {formatTime(duration)}
+          </span>
+        </div>
+      )}
+
+      {mine && (
+        <Volume volume={mine.volume} onSet={(volume) => onCommand({ name: 'volume', volume })} />
+      )}
+    </section>
+  );
+};

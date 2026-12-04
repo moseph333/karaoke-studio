@@ -32,6 +32,9 @@ and a way in for people who are not the host:
   it off again.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
+- **A phone as a remote.** The host at the bar asks the host screen to start a song or add
+  a singer from a phone. That is not a second host and writes no queue: its commands wait
+  for the host screen's heartbeat (``services/show_remote``).
 - **What was sung.** A save that says a song was sung has it written down for good
   (``services/show_history``): the queue is emptied for the next night, the history is not.
   A song that came from a phone's sign-up is written down with whose phone it was
@@ -697,6 +700,14 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "limit": WAITING_PER_DEVICE,
             "sung": sum(1 for e in night["queue"] if e["status"] == "done"),
         }
+
+
+def host_id(room: str = MAIN_ROOM) -> str | None:
+    """The screen that is the room's host now, or None when none has been heard from lately:
+    whom a remote's commands are for (``services/show_remote``)."""
+    with _lock:
+        host = _host(room)
+        return str(host["id"]) if host else None
 
 
 def night_id(room: str = MAIN_ROOM) -> str:
