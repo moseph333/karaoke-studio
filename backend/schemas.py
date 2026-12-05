@@ -393,6 +393,68 @@ class ShowBlockCreate(BaseModel):
     )
 
 
+class ShowMusicSearch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    query: str = Field(
+        ...,
+        max_length=300,
+        description="The song to find for the house music, or the link of a Spotify playlist",
+    )
+
+
+class ShowMusicAdd(BaseModel):
+    """A song for a room's house music, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicSong(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicAddAll(BaseModel):
+    """A playlist's songs for a room's house music."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    songs: list[ShowMusicSong] = Field(..., min_length=1, max_length=200)
+
+
+class ShowWalkUpSet(BaseModel):
+    """The song a singer walks up to, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    singer: str = Field(..., min_length=1, max_length=TEXT_LIMITS["singer"])
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicClosing(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    track: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{1,32}$",
+        description="The song played when the credits roll; null for none",
+    )
+
+
 class ShowVideoSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
     query: str = Field(..., max_length=120, description="The song to find karaoke videos of")
