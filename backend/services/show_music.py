@@ -28,6 +28,12 @@ these copies off with the videos': a server that keeps no copies plays no house 
 One song of the list can be the **closing song**: the host screen plays it from the top
 when the night's credits roll.
 
+**Walk-up songs.** A room also keeps one song a singer (``walkups``): the host picks it,
+and the host screen plays it while that singer comes up to the microphone ("Call up"). It
+is a song like any of the list, with a copy fetched the same way, kept under the singer's
+name as the queue writes it (``singer_key``: capitals and spacing aside), so a regular's
+is there again next week. It is never part of what plays between singers.
+
 **Many songs at once.** A playlist's songs are added in one go (``add_many``;
 ``show_playlists`` reads them from its link), so fetches wait in a queue (``_queue``) that
 one job works through, a song at a time (``run_queue``): a hundred songs wait for one
@@ -77,6 +83,10 @@ MAX_TRACKS = 200
 MAX_ROOMS = 50
 TITLE_MAX = 200
 ARTIST_MAX = 200
+# A singer's name, as long as the queue and the history take one
+SINGER_MAX = 40
+# Singers with a walk-up song in a room. Past this, the one chosen longest ago makes way
+MAX_WALKUPS = 200
 # The longest song a list takes, whatever the studio's own limit for a song is
 MAX_TRACK_SEC = 20 * 60.0
 # The uploads of a song that are tried before it is given up on
@@ -191,10 +201,36 @@ def _track(raw: Any) -> dict[str, Any] | None:
     }
 
 
+def _walkup(raw: Any) -> dict[str, Any] | None:
+    """A stored walk-up song: a song, and the singer it is for."""
+    track = _track(raw)
+    singer = clean(raw.get("singer"), SINGER_MAX) if isinstance(raw, dict) else ""
+    return {**track, "singer": singer} if track and singer else None
+
+
+def singer_key(name: Any) -> str:
+    """Two names are one singer when only their capitals and spacing differ, as the queue
+    and the history match them."""
+    return clean(name, SINGER_MAX).casefold()
+
+
+def _empty() -> dict[str, Any]:
+    return {"tracks": [], "closing": None, "walkups": []}
+
+
+def _songs(kept: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every song a room keeps a copy for: its list and its walk-up songs."""
+    return [*kept["tracks"], *kept["walkups"]]
+
+
+def _in(kept: dict[str, Any] | None, track_id: str) -> dict[str, Any] | None:
+    return next((t for t in _songs(kept) if t["id"] == track_id), None) if kept else None
+
+
 def _read() -> dict[str, dict[str, Any]]:
-    """Every room's list, each in the order it was added to, with its closing song. A missing
-    file is no lists, and so is one that cannot be read: the room is then quiet, and the next
-    song added starts the file again."""
+    """Every room's list, each in the order it was added to, with its closing song and its
+    singers' walk-up songs. A missing file is no lists, and so is one that cannot be read:
+    the room is then quiet, and the next song added starts the file again."""
     path = music_file()
     try:
         stored = json.loads(path.read_text(encoding="utf-8"))
@@ -210,40 +246,52 @@ def _read() -> dict[str, dict[str, Any]]:
     for name, kept in raw.items():
         if not isinstance(name, str) or not re.fullmatch(ROOM_PATTERN, name):
             continue
-        listed = kept.get("tracks") if isinstance(kept, dict) else None
-        if not isinstance(listed, list):
+        if not isinstance(kept, dict):
             continue
+        listed = kept.get("tracks")
         tracks: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for item in listed:
+        for item in listed if isinstance(listed, list) else []:
             track = _track(item)
             if track and track["id"] not in seen:
                 seen.add(track["id"])
                 tracks.append(track)
-        if not tracks:
+        on_the_list = set(seen)
+        chosen = kept.get("walkups")
+        walkups: list[dict[str, Any]] = []
+        singers: set[str] = set()
+        for item in chosen if isinstance(chosen, list) else []:
+            walkup = _walkup(item)
+            key = singer_key(walkup["singer"]) if walkup else ""
+            if walkup and walkup["id"] not in seen and key not in singers:
+                seen.add(walkup["id"])
+                singers.add(key)
+                walkups.append(walkup)
+        if not tracks and not walkups:
             continue
         closing = kept.get("closing")
         rooms[name] = {
             "tracks": tracks[:MAX_TRACKS],
-            "closing": closing if closing in seen else None,
+            "closing": closing if closing in on_the_list else None,
+            "walkups": walkups[-MAX_WALKUPS:],
         }
     return rooms
 
 
 def _write(rooms: dict[str, dict[str, Any]]) -> None:
     """Raises what the disk raised (OSError on a full one), leaving the file as it was."""
-    kept = {name: room for name, room in rooms.items() if room["tracks"]}
+    kept = {name: room for name, room in rooms.items() if room["tracks"] or room["walkups"]}
     text = json.dumps({"version": 1, "rooms": kept}, ensure_ascii=False, indent=1)
     write_text_atomically(music_file(), text)
 
 
 def _used(rooms: dict[str, dict[str, Any]]) -> set[str]:
-    """The videos whose copies some room's list plays."""
-    return {t["video_id"] for room in rooms.values() for t in room["tracks"] if t["video_id"]}
+    """The videos whose copies some room plays, from its list or as a walk-up song."""
+    return {t["video_id"] for room in rooms.values() for t in _songs(room) if t["video_id"]}
 
 
 def _drop_unused(before: set[str], rooms: dict[str, dict[str, Any]]) -> None:
-    """Removes the copies no list plays any more."""
+    """Removes the copies no room plays any more."""
     for video_id in before - _used(rooms):
         audio_file(video_id).unlink(missing_ok=True)
 
@@ -274,20 +322,24 @@ def _public(room: str, track: dict[str, Any]) -> dict[str, Any]:
 
 def listing(room: str = MAIN_ROOM) -> dict[str, Any]:
     """The room's songs in the order they were added (``tracks``, each with its ``status``
-    and, once ``ready``, the ``url`` to play), and the id of its ``closing`` song or None."""
+    and, once ``ready``, the ``url`` to play), the id of its ``closing`` song or None, and
+    its singers' walk-up songs (``walkups``: a song each, with the ``singer`` it is for)."""
     with _lock:
-        kept = _read().get(room) or {"tracks": [], "closing": None}
+        kept = _read().get(room) or _empty()
     return {
         "tracks": [_public(room, track) for track in kept["tracks"]],
         "closing": kept["closing"],
+        "walkups": [
+            {**_public(room, walkup), "singer": walkup["singer"]} for walkup in kept["walkups"]
+        ],
     }
 
 
 def find(track_id: str, room: str = MAIN_ROOM) -> dict[str, Any] | None:
-    """The stored song with that id on the room's list, or None."""
+    """The stored song with that id on the room's list or among its walk-up songs, or
+    None."""
     with _lock:
-        kept = _read().get(room)
-    return next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        return _in(_read().get(room), track_id)
 
 
 def listed(room: str = MAIN_ROOM) -> list[tuple[str, str]]:
@@ -319,7 +371,9 @@ def _make_way(rooms: dict[str, dict[str, Any]], room: str) -> None:
         return
     idle = [name for name in rooms if name != MAIN_ROOM]
     if idle:
-        oldest = min(idle, key=lambda name: max(t["added_at"] for t in rooms[name]["tracks"]))
+        oldest = min(
+            idle, key=lambda name: max((t["added_at"] for t in _songs(rooms[name])), default=0)
+        )
         del rooms[oldest]
 
 
@@ -339,7 +393,7 @@ def add(
         raise ValueError("a song needs a length a song has")
     with _lock:
         rooms = _read()
-        kept = rooms.get(room) or {"tracks": [], "closing": None}
+        kept = rooms.get(room) or _empty()
         same = next(
             (t for t in kept["tracks"] if _same(t["title"], title) and _same(t["artist"], artist)),
             None,
@@ -351,7 +405,8 @@ def add(
         before = _used(rooms)
         _make_way(rooms, room)
         track = _new_track(title, artist, duration)
-        rooms[room] = {"tracks": [*kept["tracks"], track], "closing": kept["closing"]}
+        kept["tracks"] = [*kept["tracks"], track]
+        rooms[room] = kept
         _write(rooms)
         _drop_unused(before, rooms)
         return track
@@ -365,7 +420,7 @@ def add_many(songs: list[tuple[str, str, float | None]], room: str = MAIN_ROOM) 
     write."""
     with _lock:
         rooms = _read()
-        kept = rooms.get(room) or {"tracks": [], "closing": None}
+        kept = rooms.get(room) or _empty()
         tracks = list(kept["tracks"])
         have = {(t["title"].casefold(), t["artist"].casefold()) for t in tracks}
         added: list[dict[str, Any]] = []
@@ -387,7 +442,8 @@ def add_many(songs: list[tuple[str, str, float | None]], room: str = MAIN_ROOM) 
         if added:
             before = _used(rooms)
             _make_way(rooms, room)
-            rooms[room] = {"tracks": tracks, "closing": kept["closing"]}
+            kept["tracks"] = tracks
+            rooms[room] = kept
             _write(rooms)
             _drop_unused(before, rooms)
         return {"added": added, "already": already, "left_out": left_out}
@@ -403,13 +459,66 @@ def remove(track_id: str, room: str = MAIN_ROOM) -> bool:
         if not kept or all(t["id"] != track_id for t in kept["tracks"]):
             return False
         before = _used(rooms)
-        rooms[room] = {
-            "tracks": [t for t in kept["tracks"] if t["id"] != track_id],
-            "closing": None if kept["closing"] == track_id else kept["closing"],
-        }
+        kept["tracks"] = [t for t in kept["tracks"] if t["id"] != track_id]
+        if kept["closing"] == track_id:
+            kept["closing"] = None
         _write(rooms)
         _drop_unused(before, rooms)
         _jobs.pop(job_key(room, track_id), None)
+        return True
+
+
+def set_walkup(
+    singer: str, title: str, artist: str, duration: float | None = None, room: str = MAIN_ROOM
+) -> dict[str, Any]:
+    """Makes a song the singer's walk-up song in the room, in place of the one they had, and
+    returns it as stored; its copy is still to fetch. The song they have already is returned
+    as it is. Past MAX_WALKUPS singers, the walk-up song chosen longest ago makes way.
+    Raises ValueError without a singer or a title and for a song longer than MAX_TRACK_SEC,
+    and OSError when the disk refuses the write."""
+    singer = clean(singer, SINGER_MAX)
+    title = clean(title, TITLE_MAX)
+    artist = clean(artist, ARTIST_MAX)
+    if not singer or not title:
+        raise ValueError("a walk-up song needs a singer and a title")
+    if duration is not None and not 0 < duration <= MAX_TRACK_SEC:
+        raise ValueError("a song needs a length a song has")
+    with _lock:
+        rooms = _read()
+        kept = rooms.get(room) or _empty()
+        key = singer_key(singer)
+        had = next((w for w in kept["walkups"] if singer_key(w["singer"]) == key), None)
+        if had and _same(had["title"], title) and _same(had["artist"], artist):
+            return had
+        before = _used(rooms)
+        _make_way(rooms, room)
+        walkup = {**_new_track(title, artist, duration), "singer": singer}
+        others = [w for w in kept["walkups"] if w is not had]
+        # The list is in the order chosen: the ones over the limit are its first
+        over = max(0, len(others) + 1 - MAX_WALKUPS)
+        kept["walkups"] = [*others[over:], walkup]
+        rooms[room] = kept
+        _write(rooms)
+        _drop_unused(before, rooms)
+        for old in [*others[:over], *([had] if had else [])]:
+            _jobs.pop(job_key(room, old["id"]), None)
+        return walkup
+
+
+def remove_walkup(walkup_id: str, room: str = MAIN_ROOM) -> bool:
+    """Leaves a singer without a walk-up song, and drops its copy unless another song plays
+    it; False when the room has no walk-up song with that id. Raises OSError when the disk
+    refuses the write."""
+    with _lock:
+        rooms = _read()
+        kept = rooms.get(room)
+        if not kept or all(w["id"] != walkup_id for w in kept["walkups"]):
+            return False
+        before = _used(rooms)
+        kept["walkups"] = [w for w in kept["walkups"] if w["id"] != walkup_id]
+        _write(rooms)
+        _drop_unused(before, rooms)
+        _jobs.pop(job_key(room, walkup_id), None)
         return True
 
 
@@ -420,8 +529,7 @@ def another(track_id: str, room: str = MAIN_ROOM) -> bool | None:
     down. Raises OSError when the disk refuses the write."""
     with _lock:
         rooms = _read()
-        kept = rooms.get(room)
-        track = next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        track = _in(rooms.get(room), track_id)
         if track is None:
             return None
         if not track["video_id"]:
@@ -439,8 +547,7 @@ def _forget_rejected(room: str, track_id: str) -> None:
     """No other upload was found: the song may have the ones it turned down again."""
     with _lock:
         rooms = _read()
-        kept = rooms.get(room)
-        track = next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        track = _in(rooms.get(room), track_id)
         if track and track["rejected"]:
             track["rejected"] = []
             try:
@@ -639,8 +746,7 @@ def _matched(room: str, track_id: str, video_id: str) -> None:
     copy was fetched leaves no copy behind."""
     with _lock:
         rooms = _read()
-        kept = rooms.get(room)
-        track = next((t for t in kept["tracks"] if t["id"] == track_id), None) if kept else None
+        track = _in(rooms.get(room), track_id)
         if track is None:
             if video_id not in _used(rooms):
                 audio_file(video_id).unlink(missing_ok=True)

@@ -3,6 +3,9 @@
  * it from a real `<audio>` element, and what matters cannot be seen in jsdom: that the
  * sound comes up, makes way for a singer, and picks up where it left off after them.
  *
+ * A singer's walk-up song is played the same way, in place of the house music, when the
+ * host calls them up.
+ *
  * The list is the server's, and adding to it fetches a recording from YouTube, which no
  * test does. The tests answer for the list instead and point its one song at a file the
  * demo library really has, so the player plays real sound.
@@ -15,11 +18,14 @@ import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const DREAMS = { id: 'aaa111', title: 'Dreams', artist: 'Fleetwood Mac', duration: 62 };
 const JOLENE = { id: 'bbb222', title: 'Jolene', artist: 'Dolly Parton', duration: 162 };
+// The song Dana comes up to the microphone to
+const TIGER = { id: 'ccc333', title: 'Eye of the Tiger', artist: 'Survivor', duration: 62 };
 
 // The page is answered for here, so no service worker may answer first (WebKit would let it)
 test.use({ serviceWorkers: 'block' });
 
-/** The room's list as the server would give it: one song that plays, one being fetched. */
+/** The room's list as the server would give it: one song that plays, one being fetched,
+ *  and the walk-up song of a singer called Dana. */
 async function withHouseMusic(page: Page): Promise<void> {
   const song = await page.request.get(`/api/project/${SONG.id}`);
   const { master_audio_url: url } = (await song.json()) as { master_audio_url: string };
@@ -35,6 +41,7 @@ async function withHouseMusic(page: Page): Promise<void> {
             { ...JOLENE, ...fetching },
           ],
           closing: null,
+          walkups: [{ ...TIGER, ...ready, singer: 'Dana' }],
           limit: 200,
           downloads: true,
         },
@@ -69,18 +76,18 @@ async function lookUpPlaylist(page: Page): Promise<void> {
       })
   );
   await page.getByRole('textbox', { name: 'Song for the house music' }).fill(PLAYLIST);
-  await page.getByRole('button', { name: 'Look up' }).click();
+  await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add all 9 songs' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Songs found' }).getByRole('listitem')).toHaveCount(
     8
   );
 }
 
-/** How far the panel's controls reach past the right edge of the window, in pixels. */
-const pastTheEdge = (page: Page) =>
-  page.getByTestId('show-house-music').evaluate((panel) => {
+/** How far a panel's controls reach past the right edge of the window, in pixels. */
+const pastTheEdge = (page: Page, panel: string) =>
+  page.getByTestId(panel).evaluate((section) => {
     const edge = document.documentElement.clientWidth;
-    const reach = [...panel.querySelectorAll('button, input, [role="switch"]')].map(
+    const reach = [...section.querySelectorAll('button, input, [role="switch"]')].map(
       (control) => control.getBoundingClientRect().right
     );
     return Math.max(0, Math.ceil(Math.max(...reach) - edge));
@@ -132,6 +139,43 @@ test('house music plays while nobody sings, makes way for a singer and picks up 
   await expect.poll(async () => (await heard(page)).volume, { timeout: 10_000 }).toBe(0.5);
 });
 
+test('a singer is called up to their walk-up song, which makes way for their song', async ({
+  page,
+}) => {
+  await withHouseMusic(page);
+  await page.goto(showAt());
+  await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: `Add the song ${SONG.title}` }).click();
+  await expect.poll(async () => (await heard(page)).paused).toBe(false);
+  const walkUp = page.getByTestId('show-walk-up-audio');
+  const walking = () =>
+    walkUp.evaluate((audio: HTMLAudioElement) => ({
+      paused: audio.paused,
+      volume: audio.volume,
+      time: audio.currentTime,
+    }));
+  await expect(page.getByTestId('show-walk-up')).toHaveText(
+    'Walks up to Eye of the Tiger by Survivor.'
+  );
+  await expect(page.getByTestId('queue-walk-up')).toHaveText('Walks up to Eye of the Tiger');
+
+  // Called up: their song has the room, and the house music is paused where it was
+  await page.getByRole('button', { name: 'Call up Dana' }).click();
+  await expect.poll(async () => (await walking()).volume).toBe(0.5);
+  await expect.poll(async () => (await walking()).time).toBeGreaterThan(0.5);
+  await expect.poll(async () => (await heard(page)).paused).toBe(true);
+  await expect(page.getByTestId('show-walk-up')).toContainText('Dana is walking up to');
+
+  // Their song starts: the walk-up song is gone, and the house music stays down
+  await page.getByRole('button', { name: 'Start the song' }).click();
+  await expect(walkUp).toHaveCount(0, { timeout: 10_000 });
+  await expect
+    .poll(() => page.getByTestId('show-audio').evaluate((a: HTMLAudioElement) => a.currentTime))
+    .toBeGreaterThan(0.5);
+  expect((await heard(page)).paused).toBe(true);
+});
+
 test('the host switches the house music off, and it stays off', async ({ page }) => {
   await withHouseMusic(page);
   await page.goto(showAt());
@@ -154,6 +198,9 @@ test('the house music list passes the accessibility checks', async ({ page }) =>
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByRole('listitem').nth(1)).toContainText('Getting it, 40%');
   await lookUpPlaylist(page);
+  await expect(page.getByRole('list', { name: 'Walk-up songs' }).getByRole('listitem')).toHaveCount(
+    1
+  );
 
   expect(await violations(page)).toEqual([]);
 });
@@ -168,6 +215,7 @@ test('the house music list fits a phone @phone', async ({ page }) => {
 
   expect(await sidewaysOverflow(page)).toBe(0);
   // A row's controls wrap; none is cut off by the edge of the screen
-  expect(await pastTheEdge(page)).toBe(0);
+  expect(await pastTheEdge(page, 'show-house-music')).toBe(0);
+  expect(await pastTheEdge(page, 'show-walk-ups')).toBe(0);
   expect(await violations(page)).toEqual([]);
 });

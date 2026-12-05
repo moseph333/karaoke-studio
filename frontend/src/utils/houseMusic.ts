@@ -17,9 +17,14 @@
  * - **What plays next** (`nextHouseTrack`): a song the room has not heard since the list
  *   last went round, never the closing song, which waits for the credits, and never a song
  *   somebody is about to sing (`sungSoon`).
+ *
+ * A room also keeps **walk-up songs**, one a singer (`walkUps`, `walkUpFor`): the host
+ * picks the song a singer comes up to the microphone to, and "Call up" plays it, in place
+ * of the house music, until their song is started.
  */
 
 import { apiFetch, readApiError } from '../api';
+import { singerKey } from './showQueue';
 import { roomKey } from './showRoom';
 import { WALK_ON_MS } from './showWalkOn';
 
@@ -41,8 +46,15 @@ export interface HouseTrack {
   url: string | null;
 }
 
+/** The song a singer walks up to: a song like those of the list, kept under their name. */
+export interface WalkUp extends HouseTrack {
+  singer: string;
+}
+
 export interface HouseMusic {
   tracks: HouseTrack[];
+  /** The singers' walk-up songs, one a singer, in the order they were chosen. */
+  walkUps: WalkUp[];
   /** The id of the song played when the credits roll, or null. */
   closing: string | null;
   /** How many songs a list takes. */
@@ -65,6 +77,7 @@ export interface HouseSong {
 
 export const NO_HOUSE_MUSIC: HouseMusic = {
   tracks: [],
+  walkUps: [],
   closing: null,
   limit: 200,
   downloads: true,
@@ -81,6 +94,8 @@ export const HOUSE_COUNT_FADE_MS = WALK_ON_MS - 500;
 /** A list that has songs being fetched is read again this often. */
 export const HOUSE_POLL_MS = 3000;
 export const HOUSE_DEFAULT_VOLUME = 0.5;
+/** A walk-up song comes up fast: the singer is on their way. */
+export const WALK_UP_FADE_IN_MS = 400;
 
 // --- Reading the server's answers ---------------------------------------------------------
 
@@ -106,14 +121,22 @@ function asTrack(value: unknown): HouseTrack | null {
   };
 }
 
+function asWalkUp(value: unknown): WalkUp | null {
+  const track = asTrack(value);
+  const singer = (value as { singer?: unknown } | null)?.singer;
+  return track && typeof singer === 'string' && singer.trim() ? { ...track, singer } : null;
+}
+
 /** The list in a response's body, or null when it is not one. */
 export function parseHouseMusic(body: unknown): HouseMusic | null {
   const raw = body as Record<string, unknown> | null;
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tracks)) return null;
   const tracks = raw.tracks.map(asTrack).filter((track): track is HouseTrack => track !== null);
   const closing = typeof raw.closing === 'string' ? raw.closing : null;
+  const chosen = Array.isArray(raw.walkups) ? raw.walkups : [];
   return {
     tracks,
+    walkUps: chosen.map(asWalkUp).filter((walkUp): walkUp is WalkUp => walkUp !== null),
     closing: closing && tracks.some((track) => track.id === closing) ? closing : null,
     limit: typeof raw.limit === 'number' && raw.limit > 0 ? raw.limit : NO_HOUSE_MUSIC.limit,
     downloads: raw.downloads !== false,
@@ -304,6 +327,43 @@ export async function findAnotherHouseTrack(room: string, id: string): Promise<H
   }
 }
 
+/** Makes a song the singer's walk-up song, in place of the one they had. */
+export async function setWalkUp(
+  room: string,
+  singer: string,
+  song: Pick<HouseSong, 'title' | 'artist' | 'duration'>
+): Promise<HouseMusicResult> {
+  try {
+    const response = await apiFetch('/api/show/music/walkups', {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        room,
+        singer,
+        title: song.title,
+        artist: song.artist,
+        ...(song.duration ? { duration: song.duration } : {}),
+      }),
+    });
+    return await answer(response, 'That walk-up song could not be saved.');
+  } catch {
+    return { ok: false, error: UNREACHABLE };
+  }
+}
+
+/** Leaves a singer without a walk-up song. */
+export async function removeWalkUp(room: string, id: string): Promise<HouseMusicResult> {
+  try {
+    const response = await apiFetch(
+      `/api/show/music/walkups/${encodeURIComponent(id)}?${inRoom(room)}`,
+      { method: 'DELETE' }
+    );
+    return await answer(response, 'That walk-up song could not be removed.');
+  } catch {
+    return { ok: false, error: UNREACHABLE };
+  }
+}
+
 /** Chooses the song the credits roll to; null for none. */
 export async function setHouseClosing(room: string, id: string | null): Promise<HouseMusicResult> {
   try {
@@ -365,11 +425,20 @@ export interface HouseMoment {
   onStage: boolean;
   /** The song on stage has not started and cannot yet: its video is being copied. */
   waitingForSong: boolean;
+  /** A singer's walk-up song has the room. */
+  walkingUp?: boolean;
 }
 
 /** Whether the room should hear the house music now. */
-export function houseWanted({ on, onStage, waitingForSong }: HouseMoment): boolean {
-  return on && (!onStage || waitingForSong);
+export function houseWanted({ on, onStage, waitingForSong, walkingUp }: HouseMoment): boolean {
+  return on && !walkingUp && (!onStage || waitingForSong);
+}
+
+/** The walk-up song of the singer with that name (capitals and spacing aside), or null. */
+export function walkUpFor(walkUps: readonly WalkUp[], singer: string): WalkUp | null {
+  const key = singerKey(singer);
+  if (!key) return null;
+  return walkUps.find((walkUp) => singerKey(walkUp.singer) === key) ?? null;
 }
 
 export interface HouseFade {

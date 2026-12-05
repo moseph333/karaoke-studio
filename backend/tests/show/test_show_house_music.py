@@ -118,6 +118,7 @@ def test_a_room_starts_with_no_house_music(client):
     assert _music(client) == {
         "tracks": [],
         "closing": None,
+        "walkups": [],
         "limit": show_music.MAX_TRACKS,
         "downloads": True,
     }
@@ -948,6 +949,244 @@ def test_a_venue_adds_a_playlist_and_turns_a_recording_down(venue, youtube, spot
     dreams = _music(venue)["tracks"][0]
     assert _another(venue, dreams).status_code == 200
     assert _music(venue)["tracks"][0]["url"] == "/api/show/music/audio/dreamsBBBBB"
+
+
+# --- The song a singer walks up to ---
+
+TIGER = {"title": "Eye of the Tiger", "artist": "Survivor", "duration": 245}
+TIGER_UPLOAD = {
+    "id": "tigerAAAAAA",
+    "title": "Survivor - Eye of the Tiger (Official Audio)",
+    "artist": "Survivor",
+    "duration": 246,
+}
+
+
+def _walk_up(client, singer, song=TIGER, room=None):
+    return client.put(
+        "/api/show/music/walkups",
+        json={"singer": singer, **song, **({"room": room} if room else {})},
+    )
+
+
+def _walk_ups(client, room=None) -> list[tuple[str, str, str]]:
+    return [(w["singer"], w["title"], w["status"]) for w in _music(client, room)["walkups"]]
+
+
+@pytest.fixture
+def tiger(youtube):
+    youtube.uploads = [*youtube.uploads, TIGER_UPLOAD]
+    return youtube
+
+
+def test_a_singers_walk_up_song_is_found_and_kept_like_a_song_of_the_list(client, tiger):
+    res = _walk_up(client, "Maria")
+
+    assert res.status_code == 200, res.text
+    (walkup,) = _music(client)["walkups"]
+    assert (walkup["singer"], walkup["title"], walkup["artist"], walkup["duration"]) == (
+        "Maria",
+        "Eye of the Tiger",
+        "Survivor",
+        245,
+    )
+    assert (walkup["status"], walkup["url"]) == ("ready", "/api/show/music/audio/tigerAAAAAA")
+    assert _copies() == ["tigerAAAAAA.m4a"]
+    assert client.get(walkup["url"]).content == M4A_BYTES
+    # It is nobody's house music
+    assert _music(client)["tracks"] == []
+
+
+def test_a_singer_has_one_walk_up_song_and_a_new_one_takes_its_place(client, tiger):
+    _walk_up(client, "Maria")
+
+    _walk_up(client, "  maria ", JOLENE)
+
+    assert _walk_ups(client) == [("maria", "Jolene", "ready")]
+    assert _copies() == ["joleneAAAAA.m4a"]
+
+
+def test_the_song_a_singer_already_has_is_not_fetched_again(client, tiger):
+    _walk_up(client, "Maria")
+    first = _music(client)["walkups"]
+
+    _walk_up(client, "MARIA", {**TIGER, "title": "eye of the tiger"})
+
+    assert _music(client)["walkups"] == first
+    assert tiger.downloaded == ["tigerAAAAAA"]
+
+
+def test_two_singers_may_walk_up_to_the_same_song_and_share_its_copy(client, tiger):
+    _walk_up(client, "Maria")
+    _walk_up(client, "Sam")
+    assert _walk_ups(client) == [
+        ("Maria", "Eye of the Tiger", "ready"),
+        ("Sam", "Eye of the Tiger", "ready"),
+    ]
+    assert tiger.downloaded == ["tigerAAAAAA"]
+    maria = _music(client)["walkups"][0]
+
+    gone = client.delete(f"/api/show/music/walkups/{maria['id']}")
+
+    assert gone.status_code == 200
+    assert _walk_ups(client) == [("Sam", "Eye of the Tiger", "ready")]
+    assert _copies() == ["tigerAAAAAA.m4a"]
+
+
+def test_a_walk_up_song_shares_its_copy_with_the_house_music(client, youtube):
+    track = _add(client).json()["track"]
+    _walk_up(client, "Maria", DREAMS)
+    assert youtube.downloaded == ["dreamsAAAAA"]
+
+    client.delete(f"/api/show/music/{track['id']}")
+
+    assert _copies() == ["dreamsAAAAA.m4a"]
+    assert _walk_ups(client) == [("Maria", "Dreams", "ready")]
+    (walkup,) = _music(client)["walkups"]
+    client.delete(f"/api/show/music/walkups/{walkup['id']}")
+    assert _copies() == []
+
+
+def test_taking_a_walk_up_song_away_takes_its_copy(client, tiger):
+    _walk_up(client, "Maria")
+    (walkup,) = _music(client)["walkups"]
+
+    assert client.delete(f"/api/show/music/walkups/{walkup['id']}").status_code == 200
+
+    assert _music(client)["walkups"] == []
+    assert _copies() == []
+    again = client.delete(f"/api/show/music/walkups/{walkup['id']}")
+    assert again.status_code == 404
+    assert again.json()["detail"] == show_routes.NOT_A_WALKUP_DETAIL
+
+
+def test_a_walk_up_song_is_not_removed_as_a_song_of_the_list_nor_the_other_way(client, tiger):
+    track = _add(client).json()["track"]
+    _walk_up(client, "Maria")
+    (walkup,) = _music(client)["walkups"]
+
+    assert client.delete(f"/api/show/music/{walkup['id']}").status_code == 404
+    assert client.delete(f"/api/show/music/walkups/{track['id']}").status_code == 404
+    closing = client.put("/api/show/music/closing", json={"track": walkup["id"]})
+
+    assert closing.status_code == 404
+    assert _titles(client) == [("Dreams", "ready")]
+    assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
+
+
+def test_a_walk_up_song_that_is_not_found_can_be_looked_for_again(client, youtube):
+    _walk_up(client, "Maria")
+    (walkup,) = _music(client)["walkups"]
+    assert (walkup["status"], walkup["error"]) == ("failed", show_music.NOT_FOUND_DETAIL)
+
+    youtube.uploads = [TIGER_UPLOAD]
+    again = client.post(f"/api/show/music/{walkup['id']}/fetch")
+
+    assert again.status_code == 200
+    assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
+
+
+def test_a_walk_up_song_can_have_another_recording(client, tiger):
+    tiger.uploads = [
+        TIGER_UPLOAD,
+        {
+            **TIGER_UPLOAD,
+            "id": "tigerBBBBBB",
+            "title": "Survivor - Eye of the Tiger",
+            "duration": 244,
+        },
+    ]
+    _walk_up(client, "Maria")
+    (walkup,) = _music(client)["walkups"]
+
+    assert client.post(f"/api/show/music/{walkup['id']}/another").status_code == 200
+
+    assert _music(client)["walkups"][0]["url"] == "/api/show/music/audio/tigerBBBBBB"
+    assert _copies() == ["tigerBBBBBB.m4a"]
+
+
+def test_a_walk_up_song_needs_a_singer_a_title_and_a_songs_length(client, tiger):
+    assert _walk_up(client, "   ").status_code == 422
+    assert _walk_up(client, "").status_code == 422
+    assert _walk_up(client, "Maria", {"title": " ", "artist": "x"}).status_code == 422
+    long = _walk_up(client, "Maria", {**TIGER, "duration": 3 * 3600})
+
+    assert long.status_code == 422
+    assert long.json()["detail"] == show_routes.TOO_LONG_DETAIL
+    assert _music(client)["walkups"] == []
+
+
+def test_each_room_has_its_own_walk_up_songs(client, tiger):
+    _walk_up(client, "Maria")
+    _walk_up(client, "Maria", JOLENE, room="patio")
+
+    assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
+    assert _walk_ups(client, "patio") == [("Maria", "Jolene", "ready")]
+    # A room with walk-up songs and no house music is kept
+    assert _music(client, "patio")["tracks"] == []
+
+
+def test_past_the_limit_the_walk_up_song_chosen_longest_ago_makes_way(client, tiger, monkeypatch):
+    monkeypatch.setattr(show_music, "MAX_WALKUPS", 2)
+    _walk_up(client, "Maria")
+    _walk_up(client, "Sam", JOLENE)
+
+    _walk_up(client, "Dana", DREAMS)
+
+    assert _walk_ups(client) == [("Sam", "Jolene", "ready"), ("Dana", "Dreams", "ready")]
+    assert _copies() == ["dreamsAAAAA.m4a", "joleneAAAAA.m4a"]
+
+
+def test_a_server_that_keeps_no_copies_takes_no_walk_up_songs(client, tiger, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+
+    assert _walk_up(client, "Maria").status_code == 409
+    assert _music(client)["walkups"] == []
+
+
+def test_a_full_disk_keeps_the_walk_up_song_a_singer_had(client, tiger, monkeypatch):
+    _walk_up(client, "Maria")
+
+    def full(path, text):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(show_music, "write_text_atomically", full)
+        res = _walk_up(client, "Maria", JOLENE)
+
+    assert res.status_code == 507
+    assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
+
+
+def test_walk_up_songs_that_are_not_songs_are_left_out_when_the_file_is_read(client, tiger):
+    _walk_up(client, "Maria")
+    stored = json.loads(show_music.music_file().read_text())
+    good = stored["rooms"]["main"]["walkups"][0]
+    stored["rooms"]["main"]["walkups"] = [
+        good,
+        {**good, "id": "0a0a0a0a0a0a", "singer": "MARIA"},
+        {**good, "id": "0b0b0b0b0b0b", "singer": ""},
+        {**good, "id": "not hex", "singer": "Sam"},
+        "nothing",
+    ]
+    show_music.music_file().write_text(json.dumps(stored))
+
+    assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
+
+
+def test_a_venue_chooses_walk_up_songs_and_a_guest_does_not(venue, client, tiger):
+    assert _walk_up(venue, "Maria").status_code == 200
+    (walkup,) = _music(venue)["walkups"]
+    saved = client.put(
+        "/api/show/night",
+        json={"host": "bar", "rev": 0, "title": "Friday", "queue": [], "signup": {"open": True}},
+    )
+    phone = TestClient(app)
+    phone.headers["X-Join-Code"] = saved.json()["signup"]["code"]
+
+    assert _walk_up(phone, "Guest").status_code in (401, 403)
+    assert phone.delete(f"/api/show/music/walkups/{walkup['id']}").status_code in (401, 403)
+    assert venue.delete(f"/api/show/music/walkups/{walkup['id']}").status_code == 200
 
 
 # --- What yt-dlp and FFmpeg are asked for ---

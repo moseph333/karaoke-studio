@@ -49,6 +49,7 @@ import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useHouseMusic } from '../../hooks/useHouseMusic';
+import { walkUpFor } from '../../utils/houseMusic';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
@@ -76,6 +77,7 @@ import {
   saveShowTitle,
   saveShowTurns,
   showQueueReducer,
+  singerKey,
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
@@ -93,6 +95,7 @@ import { ShowAddSinger } from './ShowAddSinger';
 import { ShowCredits } from './ShowCredits';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowHouseMusic } from './ShowHouseMusic';
+import { ShowWalkUps } from './ShowWalkUps';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
@@ -443,7 +446,36 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     waitingForSong: player.trouble?.kind === 'fetching',
     credits: credits?.play ?? null,
     songs: toSing,
+    next: waiting[0] ?? null,
   });
+  // The singer who is next comes up to the song the host picked for them, if any
+  const nextUp = waiting[0] ?? null;
+  const nextSong = nextUp ? walkUpFor(house.music.walkUps, nextUp.singer) : null;
+  const nextWalkUp =
+    nextUp && nextSong && house.music.downloads
+      ? {
+          song: nextSong.artist ? `${nextSong.title} by ${nextSong.artist}` : nextSong.title,
+          ready: nextSong.status === 'ready',
+          standing:
+            nextSong.status === 'failed'
+              ? (nextSong.error ?? 'It could not be fetched.')
+              : nextSong.status === 'ready'
+                ? null
+                : 'The server is getting it.',
+          playing: house.walkUp?.entryId === nextUp.id,
+          onCall: () => house.callUp(nextUp),
+          onStop: house.stopWalkUp,
+        }
+      : null;
+  // Tonight's singers, for the walk-up songs to be picked by name
+  const singersTonight = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const entry of queue) {
+      const key = singerKey(entry.singer);
+      if (key && !names.has(key)) names.set(key, entry.singer);
+    }
+    return [...names.values()];
+  }, [queue]);
 
   // The host's phone: what it asks for is done with the handlers above
   remoteHost.current = useShowRemoteHost({
@@ -620,6 +652,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             walkOn={walkOn}
             onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
             roulette={roulette}
+            walkUp={nextWalkUp}
           />
           {!signup.auto && (
             <ShowSignUps
@@ -642,6 +675,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
+            walkUpOf={(entry) => walkUpFor(house.music.walkUps, entry.singer)?.title ?? null}
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
             // Offered once at a time: the line above asks the same while it is up
             onNewNight={oldQueue ? undefined : newNight}
@@ -678,6 +712,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             </>
           )}
           <ShowHouseMusic house={house} />
+          <ShowWalkUps house={house} singers={singersTonight} />
           <ShowRequests requests={requests} />
           <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
           <ShowPastNights
@@ -704,6 +739,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         <audio
           {...house.audioProps}
           data-testid="show-house-music-audio"
+          crossOrigin="use-credentials"
+          preload="auto"
+          className="hidden"
+          aria-hidden="true"
+        />
+      )}
+
+      {house.walkAudioProps && (
+        <audio
+          {...house.walkAudioProps}
+          data-testid="show-walk-up-audio"
           crossOrigin="use-credentials"
           preload="auto"
           className="hidden"

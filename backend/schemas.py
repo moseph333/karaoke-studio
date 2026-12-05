@@ -432,6 +432,19 @@ class ShowMusicAddAll(BaseModel):
     songs: list[ShowMusicSong] = Field(..., min_length=1, max_length=200)
 
 
+class ShowWalkUpSet(BaseModel):
+    """The song a singer walks up to, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    singer: str = Field(..., min_length=1, max_length=TEXT_LIMITS["singer"])
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
 class ShowMusicClosing(BaseModel):
     model_config = ConfigDict(extra="ignore")
     room: str = _show_room()

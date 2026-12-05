@@ -54,6 +54,8 @@ export interface ShowQueueListProps {
    *  has no switch for it. */
   turns?: boolean;
   onTurnsChange?: (turns: boolean) => void;
+  /** The song a waiting singer walks up to, when the host picked one: said on their row. */
+  walkUpOf?: (entry: ShowEntry) => string | null;
 }
 
 const row =
@@ -65,7 +67,9 @@ const SongLine: React.FC<{
   note?: string | null;
   /** That the venue does not take the song, in words. */
   warning?: string | null;
-}> = ({ entry, note, warning }) => (
+  /** The song the singer walks up to. */
+  walkUp?: string | null;
+}> = ({ entry, note, warning, walkUp }) => (
   <div className="min-w-0 flex-1">
     <p className="truncate text-base font-semibold text-theme-text">{entry.singer}</p>
     {isRouletteHidden(entry) ? (
@@ -76,6 +80,11 @@ const SongLine: React.FC<{
         {entry.source.title}
         {entry.source.kind === 'library' && entry.source.artist ? ` · ${entry.source.artist}` : ''}
         {entry.source.kind === 'youtube' ? ' · Video' : ''}
+      </p>
+    )}
+    {walkUp && (
+      <p data-testid="queue-walk-up" className="truncate text-sm text-theme-text-muted">
+        Walks up to {walkUp}
       </p>
     )}
     {note && <p className="text-sm text-theme-warning">{note}</p>}
@@ -111,6 +120,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   onNewNight,
   turns = false,
   onTurnsChange,
+  walkUpOf,
 }) => {
   // The move just asked for: once the list has it, the new place is said and the arrow
   // that was pressed gets the focus back if the move took it
@@ -206,6 +216,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                     entry.source.kind === 'youtube' ? videoNote(videos[entry.source.videoId]) : null
                   }
                   warning={refusedNote(blocked, entry)}
+                  walkUp={walkUpOf?.(entry)}
                 />
                 <div className="flex shrink-0 items-center gap-1">
                   {!busy && (

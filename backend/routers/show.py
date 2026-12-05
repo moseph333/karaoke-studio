@@ -46,6 +46,7 @@ from backend.schemas import (
     ShowSongSource,
     ShowVideoMark,
     ShowVideoSearch,
+    ShowWalkUpSet,
     SongRequestCreate,
 )
 from backend.services import (
@@ -302,6 +303,8 @@ TOO_LONG_DETAIL = "That recording is too long for the list. Pick the song itself
 NOT_ON_MUSIC_LIST_DETAIL = "That song is not on the list."
 NO_COPIES_DETAIL = "This server keeps no copies, so it has no house music."
 NO_RECORDING_DETAIL = "That song has no recording yet."
+NO_WALKUP_DETAIL = "Name the singer and pick a song."
+NOT_A_WALKUP_DETAIL = "That walk-up song is not there any more."
 TRACK_ID = show_music.TRACK_ID_PATTERN
 # Songs a search for the house music lists
 MUSIC_RESULTS = 8
@@ -376,8 +379,9 @@ def read_show_music(room: str = ROOM):
     added): each has an `id`, a `title`, an `artist`, a `duration` in seconds or null, and
     where its copy stands: `status` is `ready` (with the `url` to play), `fetching` (with
     `progress`), `failed` (with `error`) or `missing`. `closing` is the id of the song played
-    when the credits roll, or null. `limit` is how many songs a list takes, and `downloads`
-    whether this server keeps copies at all."""
+    when the credits roll, or null. `walkups` are the songs singers walk up to, one a
+    singer: each is a song like those of the list, with the `singer` it is for. `limit` is
+    how many songs a list takes, and `downloads` whether this server keeps copies at all."""
     return _music(room)
 
 
@@ -495,6 +499,44 @@ def set_show_music_closing(req: ShowMusicClosing):
     if not found:
         raise HTTPException(status_code=404, detail=NOT_ON_MUSIC_LIST_DETAIL)
     return _music(req.room)
+
+
+@router.put("/api/show/music/walkups", summary="Choose a singer's walk-up song")
+def set_show_walkup(req: ShowWalkUpSet, bg_tasks: BackgroundTasks):
+    """Makes a song the walk-up song of a singer in the room (`{room, singer, title, artist,
+    duration?}`), in place of the one they had, and starts finding its recording: the host
+    screen plays it while that singer comes up. A singer is known by name, capitals and
+    spacing aside, as the queue knows them. Answers the list, whose `walkups` have the song
+    with its `singer` and where its copy stands, like a song of the list. 422 without a
+    singer or a title and for a recording over twenty minutes, 409 when this server keeps
+    no copies, 507 on a full disk."""
+    _ensure_music_can_fetch()
+    try:
+        walkup = show_music.set_walkup(req.singer, req.title, req.artist, req.duration, req.room)
+    except ValueError as e:
+        too_long = req.duration is not None and req.duration > show_music.MAX_TRACK_SEC
+        raise HTTPException(
+            status_code=422, detail=TOO_LONG_DETAIL if too_long else NO_WALKUP_DETAIL
+        ) from e
+    except OSError as e:
+        logger.error(f"Could not save the house music: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    _start_music_fetch(req.room, [walkup["id"]], bg_tasks)
+    return _music(req.room)
+
+
+@router.delete("/api/show/music/walkups/{track_id}", summary="Take a singer's walk-up song away")
+def remove_show_walkup(track_id: str = Path(..., pattern=TRACK_ID), room: str = ROOM):
+    """Leaves the singer without a walk-up song, and removes the server's copy of it.
+    Answers the list. 404 for a walk-up song the room does not have, 507 on a full disk."""
+    try:
+        removed = show_music.remove_walkup(track_id, room)
+    except OSError as e:
+        logger.error(f"Could not save the house music: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    if not removed:
+        raise HTTPException(status_code=404, detail=NOT_A_WALKUP_DETAIL)
+    return _music(room)
 
 
 @router.post("/api/show/music/{track_id}/fetch", summary="Fetch a house music song again")
