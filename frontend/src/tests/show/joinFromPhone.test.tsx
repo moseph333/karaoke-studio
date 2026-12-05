@@ -467,9 +467,10 @@ describe('taking a song back', () => {
     const rows = within(await screen.findByTestId('join-own-songs')).getAllByRole('listitem');
 
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Zombie · waiting for the hostTake back',
-      'Halo · next to singTake back',
-      'Africa · 3rd in the lineTake back',
+      'Zombie · waiting for the hostChange songTake back',
+      'Halo · next to singChange songGo laterTake back',
+      // The last in the line has nobody to let go first
+      'Africa · 3rd in the lineChange songTake back',
     ]);
     expect(screen.getByTestId('join-place')).toHaveTextContent('You are next.');
     // Nobody else's song can be taken back

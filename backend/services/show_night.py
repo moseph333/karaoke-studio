@@ -30,6 +30,14 @@ and a way in for people who are not the host:
   (``take(heard=...)``). Every one is told to the host, also the ones that only left the
   inbox: a host that added a sign-up in the seconds before it learned it was gone then takes
   it off again.
+- **Another song, or a place later.** A guest sings another song in the place they hold
+  (``change_song``) or lets the singer behind them go first (``go_later``). Neither changes
+  the queue here: what was asked waits in ``changes``, the host screen collects it with its
+  heartbeat, does it to its own queue (the host can undo it) and says it has heard, as with
+  a song taken back. A sign-up still in the inbox gets its new song there and then, and the
+  host is told all the same.
+- **How long the wait is.** A guest's own songs in the line come with a rough guess of the
+  seconds until they are called (``services/show_wait``), while the show is moving.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song.
 - **A phone as a remote.** The host at the bar asks the host screen to start a song or add
@@ -64,7 +72,7 @@ from typing import Any
 
 from backend import config
 from backend.project_store import write_text_atomically
-from backend.services import show_history, show_stats, show_video_memory
+from backend.services import show_history, show_stats, show_video_memory, show_wait
 from backend.services.show_requests import clean
 from backend.shared_assets import load
 
@@ -93,6 +101,11 @@ WAITING_PER_DEVICE = 3
 TAKEN_KEPT = 500
 # Sign-ups taken back that the host has not heard of yet: the latest this many
 CANCELS_KEPT = 200
+# What singers asked to change about their own songs that the host has not heard of yet
+CHANGES_KEPT = 200
+# A show is moving while a song plays and for this long after the last one did. A guest is
+# told how long their wait is only then: a line nobody is singing through has no pace
+MOVING_AFTER_SONG_SEC = 10 * 60
 # The code in the QR: letters and digits that are not mistaken for each other when typed
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
@@ -148,6 +161,10 @@ class OnStage(Exception):
     """The song is being sung."""
 
 
+class NobodyBehind(Exception):
+    """The song is the last in the line: there is nobody to let go first."""
+
+
 class TooManyRooms(Exception):
     """Every room is in use by a host: there is no room for another show."""
 
@@ -185,6 +202,7 @@ def _empty() -> dict[str, Any]:
         "inbox": [],
         "taken": {},
         "cancels": [],
+        "changes": [],
     }
 
 
@@ -223,6 +241,8 @@ def _as_night(stored: Any) -> dict[str, Any]:
         }
     if isinstance(stored.get("cancels"), list):
         night["cancels"] = [c for c in stored["cancels"] if isinstance(c, str)][-CANCELS_KEPT:]
+    if isinstance(stored.get("changes"), list):
+        night["changes"] = [c for c in stored["changes"] if _is_change(c)][-CHANGES_KEPT:]
     return night
 
 
@@ -253,6 +273,20 @@ def _is_signup(signup: Any) -> bool:
         and isinstance(signup.get("singer"), str)
         and isinstance(signup.get("device"), str)
         and _is_source(signup.get("source"))
+    )
+
+
+def _is_change(change: Any) -> bool:
+    """What a singer asked to change about a song of their own: another ``song`` (with its
+    ``source``) or a place ``later``, for the queue ``entry`` it names."""
+    return (
+        isinstance(change, dict)
+        and isinstance(change.get("id"), str)
+        and isinstance(change.get("entry"), str)
+        and (
+            change.get("kind") == "later"
+            or (change.get("kind") == "song" and _is_source(change.get("source")))
+        )
     )
 
 
@@ -386,7 +420,10 @@ def heartbeat(
     """A host screen says it is there, and whether a song is on. It becomes the host when
     nobody is, or when it takes the show (``take``) from the screen that has it. Answers
     whether it is the host (``host_here``), the night's revision, the sign-ups waiting to be
-    collected (``inbox``) and the ids of the ones their singers took back (``cancels``)."""
+    collected (``inbox``), the ids of the ones their singers took back (``cancels``) and
+    what singers asked to change about their own songs (``changes``: each an ``id``, the
+    queue ``entry`` it is for and its ``kind``, ``song`` with the new ``source`` or
+    ``later``)."""
     with _lock:
         if take or _is_host(room, host_id):
             _touch(room, host_id, playing)
@@ -398,6 +435,7 @@ def heartbeat(
             "signup": dict(night["signup"]),
             "inbox": copy.deepcopy(night["inbox"]),
             "cancels": list(night["cancels"]),
+            "changes": copy.deepcopy(night["changes"]),
         }
 
 
@@ -458,6 +496,7 @@ def save(
             night["inbox"] = []
             night["taken"] = {}
             night["cancels"] = []
+            night["changes"] = []
         if new_code or (night["signup"]["open"] and not night["signup"]["code"]):
             night["signup"]["code"] = _new_code()
         _commit(room, night)
@@ -525,8 +564,10 @@ def take(
     inbox. Whose phone each came from is remembered for the night, so the phone can be shown
     its place. ``heard`` names the ones the host has learned were taken back by their singer:
     they leave ``cancels``. The two are told apart because a host may collect a sign-up that
-    was taken back a moment before, and must still hear of that. Answers the inbox that is
-    left. Raises NotHost and OSError as ``save`` does."""
+    was taken back a moment before, and must still hear of that. ``heard`` also names, by
+    their own ids, the changes singers asked for that the host has dealt with: they leave
+    ``changes``. Answers the inbox that is left. Raises NotHost and OSError as ``save``
+    does."""
     with _write_lock, _lock:
         if not _is_host(room, host_id):
             raise NotHost()
@@ -534,11 +575,15 @@ def take(
         wanted = set(ids)
         known = set(heard or ())
         gone = [s for s in current["inbox"] if s["id"] in wanted]
-        if not gone and not known.intersection(current["cancels"]):
+        told = known.intersection(current["cancels"]) or any(
+            change["id"] in known for change in current["changes"]
+        )
+        if not gone and not told:
             return copy.deepcopy(current["inbox"])
         night = copy.deepcopy(current)
         night["inbox"] = [s for s in night["inbox"] if s["id"] not in wanted]
         night["cancels"] = [c for c in night["cancels"] if c not in known]
+        night["changes"] = [c for c in night["changes"] if c["id"] not in known]
         taken = {**night["taken"], **{s["id"]: s["device"] for s in gone}}
         night["taken"] = dict(list(taken.items())[-TAKEN_KEPT:])
         _commit(room, night)
@@ -643,6 +688,85 @@ def take_back(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
         _commit(room, night)
 
 
+def _their_waiting(night: dict[str, Any], signup_id: str, device: str) -> dict[str, Any] | None:
+    """The queue entry of a song this phone has waiting in the line, or None for one the
+    host collected a moment ago and has not saved with the queue yet. Raises NotTheirs for a
+    song that is not this phone's to change (another phone's, one that was sung or taken
+    off, one it has taken back, one that never was) and OnStage for the one being sung."""
+    if not device or night["taken"].get(signup_id) != device or signup_id in night["cancels"]:
+        raise NotTheirs()
+    entry = next((e for e in night["queue"] if e["id"] == signup_id), None)
+    if entry and entry["status"] == "playing":
+        raise OnStage()
+    if entry and entry["status"] != "waiting":
+        raise NotTheirs()
+    return entry
+
+
+def _same_song(one: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Whether two sources are the same library song or the same video."""
+    return (
+        one.get("kind") == other.get("kind")
+        and one.get("projectId") == other.get("projectId")
+        and one.get("videoId") == other.get("videoId")
+    )
+
+
+def change_song(signup_id: str, source: dict[str, Any], device: str, room: str = MAIN_ROOM) -> None:
+    """A guest sings another song in the place a sign-up of their own holds. One the host
+    has not collected gets the song there and then; one in the queue keeps its song until
+    the host screen has changed it. Either way the host is told (``changes``): a host that
+    added the sign-up in the seconds before it learned of the new song then changes it. A
+    song asked for after another replaces that one.
+
+    Raises NotTheirs and OnStage as ``_their_waiting`` does, and OSError when the disk
+    refuses the write."""
+    with _write_lock, _lock:
+        current = _night(room)
+        night = copy.deepcopy(current)
+        pending = next(
+            (s for s in night["inbox"] if s["id"] == signup_id and s["device"] == device), None
+        )
+        if pending:
+            pending["source"] = source
+        else:
+            _their_waiting(current, signup_id, device)
+        asked = [
+            c for c in night["changes"] if not (c["entry"] == signup_id and c["kind"] == "song")
+        ]
+        change = {
+            "id": f"c{uuid.uuid4().hex[:12]}",
+            "entry": signup_id,
+            "kind": "song",
+            "source": source,
+        }
+        night["changes"] = [*asked, change][-CHANGES_KEPT:]
+        _commit(room, night)
+
+
+def go_later(signup_id: str, device: str, room: str = MAIN_ROOM) -> None:
+    """A guest lets the singer behind them go first: their song moves one place back, once
+    the host screen has moved it (``changes``). Asked again before the host has, it is moved
+    once.
+
+    Raises NotTheirs and OnStage as ``_their_waiting`` does (a sign-up the host has not
+    collected holds no place yet: NotTheirs), NobodyBehind for the last song in the line,
+    and OSError when the disk refuses the write."""
+    with _write_lock, _lock:
+        current = _night(room)
+        entry = _their_waiting(current, signup_id, device)
+        if entry is not None:
+            waiting = [e["id"] for e in current["queue"] if e["status"] == "waiting"]
+            if waiting[-1] == signup_id:
+                raise NobodyBehind()
+        if any(c["entry"] == signup_id and c["kind"] == "later" for c in current["changes"]):
+            return
+        night = copy.deepcopy(current)
+        change = {"id": f"c{uuid.uuid4().hex[:12]}", "entry": signup_id, "kind": "later"}
+        night["changes"] = [*night["changes"], change][-CHANGES_KEPT:]
+        _commit(room, night)
+
+
 def song_told(entry: dict[str, Any]) -> str:
     """The song of a queue entry as a guest is told it. A song the roulette drew
     (``services/show_roulette``) is not told before the host has spun the wheel for the
@@ -665,12 +789,45 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
     the host screen has taken it off the queue. ``sung`` is how many songs of the queue
     have been sung: when it moves a song has ended, and a phone reads its setlist again.
-    A roulette's song is told as ``song_told`` tells it."""
+    A roulette's song is told as ``song_told`` tells it.
+
+    While the host screen has yet to do what this phone asked of a song of its own, the
+    song says so: ``changing`` is the title of the song it will be sung to instead, and
+    ``later`` that it moves one place back. While the show is moving (a song is on, or one
+    was within ``MOVING_AFTER_SONG_SEC``), each of the phone's own songs in the line has a
+    rough ``wait`` in seconds until it is called (``show_wait.waits``), guessed from what
+    the host screen last said is left of the song on stage."""
+    # Here, not at the top: show_remote reads this module. And before the lock is taken:
+    # it has a lock of its own
+    from backend.services import show_remote
+
+    left = show_remote.song_left(room, host_id(room))
     with _lock:
         night = _night(room)
         theirs = {entry for entry, owner in night["taken"].items() if owner == device and device}
         cancels = set(night["cancels"])
         on_stage = next((e for e in night["queue"] if e["status"] == "playing"), None)
+        songs = {c["entry"]: c["source"] for c in night["changes"] if c["kind"] == "song"}
+        later = {c["entry"] for c in night["changes"] if c["kind"] == "later"}
+        host = _host(room)
+        moving = host is not None and (
+            host["playing"] or time.time() - host["sang_at"] < MOVING_AFTER_SONG_SEC
+        )
+        ahead = show_wait.waits(night["queue"], left) if moving and theirs else {}
+
+        def own(entry: dict[str, Any]) -> dict[str, Any]:
+            # Only the phone's own: an id is what a song is taken back or changed by
+            told: dict[str, Any] = {"id": entry["id"], "leaving": entry["id"] in cancels}
+            song = songs.get(entry["id"])
+            # Changed on the host screen already, though it has yet to say so: no longer news
+            if song and not _same_song(song, entry["source"]):
+                told["changing"] = song["title"]
+            if entry["id"] in later:
+                told["later"] = True
+            if entry["id"] in ahead and entry["id"] not in cancels:
+                told["wait"] = ahead[entry["id"]]
+            return told
+
         return {
             "title": night["title"],
             "theme": night["theme"],
@@ -686,8 +843,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                     "singer": e["singer"],
                     "title": song_told(e),
                     "yours": e["id"] in theirs,
-                    # Only the phone's own: an id is what a song is taken back by
-                    **({"id": e["id"], "leaving": e["id"] in cancels} if e["id"] in theirs else {}),
+                    **(own(e) if e["id"] in theirs else {}),
                 }
                 for e in night["queue"]
                 if e["status"] == "waiting"
