@@ -370,6 +370,19 @@ class ShowSignUp(BaseModel):
     source: ShowSongSource
 
 
+class ShowSongChange(BaseModel):
+    """Another song for a sign-up of the phone's own, sung in the place it holds."""
+
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
+    source: ShowSongSource
+
+
+class ShowSignUpLater(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
+
+
 class ShowGuestRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     song: str = Field(..., max_length=500, description="The song asked for, as the guest typed it")

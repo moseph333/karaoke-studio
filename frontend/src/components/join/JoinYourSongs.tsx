@@ -1,23 +1,44 @@
 /**
  * This phone's own songs on a guest's page: the ones waiting for the host and the ones in
- * the line, each with where it stands and a way to take it back.
+ * the line, each with where it stands and what its singer can still do about it.
  *
- * Taking a song back asks once more before it does: a press by mistake would cost the
- * singer their place. A song in the line is the host's to take off, so it is shown as
- * leaving until the host screen has done that (the host can also keep the singer in).
+ * - **Change song.** Another song in the place this one holds. The page's own search picks
+ *   it (`onChangeSong`); the line names the new song as coming until the host screen has
+ *   changed it.
+ * - **Go later.** Somebody who is not ready lets the singer behind them go first, and moves
+ *   one place back. It asks once more, naming that singer: a place given up is not got
+ *   back from the phone.
+ * - **Take back.** Asks once more before it does: a press by mistake would cost the singer
+ *   their place. A song in the line is the host's to take off, so it is shown as leaving
+ *   until the host screen has done that (the host can also keep the singer in).
+ *
+ * Under the songs stands the phone's place in the line and, while the show is moving,
+ * roughly how long that is (`utils/showWait`).
  */
 
 import React, { useState } from 'react';
 import { Button } from '../ui';
 import { ordinal } from '../../utils/format';
 import type { ShowLine } from '../../utils/showJoin';
+import { waitWords } from '../../utils/showWait';
+
+interface Song {
+  id: string;
+  title: string;
+}
 
 export interface JoinYourSongsProps {
   line: ShowLine;
   /** A sign-up has just gone through: the heading says so. */
   justSignedUp: boolean;
   /** Takes the song back; rejects with the reason, in words for the guest. */
-  onTakeBack: (song: { id: string; title: string }) => Promise<void>;
+  onTakeBack: (song: Song) => Promise<void>;
+  /** The guest wants to sing another song in this one's place: the page picks it. Without
+   *  it no song is offered to be changed. */
+  onChangeSong?: (song: Song) => void;
+  /** Lets the singer behind go first; rejects with the reason, in words for the guest.
+   *  Without it no song is offered to go later. */
+  onGoLater?: (song: Song) => Promise<void>;
 }
 
 interface OwnSong {
@@ -27,6 +48,12 @@ interface OwnSong {
   where: string;
   queued: boolean;
   leaving: boolean;
+  /** The song it is being changed to, until the host screen has done that. */
+  changing?: string;
+  /** It is being moved one place back. */
+  later: boolean;
+  /** Who sings after it, when somebody does: the singer a place later lets go first. */
+  behind?: string;
 }
 
 function ownSongs(line: ShowLine): OwnSong[] {
@@ -37,49 +64,65 @@ function ownSongs(line: ShowLine): OwnSong[] {
     where: 'waiting for the host',
     queued: false,
     leaving: false,
+    later: false,
   }));
-  const queued = line.waiting.flatMap((entry, index) =>
-    entry.yours
-      ? [
-          {
-            key: entry.id ?? `queued-${index}`,
-            id: entry.id,
-            title: entry.title,
-            where: entry.leaving
-              ? 'being taken off the line'
-              : index === 0
-                ? 'next to sing'
-                : `${ordinal(index + 1)} in the line`,
-            queued: true,
-            leaving: entry.leaving === true,
-          },
-        ]
-      : []
-  );
+  const queued = line.waiting.flatMap((entry, index) => {
+    if (!entry.yours) return [];
+    const place = index === 0 ? 'next to sing' : `${ordinal(index + 1)} in the line`;
+    return [
+      {
+        key: entry.id ?? `queued-${index}`,
+        id: entry.id,
+        title: entry.title,
+        where: entry.leaving
+          ? 'being taken off the line'
+          : entry.later
+            ? `${place}, moving one place back`
+            : place,
+        queued: true,
+        leaving: entry.leaving === true,
+        changing: entry.changing,
+        later: entry.later === true,
+        behind: line.waiting[index + 1]?.singer,
+      },
+    ];
+  });
   return [...pending, ...queued];
 }
 
-export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({ line, justSignedUp, onTakeBack }) => {
-  // The song the guest is asked about once more, and the one being taken back
-  const [asking, setAsking] = useState<string | null>(null);
-  const [taking, setTaking] = useState<string | null>(null);
+export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
+  line,
+  justSignedUp,
+  onTakeBack,
+  onChangeSong,
+  onGoLater,
+}) => {
+  // The song the guest is asked about once more and what about, and the one being sent
+  const [asking, setAsking] = useState<{ key: string; what: 'take-back' | 'later' } | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const songs = ownSongs(line);
   // The place is the first song's that is staying
-  const myPlace = line.waiting.findIndex((entry) => entry.yours && !entry.leaving);
+  const mine = line.waiting.find((entry) => entry.yours && !entry.leaving);
+  const myPlace = mine ? line.waiting.indexOf(mine) : -1;
 
-  const takeBack = async (song: OwnSong) => {
-    if (!song.id || taking) return;
-    setTaking(song.key);
+  const send = async (song: OwnSong, how: (song: Song) => Promise<void>) => {
+    if (!song.id || sending) return;
+    setSending(song.key);
     setProblem(null);
     try {
-      await onTakeBack({ id: song.id, title: song.title });
+      await how({ id: song.id, title: song.title });
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
     } finally {
-      setTaking(null);
+      setSending(null);
       setAsking(null);
     }
+  };
+
+  const ask = (song: OwnSong, what: 'take-back' | 'later') => {
+    setProblem(null);
+    setAsking({ key: song.key, what });
   };
 
   return (
@@ -102,61 +145,118 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({ line, justSignedUp
         className="divide-y divide-theme-border-subtle border-t border-theme-border-subtle"
         data-testid="join-own-songs"
       >
-        {songs.map((song) => (
-          <li key={song.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
-            <p className="min-w-0 flex-1 text-base text-theme-text">
-              {song.title}
-              <span className="text-theme-text-muted"> · {song.where}</span>
-            </p>
-            {asking === song.key ? (
-              <div className="w-full space-y-2" data-testid="join-take-back-ask">
-                <p className="text-base text-theme-text">
-                  {song.queued
-                    ? 'Take it back? You lose your place in the line.'
-                    : 'Take it back? The host will not see it any more.'}
+        {songs.map((song) => {
+          const asked = asking?.key === song.key ? asking.what : null;
+          const busy = sending === song.key;
+          return (
+            <li key={song.key} className="space-y-1 py-2">
+              <p className="text-base text-theme-text">
+                {song.title}
+                <span className="text-theme-text-muted"> · {song.where}</span>
+              </p>
+              {song.changing && !song.leaving && (
+                <p className="text-base text-theme-accent" data-testid="join-changing">
+                  Changing to “{song.changing}”.
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="danger"
-                    className="min-h-[44px]"
-                    loading={taking === song.key}
-                    loadingLabel="Taking it back"
-                    onClick={() => void takeBack(song)}
-                  >
-                    Yes, take it back
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="min-h-[44px]"
-                    disabled={taking === song.key}
-                    onClick={() => setAsking(null)}
-                  >
-                    Keep it
-                  </Button>
+              )}
+              {asked === 'take-back' ? (
+                <div className="space-y-2" data-testid="join-take-back-ask">
+                  <p className="text-base text-theme-text">
+                    {song.queued
+                      ? 'Take it back? You lose your place in the line.'
+                      : 'Take it back? The host will not see it any more.'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="danger"
+                      className="min-h-[44px]"
+                      loading={busy}
+                      loadingLabel="Taking it back"
+                      onClick={() => void send(song, onTakeBack)}
+                    >
+                      Yes, take it back
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="min-h-[44px]"
+                      disabled={busy}
+                      onClick={() => setAsking(null)}
+                    >
+                      Keep it
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              song.id &&
-              !song.leaving && (
-                <Button
-                  variant="ghost"
-                  className="min-h-[44px] shrink-0"
-                  aria-label={`Take back: ${song.title}`}
-                  onClick={() => {
-                    setProblem(null);
-                    setAsking(song.key);
-                  }}
-                >
-                  Take back
-                </Button>
-              )
-            )}
-          </li>
-        ))}
+              ) : asked === 'later' && onGoLater ? (
+                <div className="space-y-2" data-testid="join-later-ask">
+                  <p className="text-base text-theme-text">
+                    Let {song.behind ?? 'the next singer'} go before you? You move one place back.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="primary"
+                      className="min-h-[44px]"
+                      loading={busy}
+                      loadingLabel="Moving back"
+                      onClick={() => void send(song, onGoLater)}
+                    >
+                      Yes, go later
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="min-h-[44px]"
+                      disabled={busy}
+                      onClick={() => setAsking(null)}
+                    >
+                      Stay
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                song.id &&
+                !song.leaving && (
+                  <div className="-ml-3 flex flex-wrap gap-x-1">
+                    {onChangeSong && (
+                      <Button
+                        variant="ghost"
+                        className="min-h-[44px]"
+                        aria-label={`Change song: ${song.title}`}
+                        onClick={() => {
+                          setProblem(null);
+                          if (song.id) onChangeSong({ id: song.id, title: song.title });
+                        }}
+                      >
+                        Change song
+                      </Button>
+                    )}
+                    {onGoLater && song.queued && song.behind && !song.later && (
+                      <Button
+                        variant="ghost"
+                        className="min-h-[44px]"
+                        aria-label={`Go later: ${song.title}`}
+                        onClick={() => ask(song, 'later')}
+                      >
+                        Go later
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      className="min-h-[44px]"
+                      aria-label={`Take back: ${song.title}`}
+                      onClick={() => ask(song, 'take-back')}
+                    >
+                      Take back
+                    </Button>
+                  </div>
+                )
+              )}
+            </li>
+          );
+        })}
       </ul>
       {myPlace >= 0 && (
         <p className="text-lg text-theme-text" data-testid="join-place">
           {myPlace === 0 ? 'You are next.' : `You are ${ordinal(myPlace + 1)} in the line.`}
+          {mine?.wait !== undefined && <span data-testid="join-wait"> {waitWords(mine.wait)}</span>}
         </p>
       )}
       {problem && (

@@ -90,6 +90,9 @@ export type ShowAction =
   | { type: 'reveal'; id: string }
   /** The wheel drew another song for a waiting entry whose song it had drawn. */
   | { type: 'redraw'; id: string; source: ShowSource; roulette: ShowRoulette }
+  /** A waiting entry sings another song in the place it holds: its singer changed their
+   *  mind, from their phone. Not one whose song the wheel drew. */
+  | { type: 'swap'; id: string; source: ShowSource }
   | { type: 'remove'; id: string }
   /** Takes a waiting entry off the line without losing it: it is listed as passed over. */
   | { type: 'set-aside'; id: string }
@@ -220,6 +223,13 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
           ? { ...entry, source: action.source, roulette: action.roulette }
           : entry
       );
+    case 'swap': {
+      // The queue itself is answered where nothing changes, so a caller can tell
+      const entry = queue.find((e) => e.id === action.id);
+      if (entry?.status !== 'waiting' || entry.roulette) return queue;
+      if (sameSong(entry.source, action.source)) return queue;
+      return queue.map((e) => (e === entry ? { ...e, source: action.source } : e));
+    }
     case 'remove':
       return queue.filter((e) => e.id !== action.id);
     case 'set-aside': {
@@ -305,6 +315,12 @@ export function billingOf(entry: ShowEntry): StageBilling {
   }
   const artist = entry.source.kind === 'library' ? entry.source.artist : undefined;
   return { singer: entry.singer, title: entry.source.title, ...(artist ? { artist } : {}) };
+}
+
+/** Whether two sources are the same library song or the same video. */
+export function sameSong(one: ShowSource, other: ShowSource): boolean {
+  if (one.kind === 'library') return other.kind === 'library' && other.projectId === one.projectId;
+  return other.kind === 'youtube' && other.videoId === one.videoId;
 }
 
 export function newEntryId(): string {

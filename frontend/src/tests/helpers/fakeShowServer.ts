@@ -10,6 +10,7 @@
  */
 
 import { vi } from 'vitest';
+import type { ShowChange } from '../../utils/showNight';
 import type { ShowQueue, ShowSource } from '../../utils/showQueue';
 import {
   IDLE_STATUS,
@@ -43,6 +44,9 @@ export interface FakeShowServer {
     inbox: FakeSignup[];
     /** Sign-ups their singers took back, until the host screen says it has heard. */
     cancels: string[];
+    /** What singers asked to change about their own songs, until the host screen says it
+     *  has heard. */
+    changes: ShowChange[];
   };
   /** The host screen that has the show, as the server knows it. */
   host: string | null;
@@ -83,6 +87,12 @@ export interface FakeShowServer {
   guestSignsUp: (singer: string, source: ShowSource, id?: string) => FakeSignup;
   /** A guest takes a sign-up back: it leaves the inbox, and the host is told. */
   guestTakesBack: (id: string) => void;
+  /** A guest picks another song for a sign-up: one in the inbox gets it there and then,
+   *  and the host is told either way. Answers the change's id. */
+  guestChangesSong: (id: string, source: ShowSource) => string;
+  /** A guest lets the singer behind them go first: the host is told. Answers the change's
+   *  id. */
+  guestGoesLater: (id: string) => string;
   /** Another device saves the night: it is the host from then on. */
   savedElsewhere: (queue: ShowQueue, title?: string) => void;
 }
@@ -111,6 +121,7 @@ export function installFakeShowServer(
       signup: { open: false, auto: false, on_stage: true, code: '' },
       inbox: [],
       cancels: [],
+      changes: [],
     },
     host: null,
     away: false,
@@ -165,6 +176,24 @@ export function installFakeShowServer(
       server.night.inbox = server.night.inbox.filter((signup) => signup.id !== id);
       server.night.cancels = [...server.night.cancels.filter((c) => c !== id), id];
     },
+    guestChangesSong(id, source) {
+      made += 1;
+      const change = { id: `c${made}`, entry: id, kind: 'song' as const, source };
+      server.night.inbox = server.night.inbox.map((signup) =>
+        signup.id === id ? { ...signup, source } : signup
+      );
+      server.night.changes = [
+        ...server.night.changes.filter((c) => !(c.entry === id && c.kind === 'song')),
+        change,
+      ];
+      return change.id;
+    },
+    guestGoesLater(id) {
+      made += 1;
+      const change = { id: `c${made}`, entry: id, kind: 'later' as const };
+      server.night.changes = [...server.night.changes, change];
+      return change.id;
+    },
     guestSignsUp(singer, source, id) {
       made += 1;
       const signup = { id: id ?? `g${made}`, singer, source, device: `phone-${made}` };
@@ -217,6 +246,7 @@ export function installFakeShowServer(
             signup,
             inbox: body.new_night ? [] : server.night.inbox,
             cancels: body.new_night ? [] : server.night.cancels,
+            changes: body.new_night ? [] : server.night.changes,
           };
           return json(view(host));
         }
@@ -246,6 +276,7 @@ export function installFakeShowServer(
           signup: server.night.signup,
           inbox: server.night.inbox,
           cancels: server.night.cancels,
+          changes: server.night.changes,
           remote: here && server.remote.watching,
           commands: here ? server.remote.waiting : [],
         });
@@ -267,7 +298,7 @@ export function installFakeShowServer(
       }
       if (url.startsWith('/api/show/remote')) {
         server.remote.watching = true;
-        const { cancels: _cancels, ...night } = server.night;
+        const { cancels: _cancels, changes: _changes, ...night } = server.night;
         return json({
           ...night,
           night: 'n1',
@@ -283,6 +314,7 @@ export function installFakeShowServer(
         if (heard.length > 0) server.heard.push(heard);
         server.night.inbox = server.night.inbox.filter((signup) => !ids.includes(signup.id));
         server.night.cancels = server.night.cancels.filter((id) => !heard.includes(id));
+        server.night.changes = server.night.changes.filter((c) => !heard.includes(c.id));
         return json({ inbox: server.night.inbox });
       }
       return other(url, init) ?? json({});
