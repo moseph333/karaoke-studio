@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.25.0](https://github.com/moseph333/karaoke-studio/compare/v2.24.0...v2.25.0) (2026-12-06)
+
+
+### Features
+
+* **show:** call a singer up to a walk-up song the host picks ([7611193](https://github.com/moseph333/karaoke-studio/commit/7611193d67b939dbf8a26f379422846131629f29))
+* **show:** cheers and applause, house music, and a guest's place in the line ([d266bf2](https://github.com/moseph333/karaoke-studio/commit/d266bf2ca90e4212f7759c8807001b444cdb0925))
+* **show:** fill the house music from a spotify playlist ([3f98fc4](https://github.com/moseph333/karaoke-studio/commit/3f98fc4257f1a1244d6610805207dd56bbb39281))
+* **show:** let a singer change their song or go later from the phone, and say how long the wait is ([02582e9](https://github.com/moseph333/karaoke-studio/commit/02582e981a06d2d81a19f8d5dfd25e709872261f))
+* **show:** let the room join in with cheers from phones and an applause meter ([058f818](https://github.com/moseph333/karaoke-studio/commit/058f818efba627fc766bbaee46e232e311342893))
+* **show:** play house music while nobody is singing ([2d3a4a0](https://github.com/moseph333/karaoke-studio/commit/2d3a4a0c152b25b323a021dc65a218e5387c3f19))
+* **show:** run a show from the host's phone ([35b871b](https://github.com/moseph333/karaoke-studio/commit/35b871b725827752fcf556c734452cd38ffce820))
+
 ## [2.24.0](https://github.com/moseph333/karaoke-studio/compare/v2.23.0...v2.24.0) (2026-12-04)
 
 
