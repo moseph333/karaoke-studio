@@ -1,0 +1,4 @@
+{
+  "kinds": ["heart", "star", "fire", "note"],
+  "per_send": 12
+}

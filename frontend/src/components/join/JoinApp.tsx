@@ -8,13 +8,19 @@
  * and signs up. The sign-up goes
  * to the host, who adds it to the line (where the venue uses tickets, when the singer hands
  * theirs over); the page then shows the line and this phone's place in it, and keeps it up
- * to date. A song of their own can be taken back (`JoinYourSongs`), and a song no video
+ * to date, with roughly how long the wait is. A song of their own can be taken back, moved
+ * one place back behind the next singer, or changed for another in the place it holds
+ * (`JoinYourSongs`): the page's own search then picks the new song, and the sign-up keeps
+ * its place. A song no video
  * search finds can be asked for, for another night (`JoinAskForSong`). What the venue does
  * not take (its do-not-play list) is not offered: a search that ran into it says so.
  * Before anything is searched for, the page offers the songs this phone sang here before
  * and the ones the room sings most (`JoinSungHere`), each picked with one press.
  * Once they have sung, the page draws their setlist, tonight's songs as a picture to keep
  * or share (`JoinSetlist`); it stays on the page after the host has closed sign-up.
+ * When their song is the next one, the head of the page says so and the phone buzzes
+ * (`JoinYourTurn`). While somebody else sings, a bar at the foot of the page cheers them on:
+ * shapes to tap, which float up the stage window (`JoinCheer`).
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -27,13 +33,17 @@ import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
+import { JoinCheer } from './JoinCheer';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs } from './JoinYourSongs';
+import { JoinYourTurn } from './JoinYourTurn';
 import {
   JoinError,
   NOTHING_SUNG_HERE,
   askForSong,
+  changeSong,
+  goLater,
   joinDevice,
   loadJoinName,
   readLine,
@@ -41,6 +51,7 @@ import {
   readSungHere,
   saveJoinName,
   searchVideos,
+  sendCheers,
   signUp,
   takeBack,
   type GuestSong,
@@ -54,11 +65,13 @@ import { showTheme } from '../../utils/showThemes';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { videoSource } from '../../utils/showVideos';
+import type { Cheers } from '../../utils/showCheers';
+import { cn } from '../../utils/cn';
 
 /** How often the line is read again while the page is looked at. */
 export const LINE_POLL_MS = 6000;
-/** And while a song this phone took back is still in the line: the host screen takes it
- *  off within seconds. */
+/** And while the host screen has yet to do what this phone asked of a song in the line
+ *  (take it off, change it, move it back): it does within seconds. */
 export const LEAVING_POLL_MS = 2000;
 const NAME_MAX = 40;
 
@@ -102,6 +115,11 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [signedUp, setSignedUp] = useState<string | null>(null);
   // The song this phone took back last
   const [tookBack, setTookBack] = useState<string | null>(null);
+  // The song of this phone's own that another is being picked for, and the song the last
+  // one was changed to
+  const [changing, setChanging] = useState<{ id: string; title: string } | null>(null);
+  const [changedTo, setChangedTo] = useState<string | null>(null);
+  const songHeading = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
   const wordsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -145,14 +163,39 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     };
   }, [code, device]);
 
-  const leaving = line ? line.waiting.some((entry) => entry.yours && entry.leaving) : false;
+  const settling = line
+    ? line.waiting.some(
+        (entry) => entry.yours && (entry.leaving || entry.changing !== undefined || entry.later)
+      )
+    : false;
   useEffect(() => {
-    if (!leaving) return;
+    if (!settling) return;
     const timer = setInterval(() => {
       if (!document.hidden) void refresh();
     }, LEAVING_POLL_MS);
     return () => clearInterval(timer);
-  }, [leaving, refresh]);
+  }, [settling, refresh]);
+
+  // The song another was being picked for is no longer this phone's to change (it is on,
+  // was sung, or was taken off the line): the page goes back to signing up
+  const changingId = changing?.id;
+  const stillTheirs =
+    !line ||
+    !changingId ||
+    line.pending.some((entry) => entry.id === changingId) ||
+    line.waiting.some((entry) => entry.id === changingId && !entry.leaving);
+  useEffect(() => {
+    if (stillTheirs) return;
+    setChanging(null);
+    setPicked(null);
+  }, [stillTheirs]);
+
+  // Picking another song happens further down the page than the song it is for
+  useEffect(() => {
+    if (!changingId) return;
+    songHeading.current?.scrollIntoView?.({ block: 'start' });
+    songHeading.current?.focus({ preventScroll: true });
+  }, [changingId]);
 
   const title = line?.title ?? 'Karaoke night';
   // The page wears the night's holiday theme, as the host screen and the stage's cards do
@@ -216,7 +259,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setProblem(null);
     setSignedUp(null);
     setTookBack(null);
-    if (!cleanName) {
+    setChangedTo(null);
+    // A song that is changed keeps the name it was signed up under
+    if (!changing && !cleanName) {
       setProblem('Type your name first, so the host can call you.');
       nameRef.current?.focus();
       return;
@@ -229,9 +274,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setSending(true);
     setProblem(null);
     try {
-      saveJoinName(cleanName);
-      setLine(await signUp(code, device, cleanName, picked));
-      setSignedUp(picked.title);
+      if (changing) {
+        setLine(await changeSong(code, device, changing.id, picked));
+        setChangedTo(picked.title);
+        setChanging(null);
+      } else {
+        saveJoinName(cleanName);
+        setLine(await signUp(code, device, cleanName, picked));
+        setSignedUp(picked.title);
+      }
       setTookBack(null);
       setPicked(null);
       setVideos(null);
@@ -240,8 +291,28 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
       if (err instanceof JoinError && err.ended) setEnded(true);
+      // The line may have moved on under a song that was being changed: read it
+      else if (changing) void refresh();
     } finally {
       setSending(false);
+    }
+  };
+
+  const startChange = (song: { id: string; title: string }) => {
+    setChanging(song);
+    setPicked(null);
+    setProblem(null);
+    setSignedUp(null);
+    setTookBack(null);
+    setChangedTo(null);
+  };
+
+  const letNextGoFirst = async (song: { id: string }) => {
+    try {
+      setLine(await goLater(code, device, song.id));
+    } catch (err) {
+      void refresh();
+      throw err;
     }
   };
 
@@ -249,6 +320,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     try {
       setLine(await takeBack(code, device, song.id));
       setSignedUp(null);
+      setChangedTo(null);
       setTookBack(song.title);
     } catch (err) {
       // The line may have moved on (the song was sung, or the host took it off): read it
@@ -256,6 +328,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       throw err;
     }
   };
+
+  // Somebody is singing and the host screen shows cheers: the bar at the foot is up
+  const cheering = !ended && line?.now && line.cheers ? line.now.singer : null;
+  const cheer = useCallback((cheers: Cheers) => sendCheers(code, device, cheers), [code, device]);
 
   // A song being taken off the line is still shown, and no longer counts as waiting
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
@@ -279,7 +355,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   );
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text">
+    <main
+      className={cn(
+        'mx-auto flex min-h-screen w-full max-w-xl flex-col gap-8 bg-theme-bg px-4 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] font-theme-body text-theme-text',
+        // The cheer bar is pinned over the foot of the page: the page ends above it
+        cheering
+          ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]'
+          : 'pb-[calc(2rem+env(safe-area-inset-bottom,0px))]'
+      )}
+    >
       <header className="border-b-2 border-theme-border pb-4">
         {worn && <ThemeBulbs theme={worn} className="pb-4" />}
         <p className="text-sm font-semibold text-theme-text-muted">Sign up to sing</p>
@@ -300,38 +384,78 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             </p>
           )}
 
+          <JoinYourTurn line={line} />
+
           {tookBack && (
             <p role="status" data-testid="join-took-back" className="text-lg text-theme-text">
               You took “{tookBack}” back.
             </p>
           )}
 
+          {changedTo && (
+            <p role="status" data-testid="join-changed" className="text-lg text-theme-text">
+              You changed your song to “{changedTo}”. You keep your place.
+            </p>
+          )}
+
           {(signedUp || shown > 0) && line && (
-            <JoinYourSongs line={line} justSignedUp={Boolean(signedUp)} onTakeBack={takeSongBack} />
+            <JoinYourSongs
+              line={line}
+              justSignedUp={Boolean(signedUp)}
+              onTakeBack={takeSongBack}
+              onChangeSong={startChange}
+              onGoLater={letNextGoFirst}
+            />
           )}
 
           <section aria-labelledby="join-song-heading" className="space-y-4">
-            <h2 id="join-song-heading" className="ks-display text-[28px] font-black">
-              {mine > 0 ? 'Another song' : 'Your song'}
+            <h2
+              id="join-song-heading"
+              ref={songHeading}
+              tabIndex={-1}
+              className="ks-display scroll-mt-4 text-[28px] font-black outline-none"
+            >
+              {changing ? 'Change your song' : mine > 0 ? 'Another song' : 'Your song'}
             </h2>
-            {atLimit ? (
+            {changing && (
+              <div className="space-y-1" data-testid="join-change-song">
+                <p className="text-base text-theme-text">
+                  Pick the song to sing instead of “{changing.title}”. You keep your place in the
+                  line.
+                </p>
+                <Button
+                  variant="ghost"
+                  className="-ml-3 min-h-[44px]"
+                  onClick={() => {
+                    setChanging(null);
+                    setPicked(null);
+                    setProblem(null);
+                  }}
+                >
+                  Keep my song
+                </Button>
+              </div>
+            )}
+            {atLimit && !changing ? (
               <p className="text-base text-theme-text-muted" data-testid="join-limit">
                 You have {line?.limit} songs waiting, which is as many as one phone can have. Sign
                 up for another once you have sung one.
               </p>
             ) : (
               <>
-                <Field label="Your name" htmlFor={nameId}>
-                  <Input
-                    id={nameId}
-                    ref={nameRef}
-                    value={name}
-                    maxLength={NAME_MAX}
-                    autoComplete="given-name"
-                    placeholder="What the host calls you"
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </Field>
+                {!changing && (
+                  <Field label="Your name" htmlFor={nameId}>
+                    <Input
+                      id={nameId}
+                      ref={nameRef}
+                      value={name}
+                      maxLength={NAME_MAX}
+                      autoComplete="given-name"
+                      placeholder="What the host calls you"
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </Field>
+                )}
 
                 {picked ? (
                   <div
@@ -348,10 +472,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                         size="lg"
                         className="min-h-[48px]"
                         loading={sending}
-                        loadingLabel="Signing up"
+                        loadingLabel={changing ? 'Changing' : 'Signing up'}
                         onClick={() => void send()}
                       >
-                        Sign up as {cleanName}
+                        {changing ? 'Change to this song' : `Sign up as ${cleanName}`}
                       </Button>
                       <Button
                         variant="ghost"
@@ -573,6 +697,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         ended={ended}
         stage={line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null}
       />
+
+      {cheering && <JoinCheer singer={cheering} onSend={cheer} />}
     </main>
   );
 };

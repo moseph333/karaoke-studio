@@ -12,6 +12,8 @@ cover art (as the stage and as lists draw it), the capabilities, the YouTube sea
 show's video routes, the roulette's draw, the night and the phone that runs it
 (``services/show_remote``), the request list (to read and to add to, never to remove from), the
 venue's own do-not-play list (to read, add to and remove from: ``services/show_blocklist``),
+its house music (to read, look for songs for, add to, remove from and play:
+``services/show_music``),
 what the room's shows have sung (to read, never to remove a night from:
 ``services/show_history``; and its numbers, ``services/show_stats``) and the media under
 ``/static``. Anything else answers 403, never 401: the studio takes a
@@ -76,9 +78,22 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     # screen, which is the only one that carries them out
     (_READ, re.compile(r"/api/show/remote")),
     (_POST, re.compile(r"/api/show/remote/commands")),
+    # The cheers guests tap on their phones while somebody sings: the host screen collects
+    # them for the stage window
+    (_POST, re.compile(r"/api/show/cheers/collect")),
     # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
     (_READ | _POST, re.compile(r"/api/show/blocklist")),
     (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),
+    # The venue's own house music: it reads the list, looks for songs, adds and removes them,
+    # asks for a copy again, chooses the closing song and plays the copies
+    (_READ | _POST, re.compile(r"/api/show/music")),
+    (_POST, re.compile(r"/api/show/music/search")),
+    (_POST, re.compile(r"/api/show/music/all")),
+    (frozenset({"PUT"}), re.compile(r"/api/show/music/(?:closing|walkups)")),
+    (frozenset({"DELETE"}), re.compile(r"/api/show/music/walkups/[0-9a-f]{1,32}")),
+    (frozenset({"DELETE"}), re.compile(r"/api/show/music/[0-9a-f]{1,32}")),
+    (_POST, re.compile(r"/api/show/music/[0-9a-f]{1,32}/(?:fetch|another)")),
+    (_READ, re.compile(r"/api/show/music/audio/[^/]+")),
     # What the room's shows have sung: it reads the nights and a singer's songs, and removes
     # no night
     (_READ, re.compile(r"/api/show/history")),

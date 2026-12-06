@@ -370,11 +370,40 @@ class ShowSignUp(BaseModel):
     source: ShowSongSource
 
 
+class ShowSongChange(BaseModel):
+    """Another song for a sign-up of the phone's own, sung in the place it holds."""
+
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
+    source: ShowSongSource
+
+
+class ShowSignUpLater(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
+
+
 class ShowGuestRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     song: str = Field(..., max_length=500, description="The song asked for, as the guest typed it")
     singer: str = Field(default="", max_length=200, description="Who asked for it")
     device: str = Field(..., min_length=8, max_length=64, description="The phone asking")
+
+
+class ShowCheers(BaseModel):
+    """What a guest's phone tapped while somebody sang (`services/show_cheers`)."""
+
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone cheering")
+    cheers: dict[Annotated[str, StringConstraints(max_length=16)], int] = Field(
+        ..., max_length=16, description="How many of each kind were tapped since the last send"
+    )
+
+
+class ShowCheersCollect(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    host: str = Field(..., min_length=1, max_length=64, description="The screen collecting")
+    room: str = _show_room()
 
 
 class ShowGuestSearch(BaseModel):
@@ -390,6 +419,68 @@ class ShowBlockCreate(BaseModel):
     kind: Literal["artist", "song"] = Field(..., description="What the words name")
     words: str = Field(
         ..., max_length=200, description="The artist or the song the venue does not take"
+    )
+
+
+class ShowMusicSearch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    query: str = Field(
+        ...,
+        max_length=300,
+        description="The song to find for the house music, or the link of a Spotify playlist",
+    )
+
+
+class ShowMusicAdd(BaseModel):
+    """A song for a room's house music, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicSong(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicAddAll(BaseModel):
+    """A playlist's songs for a room's house music."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    songs: list[ShowMusicSong] = Field(..., min_length=1, max_length=200)
+
+
+class ShowWalkUpSet(BaseModel):
+    """The song a singer walks up to, as a music catalog names it."""
+
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    singer: str = Field(..., min_length=1, max_length=TEXT_LIMITS["singer"])
+    title: str = Field(..., max_length=200, description="The song's title")
+    artist: str = Field(default="", max_length=200, description="Who recorded it")
+    duration: float | None = Field(
+        default=None, gt=0, description="The recording's length in seconds, when it is known"
+    )
+
+
+class ShowMusicClosing(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    room: str = _show_room()
+    track: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{1,32}$",
+        description="The song played when the credits roll; null for none",
     )
 
 

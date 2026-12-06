@@ -103,6 +103,13 @@ export default {
           from: { transform: 'translateY(100vh)' },
           to: { transform: 'translateY(-100%)' },
         },
+        // Stage window: a cheer from a guest's phone, up one edge of the screen and out
+        'cheer-rise': {
+          '0%': { transform: 'translateY(12vh) scale(0.5)', opacity: '0' },
+          '15%': { transform: 'translateY(-6vh) scale(1)', opacity: '1' },
+          '75%': { opacity: '1' },
+          '100%': { transform: 'translateY(-84vh) scale(1)', opacity: '0' },
+        },
         // A show's roulette: the wheel's rows running up to the one it stops on. The element
         // says how far that is (--reel-end) and how long it takes
         'reel-spin': {
@@ -120,6 +127,8 @@ export default {
         // Each piece and each roll sets its own duration
         'confetti-fall': 'confetti-fall 6s linear infinite',
         'credits-roll': 'credits-roll 30s linear both',
+        // Each cheer sets its own duration and delay
+        'cheer-rise': 'cheer-rise 4s ease-out both',
         'reel-spin': 'reel-spin 6000ms cubic-bezier(0.3, 0.5, 0.45, 1) both',
       },
     },
