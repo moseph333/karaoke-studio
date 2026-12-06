@@ -589,3 +589,21 @@ def test_a_playing_song_has_moved_on_since_the_host_screen_said_where_it_was(mon
         show_remote.time, "time", lambda: said_at + show_remote.STATUS_FRESH_SEC + 1
     )
     assert show_remote.song_left("main", "bar") is None
+
+
+# --- With the room's cheers ----------------------------------------------------------------
+
+
+def test_the_line_a_change_answers_says_whether_to_cheer_like_any_other(client, guest):
+    opener = _sign_up(guest, "Bo", OTHER_PHONE, JOLENE)
+    mine = _sign_up(guest)
+    theirs = _sign_up(guest, "Sam", OTHER_PHONE, JOLENE)
+    queue = _collect(client, opener, mine, theirs)
+    queue[0]["status"] = "playing"
+    _save(client, queue)
+    # The host screen is taking cheers for the singer who is on
+    client.post("/api/show/cheers/collect", json={"host": "bar", "room": "main"})
+
+    assert _line(guest)["cheers"] is True
+    assert _later(guest, mine).json()["line"]["cheers"] is True
+    assert _change(guest, mine, source=JOLENE).json()["line"]["cheers"] is True

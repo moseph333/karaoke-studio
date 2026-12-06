@@ -1287,7 +1287,7 @@ def guest_change_song(signup_id: str, req: ShowSongChange, request: Request, roo
         lambda: show_night.change_song(signup_id, source, req.device, room),
         "a sign-up's new song",
     )
-    return {"line": show_night.line(req.device, room)}
+    return {"line": _line(req.device, room)}
 
 
 @router.post("/api/show/signups/{signup_id}/later", summary="Let the next singer go first")
@@ -1300,7 +1300,7 @@ def guest_go_later(signup_id: str, req: ShowSignUpLater, request: Request, room:
     show_join.throttle(f"change|phone|{req.device}", CHANGES_PER_PHONE)
     show_join.throttle(f"change|address|{get_client_ip(request)}", CHANGES_PER_ADDRESS)
     _change(lambda: show_night.go_later(signup_id, req.device, room), "a sign-up moved back")
-    return {"line": show_night.line(req.device, room)}
+    return {"line": _line(req.device, room)}
 
 
 @router.post("/api/show/guest-requests", summary="Ask for a song, from the phone")
