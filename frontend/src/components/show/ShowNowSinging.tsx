@@ -10,10 +10,14 @@
  * The singer called is shown with what the stage window says of them (`nextNote`: "First
  * time here"), so the host knows what the room is reading. Under the start button is the
  * switch for counting singers in; while the stage window counts one in, this says so.
+ *
+ * A singer the host picked a walk-up song for (`show/ShowWalkUps`) is called up before
+ * their song is started: "Call up" plays that song while they come to the microphone, and
+ * "Start the song" takes it down under the count-in (`hooks/useHouseMusic`).
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
+import { Check, Megaphone, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
 import { LyricDisplay } from '../LyricDisplay';
 import { PlaybackClockContext, usePlaybackValue } from '../../hooks/usePlaybackClock';
 import { useProjectStageInputs } from '../../hooks/useProjectStageInputs';
@@ -48,6 +52,20 @@ export interface ShowNowSingingProps {
   /** The roulette's wheel: with it, a singer whose song the wheel drew is called by
    *  spinning it (`ShowRouletteCall`). */
   roulette?: UseShowRoulette;
+  /** The walk-up song of the singer called, when the host picked one for them. */
+  walkUp?: ShowWalkUpCall | null;
+}
+
+export interface ShowWalkUpCall {
+  /** "Eye of the Tiger by Survivor". */
+  song: string;
+  /** Its copy is there to play; `standing` says where it is when not. */
+  ready: boolean;
+  standing: string | null;
+  /** It has the room now. */
+  playing: boolean;
+  onCall: () => void;
+  onStop: () => void;
 }
 
 const label = 'text-sm font-semibold uppercase tracking-wide';
@@ -203,6 +221,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   walkOn = false,
   onWalkOnChange,
   roulette,
+  walkUp = null,
 }) => {
   const { current, project, trouble } = player;
 
@@ -230,8 +249,39 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                 The stage window says: {nextNote}
               </p>
             )}
+            {walkUp && (
+              <p data-testid="show-walk-up" className="break-words text-sm text-theme-text">
+                {walkUp.playing
+                  ? `${next.singer} is walking up to ${walkUp.song}. It plays until you start the song.`
+                  : walkUp.ready
+                    ? `Walks up to ${walkUp.song}.`
+                    : `Walks up to ${walkUp.song}, once it is here. ${walkUp.standing ?? ''}`}
+              </p>
+            )}
             {place === null ? (
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
+                {walkUp?.playing && (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    onClick={walkUp.onStop}
+                  >
+                    Stop the walk-up
+                  </Button>
+                )}
+                {walkUp?.ready && !walkUp.playing && (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    leftIcon={<Megaphone className="h-5 w-5" aria-hidden="true" />}
+                    aria-label={`Call up ${next.singer}`}
+                    onClick={walkUp.onCall}
+                  >
+                    Call up
+                  </Button>
+                )}
                 <Button
                   variant="primary"
                   size="lg"

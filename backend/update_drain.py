@@ -108,6 +108,7 @@ def _job_kind(key: str) -> str:
         ("_sync", "lyrics"),
         ("_song_loop", "song loop"),
         ("_show_video", "show video"),
+        ("_show_music", "house music"),
     )
     for suffix, kind in kinds:
         if key.endswith(suffix):
