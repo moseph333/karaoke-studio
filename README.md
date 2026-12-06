@@ -11,7 +11,7 @@ Type a song's title, paste a link (YouTube, SoundCloud, Bandcamp, Vimeo, the Int
 - **Your key, your mix.** Shift the key without changing the tempo, sing along with the original singer, or keep the backing vocals or your duet partner in.
 - **Practice.** Repeat a hard part, switch the original singer on and off, see your pitch against the melody and get a score for each pass.
 - **Videos and files.** 1080p60 videos in five looks, 16:9 or 9:16 Shorts, plus `.lrc` and `.ass` subtitles, stems and a chord sheet.
-- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, sign-ups by phone, and a remote for the host's own phone, so the show can be run from the bar. House music plays in the room before the first singer, between singers and after the last, from a list the venue keeps or fills from a Spotify playlist's link, and the host can call a singer up to a walk-up song of their own. The TV counts each singer in, carries the host's shout-outs and rolls the credits when the night is over; karaoke roulette lets the wheel pick for a singer who cannot decide, and a holiday theme dresses the night.
+- **Karaoke nights.** A host screen with a queue of singers, the stage on the TV, YouTube karaoke videos beside your own songs, sign-ups by phone, and a remote for the host's own phone, so the show can be run from the bar. House music plays in the room before the first singer, between singers and after the last, from a list the venue keeps or fills from a Spotify playlist's link, and the host can call a singer up to a walk-up song of their own. Guests cheer the singer from their phones and an applause meter scores the room after each song; a guest's phone says roughly how long their wait is and lets them change their song or let the next singer go first. The TV counts each singer in, carries the host's shout-outs and rolls the credits when the night is over; karaoke roulette lets the wheel pick for a singer who cannot decide, and a holiday theme dresses the night.
 - **A night to remember.** Every song is written down as it ends: past nights, the songs a regular sang before and the room's stats for the host, and for each singer a setlist of their night as a picture to share or download.
 - **On your phone.** Install it as an app and share songs to it from YouTube or Spotify.
 
@@ -90,7 +90,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | [docs/WHATS_NEW.md](docs/WHATS_NEW.md) | Highlights of each release; every change is in [CHANGELOG.md](CHANGELOG.md) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built: routes, background jobs, worker protocols, the design system |
 
-**New in 2.24:** a karaoke night keeps what was sung (past nights, stats, a setlist picture for every singer), counts singers in and rolls the credits on the TV, lets the wheel pick a song and wears a holiday theme; the home screen suggests what to sing, the studio has achievements, and the server's owner gets a stats page.
+**New in 2.25:** a karaoke night can be run from the host's phone; guests cheer the singer from their phones and an applause meter scores the room; house music plays while nobody is singing (filled from a Spotify playlist if you have one), with walk-up songs for singers; and a guest's phone says how long the wait is and lets them change their song or go later.
 
 ## Development and tests
 
