@@ -76,6 +76,9 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     # screen, which is the only one that carries them out
     (_READ, re.compile(r"/api/show/remote")),
     (_POST, re.compile(r"/api/show/remote/commands")),
+    # The cheers guests tap on their phones while somebody sings: the host screen collects
+    # them for the stage window
+    (_POST, re.compile(r"/api/show/cheers/collect")),
     # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
     (_READ | _POST, re.compile(r"/api/show/blocklist")),
     (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),

@@ -26,6 +26,13 @@
  * who sang (`ShowCredits`), from the history's songs of tonight or, where those cannot be
  * read, from the queue's.
  *
+ * And two are the room's own part (`ShowCrowd`). While somebody sings, guests cheer from
+ * their phones and the cheers float up the stage window (`useShowCheers`). After a song the
+ * stage window asks the room to make some noise and measures it with this computer's
+ * microphone (`useShowApplause`); a score that is off the scale offers the singer an encore.
+ * Both are counted for the song (`utils/showCrowd`), and the credits name the most cheered
+ * and the loudest.
+ *
  * Guests can sign up from their phones (`ShowSignUpPanel`: the venue's code as a QR, also on
  * the TV between singers). Their sign-ups are listed above the queue (`ShowSignUps`) for the
  * host to add, when the singer hands over their ticket, or join by themselves where the
@@ -47,7 +54,9 @@ import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useS
 import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
+import { useShowApplause } from '../../hooks/useShowApplause';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
+import { useShowCheers } from '../../hooks/useShowCheers';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
@@ -70,6 +79,7 @@ import {
   loadShowTitle,
   loadShowTurns,
   newEntryId,
+  playingEntry,
   saveShowQueue,
   saveShowTitle,
   saveShowTurns,
@@ -86,9 +96,24 @@ import type { ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
+import { roomMicMessage } from '../../utils/roomMic';
+import { ENCORE_SCORE, loadShowApplause, saveShowApplause } from '../../utils/showApplause';
+import { cheerCount, loadShowCheers, saveShowCheers, type Cheers } from '../../utils/showCheers';
+import {
+  cheersFor,
+  crowdHonours,
+  crowdSongOf,
+  loadShowCrowd,
+  loudestApplause,
+  saveShowCrowd,
+  withApplause,
+  withCheers,
+} from '../../utils/showCrowd';
+import type { UseShowStage } from '../../hooks/useShowStage';
 import { Button, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowCredits } from './ShowCredits';
+import { ShowCrowd } from './ShowCrowd';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowNowSinging } from './ShowNowSinging';
 import { ShowMostSung } from './ShowMostSung';
@@ -222,6 +247,45 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   useEffect(() => saveShowShout(shout), [shout]);
   const [credits, setCredits] = useState<{ credits: StageCredits; play: number } | null>(null);
 
+  // The room's own part. What it made of each song is counted here: the cheers guests
+  // sent from their phones and the applause meter's score
+  const [crowd, setCrowd] = useState(loadShowCrowd);
+  useEffect(() => saveShowCrowd(crowd), [crowd]);
+  const crowdNow = useRef(crowd);
+  crowdNow.current = crowd;
+  const [cheersOn, setCheersOn] = useState(loadShowCheers);
+  useEffect(() => saveShowCheers(cheersOn), [cheersOn]);
+  const [applauseSettings, setApplauseSettings] = useState(loadShowApplause);
+  useEffect(() => saveShowApplause(applauseSettings), [applauseSettings]);
+  const [micTrouble, setMicTrouble] = useState<string | null>(null);
+  // The stage window is the player's, which is made after the applause it gives way to:
+  // both reach it through these
+  const stageLink = useRef<UseShowStage | null>(null);
+  const [stageOpen, setStageOpen] = useState(false);
+  const encore = useRef<(id: string) => void>(() => undefined);
+  // After a song the room is asked what it made of it: the meter takes the stage's card
+  const applause = useShowApplause({
+    on: applauseSettings.on,
+    stageOpen,
+    queue,
+    currentId: playingEntry(queue)?.id ?? null,
+    title,
+    sensitivity: applauseSettings.sensitivity,
+    bestBut: (id) => loudestApplause(crowdNow.current, id),
+    sendLevel: (level) => stageLink.current?.level(level),
+    onScore: (entry, score) => {
+      setMicTrouble(null);
+      setCrowd((all) => withApplause(all, crowdSongOf(entry), score));
+      if (score < ENCORE_SCORE) return;
+      // Off the scale: the singer can be called straight back
+      toast.show(`${entry.singer} got ${score}: the room wants an encore`, 'info', UNDO_MS, {
+        label: 'Encore',
+        onClick: () => encore.current(entry.id),
+      });
+    },
+    onTrouble: (trouble) => setMicTrouble(roomMicMessage(trouble)),
+  });
+
   // The roulette's wheel takes the stage's card while it is spun for the next singer
   const roulette = useShowRoulette({ queue, dispatch, title });
   const taken = useMemo(() => rouletteTaken(queue), [queue]);
@@ -237,9 +301,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     noteFor,
     shout,
     credits,
-    interlude: roulette.scene,
+    interlude: applause.scene ?? roulette.scene,
   });
   const { stage, current, project, audio, audioEvents } = player;
+  stageLink.current = stage;
+  useEffect(() => setStageOpen(stage.isOpen), [stage.isOpen]);
   useScreenWakeLock(player.isPlaying);
   // A singer took their song back from their phone: they are set aside like one the host
   // takes off, and the host can put them back. Somebody on stage, or sung already, stays
@@ -281,6 +347,19 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       ? joinUrl(signup.code, window.location)
       : null;
   useEffect(() => setStageJoin(joinAddress), [joinAddress]);
+
+  // Cheers from the room's phones, while a song is on and phones can reach the show: they
+  // float up the stage window and are counted for the singer
+  const onCheers = useCallback((cheers: Cheers) => {
+    stageLink.current?.cheer(cheers);
+    const entry = playingEntry(queueNow.current);
+    if (entry) setCrowd((all) => withCheers(all, crowdSongOf(entry), cheerCount(cheers)));
+  }, []);
+  useShowCheers({
+    on: cheersOn && sync.enabled && signup.open && Boolean(current) && !signedOut,
+    hostId: night?.hostId ?? null,
+    onCheers,
+  });
 
   // Signed in again: a song the ended sign-in would not load is tried once more
   const { retry } = player;
@@ -376,6 +455,12 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [forgetPlace, turns]
   );
+  // An encore: the singer who just sang is called next, with the same song from the top
+  encore.current = (id: string) => {
+    forgetPlace(id);
+    dispatch({ type: 'again', id });
+    dispatch({ type: 'place', id, at: 0 });
+  };
 
   // A new night: nobody waiting, nobody sung, no song to pick up. The name of the night and
   // whether singers take turns are the venue's and stay
@@ -384,9 +469,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
-    // A shout-out and the credits were the night's that is over
+    // A shout-out, the credits and the crowd's count were the night's that is over
     setShout(null);
     setCredits(null);
+    setCrowd([]);
+    setMicTrouble(null);
     // Sign-ups nobody collected belong to the night that is over
     newNightOnServer();
     toast.success('A new night: the queue is empty');
@@ -459,7 +546,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       toast.info('Nobody has sung yet tonight');
       return;
     }
-    setCredits({ credits: made, play: ++creditsPlay.current });
+    // What the room made of the songs: the most cheered and the loudest applause
+    const honours = [...made.honours, ...crowdHonours(crowdNow.current)];
+    setCredits({ credits: { ...made, honours }, play: ++creditsPlay.current });
     if (!stage.isOpen) toast.info('The credits roll on the stage window, and none is open');
   }, [lastNight, readNight, title, stage.isOpen, toast]);
   useEffect(() => {
@@ -638,6 +727,27 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           {sync.enabled && <ShowRemotePanel room={room} connected={sync.remoteOn} />}
           {stage.canOpen && (
             <>
+              <ShowCrowd
+                cheers={
+                  sync.enabled
+                    ? {
+                        on: cheersOn,
+                        onChange: setCheersOn,
+                        reachable: signup.open,
+                        singer: current?.singer ?? null,
+                        count: cheersFor(crowd, current?.id),
+                      }
+                    : undefined
+                }
+                applause={{
+                  settings: applauseSettings,
+                  onChange: setApplauseSettings,
+                  phase: applause.phase,
+                  onStop: applause.stop,
+                  trouble: micTrouble,
+                  stageOpen: stage.isOpen,
+                }}
+              />
               <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
               <ShowCredits
                 up={credits !== null}
