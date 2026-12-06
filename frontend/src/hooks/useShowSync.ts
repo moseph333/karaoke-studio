@@ -16,6 +16,9 @@
  *   their phones. The screen is told of each once (`onTakenBack`: it takes the singer off the
  *   queue), and says it has heard on a later heartbeat, once the queue without them is saved:
  *   the guest's phone shows the song as leaving until then.
+ * - **Another song, or a place later.** What singers asked to change about their own songs
+ *   from their phones comes the same way (`onChanges`: each change once), and is
+ *   acknowledged the same way, once the queue with the change is saved.
  * - **A phone as a remote** (`utils/showRemote`). The heartbeat says what the player is
  *   doing (`status`) and brings what a remote asked for (`onCommands`: each command once).
  *   The screen says it has carried a command out on a later heartbeat, once the queue it
@@ -27,7 +30,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ShowQueue } from '../utils/showQueue';
+import { sameSong, type ShowQueue } from '../utils/showQueue';
 import {
   DEFAULT_SIGNUP,
   hostBeat,
@@ -35,6 +38,7 @@ import {
   saveNight,
   saveShowSync,
   takeSignups,
+  type ShowChange,
   type ShowSignup,
   type ShowSignupSettings,
 } from '../utils/showNight';
@@ -65,6 +69,9 @@ export interface UseShowSyncOptions {
   paused?: boolean;
   /** Singers took these sign-ups back from their phones: each is named once. */
   onTakenBack?: (ids: string[]) => void;
+  /** Singers asked for these changes to their own songs from their phones, in order: each
+   *  is handed over once. */
+  onChanges?: (changes: ShowChange[]) => void;
   /** What the player is doing, read as each heartbeat is sent, for a remote to show. */
   status?: () => HostStatus | null;
   /** What a remote asked for, in order: each command is handed over once. Without it the
@@ -104,6 +111,7 @@ export function useShowSync({
   cutOff = false,
   paused = false,
   onTakenBack,
+  onChanges,
   status,
   onCommands,
 }: UseShowSyncOptions): UseShowSync {
@@ -125,10 +133,13 @@ export function useShowSync({
   /** A save is due in a moment (the delay after a change). */
   const due = useRef(false);
   const settled = useRef(new Set<string>());
-  // Songs taken back that this screen has been told of and the server still names
+  // Songs taken back, and changes singers asked for, that this screen has been told of
+  // and the server still names (a change has an id of its own, never a sign-up's)
   const heard = useRef(new Set<string>());
   const onTakenBackRef = useRef(onTakenBack);
   onTakenBackRef.current = onTakenBack;
+  const onChangesRef = useRef(onChanges);
+  onChangesRef.current = onChanges;
   // A remote's commands this screen has carried out and the server still hands over, each
   // with the hand-over it came in. A hand-over counts as carried out once React has drawn
   // what its commands changed (`drawn`): only then does `unsaved` know of the change, and a
@@ -304,23 +315,32 @@ export function useShowSync({
         for (const id of settled.current) if (!listed.has(id)) settled.current.delete(id);
         if (untold.length > 0) void takeSignups(night.hostId, untold);
         const waiting = answer.inbox.filter((entry) => !settled.current.has(entry.id));
+        // A sign-up whose singer picked another song since is not the one listed before
         setInbox((current) =>
-          current.length === waiting.length && current.every((e, i) => e.id === waiting[i].id)
+          current.length === waiting.length &&
+          current.every((e, i) => e.id === waiting[i].id && sameSong(e.source, waiting[i].source))
             ? current
             : waiting
         );
-        // Songs their singers took back. One named before is acknowledged once the queue
-        // without it is saved; a new one is passed on, once
-        const named = new Set(answer.cancels);
+        // Songs their singers took back, and what singers asked to change about their own.
+        // One named before is acknowledged once the queue it changed is saved; a new one is
+        // passed on, once
+        const asked = answer.changes.map((change) => change.id);
+        const named = new Set([...answer.cancels, ...asked]);
         for (const id of heard.current) if (!named.has(id)) heard.current.delete(id);
-        const known = answer.cancels.filter((id) => heard.current.has(id));
+        const known = [...named].filter((id) => heard.current.has(id));
         const fresh = answer.cancels.filter((id) => !heard.current.has(id));
+        const freshChanges = answer.changes.filter((change) => !heard.current.has(change.id));
         if (known.length > 0 && !unsaved() && !due.current && !saving.current) {
           void takeSignups(night.hostId, [], known);
         }
         if (fresh.length > 0) {
           fresh.forEach((id) => heard.current.add(id));
           onTakenBackRef.current?.(fresh);
+        }
+        if (freshChanges.length > 0) {
+          freshChanges.forEach((change) => heard.current.add(change.id));
+          onChangesRef.current?.(freshChanges);
         }
         // The server answers: what it did not take while it was away is saved now
         if (unsaved() && !due.current) void save();

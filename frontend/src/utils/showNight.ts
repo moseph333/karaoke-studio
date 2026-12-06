@@ -57,6 +57,12 @@ export interface ShowSignup {
   source: ShowSource;
 }
 
+/** What a singer asked to change about a song of their own in the queue, from their
+ *  phone: another song for the place it holds, or one place later. */
+export type ShowChange =
+  | { id: string; entry: string; kind: 'song'; source: ShowSource }
+  | { id: string; entry: string; kind: 'later' };
+
 export interface ShowNight {
   rev: number;
   title: string;
@@ -83,6 +89,9 @@ export interface HostBeat {
   inbox: ShowSignup[];
   /** The ids of the sign-ups their singers took back, until this screen says it has heard. */
   cancels: string[];
+  /** What singers asked to change about their own songs, until this screen says it has
+   *  heard. */
+  changes: ShowChange[];
   /** A remote is there (the host's phone, `utils/showRemote`): it is worth saying more
    *  often that this screen is there. */
   remote: boolean;
@@ -169,6 +178,21 @@ export function asSignups(raw: unknown): ShowSignup[] {
   return validShowQueue(raw.map((item) => ({ ...(item as object), status: 'waiting' }))).map(
     ({ id, singer, source }) => ({ id, singer, source })
   );
+}
+
+/** The changes among whatever the server sent: one of a kind this screen does not know,
+ *  or without the song it names, is left out. */
+export function asChanges(raw: unknown): ShowChange[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Array<Record<string, unknown> | null>).flatMap((item): ShowChange[] => {
+    if (!item || typeof item.id !== 'string' || typeof item.entry !== 'string') return [];
+    const { id, entry } = item;
+    if (item.kind === 'later') return [{ id, entry, kind: 'later' }];
+    if (item.kind !== 'song') return [];
+    // A song is a queue entry's: the same checks apply
+    const [sung] = validShowQueue([{ id, singer: '', status: 'waiting', source: item.source }]);
+    return sung ? [{ id, entry, kind: 'song', source: sung.source }] : [];
+  });
 }
 
 /** A night as the server sent it, or null for an answer that is not one. */
@@ -275,6 +299,7 @@ export async function hostBeat(
       cancels: Array.isArray(data.cancels)
         ? data.cancels.filter((id): id is string => typeof id === 'string')
         : [],
+      changes: asChanges(data.changes),
       remote: data.remote === true,
       commands: asCommands(data.commands),
     };

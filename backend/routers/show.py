@@ -4,7 +4,9 @@ the roulette's draw (``services/show_roulette``), the requests for songs the hos
 find (see ``services/show_requests``), and the night itself (see ``services/show_night``):
 the copy of the queue the host screen saves, which screen is the host, and what guests do
 from their phones with the venue's code (see ``show_join``): sign up, take a sign-up back,
-and ask for a song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
+sing another song in the place they hold or let the next singer go first (both done by the
+host screen, as a song taken back is), read roughly how long their wait is
+(``services/show_wait``), and ask for a song that could not be found. A venue's do-not-play list (see ``services/show_blocklist``) is
 kept by the host and holds for its guests: what is on it they are not offered, and cannot
 sign up or ask for. What the room's shows have sung, night by night, is read back from
 ``services/show_history``: all of it by the host, and by a guest only the songs their own
@@ -45,7 +47,9 @@ from backend.schemas import (
     ShowRemoteCommand,
     ShowRouletteDraw,
     ShowSignUp,
+    ShowSignUpLater,
     ShowSignupsTaken,
+    ShowSongChange,
     ShowSongSource,
     ShowVideoMark,
     ShowVideoSearch,
@@ -829,8 +833,11 @@ def show_host(req: ShowHostBeat):
     """Sent every few seconds by the screen that runs the show. It is the host while it keeps
     saying so; `take` takes the show from the screen that has it. Answers whether this
     screen is the host (`host_here`), the night's revision, the sign-up settings, the
-    sign-ups waiting to be collected (`inbox`) and the ids of the ones their singers took
-    back (`cancels`), which the host screen takes off its queue.
+    sign-ups waiting to be collected (`inbox`), the ids of the ones their singers took
+    back (`cancels`), which the host screen takes off its queue, and what singers asked to
+    change about their own songs from their phones (`changes`: each an `id`, the queue
+    `entry` it is for and its `kind`, `song` with the new `source` or `later` for one place
+    back), which the host screen does to its queue.
 
     It is also how a phone runs the show (`GET /api/show/remote`). The host screen says what
     its player is doing (`status`) and which of the phone's commands it has carried out
@@ -850,8 +857,8 @@ def show_host(req: ShowHostBeat):
 def take_show_signups(req: ShowSignupsTaken):
     """The host screen has put these sign-ups in its queue or turned them away (`ids`: they
     leave the inbox), and has learned that these were taken back by their singer (`heard`:
-    they leave `cancels`). Answers the `inbox` that is left. 409 when another screen runs
-    the show."""
+    they leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers
+    the `inbox` that is left. 409 when another screen runs the show."""
     try:
         return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard)}
     except show_night.NotHost:
@@ -949,6 +956,10 @@ NOT_THEIRS_DETAIL = "That song is not waiting in the line any more."
 ON_STAGE_DETAIL = "That song is on now. Tell the host."
 TAKE_BACKS_PER_PHONE = 12
 TAKE_BACKS_PER_ADDRESS = 90
+NOBODY_BEHIND_DETAIL = "Nobody is waiting behind you."
+# Another song for a sign-up, or a place later: a phone has no need of many
+CHANGES_PER_PHONE = 12
+CHANGES_PER_ADDRESS = 90
 GUESTS_FULL_DETAIL = "The venue's list of songs asked for is full for now. Tell the host."
 # A request is a few words kept for the owner: a phone has no need of many
 REQUESTS_WINDOW_SEC = 600.0
@@ -1017,7 +1028,9 @@ def show_line(
     device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
 ):
     """The night's name and holiday `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
-    order (each a `singer` and a song `title`, `yours` for this phone's own), this phone's
+    order (each a `singer` and a song `title`; `yours` for this phone's own, which carry
+    their `id`, whether they are `leaving`, the song they are `changing` to, whether they
+    move one place `later`, and while the show is moving a rough `wait` in seconds), this phone's
     sign-ups the host has not collected yet (`pending`), how many songs a phone may have
     waiting (`limit`), how many songs of the queue have been sung (`sung`), and whether the
     phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the
@@ -1235,6 +1248,59 @@ def guest_take_back(
         logger.error(f"Could not save a sign-up taken back: {e}")
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
     return {"line": _line(device, room)}
+
+
+def _change(asked, what: str) -> None:
+    """Does what a guest asked of a song of their own, with the answers a refusal gets."""
+    try:
+        asked()
+    except show_night.NotTheirs as e:
+        raise HTTPException(status_code=404, detail=NOT_THEIRS_DETAIL) from e
+    except show_night.OnStage as e:
+        raise HTTPException(status_code=409, detail=ON_STAGE_DETAIL) from e
+    except show_night.NobodyBehind as e:
+        raise HTTPException(status_code=409, detail=NOBODY_BEHIND_DETAIL) from e
+    except show_night.TooManyRooms as e:
+        raise HTTPException(status_code=409, detail=NO_ROOM_DETAIL) from e
+    except OSError as e:
+        logger.error(f"Could not save {what}: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+
+
+@router.put("/api/show/signups/{signup_id}", summary="Sing another song, from the phone")
+def guest_change_song(signup_id: str, req: ShowSongChange, request: Request, room: str = guest):
+    """A guest sings another song in the place a sign-up of their own holds. One the host has
+    not collected gets the song at once; one in the queue is changed by the host screen
+    within seconds, and names the song it is `changing` to in the line until then (the host
+    can put the old song back). Answers the `line` as it stands for this phone. 404 for a
+    song this phone has not got waiting or a song that is gone, 409 for the one being sung
+    and for a song the venue does not take (its do-not-play list)."""
+    show_join.throttle(f"change|phone|{req.device}", CHANGES_PER_PHONE)
+    show_join.throttle(f"change|address|{get_client_ip(request)}", CHANGES_PER_ADDRESS)
+    source = _guest_source(req.source)
+    refused = show_blocklist.blocked_by(
+        show_blocklist.listing(room), source["title"], source.get("artist", "")
+    )
+    if refused:
+        raise HTTPException(status_code=409, detail=show_blocklist.refusal(refused))
+    _change(
+        lambda: show_night.change_song(signup_id, source, req.device, room),
+        "a sign-up's new song",
+    )
+    return {"line": show_night.line(req.device, room)}
+
+
+@router.post("/api/show/signups/{signup_id}/later", summary="Let the next singer go first")
+def guest_go_later(signup_id: str, req: ShowSignUpLater, request: Request, room: str = guest):
+    """A guest who is not ready lets the singer behind them go first: their song moves one
+    place back, once the host screen has moved it (within seconds; `later` in the line
+    until then, and the host can move it back). Answers the `line` as it stands for this
+    phone. 404 for a song this phone has not got in the line, 409 for the one being sung
+    and for the last song in the line."""
+    show_join.throttle(f"change|phone|{req.device}", CHANGES_PER_PHONE)
+    show_join.throttle(f"change|address|{get_client_ip(request)}", CHANGES_PER_ADDRESS)
+    _change(lambda: show_night.go_later(signup_id, req.device, room), "a sign-up moved back")
+    return {"line": show_night.line(req.device, room)}
 
 
 @router.post("/api/show/guest-requests", summary="Ask for a song, from the phone")

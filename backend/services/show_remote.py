@@ -130,6 +130,26 @@ def watch(room: str, host_id: str | None) -> dict[str, Any]:
         }
 
 
+def song_left(room: str, host_id: str | None) -> tuple[str, float] | None:
+    """The entry on stage and how many seconds of its song are left, as the room's host
+    screen (``host_id``) last said; None when it has said nothing lately, or nothing of a
+    song with a length. It is what a guest's wait is guessed from (``services/show_wait``).
+    Unlike ``watch``, asking does not say a remote is there."""
+    now = time.time()
+    with _lock:
+        state = _rooms.get((str(show_night.state_file()), room))
+        if not state or host_id is None or state["host"] != host_id or state["status"] is None:
+            return None
+        age = now - state["status_at"]
+        status = state["status"]
+        entry, duration = status.get("entry"), status.get("duration") or 0
+        if age >= STATUS_FRESH_SEC or not entry or duration <= 0:
+            return None
+        # A song that plays has moved on since the screen said where it was
+        at = (status.get("time") or 0) + (age if status.get("playing") else 0)
+        return str(entry), max(0.0, float(duration) - at)
+
+
 def send(room: str, command: dict[str, Any]) -> list[str]:
     """Leaves a command for the room's host screen. One whose id is waiting already, or was
     carried out lately, is not left again. Answers the ids waiting. Raises TooMany."""

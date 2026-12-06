@@ -96,7 +96,7 @@ import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
 import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
 import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
-import type { ShowSignup } from '../../utils/showNight';
+import type { ShowChange, ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
@@ -331,6 +331,48 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [toast]
   );
+  // A singer changed something about their own song from their phone: another song in the
+  // place they hold, or the singer behind them first. Done here as the host would do it,
+  // and the host can undo it. Only a song that is still waiting: one on stage, sung or
+  // taken off stays as it is. Each change is read against the queue the one before it left
+  const { forgetPlace: forgetPlaceOf } = player;
+  const changed = useCallback(
+    (changes: ShowChange[]) => {
+      let line = queueNow.current;
+      for (const change of changes) {
+        const entry = line.find((e) => e.id === change.entry);
+        if (entry?.status !== 'waiting') continue;
+        const { id, singer } = entry;
+        if (change.kind === 'song') {
+          const before = entry.source;
+          const action = { type: 'swap', id, source: change.source } as const;
+          const swapped = showQueueReducer(line, action);
+          // The song they have already, or one the wheel drew: nothing to do or to say
+          if (swapped === line) continue;
+          line = swapped;
+          dispatch(action);
+          // A place kept in the old song (it was cut off) is no place in the new one
+          forgetPlaceOf(id);
+          toast.show(`${singer} changed their song to “${change.source.title}”`, 'info', UNDO_MS, {
+            label: 'Undo',
+            onClick: () => dispatch({ type: 'swap', id, source: before }),
+          });
+        } else {
+          const waiting = waitingEntries(line);
+          const behind = waiting[waiting.findIndex((e) => e.id === id) + 1];
+          if (!behind) continue;
+          const action = { type: 'move', id, by: 1 } as const;
+          line = showQueueReducer(line, action);
+          dispatch(action);
+          toast.show(`${singer} let ${behind.singer} go first`, 'info', UNDO_MS, {
+            label: 'Undo',
+            onClick: () => dispatch({ type: 'move', id, by: -1 }),
+          });
+        }
+      }
+    },
+    [toast, forgetPlaceOf]
+  );
   // What a phone asks this screen to do is carried out by the handlers below, which need
   // the sync themselves: it reaches them through this
   const remoteHost = useRef<ShowRemoteHost | null>(null);
@@ -344,6 +386,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     cutOff,
     paused: signedOut,
     onTakenBack: takenBack,
+    onChanges: changed,
     status: () => remoteHost.current?.status() ?? null,
     onCommands: (commands) => remoteHost.current?.run(commands),
   });

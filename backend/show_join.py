@@ -11,6 +11,9 @@ opens nothing of the studio and nothing of the host screen, and it only works
 while the host has sign-up open. The code also says which show it is for: each room has its
 own (``show_night.room_of_code``).
 
+A guest also has a say over the place they hold in the line: a song of their own is sung
+to another song in it, or goes one place later (``show_night.change_song``, ``go_later``).
+
 The code is short, so guesses at it are counted per address and refused past a limit. The
 limit is far more generous than the passphrases': a bar's phones often share one address,
 and a few of them holding last month's slip must not lock the room out.
@@ -38,6 +41,7 @@ MAX_TRACKED = 10_000
 _READ = frozenset({"GET", "HEAD"})
 _POST = frozenset({"POST"})
 _DELETE = frozenset({"DELETE"})
+_PUT = frozenset({"PUT"})
 # What the sign-up code may ask for: (methods, the whole path)
 ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/show/line")),
@@ -47,6 +51,9 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_POST, re.compile(r"/api/show/search")),
     (_POST, re.compile(r"/api/show/signups")),
     (_DELETE, re.compile(r"/api/show/signups/[A-Za-z0-9_-]{1,64}")),
+    # A song of their own in the line: sung to another song, or one place later
+    (_PUT, re.compile(r"/api/show/signups/[A-Za-z0-9_-]{1,64}")),
+    (_POST, re.compile(r"/api/show/signups/[A-Za-z0-9_-]{1,64}/later")),
     (_POST, re.compile(r"/api/show/guest-requests")),
     (_POST, re.compile(r"/api/show/cheers")),
 )

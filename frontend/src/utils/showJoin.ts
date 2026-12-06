@@ -8,6 +8,10 @@
  * ticket where the venue uses them. A guest takes a song of their own back (`takeBack`): one
  * that is in the queue leaves it when the host screen has taken it off, and is `leaving`
  * until then. A song nobody could find is asked for (`askForSong`), for another night.
+ * A song of their own is also sung to another song in the place it holds (`changeSong`) or
+ * moved one place back, behind the next singer (`goLater`): the host screen does both to
+ * its queue within seconds, and the line says so until it has (`changing`, `later`). While
+ * the show is moving, the phone's own songs come with a rough `wait` (`utils/showWait`).
  * Songs to pick without a search (`readSungHere`): the ones this phone signed up for and
  * sang here before, and the ones this room sings most. Nobody's name comes with either, and
  * a phone is shown its own sign-ups only, never what somebody else sang.
@@ -89,6 +93,15 @@ export interface LineEntry {
   id?: string;
   /** Taken back, and still in the queue until the host screen has taken it off. */
   leaving?: boolean;
+  /** The song this one is sung to instead, asked for from this phone, until the host
+   *  screen has changed it. */
+  changing?: string;
+  /** It moves one place back, asked for from this phone, until the host screen has moved
+   *  it. */
+  later?: boolean;
+  /** Roughly how many seconds until it is called, while the show is moving; only the
+   *  phone's own songs have one. */
+  wait?: number;
 }
 
 /** The night as a guest sees it. */
@@ -212,6 +225,13 @@ function asLine(raw: unknown): ShowLine {
             yours: item.yours === true,
             ...(typeof item.id === 'string' && item.id ? { id: item.id } : {}),
             ...(item.leaving === true ? { leaving: true } : {}),
+            ...(typeof item.changing === 'string' && item.changing
+              ? { changing: item.changing }
+              : {}),
+            ...(item.later === true ? { later: true } : {}),
+            ...(typeof item.wait === 'number' && Number.isFinite(item.wait) && item.wait >= 0
+              ? { wait: item.wait }
+              : {}),
           }))
       : [];
   const now = value.now as LineEntry | null | undefined;
@@ -276,6 +296,32 @@ export async function takeBack(code: string, device: string, id: string): Promis
     code,
     `/api/show/signups/${encodeURIComponent(id)}?device=${encodeURIComponent(device)}`,
     { method: 'DELETE' }
+  );
+  return asLine(data?.line);
+}
+
+/** Sings another song in the place a sign-up of this phone's own holds, and answers the
+ *  line as it now stands: the song is `changing` there until the host screen has done it. */
+export async function changeSong(
+  code: string,
+  device: string,
+  id: string,
+  source: ShowSource
+): Promise<ShowLine> {
+  const data = await ask<{ line?: unknown }>(code, `/api/show/signups/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ device, source }),
+  });
+  return asLine(data?.line);
+}
+
+/** Lets the singer behind go first: a song of this phone's own moves one place back, once
+ *  the host screen has moved it. Answers the line as it now stands. */
+export async function goLater(code: string, device: string, id: string): Promise<ShowLine> {
+  const data = await ask<{ line?: unknown }>(
+    code,
+    `/api/show/signups/${encodeURIComponent(id)}/later`,
+    { method: 'POST', body: JSON.stringify({ device }) }
   );
   return asLine(data?.line);
 }
