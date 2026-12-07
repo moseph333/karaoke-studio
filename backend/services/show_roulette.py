@@ -19,8 +19,8 @@ library of five hundred songs would otherwise crowd those out, as one of five wo
 come up.
 
 The host says which of the two the wheel holds (``wheel``, a setting of the night that each
-draw is sent: ``show_night.clean_wheel``): both, the karaoke videos alone or the library
-alone. A wheel of the library alone never asks YouTube; a wheel of videos alone never
+draw is sent: ``show_night.clean_wheel``): the karaoke videos alone, which is what a night
+starts with, the library alone or both. A wheel of the library alone never asks YouTube; a wheel of videos alone never
 settles for a library song, and sings a song the library has to a video like any other.
 
 A song or an artist on the room's do-not-play list is never drawn, and neither is a song
@@ -34,7 +34,6 @@ from typing import Any
 
 from backend.project_store import PROJECTS_LOCK
 from backend.services import show_blocklist, show_search, song_picks, song_search
-from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -58,9 +57,9 @@ PLAIN_NOTES = frozenset(
 )
 _PLAYS_AT_ONCE = ("embed", "copied")
 # What the wheel may hold (backend/assets/shared/show_roulette.json, which the host screen
-# reads too): both lists, the karaoke videos alone or the library alone
-VIDEOS, LIBRARY = "videos", "library"
-DEFAULT_WHEEL: str = load("show_roulette")["default"]
+# reads too): the karaoke videos alone, the library alone or both lists. Which of them a
+# night starts with is the night's to say (``show_night.DEFAULT_WHEEL``), not a draw's
+VIDEOS, LIBRARY, BOTH = "videos", "library", "both"
 
 
 class NothingToDraw(Exception):
@@ -207,7 +206,7 @@ def draw(
     room: str = show_blocklist.MAIN_ROOM,
     exclude: frozenset[str] | set[str] = frozenset(),
     rng: random.Random | None = None,
-    wheel: str = DEFAULT_WHEEL,
+    wheel: str = BOTH,
 ) -> dict[str, Any]:
     """Draws a song for a singer of the room's night: its ``key`` (what a later draw leaves
     out), the ``song`` as the wheel names it (``title`` and ``artist``), the queue
@@ -217,9 +216,10 @@ def draw(
     ``exclude`` are the keys of what tonight's queue already holds: a song drawn before
     (its ``key``), a library song (``library_key``) and a video (``video_key``).
 
-    ``wheel`` is what the wheel holds: ``both`` lists, the karaoke ``videos`` alone or the
-    ``library`` alone (anything else is ``both``). The reel passes only songs of the lists
-    it holds.
+    ``wheel`` is what the wheel holds: the karaoke ``videos`` alone, the ``library`` alone
+    or ``both`` lists (and both for anything else: the route sends one of the three, the
+    night's own unless the host screen says another). The reel passes only songs of the
+    lists it holds.
 
     Raises NothingToDraw when nothing is left to draw, and SearchAway when no karaoke video
     was found for the songs tried and the wheel has no library song to draw instead."""

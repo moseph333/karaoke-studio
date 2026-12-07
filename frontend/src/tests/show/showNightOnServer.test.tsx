@@ -166,7 +166,7 @@ describe('the night’s theme and the server’s copy', () => {
     openHostScreen();
     await hostScreen();
     await pass(SAVE_DELAY_MS + 50);
-    expect(last(server.saves)).toMatchObject({ wheel: 'both' });
+    expect(last(server.saves)).toMatchObject({ wheel: 'videos' });
 
     await user().click(screen.getByRole('tab', { name: 'Roulette' }));
     await user().click(screen.getByRole('radio', { name: 'Library' }));
@@ -177,13 +177,13 @@ describe('the night’s theme and the server’s copy', () => {
   });
 
   it('opens another computer’s host screen with the wheel the night has', async () => {
-    server.night = { ...server.night, rev: 3, wheel: 'videos', queue: [entry('a', 'Ana')] };
+    server.night = { ...server.night, rev: 3, wheel: 'both', queue: [entry('a', 'Ana')] };
 
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('tab', { name: 'Roulette' }));
 
-    expect(screen.getByRole('radio', { name: 'Karaoke videos' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Both' })).toBeChecked();
   });
 
   it('opens another computer’s host screen in the theme the night has', async () => {

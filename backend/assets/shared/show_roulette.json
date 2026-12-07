@@ -1,4 +1,4 @@
 {
-  "wheels": ["both", "videos", "library"],
-  "default": "both"
+  "wheels": ["videos", "library", "both"],
+  "default": "videos"
 }

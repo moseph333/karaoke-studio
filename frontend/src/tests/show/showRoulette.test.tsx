@@ -366,7 +366,7 @@ describe('letting the wheel pick', () => {
 
     await letWheelPick(host, 'Alex');
 
-    expect(draws()).toEqual([{ room: 'main', exclude: [], wheel: 'both' }]);
+    expect(draws()).toEqual([{ room: 'main', exclude: [], wheel: 'videos' }]);
     expect(rows(host)[0]).toContain('Alex');
     expect(rows(host)[0]).toContain(ROULETTE_NAME);
     expect(document.body).not.toHaveTextContent('Neon Skyline');
@@ -428,28 +428,32 @@ describe('what the wheel holds', () => {
       .getAllByRole('radio')
       .find((radio) => radio.getAttribute('aria-checked') === 'true')?.textContent;
 
-  it('is the three the server knows, and both lists to begin with', () => {
+  it('is the three the server knows, and karaoke videos alone to begin with', () => {
     expect(WHEEL_OPTIONS.map((option) => option.value)).toEqual(wheelSpec.wheels);
     expect(DEFAULT_WHEEL).toBe(wheelSpec.default);
-    expect(cleanWheel('vinyl')).toBe('both');
+    expect(DEFAULT_WHEEL).toBe('videos');
+    expect(cleanWheel('vinyl')).toBe('videos');
     expect(cleanWheel('library')).toBe('library');
-    expect(loadShowWheel()).toBe('both');
+    expect(loadShowWheel()).toBe('videos');
   });
 
-  it('is both lists until the host says otherwise', () => {
+  it('is karaoke videos alone until the host says otherwise', async () => {
+    server.draws = [{ status: 200, body: QUEEN_DRAW }];
     const host = openHost();
 
     fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
 
-    expect(held(host)).toBe('Both');
+    expect(held(host)).toBe('Karaoke videos');
     expect(
       within(holds(host))
         .getAllByRole('radio')
         .map((radio) => radio.textContent)
-    ).toEqual(['Both', 'Karaoke videos', 'Library']);
+    ).toEqual(['Karaoke videos', 'Library', 'Both']);
     expect(host.getByRole('tabpanel', { name: 'Roulette' })).toHaveTextContent(
-      'The wheel picks the song: one everybody knows, or one from the library.'
+      'The wheel picks the song: one everybody knows, sung to a karaoke video from YouTube.'
     );
+    await letWheelPick(host, 'Alex');
+    expect(draws()[0].wheel).toBe('videos');
   });
 
   it('draws from the library alone when the host says so', async () => {
@@ -469,27 +473,26 @@ describe('what the wheel holds', () => {
     expect(localStorage.getItem(SHOW_WHEEL_STORAGE_KEY)).toBe('library');
   });
 
-  it('draws karaoke videos alone when the host says so', async () => {
-    server.draws = [{ status: 200, body: QUEEN_DRAW }];
+  it('draws from both lists when the host says so', async () => {
     const host = openHost();
     fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
 
-    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Karaoke videos' }));
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Both' }));
 
     expect(host.getByRole('tabpanel', { name: 'Roulette' })).toHaveTextContent(
-      'one everybody knows, sung to a karaoke video from YouTube.'
+      'The wheel picks the song: one everybody knows, or one from the library.'
     );
     await letWheelPick(host, 'Alex');
-    expect(draws()[0].wheel).toBe('videos');
+    expect(draws()[0].wheel).toBe('both');
   });
 
   it('opens with what this browser last had', () => {
-    localStorage.setItem(SHOW_WHEEL_STORAGE_KEY, 'videos');
+    localStorage.setItem(SHOW_WHEEL_STORAGE_KEY, 'both');
     const host = openHost();
 
     fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
 
-    expect(held(host)).toBe('Karaoke videos');
+    expect(held(host)).toBe('Both');
   });
 
   it('takes away what the last draw said once another wheel is picked', async () => {
@@ -513,7 +516,7 @@ describe('what the wheel holds', () => {
     ];
     const { host } = openBoth();
     await letWheelPick(host, 'Alex');
-    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Karaoke videos' }));
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Library' }));
     spin(host).land();
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -525,7 +528,7 @@ describe('what the wheel holds', () => {
     });
     vi.useRealTimers();
 
-    expect(draws().map((draw) => draw.wheel)).toEqual(['both', 'videos']);
+    expect(draws().map((draw) => draw.wheel)).toEqual(['videos', 'library']);
   });
 });
 
