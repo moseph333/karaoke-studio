@@ -94,6 +94,9 @@ class ShowSongSource(BaseModel):
 # The songs a roulette's wheel passes before it stops, and the longest key of a drawn song
 SHOW_ROULETTE_REEL_MAX = 12
 SHOW_ROULETTE_KEY_MAX = 700
+# What a roulette's wheel may hold: both lists, the karaoke videos alone or the library
+# alone (backend/assets/shared/show_roulette.json names the same three)
+ShowWheel = Literal["both", "videos", "library"]
 
 
 class ShowRouletteSong(BaseModel):
@@ -167,6 +170,14 @@ class ShowNightSave(BaseModel):
         description='The night\'s holiday theme, "" for none; left out, it stays as it is',
     )
     turns: bool = True
+    wheel: str | None = Field(
+        default=None,
+        max_length=20,
+        description=(
+            "What the roulette's wheel holds: `both`, `videos` or `library` (anything else "
+            "is `both`); left out, it stays as it is"
+        ),
+    )
     queue: list[ShowQueueEntry] = Field(default_factory=list, max_length=SHOW_QUEUE_MAX)
     signup: ShowSignupSettings | None = None
     new_night: bool = Field(default=False, description="Start another night with this save")
@@ -287,6 +298,7 @@ class ShowRemoteCommand(BaseModel):
         "volume",
         "signup",
         "turns",
+        "wheel",
         "shout",
     ]
     entry: str | None = Field(
@@ -303,6 +315,9 @@ class ShowRemoteCommand(BaseModel):
     after: bool = Field(default=False, description="`move`: behind the anchor, not ahead of it")
     volume: float | None = Field(default=None, ge=0, le=1)
     on: bool | None = Field(default=None, description="`signup` and `turns`: the switch")
+    wheel: ShowWheel | None = Field(
+        default=None, description="`wheel`: what the roulette's wheel holds from now on"
+    )
     text: str | None = Field(default=None, max_length=SHOW_SHOUT_MAX)
     confetti: bool = False
 
@@ -319,6 +334,8 @@ class ShowRemoteCommand(BaseModel):
             raise ValueError("`volume` needs the volume")
         if name in ("signup", "turns") and self.on is None:
             raise ValueError(f"`{name}` needs `on`")
+        if name == "wheel" and self.wheel is None:
+            raise ValueError("`wheel` needs what the wheel holds")
         if name == "shout" and not (self.text or "").strip():
             raise ValueError("`shout` needs its words")
         return self
@@ -345,6 +362,8 @@ class ShowRemoteCommand(BaseModel):
             told["volume"] = self.volume
         if name in ("signup", "turns"):
             told["on"] = self.on
+        if name == "wheel":
+            told["wheel"] = self.wheel
         if name == "shout":
             told["text"] = (self.text or "").strip()
             told["confetti"] = self.confetti
@@ -497,6 +516,14 @@ class ShowRouletteDraw(BaseModel):
         default_factory=list,
         max_length=SHOW_QUEUE_MAX * 2,
         description="The keys of what tonight's queue already holds, which are not drawn",
+    )
+    wheel: ShowWheel = Field(
+        default="both",
+        description=(
+            "What the wheel holds: `both` the songs everybody knows, each sung to a karaoke "
+            "video, and the library's finished songs; the `videos` alone; or the `library` "
+            "alone"
+        ),
     )
 
 

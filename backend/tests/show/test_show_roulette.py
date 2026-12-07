@@ -375,6 +375,99 @@ def test_the_wheel_stops_looking_after_a_few_songs(monkeypatch, youtube):
     assert len(youtube.asked) == show_roulette.STANDARD_TRIES
 
 
+# --- What the wheel holds -------------------------------------------------------------------
+
+
+def test_the_wheels_are_the_three_both_sides_know():
+    from typing import get_args
+
+    from backend.schemas import ShowWheel
+    from backend.services import show_night
+    from backend.shared_assets import load
+
+    wheels = load("show_roulette")["wheels"]
+
+    assert wheels == ["both", "videos", "library"]
+    assert set(get_args(ShowWheel)) == set(wheels) == show_night.WHEELS
+    assert show_roulette.DEFAULT_WHEEL == show_night.DEFAULT_WHEEL == "both"
+    assert {show_roulette.VIDEOS, show_roulette.LIBRARY} < show_night.WHEELS
+
+
+def test_a_wheel_of_the_library_alone_never_asks_youtube(standards, youtube, library):
+    youtube.videos = [SING_KING]
+
+    # The coin would have looked in the list of songs everybody knows
+    drawn = show_roulette.draw(rng=Wheel(KNOWN_FIRST), wheel="library")
+
+    assert drawn["key"] == "library:song1"
+    assert youtube.asked == []
+    # The wheel passes only what it holds: the library has no other song
+    assert drawn["reel"] == []
+
+
+def test_a_wheel_of_the_library_alone_with_no_song_left_has_nothing_to_draw(
+    standards, youtube, library
+):
+    youtube.videos = [SING_KING]
+
+    with pytest.raises(show_roulette.NothingToDraw):
+        show_roulette.draw(exclude={"library:song1"}, rng=Wheel(KNOWN_FIRST), wheel="library")
+    assert youtube.asked == []
+
+
+def test_a_wheel_of_videos_alone_never_draws_from_the_library(standards, youtube, library):
+    youtube.videos = [SING_KING]
+
+    # The coin would have looked in the library
+    drawn = show_roulette.draw(rng=Wheel(LIBRARY_FIRST), wheel="videos")
+
+    assert drawn["key"] == "standard:dancing queen|abba"
+    assert drawn["source"]["kind"] == "youtube"
+    assert {"title": "Neon Skyline", "artist": "The Midnight Static"} not in drawn["reel"]
+
+
+def test_a_wheel_of_videos_alone_does_not_settle_for_the_library(standards, youtube, library):
+    youtube.error = RuntimeError("YouTube did not answer")
+
+    with pytest.raises(show_roulette.SearchAway):
+        show_roulette.draw(rng=Wheel(KNOWN_FIRST), wheel="videos")
+
+
+def test_a_wheel_of_videos_alone_sings_a_song_the_library_has_to_a_video(standards, youtube):
+    main_mod.projects["dq"] = {
+        "id": "dq",
+        "status": "ready",
+        "title": "Dancing Queen",
+        "artist": "ABBA",
+    }
+    youtube.videos = [SING_KING]
+
+    drawn = show_roulette.draw(rng=Wheel(KNOWN_FIRST), wheel="videos")
+
+    assert drawn["key"] == "standard:dancing queen|abba"
+    assert drawn["source"]["videoId"] == SING_KING["id"]
+
+
+def test_the_do_not_play_list_holds_for_every_wheel(standards, youtube, library):
+    youtube.videos = [SING_KING]
+    show_blocklist.add("song", "Neon Skyline")
+    show_blocklist.add("artist", "ABBA")
+
+    with pytest.raises(show_roulette.NothingToDraw):
+        show_roulette.draw(rng=Wheel(LIBRARY_FIRST), wheel="library")
+    with pytest.raises(show_roulette.SearchAway):
+        # Jolene is all the wheel holds, and YouTube lists no video of it here
+        show_roulette.draw(rng=Wheel(KNOWN_FIRST), wheel="videos")
+    assert all("Dancing" not in asked for asked in youtube.asked)
+
+
+def test_a_wheel_that_is_not_one_holds_both(standards, youtube, library):
+    youtube.videos = [SING_KING]
+
+    assert show_roulette.draw(rng=Wheel(KNOWN_FIRST), wheel="vinyl")["key"].startswith("standard:")
+    assert show_roulette.draw(rng=Wheel(LIBRARY_FIRST), wheel="vinyl")["key"].startswith("library:")
+
+
 # --- The route ------------------------------------------------------------------------------
 
 
@@ -405,6 +498,59 @@ def test_a_draw_with_nothing_left_says_so(client, standards, youtube):
 
     assert res.status_code == 409
     assert "no song left" in res.json()["detail"]
+
+
+def test_the_host_screen_says_what_the_wheel_holds(client, standards, youtube, library):
+    youtube.videos = [SING_KING]
+
+    for _ in range(6):
+        from_library = client.post("/api/show/roulette", json={"wheel": "library"})
+        from_videos = client.post("/api/show/roulette", json={"wheel": "videos"})
+
+        assert from_library.json()["source"]["kind"] == "library"
+        assert from_videos.json()["source"]["kind"] == "youtube"
+
+
+def test_a_wheel_of_the_library_alone_with_no_library_says_so(client, standards, youtube):
+    youtube.videos = [SING_KING]
+
+    res = client.post("/api/show/roulette", json={"wheel": "library"})
+
+    assert res.status_code == 409
+    assert "holds the library alone" in res.json()["detail"]
+    assert youtube.asked == []
+
+
+def test_a_draw_from_a_wheel_that_is_not_one_is_refused(client, standards, youtube, library):
+    assert client.post("/api/show/roulette", json={"wheel": "vinyl"}).status_code == 422
+
+
+def test_the_night_keeps_what_the_wheel_holds(client):
+    night = {"host": "bar", "rev": 0, "title": "Friday", "queue": []}
+
+    assert client.get("/api/show/night?host=bar").json()["wheel"] == "both"
+    saved = client.put("/api/show/night", json={**night, "wheel": "library"}).json()
+    assert saved["wheel"] == "library"
+    # A host screen from before the setting leaves it out, and it stays
+    kept = client.put("/api/show/night", json={**night, "rev": saved["rev"]}).json()
+    assert kept["wheel"] == "library"
+    assert client.get("/api/show/remote").json()["wheel"] == "library"
+    # Something that is no wheel never stops the night being saved
+    odd = client.put("/api/show/night", json={**night, "rev": kept["rev"], "wheel": "vinyl"})
+    assert odd.status_code == 200, odd.text
+    assert odd.json()["wheel"] == "both"
+
+
+def test_a_new_night_keeps_what_the_wheel_holds(client):
+    night = {"host": "bar", "rev": 0, "title": "Friday", "queue": [], "wheel": "videos"}
+    saved = client.put("/api/show/night", json=night).json()
+
+    again = client.put(
+        "/api/show/night",
+        json={"host": "bar", "rev": saved["rev"], "title": "Saturday", "new_night": True},
+    ).json()
+
+    assert again["wheel"] == "videos"
 
 
 def test_a_draw_that_found_no_video_says_to_try_again(client, standards, youtube):

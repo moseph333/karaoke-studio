@@ -22,16 +22,22 @@ import {
   type ShowSource,
 } from '../../utils/showQueue';
 import {
+  DEFAULT_WHEEL,
   REEL_ROWS,
   ROULETTE_NAME,
+  SHOW_WHEEL_STORAGE_KEY,
   SPIN_MS,
   SPIN_REDUCED_MS,
+  WHEEL_OPTIONS,
   asRoulette,
+  cleanWheel,
   isRouletteHidden,
+  loadShowWheel,
   reelRows,
   rouletteTaken,
   type ShowRoulette,
 } from '../../utils/showRoulette';
+import wheelSpec from '@shared/show_roulette.json';
 import { installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
 
 const ZOOM = 'a3vO3thiYV4';
@@ -303,7 +309,7 @@ type Screen = ReturnType<typeof openHost>;
 const draws = () =>
   server.calls
     .filter((call) => call.url === '/api/show/roulette')
-    .map((call) => JSON.parse(call.body) as { room: string; exclude: string[] });
+    .map((call) => JSON.parse(call.body) as { room: string; exclude: string[]; wheel: string });
 const savedQueue = (): ShowQueue =>
   JSON.parse(localStorage.getItem(SHOW_QUEUE_STORAGE_KEY) ?? '[]') as ShowQueue;
 const rows = (host: Screen) =>
@@ -360,7 +366,7 @@ describe('letting the wheel pick', () => {
 
     await letWheelPick(host, 'Alex');
 
-    expect(draws()).toEqual([{ room: 'main', exclude: [] }]);
+    expect(draws()).toEqual([{ room: 'main', exclude: [], wheel: 'both' }]);
     expect(rows(host)[0]).toContain('Alex');
     expect(rows(host)[0]).toContain(ROULETTE_NAME);
     expect(document.body).not.toHaveTextContent('Neon Skyline');
@@ -412,6 +418,114 @@ describe('letting the wheel pick', () => {
 
     expect(await host.findByRole('alert')).toHaveTextContent('The wheel did not answer');
     expect(rows(host)).toHaveLength(0);
+  });
+});
+
+describe('what the wheel holds', () => {
+  const holds = (host: Screen) => host.getByRole('radiogroup', { name: 'The wheel holds' });
+  const held = (host: Screen) =>
+    within(holds(host))
+      .getAllByRole('radio')
+      .find((radio) => radio.getAttribute('aria-checked') === 'true')?.textContent;
+
+  it('is the three the server knows, and both lists to begin with', () => {
+    expect(WHEEL_OPTIONS.map((option) => option.value)).toEqual(wheelSpec.wheels);
+    expect(DEFAULT_WHEEL).toBe(wheelSpec.default);
+    expect(cleanWheel('vinyl')).toBe('both');
+    expect(cleanWheel('library')).toBe('library');
+    expect(loadShowWheel()).toBe('both');
+  });
+
+  it('is both lists until the host says otherwise', () => {
+    const host = openHost();
+
+    fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
+
+    expect(held(host)).toBe('Both');
+    expect(
+      within(holds(host))
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent)
+    ).toEqual(['Both', 'Karaoke videos', 'Library']);
+    expect(host.getByRole('tabpanel', { name: 'Roulette' })).toHaveTextContent(
+      'The wheel picks the song: one everybody knows, or one from the library.'
+    );
+  });
+
+  it('draws from the library alone when the host says so', async () => {
+    const host = openHost();
+    fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
+
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Library' }));
+
+    expect(held(host)).toBe('Library');
+    expect(host.getByRole('tabpanel', { name: 'Roulette' })).toHaveTextContent(
+      'The wheel picks the song: one from the library. Nobody is told which'
+    );
+    await letWheelPick(host, 'Alex');
+    expect(draws()).toEqual([{ room: 'main', exclude: [], wheel: 'library' }]);
+    // It holds for the next singer too, and for the next time the screen is opened
+    expect(held(host)).toBe('Library');
+    expect(localStorage.getItem(SHOW_WHEEL_STORAGE_KEY)).toBe('library');
+  });
+
+  it('draws karaoke videos alone when the host says so', async () => {
+    server.draws = [{ status: 200, body: QUEEN_DRAW }];
+    const host = openHost();
+    fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
+
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Karaoke videos' }));
+
+    expect(host.getByRole('tabpanel', { name: 'Roulette' })).toHaveTextContent(
+      'one everybody knows, sung to a karaoke video from YouTube.'
+    );
+    await letWheelPick(host, 'Alex');
+    expect(draws()[0].wheel).toBe('videos');
+  });
+
+  it('opens with what this browser last had', () => {
+    localStorage.setItem(SHOW_WHEEL_STORAGE_KEY, 'videos');
+    const host = openHost();
+
+    fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
+
+    expect(held(host)).toBe('Karaoke videos');
+  });
+
+  it('takes away what the last draw said once another wheel is picked', async () => {
+    server.draws = [{ status: 409, body: { detail: 'The wheel has no song left.' } }];
+    const host = openHost();
+    fireEvent.change(host.getByLabelText('Singer'), { target: { value: 'Alex' } });
+    fireEvent.click(host.getByRole('tab', { name: 'Roulette' }));
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Library' }));
+    fireEvent.click(host.getByRole('button', { name: 'Let the wheel pick' }));
+    expect(await host.findByRole('alert')).toHaveTextContent('The wheel has no song left.');
+
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Both' }));
+
+    expect(host.queryByRole('alert')).toBeNull();
+  });
+
+  it('draws again from what the wheel holds now', async () => {
+    server.draws = [
+      { status: 200, body: NEON_DRAW },
+      { status: 200, body: QUEEN_DRAW },
+    ];
+    const { host } = openBoth();
+    await letWheelPick(host, 'Alex');
+    fireEvent.click(within(holds(host)).getByRole('radio', { name: 'Karaoke videos' }));
+    spin(host).land();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(host.getByRole('button', { name: 'Spin again' }));
+    await waitFor(() => expect(draws()).toHaveLength(2));
+    await waitFor(() => expect(host.getByRole('button', { name: 'Spinning' })).toBeDisabled());
+    act(() => {
+      vi.advanceTimersByTime(SPIN_MS);
+    });
+    vi.useRealTimers();
+
+    expect(draws().map((draw) => draw.wheel)).toEqual(['both', 'videos']);
   });
 });
 

@@ -18,6 +18,11 @@ Even odds, not one draw over both lists: a roulette is fun with songs the room k
 library of five hundred songs would otherwise crowd those out, as one of five would never
 come up.
 
+The host says which of the two the wheel holds (``wheel``, a setting of the night that each
+draw is sent: ``show_night.clean_wheel``): both, the karaoke videos alone or the library
+alone. A wheel of the library alone never asks YouTube; a wheel of videos alone never
+settles for a library song, and sings a song the library has to a video like any other.
+
 A song or an artist on the room's do-not-play list is never drawn, and neither is a song
 already in the night's queue (``exclude``, which the host screen sends: the queue is its
 data). With the song come a few others the wheel passes on its way (``reel``).
@@ -29,6 +34,7 @@ from typing import Any
 
 from backend.project_store import PROJECTS_LOCK
 from backend.services import show_blocklist, show_search, song_picks, song_search
+from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -51,10 +57,15 @@ PLAIN_NOTES = frozenset(
     }
 )
 _PLAYS_AT_ONCE = ("embed", "copied")
+# What the wheel may hold (backend/assets/shared/show_roulette.json, which the host screen
+# reads too): both lists, the karaoke videos alone or the library alone
+VIDEOS, LIBRARY = "videos", "library"
+DEFAULT_WHEEL: str = load("show_roulette")["default"]
 
 
 class NothingToDraw(Exception):
-    """Every song the wheel holds is in the queue already or on the do-not-play list."""
+    """Every song the wheel holds is in the queue already or on the do-not-play list, or the
+    wheel holds the library alone and the library has no finished song."""
 
 
 class SearchAway(Exception):
@@ -196,6 +207,7 @@ def draw(
     room: str = show_blocklist.MAIN_ROOM,
     exclude: frozenset[str] | set[str] = frozenset(),
     rng: random.Random | None = None,
+    wheel: str = DEFAULT_WHEEL,
 ) -> dict[str, Any]:
     """Draws a song for a singer of the room's night: its ``key`` (what a later draw leaves
     out), the ``song`` as the wheel names it (``title`` and ``artist``), the queue
@@ -205,8 +217,12 @@ def draw(
     ``exclude`` are the keys of what tonight's queue already holds: a song drawn before
     (its ``key``), a library song (``library_key``) and a video (``video_key``).
 
+    ``wheel`` is what the wheel holds: ``both`` lists, the karaoke ``videos`` alone or the
+    ``library`` alone (anything else is ``both``). The reel passes only songs of the lists
+    it holds.
+
     Raises NothingToDraw when nothing is left to draw, and SearchAway when no karaoke video
-    was found for the songs tried and the library has no song either."""
+    was found for the songs tried and the wheel has no library song to draw instead."""
     rng = rng or random.Random()
     taken = frozenset(exclude)
     blocked = show_blocklist.listing(room)
@@ -214,12 +230,15 @@ def draw(
     def allowed(song: dict[str, Any]) -> bool:
         return not show_blocklist.blocked_by(blocked, song["title"], song["artist"])
 
-    library = [song for song in _library_songs() if allowed(song)]
-    # A song of the list that the library has is sung from the library
+    library = [song for song in _library_songs() if allowed(song)] if wheel != VIDEOS else []
+    # A song of the list that the library has is sung from the library, while the wheel
+    # holds the library
     made_here = {standard_key(song["title"], song["artist"]) for song in library}
-    standards = [
-        song for song in _standard_songs() if allowed(song) and song["key"] not in made_here
-    ]
+    standards = (
+        [song for song in _standard_songs() if allowed(song) and song["key"] not in made_here]
+        if wheel != LIBRARY
+        else []
+    )
     names = [{"title": song["title"], "artist": song["artist"]} for song in standards + library]
     library = [song for song in library if song["key"] not in taken]
     standards = [song for song in standards if song["key"] not in taken]

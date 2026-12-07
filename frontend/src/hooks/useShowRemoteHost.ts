@@ -32,7 +32,7 @@ import {
   type RemoteView,
   type SentCommand,
 } from '../utils/showRemote';
-import type { ShowRoulette } from '../utils/showRoulette';
+import type { RouletteWheel, ShowRoulette } from '../utils/showRoulette';
 import type { ShowShout } from '../utils/showShout';
 import type { UseShowPlayer } from './useShowPlayer';
 
@@ -42,6 +42,8 @@ export interface ShowRemoteHostOptions {
   /** Sign-ups waiting to be added or turned away. */
   inbox: ShowSignup[];
   turns: boolean;
+  /** What the roulette's wheel holds. */
+  wheel: RouletteWheel;
   signup: ShowSignupSettings;
   player: UseShowPlayer;
   /** The shout-out that is up. */
@@ -57,6 +59,7 @@ export interface ShowRemoteHostOptions {
   /** Spins the roulette's wheel for an entry the wheel drew a song for. */
   spin: (id: string) => void;
   setTurns: (turns: boolean) => void;
+  setWheel: (wheel: RouletteWheel) => void;
   setSignupOpen: (open: boolean) => void;
   setShout: (shout: ShowShout | null) => void;
 }
@@ -181,6 +184,9 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
     case 'turns':
       now.setTurns(command.on);
       return;
+    case 'wheel':
+      now.setWheel(command.wheel);
+      return;
     case 'shout':
       now.setShout({ text: command.text, confetti: command.confetti === true });
       return;
@@ -204,6 +210,7 @@ export function useShowRemoteHost(options: ShowRemoteHostOptions): ShowRemoteHos
           queue: now.queue,
           inbox: now.inbox,
           turns: now.turns,
+          wheel: now.wheel,
           signup: now.signup,
           status: null,
         };

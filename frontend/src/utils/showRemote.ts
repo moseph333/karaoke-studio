@@ -29,7 +29,7 @@ import {
   type ShowSource,
 } from './showQueue';
 import type { ShowSignup, ShowSignupSettings } from './showNight';
-import type { ShowRoulette } from './showRoulette';
+import { isRouletteWheel, type RouletteWheel, type ShowRoulette } from './showRoulette';
 import { cleanShout, type ShowShout } from './showShout';
 
 export type RemoteCommand =
@@ -54,6 +54,8 @@ export type RemoteCommand =
   /** `signup`: whether guests can sign up from their phones. `turns`: whether singers take
    *  turns. */
   | { name: 'signup' | 'turns'; on: boolean }
+  /** What the roulette's wheel holds from now on. */
+  | { name: 'wheel'; wheel: RouletteWheel }
   | { name: 'shout'; text: string; confetti?: boolean };
 
 /** A command as it travels: with the id the remote gave it. */
@@ -175,6 +177,9 @@ function asCommand(raw: unknown): SentCommand | null {
   if (name === 'signup' || name === 'turns') {
     return typeof value.on === 'boolean' ? { id, name, on: value.on } : null;
   }
+  if (name === 'wheel') {
+    return isRouletteWheel(value.wheel) ? { id, name, wheel: value.wheel } : null;
+  }
   if (name === 'shout') {
     const text = typeof value.text === 'string' ? cleanShout(value.text) : '';
     return text ? { id, name, text, confetti: value.confetti === true } : null;
@@ -263,6 +268,8 @@ export interface RemoteView {
   /** Sign-ups waiting to be added or turned away. */
   inbox: ShowSignup[];
   turns: boolean;
+  /** What the roulette's wheel holds. */
+  wheel: RouletteWheel;
   signup: ShowSignupSettings;
   /** Null when no host screen has said anything of its player. */
   status: HostStatus | null;
@@ -386,6 +393,8 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
         : { ...view, signup: { ...view.signup, open: command.on } };
     case 'turns':
       return view.turns === command.on ? view : { ...view, turns: command.on };
+    case 'wheel':
+      return view.wheel === command.wheel ? view : { ...view, wheel: command.wheel };
     case 'shout':
       return withStatus({ shout: { text: command.text, confetti: command.confetti === true } });
     case 'shout-down':

@@ -41,7 +41,7 @@ import {
 } from '../../utils/showQueue';
 import { besideByPlace, besideByStep } from '../../utils/showRemote';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
-import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
+import { DEFAULT_WHEEL, rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
 import { showTheme } from '../../utils/showThemes';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { ShowAddSinger } from '../show/ShowAddSinger';
@@ -88,6 +88,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   const queue = night?.queue ?? NO_QUEUE;
   const inbox = night?.inbox ?? NO_SIGNUPS;
   const turns = night?.turns ?? true;
+  const wheel = night?.wheel ?? DEFAULT_WHEEL;
   const current = useMemo(() => playingEntry(queue), [queue]);
   const waiting = useMemo(() => waitingEntries(queue), [queue]);
   const finished = useMemo(() => finishedEntries(queue), [queue]);
@@ -332,6 +333,8 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 singers={history.singers}
                 sungBefore={history.sungBefore}
                 taken={taken}
+                wheel={wheel}
+                onWheelChange={(picked) => send({ name: 'wheel', wheel: picked })}
               />
             </div>
 

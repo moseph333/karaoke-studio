@@ -279,6 +279,18 @@ describe('a host screen with a phone steering it', () => {
     expect(lastStatus()).toMatchObject({ shout: null });
   });
 
+  it('holds in the roulette’s wheel what the phone says it holds', async () => {
+    await openHostScreen([entry('a', 'Ana')]);
+    server.remoteAsks({ name: 'wheel', wheel: 'library' });
+    await settle();
+
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('tab', { name: 'Roulette' }));
+    expect(screen.getByRole('radio', { name: 'Library' })).toBeChecked();
+    expect(server.night).toMatchObject({ wheel: 'library' });
+  });
+
   it('shows the code that opens the remote on the host’s phone', async () => {
     await openHostScreen();
     const panel = screen.getByTestId('show-remote-panel');

@@ -279,6 +279,14 @@ def test_a_song_the_wheel_drew_is_added_with_its_roulette(client):
     assert command["roulette"] == {**roulette, "reel": []}
 
 
+def test_a_phone_says_what_the_roulettes_wheel_holds(client):
+    _beat(client)
+
+    assert _send(client, "cmd-0001", "wheel", wheel="library", on=True).status_code == 200
+
+    assert _beat(client)["commands"] == [{"id": "cmd-0001", "name": "wheel", "wheel": "library"}]
+
+
 def test_each_command_is_handed_over_with_what_its_name_reads_and_no_more(client):
     _beat(client)
     _send(client, "cmd-0001", "move", entry="b", anchor="a", after=True, volume=0.2)
@@ -310,6 +318,8 @@ def test_each_command_is_handed_over_with_what_its_name_reads_and_no_more(client
         {"name": "volume"},
         {"name": "volume", "volume": 4},
         {"name": "turns"},
+        {"name": "wheel"},
+        {"name": "wheel", "wheel": "vinyl"},
         {"name": "shout", "text": "   "},
         {"name": "shout", "text": "x" * 61},
         {"name": "delete-the-library"},

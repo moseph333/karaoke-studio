@@ -150,6 +150,7 @@ export function useShowRemote({
       queue: server.queue,
       inbox: server.inbox,
       turns: server.turns,
+      wheel: server.wheel,
       signup: server.signup,
       status: server.status,
     });

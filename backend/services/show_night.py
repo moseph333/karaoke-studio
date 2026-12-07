@@ -84,6 +84,10 @@ TITLE_MAX = 60
 # The holiday themes a night can wear (backend/assets/shared/show_themes.json, which the
 # host screen, the stage window and a guest's page draw from); "" is a night without one
 THEMES = frozenset(theme["id"] for theme in load("show_themes")["themes"])
+# What a karaoke roulette's wheel may hold, and what it holds until the host says otherwise
+# (backend/assets/shared/show_roulette.json; ``services/show_roulette`` draws by it)
+WHEELS = frozenset(load("show_roulette")["wheels"])
+DEFAULT_WHEEL: str = load("show_roulette")["default"]
 SINGER_MAX = 40
 # A host that has not been heard from for this long is gone (its screen says it is there
 # every few seconds)
@@ -186,6 +190,12 @@ def clean_theme(value: Any) -> str:
     return value if isinstance(value, str) and value in THEMES else ""
 
 
+def clean_wheel(value: Any) -> str:
+    """What the roulette's wheel holds (``WHEELS``), or what it holds until a host says
+    otherwise for anything that is not one."""
+    return value if isinstance(value, str) and value in WHEELS else DEFAULT_WHEEL
+
+
 def _empty() -> dict[str, Any]:
     return {
         "version": 1,
@@ -194,6 +204,7 @@ def _empty() -> dict[str, Any]:
         "title": DEFAULT_TITLE,
         "theme": "",
         "turns": True,
+        "wheel": DEFAULT_WHEEL,
         "queue": [],
         "saved_at": 0,
         # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
@@ -221,6 +232,7 @@ def _as_night(stored: Any) -> dict[str, Any]:
     night["theme"] = clean_theme(stored.get("theme"))
     if isinstance(stored.get("turns"), bool):
         night["turns"] = stored["turns"]
+    night["wheel"] = clean_wheel(stored.get("wheel"))
     if isinstance(stored.get("queue"), list):
         night["queue"] = [e for e in stored["queue"] if _is_entry(e)][:QUEUE_MAX]
     saved_at = stored.get("saved_at")
@@ -398,6 +410,7 @@ def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, 
         "title": night["title"],
         "theme": night["theme"],
         "turns": night["turns"],
+        "wheel": night["wheel"],
         "queue": copy.deepcopy(night["queue"]),
         "saved_at": night["saved_at"],
         "signup": dict(night["signup"]),
@@ -447,6 +460,7 @@ def save(
     turns: bool,
     queue: list[dict[str, Any]],
     theme: str | None = None,
+    wheel: str | None = None,
     signup: dict[str, bool] | None = None,
     new_night: bool = False,
     new_code: bool = False,
@@ -458,7 +472,8 @@ def save(
     latest (the caller reads the night again), TooManyRooms when this would be one room too
     many, and OSError when the disk refuses the write.
     ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
-    from before the themes sends, keeps the one it has.
+    from before the themes sends, keeps the one it has. ``wheel`` is what the roulette's
+    wheel holds (``clean_wheel``), and None keeps that the same way.
     ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
     replaces the code in the QR, so slips and screens showing the old one stop working."""
     with _write_lock, _lock:
@@ -472,6 +487,8 @@ def save(
         if theme is not None:
             night["theme"] = clean_theme(theme)
         night["turns"] = bool(turns)
+        if wheel is not None:
+            night["wheel"] = clean_wheel(wheel)
         night["queue"] = [entry for entry in queue if _is_entry(entry)][:QUEUE_MAX]
         sung = _newly_sung(current["queue"], night["queue"])
         # A room nobody has saved is being given a browser's own queue, old songs and all:

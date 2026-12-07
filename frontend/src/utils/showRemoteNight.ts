@@ -10,6 +10,7 @@ import { DEFAULT_SIGNUP, asSignupSettings, asSignups } from './showNight';
 import { cleanShowTitle, validShowQueue } from './showQueue';
 import { asHostStatus, type RemoteView, type SentCommand } from './showRemote';
 import { showRoom } from './showRoom';
+import { cleanWheel } from './showRoulette';
 import { cleanShowTheme } from './showThemes';
 
 /** The night as a remote reads it. */
@@ -45,6 +46,7 @@ export async function readRemote(): Promise<RemoteNight | null> {
       title: cleanShowTitle(typeof value.title === 'string' ? value.title : ''),
       theme: cleanShowTheme(value.theme),
       turns: value.turns !== false,
+      wheel: cleanWheel(value.wheel),
       // As saved: the entry on stage stays on stage here, while its host screen is there
       queue: validShowQueue(value.queue),
       signup: asSignupSettings(value.signup) ?? DEFAULT_SIGNUP,

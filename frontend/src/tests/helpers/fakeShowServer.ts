@@ -12,6 +12,7 @@
 import { vi } from 'vitest';
 import type { ShowChange } from '../../utils/showNight';
 import type { ShowQueue, ShowSource } from '../../utils/showQueue';
+import { cleanWheel, type RouletteWheel } from '../../utils/showRoulette';
 import {
   IDLE_STATUS,
   applyCommand,
@@ -38,6 +39,8 @@ export interface FakeShowServer {
     /** The night's holiday theme; '' for none. */
     theme: string;
     turns: boolean;
+    /** What the roulette's wheel holds. */
+    wheel: RouletteWheel;
     queue: ShowQueue;
     saved_at: number;
     signup: { open: boolean; auto: boolean; on_stage: boolean; code: string };
@@ -116,6 +119,7 @@ export function installFakeShowServer(
       title: 'Karaoke night',
       theme: '',
       turns: true,
+      wheel: 'both',
       queue: [],
       saved_at: 0,
       signup: { open: false, auto: false, on_stage: true, code: '' },
@@ -156,6 +160,7 @@ export function installFakeShowServer(
         queue: server.night.queue,
         inbox: server.night.inbox,
         turns: server.night.turns,
+        wheel: server.night.wheel,
         signup: server.night.signup,
         status: said,
       };
@@ -167,6 +172,7 @@ export function installFakeShowServer(
         queue: view.queue,
         inbox: view.inbox as FakeSignup[],
         turns: view.turns,
+        wheel: view.wheel,
         signup: view.signup,
         rev: server.night.rev + 1,
         saved_at: now(),
@@ -241,6 +247,8 @@ export function installFakeShowServer(
             // Left out by a host screen from before the themes: the night keeps its own
             theme: typeof body.theme === 'string' ? body.theme : server.night.theme,
             turns: body.turns !== false,
+            // Left out by a host screen from before the setting: the night keeps its own
+            wheel: body.wheel === undefined ? server.night.wheel : cleanWheel(body.wheel),
             queue: body.queue as ShowQueue,
             saved_at: now(),
             signup,

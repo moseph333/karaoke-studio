@@ -18,6 +18,7 @@ import { ConnectionError } from './connection';
 import { asCheers, type Cheers } from './showCheers';
 import { asCommands, type HostStatus, type SentCommand } from './showRemote';
 import { roomKey, showRoom } from './showRoom';
+import { cleanWheel, type RouletteWheel } from './showRoulette';
 import { cleanShowTheme } from './showThemes';
 import {
   cleanShowTitle,
@@ -69,6 +70,8 @@ export interface ShowNight {
   /** The night's holiday theme (`utils/showThemes`); '' for none. */
   theme: string;
   turns: boolean;
+  /** What the roulette's wheel holds (`utils/showRoulette`). */
+  wheel: RouletteWheel;
   queue: ShowQueue;
   /** When it was last saved, in seconds; 0 for a night nobody has saved. */
   savedAt: number;
@@ -206,6 +209,7 @@ export function asShowNight(raw: unknown): ShowNight | null {
     title: cleanShowTitle(typeof value.title === 'string' ? value.title : ''),
     theme: cleanShowTheme(value.theme),
     turns: value.turns !== false,
+    wheel: cleanWheel(value.wheel),
     // A song that was on stage when its host went is waiting again, at the head of the line
     queue: restoreInterrupted(saved),
     interrupted: saved.some((entry) => entry.status === 'playing'),
@@ -235,6 +239,7 @@ export interface NightToSave {
   title: string;
   theme: string;
   turns: boolean;
+  wheel: RouletteWheel;
   queue: ShowQueue;
   signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>;
   new_night?: boolean;
