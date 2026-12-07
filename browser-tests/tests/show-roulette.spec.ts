@@ -135,7 +135,8 @@ test('the host says what the wheel holds, and the night keeps it @everywhere', a
   await page.goto(showAt());
   await page.getByRole('tab', { name: 'Roulette' }).click();
   const holds = page.getByRole('radiogroup', { name: 'The wheel holds' });
-  await expect(holds.getByRole('radio', { name: 'Both' })).toBeChecked();
+  // Karaoke videos alone, until the host says otherwise
+  await expect(holds.getByRole('radio', { name: 'Karaoke videos' })).toBeChecked();
 
   // Saved with the night before the page goes: the server's copy is what a reload opens with
   const saved = page.waitForResponse(

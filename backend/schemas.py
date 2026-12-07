@@ -94,9 +94,11 @@ class ShowSongSource(BaseModel):
 # The songs a roulette's wheel passes before it stops, and the longest key of a drawn song
 SHOW_ROULETTE_REEL_MAX = 12
 SHOW_ROULETTE_KEY_MAX = 700
-# What a roulette's wheel may hold: both lists, the karaoke videos alone or the library
-# alone (backend/assets/shared/show_roulette.json names the same three)
-ShowWheel = Literal["both", "videos", "library"]
+# What a roulette's wheel may hold: the karaoke videos alone, the library alone or both
+# lists (backend/assets/shared/show_roulette.json names the same three, and which of them
+# a night starts with)
+ShowWheel = Literal["videos", "library", "both"]
+SHOW_WHEEL_DEFAULT: ShowWheel = load("show_roulette")["default"]
 
 
 class ShowRouletteSong(BaseModel):
@@ -174,8 +176,8 @@ class ShowNightSave(BaseModel):
         default=None,
         max_length=20,
         description=(
-            "What the roulette's wheel holds: `both`, `videos` or `library` (anything else "
-            "is `both`); left out, it stays as it is"
+            "What the roulette's wheel holds: `videos`, `library` or `both` (anything else "
+            "is `videos`); left out, it stays as it is"
         ),
     )
     queue: list[ShowQueueEntry] = Field(default_factory=list, max_length=SHOW_QUEUE_MAX)
@@ -518,11 +520,11 @@ class ShowRouletteDraw(BaseModel):
         description="The keys of what tonight's queue already holds, which are not drawn",
     )
     wheel: ShowWheel = Field(
-        default="both",
+        default=SHOW_WHEEL_DEFAULT,
         description=(
-            "What the wheel holds: `both` the songs everybody knows, each sung to a karaoke "
-            "video, and the library's finished songs; the `videos` alone; or the `library` "
-            "alone"
+            "What the wheel holds: the `videos` alone (the songs everybody knows, each sung "
+            "to a karaoke video; what a night starts with, and what is drawn from when this "
+            "is left out), the `library`'s finished songs alone, or `both`"
         ),
     )
 

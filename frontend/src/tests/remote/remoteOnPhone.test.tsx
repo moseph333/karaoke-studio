@@ -356,13 +356,13 @@ describe('the queue and the room, from the phone', () => {
   });
 
   it('says what the roulette’s wheel holds, and has the host screen change it', async () => {
-    server.night.wheel = 'videos';
+    server.night.wheel = 'both';
     openRemote();
     const press = user();
 
     await press.click(await screen.findByRole('tab', { name: 'Add a singer' }));
     await press.click(screen.getByRole('tab', { name: 'Roulette' }));
-    expect(screen.getByRole('radio', { name: 'Karaoke videos' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Both' })).toBeChecked();
 
     await press.click(screen.getByRole('radio', { name: 'Library' }));
 

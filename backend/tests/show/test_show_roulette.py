@@ -381,16 +381,18 @@ def test_the_wheel_stops_looking_after_a_few_songs(monkeypatch, youtube):
 def test_the_wheels_are_the_three_both_sides_know():
     from typing import get_args
 
-    from backend.schemas import ShowWheel
+    from backend.schemas import SHOW_WHEEL_DEFAULT, ShowWheel
     from backend.services import show_night
     from backend.shared_assets import load
 
     wheels = load("show_roulette")["wheels"]
 
-    assert wheels == ["both", "videos", "library"]
-    assert set(get_args(ShowWheel)) == set(wheels) == show_night.WHEELS
-    assert show_roulette.DEFAULT_WHEEL == show_night.DEFAULT_WHEEL == "both"
-    assert {show_roulette.VIDEOS, show_roulette.LIBRARY} < show_night.WHEELS
+    assert wheels == ["videos", "library", "both"]
+    assert list(get_args(ShowWheel)) == wheels
+    named = {show_roulette.VIDEOS, show_roulette.LIBRARY, show_roulette.BOTH}
+    assert named == show_night.WHEELS
+    # A night starts with karaoke videos alone, and so does a draw that does not say
+    assert show_night.DEFAULT_WHEEL == SHOW_WHEEL_DEFAULT == show_roulette.VIDEOS
 
 
 def test_a_wheel_of_the_library_alone_never_asks_youtube(standards, youtube, library):
@@ -472,7 +474,10 @@ def test_a_wheel_that_is_not_one_holds_both(standards, youtube, library):
 
 
 def test_the_host_screen_draws_a_song(client, standards, youtube, library):
-    res = client.post("/api/show/roulette", json={"exclude": ["standard:jolene|dolly parton"]})
+    res = client.post(
+        "/api/show/roulette",
+        json={"exclude": ["standard:jolene|dolly parton"], "wheel": "both"},
+    )
 
     assert res.status_code == 200, res.text
     drawn = res.json()
@@ -506,9 +511,17 @@ def test_the_host_screen_says_what_the_wheel_holds(client, standards, youtube, l
     for _ in range(6):
         from_library = client.post("/api/show/roulette", json={"wheel": "library"})
         from_videos = client.post("/api/show/roulette", json={"wheel": "videos"})
+        # Karaoke videos alone, where the host screen does not say
+        unsaid = client.post("/api/show/roulette", json={})
 
         assert from_library.json()["source"]["kind"] == "library"
         assert from_videos.json()["source"]["kind"] == "youtube"
+        assert unsaid.json()["source"]["kind"] == "youtube"
+    kinds = {
+        client.post("/api/show/roulette", json={"wheel": "both"}).json()["source"]["kind"]
+        for _ in range(40)
+    }
+    assert kinds == {"library", "youtube"}
 
 
 def test_a_wheel_of_the_library_alone_with_no_library_says_so(client, standards, youtube):
@@ -528,7 +541,8 @@ def test_a_draw_from_a_wheel_that_is_not_one_is_refused(client, standards, youtu
 def test_the_night_keeps_what_the_wheel_holds(client):
     night = {"host": "bar", "rev": 0, "title": "Friday", "queue": []}
 
-    assert client.get("/api/show/night?host=bar").json()["wheel"] == "both"
+    # Karaoke videos alone, until a host says otherwise
+    assert client.get("/api/show/night?host=bar").json()["wheel"] == "videos"
     saved = client.put("/api/show/night", json={**night, "wheel": "library"}).json()
     assert saved["wheel"] == "library"
     # A host screen from before the setting leaves it out, and it stays
@@ -538,11 +552,11 @@ def test_the_night_keeps_what_the_wheel_holds(client):
     # Something that is no wheel never stops the night being saved
     odd = client.put("/api/show/night", json={**night, "rev": kept["rev"], "wheel": "vinyl"})
     assert odd.status_code == 200, odd.text
-    assert odd.json()["wheel"] == "both"
+    assert odd.json()["wheel"] == "videos"
 
 
 def test_a_new_night_keeps_what_the_wheel_holds(client):
-    night = {"host": "bar", "rev": 0, "title": "Friday", "queue": [], "wheel": "videos"}
+    night = {"host": "bar", "rev": 0, "title": "Friday", "queue": [], "wheel": "both"}
     saved = client.put("/api/show/night", json=night).json()
 
     again = client.put(
@@ -550,7 +564,7 @@ def test_a_new_night_keeps_what_the_wheel_holds(client):
         json={"host": "bar", "rev": saved["rev"], "title": "Saturday", "new_night": True},
     ).json()
 
-    assert again["wheel"] == "videos"
+    assert again["wheel"] == "both"
 
 
 def test_a_draw_that_found_no_video_says_to_try_again(client, standards, youtube):
@@ -565,7 +579,9 @@ def test_a_draw_that_found_no_video_says_to_try_again(client, standards, youtube
 def test_a_draw_names_its_room(client, standards, youtube, library):
     show_blocklist.add("song", "Neon Skyline", "patio")
 
-    assert client.post("/api/show/roulette", json={"room": "patio"}).status_code == 502
+    patio = {"room": "patio", "wheel": "both"}
+    assert client.post("/api/show/roulette", json=patio).status_code == 502
+    assert client.post("/api/show/roulette", json={"wheel": "both"}).status_code == 200
     assert client.post("/api/show/roulette", json={"room": "Not A Room"}).status_code == 422
 
 

@@ -119,7 +119,7 @@ export function installFakeShowServer(
       title: 'Karaoke night',
       theme: '',
       turns: true,
-      wheel: 'both',
+      wheel: 'videos',
       queue: [],
       saved_at: 0,
       signup: { open: false, auto: false, on_stage: true, code: '' },

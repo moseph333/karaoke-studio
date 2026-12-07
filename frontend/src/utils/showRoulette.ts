@@ -39,10 +39,11 @@ const KEY_MAX = 700;
 
 /**
  * What the wheel holds: `videos`, the songs everybody knows, each sung to a karaoke video
- * from YouTube; `library`, the library's finished songs; or `both`, with even odds between
- * the two. The server knows the same three (backend/assets/shared/show_roulette.json).
+ * from YouTube, which is what a night starts with; `library`, the library's finished songs;
+ * or `both`, with even odds between the two. The server knows the same three, and the same
+ * one to start with (backend/assets/shared/show_roulette.json).
  */
-export type RouletteWheel = 'both' | 'videos' | 'library';
+export type RouletteWheel = 'videos' | 'library' | 'both';
 const WHEELS: readonly string[] = wheelSpec.wheels;
 
 export function isRouletteWheel(value: unknown): value is RouletteWheel {
@@ -52,7 +53,7 @@ export function isRouletteWheel(value: unknown): value is RouletteWheel {
 /** What the wheel holds until the host says otherwise. */
 export const DEFAULT_WHEEL: RouletteWheel = isRouletteWheel(wheelSpec.default)
   ? wheelSpec.default
-  : 'both';
+  : 'videos';
 
 /** A wheel as it is kept and sent: the one a night starts with for anything that is none. */
 export function cleanWheel(value: unknown): RouletteWheel {
@@ -61,16 +62,16 @@ export function cleanWheel(value: unknown): RouletteWheel {
 
 /** The wheels as the host picks one, named as Add a singer's own tabs name the two lists. */
 export const WHEEL_OPTIONS: ReadonlyArray<{ value: RouletteWheel; label: string }> = [
-  { value: 'both', label: 'Both' },
   { value: 'videos', label: 'Karaoke videos' },
   { value: 'library', label: 'Library' },
+  { value: 'both', label: 'Both' },
 ];
 
 /** What the wheel picks, to end "The wheel picks the song:". */
 export const WHEEL_PICKS: Record<RouletteWheel, string> = {
-  both: 'one everybody knows, or one from the library.',
   videos: 'one everybody knows, sung to a karaoke video from YouTube.',
   library: 'one from the library.',
+  both: 'one everybody knows, or one from the library.',
 };
 
 export const SHOW_WHEEL_STORAGE_KEY = 'karaoke_show_wheel_v1';

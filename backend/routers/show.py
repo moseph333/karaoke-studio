@@ -132,9 +132,9 @@ NO_SONG_DRAWN_DETAIL = "The wheel found no song this time. Try again in a moment
 def draw_roulette_song(req: ShowRouletteDraw):
     """Karaoke roulette: draws a song for a singer of the room's night, for the host screen
     to queue without telling anybody which (see `services/show_roulette`). The wheel holds
-    the studio's list of songs everybody knows, each sung to a karaoke video found on
-    YouTube, and the library's finished songs, with even odds between the two, or only one
-    of the two when `wheel` says so (`videos`, `library`; `both` when left out); never a
+    what `wheel` says: the studio's list of songs everybody knows, each sung to a karaoke
+    video found on YouTube (`videos`, and what it holds when `wheel` is left out), the
+    library's finished songs (`library`), or `both` with even odds between the two; never a
     song or an artist on the room's do-not-play list, and never one of `exclude`, the keys
     of what tonight's queue already holds. Answers the song's `key`, the `song` as the wheel
     names it (`title`, `artist`), the queue `source` that sings it and the `reel`, a few
@@ -915,7 +915,7 @@ def send_show_remote_command(req: ShowRemoteCommand):
     `take-off`, `recall` (with `head`, as the next to sing), `again`, `move` an `entry`
     beside an `anchor` (`after` it, else ahead of it), `clear-finished`; `signup-add` and
     `signup-turn-away` a sign-up from the inbox; `volume`; `signup` and `turns` (`on`);
-    `wheel` (what the roulette's `wheel` holds: `both`, `videos` or `library`);
+    `wheel` (what the roulette's `wheel` holds: `videos`, `library` or `both`);
     `shout` (`text`, `confetti`) and `shout-down`. The server checks only that a command is
     well formed: the host screen decides, and one that no longer fits (a singer who has
     been started meanwhile) does nothing. `id` is the remote's name for the command: sent
