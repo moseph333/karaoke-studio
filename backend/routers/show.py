@@ -121,6 +121,10 @@ def search_show_videos(req: ShowVideoSearch):
 NOTHING_TO_DRAW_DETAIL = (
     "The wheel has no song left: every one is in the queue already or on the do-not-play list."
 )
+NO_LIBRARY_SONG_DETAIL = (
+    "The wheel holds the library alone, and has no song left: the library has no finished "
+    "song that is not in the queue already or on the do-not-play list."
+)
 NO_SONG_DRAWN_DETAIL = "The wheel found no song this time. Try again in a moment."
 
 
@@ -129,17 +133,21 @@ def draw_roulette_song(req: ShowRouletteDraw):
     """Karaoke roulette: draws a song for a singer of the room's night, for the host screen
     to queue without telling anybody which (see `services/show_roulette`). The wheel holds
     the studio's list of songs everybody knows, each sung to a karaoke video found on
-    YouTube, and the library's finished songs, with even odds between the two; never a song
-    or an artist on the room's do-not-play list, and never one of `exclude`, the keys of
-    what tonight's queue already holds. Answers the song's `key`, the `song` as the wheel
+    YouTube, and the library's finished songs, with even odds between the two, or only one
+    of the two when `wheel` says so (`videos`, `library`; `both` when left out); never a
+    song or an artist on the room's do-not-play list, and never one of `exclude`, the keys
+    of what tonight's queue already holds. Answers the song's `key`, the `song` as the wheel
     names it (`title`, `artist`), the queue `source` that sings it and the `reel`, a few
     songs the wheel passes before it stops. It changes nothing on the server. 409 when no
     song is left to draw; 502 when no karaoke video was found for the songs tried and the
-    library has none to draw instead."""
+    wheel has no library song to draw instead."""
     try:
-        return show_roulette.draw(req.room, frozenset(req.exclude))
+        return show_roulette.draw(req.room, frozenset(req.exclude), wheel=req.wheel)
     except show_roulette.NothingToDraw as e:
-        raise HTTPException(status_code=409, detail=NOTHING_TO_DRAW_DETAIL) from e
+        detail = (
+            NO_LIBRARY_SONG_DETAIL if req.wheel == show_roulette.LIBRARY else NOTHING_TO_DRAW_DETAIL
+        )
+        raise HTTPException(status_code=409, detail=detail) from e
     except show_roulette.SearchAway as e:
         raise HTTPException(status_code=502, detail=NO_SONG_DRAWN_DETAIL) from e
 
@@ -792,7 +800,7 @@ def read_show_night(
     host: str = Query("", max_length=64, description="The screen asking"), room: str = ROOM
 ):
     """The queue, the night's name, its holiday `theme` ("" for none), whether singers take
-    turns and the sign-up settings, with the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
+    turns, what the roulette's `wheel` holds and the sign-up settings, with the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
     whether a host screen is there (`host_on`) and whether it is the one asking
     (`host_here`)."""
     return show_night.snapshot(host or None, room)
@@ -812,6 +820,7 @@ def save_show_night(req: ShowNightSave):
             turns=req.turns,
             queue=[entry.stored() for entry in req.queue],
             theme=req.theme,
+            wheel=req.wheel,
             signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
             new_night=req.new_night,
             new_code=req.new_code,
@@ -881,7 +890,7 @@ NOT_COLLECTING_DETAIL = "The host screen is not answering. Look at the karaoke c
 @router.get("/api/show/remote", summary="The night and its player, for the host's phone")
 def read_show_remote(room: str = ROOM):
     """What a remote shows (`/?remote=1`, the host's phone at the bar): the night as the host
-    screen last saved it (`title`, `theme`, `turns`, `queue`, `signup`, the `inbox` of
+    screen last saved it (`title`, `theme`, `turns`, `wheel`, `queue`, `signup`, the `inbox` of
     sign-ups waiting, `rev`), whether a host screen is there (`host_on`), what that screen
     last said of its player (`status`: the `entry` on stage, whether it is `playing`,
     `loading` or being counted in (`counting`), its `time` and `duration`, the `volume`,
@@ -906,6 +915,7 @@ def send_show_remote_command(req: ShowRemoteCommand):
     `take-off`, `recall` (with `head`, as the next to sing), `again`, `move` an `entry`
     beside an `anchor` (`after` it, else ahead of it), `clear-finished`; `signup-add` and
     `signup-turn-away` a sign-up from the inbox; `volume`; `signup` and `turns` (`on`);
+    `wheel` (what the roulette's `wheel` holds: `both`, `videos` or `library`);
     `shout` (`text`, `confetti`) and `shout-down`. The server checks only that a command is
     well formed: the host screen decides, and one that no longer fits (a singer who has
     been started meanwhile) does nothing. `id` is the remote's name for the command: sent

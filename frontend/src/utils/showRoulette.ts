@@ -9,13 +9,19 @@
  * place. When that singer is up the host spins the wheel: the stage runs through the `reel`,
  * a few other songs the wheel holds, and stops on theirs.
  *
+ * The host says what the wheel holds (`RouletteWheel`): the songs everybody knows, each sung
+ * to a karaoke video from YouTube, the library's own songs, or both. It is a setting of the
+ * night, kept with it on the server (`utils/showNight`) and sent with each draw.
+ *
  * This file is the entry's side of it: the shape, reading one that was stored or sent, and
  * what the wheel shows. It imports nothing of the queue but its types, since the queue reads
  * entries with it.
  */
 
+import wheelSpec from '@shared/show_roulette.json';
 import textLimits from '@shared/text_limits.json';
 import type { ShowEntry, ShowQueue } from './showQueue';
+import { roomKey } from './showRoom';
 
 /** What stands for the song wherever it would be named, until the wheel has been spun. */
 export const ROULETTE_NAME = 'Karaoke roulette';
@@ -30,6 +36,61 @@ export const REEL_ROWS = 24;
  *  server stores no more (`schemas.ShowRoulette`). */
 const REEL_MAX = 12;
 const KEY_MAX = 700;
+
+/**
+ * What the wheel holds: `videos`, the songs everybody knows, each sung to a karaoke video
+ * from YouTube; `library`, the library's finished songs; or `both`, with even odds between
+ * the two. The server knows the same three (backend/assets/shared/show_roulette.json).
+ */
+export type RouletteWheel = 'both' | 'videos' | 'library';
+const WHEELS: readonly string[] = wheelSpec.wheels;
+
+export function isRouletteWheel(value: unknown): value is RouletteWheel {
+  return typeof value === 'string' && WHEELS.includes(value);
+}
+
+/** What the wheel holds until the host says otherwise. */
+export const DEFAULT_WHEEL: RouletteWheel = isRouletteWheel(wheelSpec.default)
+  ? wheelSpec.default
+  : 'both';
+
+/** A wheel as it is kept and sent: the one a night starts with for anything that is none. */
+export function cleanWheel(value: unknown): RouletteWheel {
+  return isRouletteWheel(value) ? value : DEFAULT_WHEEL;
+}
+
+/** The wheels as the host picks one, named as Add a singer's own tabs name the two lists. */
+export const WHEEL_OPTIONS: ReadonlyArray<{ value: RouletteWheel; label: string }> = [
+  { value: 'both', label: 'Both' },
+  { value: 'videos', label: 'Karaoke videos' },
+  { value: 'library', label: 'Library' },
+];
+
+/** What the wheel picks, to end "The wheel picks the song:". */
+export const WHEEL_PICKS: Record<RouletteWheel, string> = {
+  both: 'one everybody knows, or one from the library.',
+  videos: 'one everybody knows, sung to a karaoke video from YouTube.',
+  library: 'one from the library.',
+};
+
+export const SHOW_WHEEL_STORAGE_KEY = 'karaoke_show_wheel_v1';
+
+/** What the wheel holds, as this browser last had it: where the server's night is not read. */
+export function loadShowWheel(): RouletteWheel {
+  try {
+    return cleanWheel(window.localStorage.getItem(roomKey(SHOW_WHEEL_STORAGE_KEY)));
+  } catch {
+    return DEFAULT_WHEEL;
+  }
+}
+
+export function saveShowWheel(wheel: RouletteWheel): void {
+  try {
+    window.localStorage.setItem(roomKey(SHOW_WHEEL_STORAGE_KEY), cleanWheel(wheel));
+  } catch {
+    // Storage is full or blocked: the setting lasts as long as the page does
+  }
+}
 
 /** A song as the wheel names it. */
 export interface RouletteSong {

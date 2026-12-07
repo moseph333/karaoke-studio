@@ -104,6 +104,7 @@ describe('which copy of the night a host screen starts from', () => {
     title: 'Friday',
     theme: '',
     turns: true,
+    wheel: 'both',
     queue: [entry('a', 'Ana')],
     savedAt,
     signup: { open: false, auto: false, on_stage: true, code: '' },
@@ -159,6 +160,30 @@ describe('the night’s theme and the server’s copy', () => {
 
     expect(last(server.saves)).toMatchObject({ theme: '' });
     expect(server.night.theme).toBe('');
+  });
+
+  it('saves what the roulette’s wheel holds', async () => {
+    openHostScreen();
+    await hostScreen();
+    await pass(SAVE_DELAY_MS + 50);
+    expect(last(server.saves)).toMatchObject({ wheel: 'both' });
+
+    await user().click(screen.getByRole('tab', { name: 'Roulette' }));
+    await user().click(screen.getByRole('radio', { name: 'Library' }));
+    await pass(SAVE_DELAY_MS + 50);
+
+    expect(last(server.saves)).toMatchObject({ wheel: 'library' });
+    expect(server.night.wheel).toBe('library');
+  });
+
+  it('opens another computer’s host screen with the wheel the night has', async () => {
+    server.night = { ...server.night, rev: 3, wheel: 'videos', queue: [entry('a', 'Ana')] };
+
+    openHostScreen();
+    await hostScreen();
+    await user().click(screen.getByRole('tab', { name: 'Roulette' }));
+
+    expect(screen.getByRole('radio', { name: 'Karaoke videos' })).toBeChecked();
   });
 
   it('opens another computer’s host screen in the theme the night has', async () => {

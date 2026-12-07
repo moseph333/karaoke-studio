@@ -21,6 +21,7 @@ import {
   startsFromServer,
   type ShowSignupSettings,
 } from '../utils/showNight';
+import type { RouletteWheel } from '../utils/showRoulette';
 
 /** How long the screen waits for the server before opening on its own copy. */
 export const NIGHT_WAIT_MS = 2500;
@@ -45,6 +46,8 @@ export interface NightStart {
     title: string;
     theme: string;
     turns: boolean;
+    /** What the roulette's wheel holds. */
+    wheel: RouletteWheel;
     savedAt: number;
     /** That night had a song on stage, which is waiting again in `queue`. */
     interrupted?: boolean;
@@ -110,6 +113,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
               title: server.title,
               theme: server.theme,
               turns: server.turns,
+              wheel: server.wheel,
               savedAt: server.savedAt * 1000,
               interrupted: server.interrupted === true,
             }

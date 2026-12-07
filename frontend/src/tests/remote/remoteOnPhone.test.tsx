@@ -355,6 +355,24 @@ describe('the queue and the room, from the phone', () => {
     await waitFor(() => expect(server.remote.sent[0]).toMatchObject({ name: 'spin', entry: 'r' }));
   });
 
+  it('says what the roulette’s wheel holds, and has the host screen change it', async () => {
+    server.night.wheel = 'videos';
+    openRemote();
+    const press = user();
+
+    await press.click(await screen.findByRole('tab', { name: 'Add a singer' }));
+    await press.click(screen.getByRole('tab', { name: 'Roulette' }));
+    expect(screen.getByRole('radio', { name: 'Karaoke videos' })).toBeChecked();
+
+    await press.click(screen.getByRole('radio', { name: 'Library' }));
+
+    await waitFor(() =>
+      expect(server.remote.sent[0]).toMatchObject({ name: 'wheel', wheel: 'library' })
+    );
+    // Shown at once, before the host screen has said it did it
+    expect(screen.getByRole('radio', { name: 'Library' })).toBeChecked();
+  });
+
   it('asks nothing while the phone is in a pocket', async () => {
     openRemote();
     await screen.findByTestId('show-queue');

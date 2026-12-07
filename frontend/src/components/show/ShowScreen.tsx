@@ -94,7 +94,12 @@ import {
 import { creditOfPast, creditsOf, sungInQueue, tonight } from '../../utils/showCredits';
 import { joinUrl } from '../../utils/showJoin';
 import { MAIN_ROOM, roomUrl, showRoom } from '../../utils/showRoom';
-import { rouletteTaken, type ShowRoulette } from '../../utils/showRoulette';
+import {
+  loadShowWheel,
+  rouletteTaken,
+  saveShowWheel,
+  type ShowRoulette,
+} from '../../utils/showRoulette';
 import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
 import type { ShowChange, ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
@@ -196,6 +201,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [titleText, setTitleText] = useState(() => opening?.title ?? loadShowTitle());
   const title = cleanShowTitle(titleText);
   const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
+  // What the roulette's wheel holds: karaoke videos, the library, or both
+  const [wheel, setWheel] = useState(() => opening?.wheel ?? loadShowWheel());
   // The night's holiday theme: this screen wears its colours, as the stage's cards do
   const [themeId, setThemeId] = useState(() => opening?.theme ?? loadShowTheme());
   const worn = showTheme(themeId);
@@ -209,6 +216,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   useEffect(() => saveShowQueue(queue), [queue]);
   useEffect(() => saveShowTitle(title), [title]);
   useEffect(() => saveShowTurns(turns), [turns]);
+  useEffect(() => saveShowWheel(wheel), [wheel]);
   useEffect(() => saveShowTheme(themeId), [themeId]);
   useEffect(() => {
     const previous = document.title;
@@ -293,7 +301,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   });
 
   // The roulette's wheel takes the stage's card while it is spun for the next singer
-  const roulette = useShowRoulette({ queue, dispatch, title });
+  const roulette = useShowRoulette({ queue, dispatch, title, wheel });
   const taken = useMemo(() => rouletteTaken(queue), [queue]);
   const player = useShowPlayer({
     queue,
@@ -382,6 +390,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     title,
     theme: themeId,
     turns,
+    wheel,
     playing: player.isPlaying,
     cutOff,
     paused: signedOut,
@@ -613,6 +622,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch,
     inbox: sync.inbox,
     turns,
+    wheel,
     signup,
     player,
     shout,
@@ -628,6 +638,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       if (entry) roulette.spinFor(entry);
     },
     setTurns,
+    setWheel,
     setSignupOpen: (open) => sync.setSignup({ open }),
     setShout,
   });
@@ -821,6 +832,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             singers={history.singers}
             sungBefore={history.sungBefore}
             taken={taken}
+            wheel={wheel}
+            onWheelChange={setWheel}
           />
           {sync.enabled && (
             <ShowSignUpPanel

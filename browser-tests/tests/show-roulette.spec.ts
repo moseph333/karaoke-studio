@@ -130,6 +130,37 @@ test('a song the wheel drew stays untold over a reload, and is not drawn twice',
   expect(asked[1].exclude).toEqual([`library:${SONG.id}`]);
 });
 
+test('the host says what the wheel holds, and the night keeps it @everywhere', async ({ page }) => {
+  const asked = await wheelDraws(page);
+  await page.goto(showAt());
+  await page.getByRole('tab', { name: 'Roulette' }).click();
+  const holds = page.getByRole('radiogroup', { name: 'The wheel holds' });
+  await expect(holds.getByRole('radio', { name: 'Both' })).toBeChecked();
+
+  // Saved with the night before the page goes: the server's copy is what a reload opens with
+  const saved = page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/show/night') &&
+      res.request().method() === 'PUT' &&
+      (res.request().postDataJSON() as { wheel?: string }).wheel === 'library'
+  );
+  await holds.getByRole('radio', { name: 'Library' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Roulette' })).toContainText(
+    'The wheel picks the song: one from the library.'
+  );
+  expect((await saved).ok()).toBe(true);
+  expect(await sidewaysOverflow(page)).toBe(0);
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Roulette' }).click();
+  await expect(holds.getByRole('radio', { name: 'Library' })).toBeChecked();
+
+  await letTheWheelPick(page, 'Dana');
+  await expect(page.getByTestId('show-roulette-call')).toContainText('Karaoke roulette');
+  expect(asked).toHaveLength(1);
+  expect(asked[0].wheel).toBe('library');
+});
+
 test.describe('where motion is reduced', () => {
   test.use({ reducedMotion: 'reduce' });
 

@@ -28,10 +28,12 @@ import {
 } from '../utils/showQueue';
 import { showRoom } from '../utils/showRoom';
 import {
+  DEFAULT_WHEEL,
   SPIN_MS,
   SPIN_REDUCED_MS,
   reelRows,
   rouletteTaken,
+  type RouletteWheel,
   type ShowRoulette,
 } from '../utils/showRoulette';
 import type { StageScene } from '../utils/stageLink';
@@ -46,14 +48,18 @@ export interface RouletteDraw {
 
 /**
  * Draws a song for a singer. `taken` is what tonight's queue already holds
- * (`rouletteTaken`), which is not drawn. Rejects with the reason in words: nothing is left
- * to draw, no video was found this time, or the server could not be reached.
+ * (`rouletteTaken`), which is not drawn, and `wheel` is what the wheel holds: karaoke
+ * videos, the library, or both. Rejects with the reason in words: nothing is left to draw,
+ * no video was found this time, or the server could not be reached.
  */
-export async function drawRoulette(taken: readonly string[]): Promise<RouletteDraw> {
+export async function drawRoulette(
+  taken: readonly string[],
+  wheel: RouletteWheel = DEFAULT_WHEEL
+): Promise<RouletteDraw> {
   const res = await apiFetch('/api/show/roulette', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ room: showRoom(), exclude: taken }),
+    body: JSON.stringify({ room: showRoom(), exclude: taken, wheel }),
   });
   if (!res.ok) throw new Error(await readApiError(res, ROULETTE_AWAY));
   const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -85,6 +91,8 @@ export interface UseShowRouletteOptions {
   dispatch: React.Dispatch<ShowAction>;
   /** The night's name, shown with the wheel on the stage. */
   title: string;
+  /** What the wheel holds, for a song drawn again. */
+  wheel?: RouletteWheel;
 }
 
 export interface UseShowRoulette {
@@ -109,6 +117,7 @@ export function useShowRoulette({
   queue,
   dispatch,
   title,
+  wheel = DEFAULT_WHEEL,
 }: UseShowRouletteOptions): UseShowRoulette {
   const [spin, setSpin] = useState<RouletteSpin | null>(null);
   const [drawing, setDrawing] = useState(false);
@@ -117,6 +126,8 @@ export function useShowRoulette({
   const timer = useRef<number | null>(null);
   const queueNow = useRef(queue);
   queueNow.current = queue;
+  const wheelNow = useRef(wheel);
+  wheelNow.current = wheel;
 
   const stop = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -157,7 +168,7 @@ export function useShowRoulette({
       busy.current = true;
       setDrawing(true);
       setError(null);
-      drawRoulette(rouletteTaken(queueNow.current))
+      drawRoulette(rouletteTaken(queueNow.current), wheelNow.current)
         .then((draw) => {
           // The singer may have been started or taken off while the wheel was asked
           const now = queueNow.current.find((e) => e.id === entry.id);

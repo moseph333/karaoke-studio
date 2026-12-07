@@ -2,8 +2,8 @@
  * Keeps an open host screen and the server's copy of the night together (`utils/showNight`).
  *
  * - **Saving.** After every change to the queue, the night's name or theme, whether singers
- *   take turns or the sign-up settings, the night is saved on top of the revision last seen, one
- *   save at a time, the latest state winning. A server that is away is not an error: the
+ *   take turns, what the roulette's wheel holds or the sign-up settings, the night is saved
+ *   on top of the revision last seen, one save at a time, the latest state winning. A server that is away is not an error: the
  *   queue is in this browser, the change is marked as not taken, and the next heartbeat that
  *   gets through saves it.
  * - **Being the host.** A heartbeat every few seconds says this screen is there and whether
@@ -43,6 +43,7 @@ import {
   type ShowSignupSettings,
 } from '../utils/showNight';
 import type { HostStatus, SentCommand } from '../utils/showRemote';
+import { DEFAULT_WHEEL, type RouletteWheel } from '../utils/showRoulette';
 import type { NightStart } from './useShowNight';
 
 export const HOST_BEAT_MS = 4000;
@@ -58,6 +59,8 @@ export interface UseShowSyncOptions {
   /** The night's holiday theme; '' for none. */
   theme?: string;
   turns: boolean;
+  /** What the roulette's wheel holds. */
+  wheel?: RouletteWheel;
   /** A song is on stage now. */
   playing: boolean;
   /** The queue this screen opened with had a song on stage, which is waiting again: the
@@ -107,6 +110,7 @@ export function useShowSync({
   title,
   theme = '',
   turns,
+  wheel = DEFAULT_WHEEL,
   playing,
   cutOff = false,
   paused = false,
@@ -122,8 +126,8 @@ export function useShowSync({
   const [saves, setSaves] = useState(0);
 
   const rev = useRef(start?.rev ?? loadShowSync()?.rev ?? 0);
-  const latest = useRef({ queue, title, theme, turns, signup, playing });
-  latest.current = { queue, title, theme, turns, signup, playing };
+  const latest = useRef({ queue, title, theme, turns, wheel, signup, playing });
+  latest.current = { queue, title, theme, turns, wheel, signup, playing };
   const flags = useRef({ new_night: false, new_code: false });
   // Each change to what is saved counts one; `taken` is the count the server last took. A
   // state is saved once, however many things ask for a save meanwhile
@@ -188,6 +192,7 @@ export function useShowSync({
           title: now.title,
           theme: now.theme,
           turns: now.turns,
+          wheel: now.wheel,
           queue: now.queue,
           signup: {
             open: now.signup.open,
@@ -261,7 +266,7 @@ export function useShowSync({
       due.current = false;
       clearTimeout(timer);
     };
-  }, [enabled, queue, title, theme, turns, open, auto, onStage, save, noteWhereItStands]);
+  }, [enabled, queue, title, theme, turns, wheel, open, auto, onStage, save, noteWhereItStands]);
 
   // The heartbeat: this screen is the host, and here is what guests have left
   useEffect(() => {

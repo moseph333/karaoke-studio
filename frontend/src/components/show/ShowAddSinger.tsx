@@ -28,7 +28,13 @@ import { formatTime } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import type { PastSinger, SungBefore } from '../../utils/showHistory';
 import { cleanSinger, type ShowSource } from '../../utils/showQueue';
-import type { ShowRoulette } from '../../utils/showRoulette';
+import {
+  DEFAULT_WHEEL,
+  WHEEL_OPTIONS,
+  WHEEL_PICKS,
+  type RouletteWheel,
+  type ShowRoulette,
+} from '../../utils/showRoulette';
 import {
   markShowVideo,
   searchShowVideos,
@@ -40,7 +46,7 @@ import {
 import { cleanSongRequest } from '../../utils/songRequests';
 import { youtubeVideoId } from '../../utils/youtube';
 import { VideoResults } from '../show-videos/VideoResults';
-import { Button, Field, Input, Spinner, Tabs } from '../ui';
+import { Button, Field, Input, SegmentedControl, Spinner, Tabs } from '../ui';
 import { ShowSungBefore } from './ShowSungBefore';
 
 type SongTab = 'videos' | 'library' | 'roulette';
@@ -58,6 +64,11 @@ export interface ShowAddSingerProps {
   onAdd: (singer: string, source: ShowSource, roulette?: ShowRoulette) => void;
   /** What tonight's queue already holds (`rouletteTaken`), which the wheel does not draw. */
   taken?: readonly string[];
+  /** What the wheel holds: karaoke videos, the library, or both. */
+  wheel?: RouletteWheel;
+  /** The host picked what the wheel holds. Without it the Roulette tab only says what it
+   *  holds. */
+  onWheelChange?: (wheel: RouletteWheel) => void;
   /** Asks for a song that could not be found, with the singer's name when one is typed.
    *  Resolves to whether the request was taken. Without it nothing can be asked for. */
   onRequest?: (song: string, singer: string) => Promise<boolean>;
@@ -87,6 +98,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   singers = NOBODY,
   sungBefore,
   taken = NOTHING_TAKEN,
+  wheel = DEFAULT_WHEEL,
+  onWheelChange,
 }) => {
   const namesId = useId();
   const [singer, setSinger] = useState('');
@@ -155,7 +168,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     setDrawing(true);
     setDrawError(null);
     try {
-      const draw = await drawRoulette(taken);
+      const draw = await drawRoulette(taken, wheel);
       onAdd(name, draw.source, draw.roulette);
       reset();
     } catch (err) {
@@ -163,7 +176,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     } finally {
       setDrawing(false);
     }
-  }, [named, drawing, taken, onAdd, reset]);
+  }, [named, drawing, taken, wheel, onAdd, reset]);
 
   // What would be asked for: the typed words, unless they are a link to a video
   const wanted = youtubeVideoId(words.trim()) ? '' : cleanSongRequest(words);
@@ -419,9 +432,29 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
         {tab === 'roulette' ? (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-theme-text-muted">
-              The wheel picks the song: one everybody knows, or one from the library. Nobody is told
-              which, not even here, until you spin the wheel when the singer is up.
+              The wheel picks the song: {WHEEL_PICKS[wheel]} Nobody is told which, not even here,
+              until you spin the wheel when the singer is up.
             </p>
+            {onWheelChange && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {/* The group is named the same: read once */}
+                <span aria-hidden="true" className="text-sm text-theme-text-muted">
+                  The wheel holds
+                </span>
+                <SegmentedControl
+                  value={wheel}
+                  onChange={(picked) => {
+                    setDrawError(null);
+                    onWheelChange(picked);
+                  }}
+                  options={WHEEL_OPTIONS}
+                  semantics="radio"
+                  ariaLabel="The wheel holds"
+                  size="sm"
+                  testId="show-roulette-wheel"
+                />
+              </div>
+            )}
             {drawError && (
               <p role="alert" className="text-sm text-theme-danger">
                 {drawError}

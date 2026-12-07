@@ -1,0 +1,4 @@
+{
+  "wheels": ["both", "videos", "library"],
+  "default": "both"
+}

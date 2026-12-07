@@ -38,6 +38,7 @@ const view = (queue: ShowQueue, change: Partial<RemoteView> = {}): RemoteView =>
   queue,
   inbox: [],
   turns: false,
+  wheel: 'both',
   signup: { open: false, auto: false, on_stage: true, code: '' },
   status: { ...IDLE_STATUS },
   ...change,
@@ -124,6 +125,8 @@ describe('what a command does to the night', () => {
 
     expect(applyCommand(night, { name: 'turns', on: true }).turns).toBe(true);
     expect(applyCommand(night, { name: 'turns', on: false })).toBe(night);
+    expect(applyCommand(night, { name: 'wheel', wheel: 'library' }).wheel).toBe('library');
+    expect(applyCommand(night, { name: 'wheel', wheel: 'both' })).toBe(night);
     expect(applyCommand(night, { name: 'signup', on: true }).signup.open).toBe(true);
     const up = applyCommand(night, { name: 'shout', text: 'Happy birthday Sam!' });
     expect(up.status?.shout).toEqual({ text: 'Happy birthday Sam!', confetti: false });
@@ -167,6 +170,7 @@ describe('what a command does to the night', () => {
       { name: 'volume', volume: 0.4 },
       { name: 'signup', on: true },
       { name: 'turns', on: true },
+      { name: 'wheel', wheel: 'videos' },
       { name: 'shout', text: 'Last call', confetti: true },
     ];
 
@@ -231,10 +235,13 @@ describe('what the server hands over', () => {
       { id: 'c8', name: 'end' },
       { id: 'c9', name: 'add', entry: 'n2', singer: 'New', source: { kind: 'nothing' } },
       { id: 'c10', name: 'turns' },
+      { id: 'c11', name: 'wheel', wheel: 'vinyl' },
       'pause',
+      { id: 'c12', name: 'wheel', wheel: 'library' },
     ]);
 
-    expect(read.map((command) => command.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+    expect(read.map((command) => command.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c12']);
+    expect(read[6]).toEqual({ id: 'c12', name: 'wheel', wheel: 'library' });
     expect(read[1]).toEqual({ id: 'c2', name: 'start', entry: 'a', resume: true });
     expect(read[3]).toMatchObject({ singer: 'New', source: SONG });
     expect(read[4]).toMatchObject({ volume: 1 });
