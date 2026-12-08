@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_router
-from backend.services import show_requests
+from backend.services import show_files, show_requests
 
 PHONE = "phone-0001"
 OTHER_PHONE = "phone-0002"
@@ -142,7 +142,7 @@ def test_a_full_disk_refuses_the_request(client, guest, monkeypatch):
     def full(*_args, **_kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_requests, "write_text_atomically", full)
+    monkeypatch.setattr(show_files, "write_text_atomically", full)
 
     res = _ask(guest, "Jolene")
 

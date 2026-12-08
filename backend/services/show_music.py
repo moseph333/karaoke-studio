@@ -61,8 +61,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config
-from backend.project_store import write_text_atomically
-from backend.services import show_videos
+from backend.services import show_files, show_videos
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.services.song_lookup import SongInfo, SongNotFound, find_on_youtube
@@ -229,16 +228,10 @@ def _in(kept: dict[str, Any] | None, track_id: str) -> dict[str, Any] | None:
 
 def _read() -> dict[str, dict[str, Any]]:
     """Every room's list, each in the order it was added to, with its closing song and its
-    singers' walk-up songs. A missing file is no lists, and so is one that cannot be read:
-    the room is then quiet, and the next song added starts the file again."""
+    singers' walk-up songs. A missing file is no lists, and so is one that cannot be read
+    and has no backup that can (``show_files.read``): the room is then quiet."""
     path = music_file()
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        logger.warning(f"Could not read {path.name}, starting the house music lists again: {e}")
-        return {}
+    stored = show_files.read(path)
     raw = stored.get("rooms") if isinstance(stored, dict) else None
     if not isinstance(raw, dict):
         return {}
@@ -282,7 +275,7 @@ def _write(rooms: dict[str, dict[str, Any]]) -> None:
     """Raises what the disk raised (OSError on a full one), leaving the file as it was."""
     kept = {name: room for name, room in rooms.items() if room["tracks"] or room["walkups"]}
     text = json.dumps({"version": 1, "rooms": kept}, ensure_ascii=False, indent=1)
-    write_text_atomically(music_file(), text)
+    show_files.write(music_file(), text)
 
 
 def _used(rooms: dict[str, dict[str, Any]]) -> set[str]:

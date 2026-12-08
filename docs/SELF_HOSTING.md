@@ -124,7 +124,7 @@ cp .env.example .env
 | `SHOW_VIDEO_DOWNLOADS` | `1` | In a show, a YouTube karaoke video whose uploader does not allow embedding is downloaded and played from the server's copy. `0` turns that off: such videos then cannot be played, and the show has no house music, whose songs are copies too (`<data dir>/show_music`, 200 songs a room at about a megabyte a minute, outside the limit below). |
 | `SHOW_VIDEO_CACHE_GB` | `3` | How many gigabytes of those copies are kept (`<data dir>/show_videos`). Past it the least recently used are removed, never the copy of a video still waiting in a night's queue, so the folder can stand over the limit during a busy night; `0` removes the limit. |
 | `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
-| `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) kept in `<data dir>/snapshots`, the newest this many. One is made when the server starts and then once a day, only if the library changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
+| `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) and of each file a venue's karaoke nights are kept in, in `<data dir>/snapshots`, the newest this many of each. One is made when the server starts and then once a day, only if the file changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
 | `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507`; edits are never blocked. `0` turns the check off. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
 | `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
@@ -233,6 +233,8 @@ docker compose start karaoke-studio
 ```
 
 Songs made after the snapshot are not in it; their files stay in the data folder, and pasting the link again makes the song anew. A song deleted after the snapshot comes back in the list without its files: delete it again or re-import it. Snapshots hold the library only, so back the data folder up as a whole for the audio. A `projects.json` the server could not read is kept beside it as `projects.json.damaged-<date>-<time>` before the next save replaces it.
+
+A venue's karaoke nights are kept the same way, in six files beside the library: `show_night.json` (the night, with the sign-up code printed on the venue's slips), `show_history.json` (what was sung), `show_music.json` (the house music and walk-up songs), `show_blocklist.json` (the do-not-play list), `show_requests.json` (the songs people asked for) and `show_video_memory.json` (the videos used, with the host's likes). Each has a `.bak` beside it, the file as it stood one change earlier, which the server reads by itself when the file is damaged or cannot be read; a damaged one is kept as `<name>.damaged-<date>-<time>`. Each also gets a copy per day in `snapshots/` (`show_history-2026-11-28.json.gz`), restored like the library's: stop the server, `gunzip -c snapshots/show_history-2026-11-28.json.gz > show_history.json`, remove `show_history.json.bak` and start the server again.
 
 ## API reference
 

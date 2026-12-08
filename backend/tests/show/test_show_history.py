@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import backend.main as main_mod
 from backend import config
 from backend.main import app
-from backend.services import show_history, show_night, show_video_memory
+from backend.services import show_files, show_history, show_night, show_video_memory
 
 SHOW = "the-venue-passphrase"
 QUEEN = "WHayJZ3eMcE"
@@ -451,10 +451,15 @@ def test_a_night_is_saved_whether_or_not_its_history_can_be_written(client, cloc
     host = Host(client)
     host.save([_entry("a", "Dana", "playing")])
 
-    def full(path, text):
-        raise OSError(errno.ENOSPC, "No space left on device")
+    real_write = show_files.write_text_atomically
 
-    monkeypatch.setattr(show_history, "write_text_atomically", full)
+    def full(path, text, **kept):
+        # The disk takes the night and refuses the history
+        if path == show_history.history_file():
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_write(path, text, **kept)
+
+    monkeypatch.setattr(show_files, "write_text_atomically", full)
     host.save([_entry("a", "Dana", "done")])
 
     assert client.get("/api/show/night").json()["queue"][0]["status"] == "done"

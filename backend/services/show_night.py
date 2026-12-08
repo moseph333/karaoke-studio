@@ -71,8 +71,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.project_store import write_text_atomically
-from backend.services import show_history, show_stats, show_video_memory, show_wait
+from backend.services import show_files, show_history, show_stats, show_video_memory, show_wait
 from backend.services.show_requests import clean
 from backend.shared_assets import load
 
@@ -303,26 +302,25 @@ def _is_change(change: Any) -> bool:
 
 
 def _all_rooms() -> dict[str, dict[str, Any]]:
-    """Every room's night as kept in memory, read from the file the first time. A file that
-    cannot be read starts with no rooms: a host screen still has its own copy, and saves it."""
+    """Every room's night as kept in memory, read from the file the first time
+    (``show_files.read``: a damaged file is read from its backup). A file that holds nothing
+    that can be read starts with no rooms: a host screen still has its own copy, and saves
+    it. A file the disk would not hand over is another matter: it may hold every room and
+    the code on the venue's slips, so nothing is kept in memory and it is read again on the
+    next call, with no room to be found and no save taken until then."""
     path = state_file()
     key = str(path)
     rooms = _rooms.get(key)
     if rooms is None:
-        try:
-            stored: Any = json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            stored = None
-        except (OSError, ValueError) as e:
-            logger.warning(f"Could not read {path.name}, starting the nights again: {e}")
-            stored = None
+        stored: Any = show_files.read(path)
         kept = stored.get("rooms") if isinstance(stored, dict) else None
         rooms = {}
         if isinstance(kept, dict):
             for name, night in list(kept.items())[:MAX_ROOMS]:
                 if isinstance(name, str) and re.fullmatch(ROOM_PATTERN, name):
                     rooms[name] = _as_night(night)
-        _rooms[key] = rooms
+        if not show_files.unread(path):
+            _rooms[key] = rooms
     return rooms
 
 
@@ -359,7 +357,7 @@ def _commit(room: str, night: dict[str, Any]) -> None:
     text = json.dumps({"version": 2, "rooms": rooms}, ensure_ascii=False, indent=1)
     _lock.release()
     try:
-        write_text_atomically(path, text)
+        show_files.write(path, text)
     finally:
         _lock.acquire()
     _rooms[str(path)] = rooms

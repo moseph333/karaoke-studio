@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.project_store import write_text_atomically
+from backend.services import show_files
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -100,15 +100,9 @@ def _entry(raw: Any) -> dict[str, Any] | None:
 
 def _read() -> list[dict[str, Any]]:
     """The stored requests, oldest first. A missing file is an empty list, and so is one
-    that cannot be read: the next request then starts the list again."""
+    that cannot be read and has no backup that can (``show_files.read``)."""
     path = requests_file()
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError) as e:
-        logger.warning(f"Could not read {path.name}, starting the request list again: {e}")
-        return []
+    stored = show_files.read(path)
     raw = stored.get("requests") if isinstance(stored, dict) else None
     if not isinstance(raw, list):
         return []
@@ -125,7 +119,7 @@ def _read() -> list[dict[str, Any]]:
 def _write(entries: list[dict[str, Any]]) -> None:
     """Raises what the disk raised (OSError on a full one), leaving the file as it was."""
     text = json.dumps({"version": 1, "requests": entries}, ensure_ascii=False, indent=1)
-    write_text_atomically(requests_file(), text)
+    show_files.write(requests_file(), text)
 
 
 def listing() -> list[dict[str, Any]]:

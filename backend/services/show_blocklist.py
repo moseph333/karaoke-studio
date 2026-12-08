@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.project_store import write_text_atomically
+from backend.services import show_files
 from backend.services.show_requests import clean
 from backend.shared_assets import load
 
@@ -279,16 +279,10 @@ def _entry(raw: Any) -> dict[str, Any] | None:
 
 def _read() -> dict[str, list[dict[str, Any]]]:
     """Every room's list, each in the order it was added to. A missing file is no lists, and
-    so is one that cannot be read: guests are then refused nothing, and the next entry
-    starts the file again."""
+    so is one that cannot be read and has no backup that can (``show_files.read``): guests
+    are then refused nothing."""
     path = blocklist_file()
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        logger.warning(f"Could not read {path.name}, starting the do-not-play lists again: {e}")
-        return {}
+    stored = show_files.read(path)
     raw = stored.get("rooms") if isinstance(stored, dict) else None
     if not isinstance(raw, dict):
         return {}
@@ -314,7 +308,7 @@ def _write(rooms: dict[str, list[dict[str, Any]]]) -> None:
     """Raises what the disk raised (OSError on a full one), leaving the file as it was."""
     kept = {name: entries for name, entries in rooms.items() if entries}
     text = json.dumps({"version": 1, "rooms": kept}, ensure_ascii=False, indent=1)
-    write_text_atomically(blocklist_file(), text)
+    show_files.write(blocklist_file(), text)
 
 
 def _in_order(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:

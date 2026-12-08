@@ -13,6 +13,7 @@ import backend.main as main_mod
 from backend import config, library_snapshots
 from backend.main import projects
 from backend.project_store import load_projects, save_projects
+from backend.services import show_files
 
 DAY = date(2026, 11, 28)
 # conftest replaces start() for every test; this is the real one, taken at import
@@ -249,3 +250,103 @@ def test_a_first_start_without_a_store_says_nothing(caplog):
 
     assert caplog.text == ""
     assert _damaged_copies() == []
+
+
+# --- A venue's show files --------------------------------------------------------------------
+
+
+def _show_file(name: str, held: dict) -> None:
+    show_files.write(config.DATA_DIR / name, json.dumps(held))
+
+
+def _show_copies() -> list[str]:
+    return sorted(
+        p.name for p in library_snapshots.snapshots_dir().iterdir() if p.name.startswith("show_")
+    )
+
+
+def test_each_show_file_gets_a_copy_of_its_own_for_the_day():
+    _show_file("show_night.json", {"version": 2, "rooms": {"main": {"title": "Friday"}}})
+    _show_file("show_history.json", {"version": 1, "rooms": {}})
+
+    made = library_snapshots.take_show_snapshots(DAY)
+
+    assert [p.name for p in made] == [
+        "show_night-2026-11-28.json.gz",
+        "show_history-2026-11-28.json.gz",
+    ]
+    night = json.loads(gzip.decompress(made[0].read_bytes()))
+    assert night["rooms"]["main"]["title"] == "Friday"
+    # Files a venue has never written get none, and the library's copies are its own
+    assert _show_copies() == ["show_history-2026-11-28.json.gz", "show_night-2026-11-28.json.gz"]
+    assert _names() == []
+
+
+def test_a_show_file_is_copied_again_only_once_it_has_changed():
+    _show_file("show_history.json", {"version": 1, "rooms": {}})
+    library_snapshots.take_show_snapshots(DAY)
+
+    assert library_snapshots.take_show_snapshots(DAY) == []
+    assert library_snapshots.take_show_snapshots(date(2026, 11, 29)) == []
+
+    for copy in library_snapshots.snapshots_dir().iterdir():
+        then = copy.stat().st_mtime - 3600
+        os.utime(copy, (then, then))
+    _show_file("show_history.json", {"version": 1, "rooms": {"main": {"nights": []}}})
+    made = library_snapshots.take_show_snapshots(date(2026, 11, 29))
+
+    assert [p.name for p in made] == ["show_history-2026-11-29.json.gz"]
+
+
+def test_each_show_file_keeps_its_own_newest_copies(monkeypatch):
+    monkeypatch.setenv("LIBRARY_SNAPSHOT_DAYS", "2")
+    _save_library("first")
+    for day in (26, 27, 28):
+        for copy in library_snapshots.snapshots_dir().glob("*.gz"):
+            then = copy.stat().st_mtime - 3600
+            os.utime(copy, (then, then))
+        _save_library("first", f"song-{day}")
+        _show_file("show_music.json", {"version": 1, "rooms": {}, "day": day})
+        library_snapshots.take_snapshot(date(2026, 11, day))
+        library_snapshots.take_show_snapshots(date(2026, 11, day))
+
+    assert _show_copies() == ["show_music-2026-11-27.json.gz", "show_music-2026-11-28.json.gz"]
+    assert _names() == ["projects-2026-11-27.json.gz", "projects-2026-11-28.json.gz"]
+
+
+def test_a_damaged_show_file_is_never_copied():
+    _show_file("show_history.json", {"version": 1, "rooms": {}})
+    library_snapshots.take_show_snapshots(DAY)
+    for copy in library_snapshots.snapshots_dir().iterdir():
+        then = copy.stat().st_mtime - 3600
+        os.utime(copy, (then, then))
+    (config.DATA_DIR / "show_history.json").write_text("{ cut off")
+
+    assert library_snapshots.take_show_snapshots(date(2026, 11, 29)) == []
+    assert _show_copies() == ["show_history-2026-11-28.json.gz"]
+
+
+def test_no_show_copies_are_made_when_snapshots_are_off(monkeypatch):
+    monkeypatch.setenv("LIBRARY_SNAPSHOT_DAYS", "0")
+    _show_file("show_history.json", {"version": 1, "rooms": {}})
+
+    assert library_snapshots.take_show_snapshots(DAY) == []
+    assert not library_snapshots.snapshots_dir().exists()
+
+
+def test_one_show_copy_that_cannot_be_written_does_not_stop_the_others(monkeypatch):
+    _show_file("show_night.json", {"version": 2, "rooms": {}})
+    _show_file("show_history.json", {"version": 1, "rooms": {}})
+    real_replace = os.replace
+
+    def refuses_the_night(src, dst):
+        if "show_night-" in str(dst):
+            raise OSError(28, "No space left on device")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(library_snapshots.os, "replace", refuses_the_night)
+
+    made = library_snapshots.take_show_snapshots(DAY)
+
+    assert [p.name for p in made] == ["show_history-2026-11-28.json.gz"]
+    assert _show_copies() == ["show_history-2026-11-28.json.gz"]

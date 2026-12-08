@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import backend.main as main_mod
 from backend import config, project_store
 from backend.main import app
-from backend.services import show_night
+from backend.services import show_files, show_night
 
 SHOW = "the-venue-passphrase"
 
@@ -317,14 +317,14 @@ def test_a_save_being_written_does_not_keep_readers_waiting(client, monkeypatch)
     code = opened["signup"]["code"]
     writing = threading.Event()
     written = threading.Event()
-    real_write = show_night.write_text_atomically
+    real_write = show_files.write_text_atomically
 
-    def slow_write(path, text):
+    def slow_write(path, text, **kept):
         writing.set()
         assert written.wait(5)
-        real_write(path, text)
+        real_write(path, text, **kept)
 
-    monkeypatch.setattr(show_night, "write_text_atomically", slow_write)
+    monkeypatch.setattr(show_files, "write_text_atomically", slow_write)
     saver = threading.Thread(
         target=lambda: show_night.save("host-a", 1, title="Saturday", turns=True, queue=[])
     )

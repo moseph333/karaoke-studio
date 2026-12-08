@@ -22,7 +22,7 @@ from backend import config, show_auth
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_routes
-from backend.services import show_music, show_playlists, song_search
+from backend.services import show_files, show_music, show_playlists, song_search
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.tests.helpers.song_catalogs import FakeCatalogs, deezer_entry
@@ -224,7 +224,7 @@ def test_a_full_disk_adds_nothing(client, youtube, monkeypatch):
     def full(*args, **kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_music, "write_text_atomically", full)
+    monkeypatch.setattr(show_files, "write_text_atomically", full)
 
     res = _add(client)
 
@@ -804,10 +804,10 @@ def test_adding_many_needs_songs_and_a_server_that_keeps_copies(client, youtube,
 
 
 def test_a_full_disk_adds_none_of_the_playlist(client, youtube, monkeypatch):
-    def full(path, text):
+    def full(path, text, **kept):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_music, "write_text_atomically", full)
+    monkeypatch.setattr(show_files, "write_text_atomically", full)
 
     res = _add_all(client, [DREAMS, JOLENE])
 
@@ -1147,11 +1147,11 @@ def test_a_server_that_keeps_no_copies_takes_no_walk_up_songs(client, tiger, mon
 def test_a_full_disk_keeps_the_walk_up_song_a_singer_had(client, tiger, monkeypatch):
     _walk_up(client, "Maria")
 
-    def full(path, text):
+    def full(path, text, **kept):
         raise OSError(errno.ENOSPC, "No space left on device")
 
     with monkeypatch.context() as patch:
-        patch.setattr(show_music, "write_text_atomically", full)
+        patch.setattr(show_files, "write_text_atomically", full)
         res = _walk_up(client, "Maria", JOLENE)
 
     assert res.status_code == 507

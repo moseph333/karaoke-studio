@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.project_store import write_text_atomically
+from backend.services import show_files
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -71,13 +71,7 @@ def _entry(raw: Any) -> dict[str, Any] | None:
 
 def _read() -> dict[str, dict[str, Any]]:
     path = memory_file()
-    try:
-        stored: Any = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        logger.warning(f"Could not read {path.name}, starting the videos' memory again: {e}")
-        return {}
+    stored: Any = show_files.read(path)
     videos = stored.get("videos") if isinstance(stored, dict) else None
     kept: dict[str, dict[str, Any]] = {}
     for video_id, raw in videos.items() if isinstance(videos, dict) else ():
@@ -96,7 +90,7 @@ def _write(videos: dict[str, dict[str, Any]]) -> None:
         )
         for video_id in unmarked[: len(videos) - MAX_VIDEOS]:
             del videos[video_id]
-    write_text_atomically(memory_file(), json.dumps({"version": 1, "videos": videos}))
+    show_files.write(memory_file(), json.dumps({"version": 1, "videos": videos}))
 
 
 def _known(entry: dict[str, Any]) -> dict[str, Any]:
