@@ -21,7 +21,8 @@ what the room's shows have sung (to read, never to remove a night from:
 with the studio passphrase; on a server with no studio passphrase everything is open anyway.
 
 Wrong show passphrases are limited per address like wrong studio ones (the same counts and
-window), but counted apart from them, as the admin passphrase's are.
+window), but counted apart from them, as the admin passphrase's are. The limit holds guesses
+back, never a show token that is still good: see ``holds_token``.
 """
 
 import hmac
@@ -35,6 +36,7 @@ from backend.auth import (
     check_login_rate_limit,
     create_session_token,
     get_client_ip,
+    holds_good_token,
     record_credential_failure,
     token_seconds_left,
 )
@@ -145,21 +147,24 @@ def _presented(request: Request) -> list[str]:
 
 
 def holds_token(request: Request) -> bool:
-    """Whether the request carries a valid show token. A forged one counts against the
-    address's show limit, and an address over it gets the 429 (an HTTPException) even with a
-    good one; a token that has only expired is no guess."""
+    """Whether the request carries a valid show token. A good one gets through whatever its
+    address has used up: the host screen shares the bar's address with every phone in the
+    room, and a token is signed with the server's own secret, so it is no guess
+    (``auth.authenticate_request``). A forged one counts against the address's show limit,
+    and an address over it gets the 429 (an HTTPException); a token that has only expired is
+    no guess."""
     if not enabled():
         return False
     tokens = _presented(request)
     if not tokens:
         return False
+    secret = _signing_secret(config.SHOW_PASSWORD)
+    if holds_good_token(tokens, secret, TOKEN_MAX_AGE_SEC):
+        return True
     key = limit_key(request)
     check_login_rate_limit(key)
     for token in tokens:
-        status = _token_status(token, _signing_secret(config.SHOW_PASSWORD), TOKEN_MAX_AGE_SEC)
-        if status == "valid":
-            return True
-        if status == "invalid":
+        if _token_status(token, secret, TOKEN_MAX_AGE_SEC) == "invalid":
             record_credential_failure(key, token)
     return False
 

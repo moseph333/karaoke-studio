@@ -521,6 +521,18 @@ def _check_credentials(
     return False, guesses
 
 
+def holds_good_token(candidates: list[str], signed_with: str, max_age: int = 86400 * 7) -> bool:
+    """Whether any of the values is a token signed with ``signed_with`` that is still good.
+
+    Asked before the rate limit by everything that takes tokens: a good one is let through
+    from an address that is over its limit (see ``authenticate_request``). The passphrase
+    itself is not a token and is never compared here."""
+    return any(
+        _token_status(candidate, signed_with, max_age) == "valid"
+        for candidate in dict.fromkeys(candidates)
+    )
+
+
 def is_authenticated(request: Request, app_pwd: str) -> bool:
     """Whether the request carries a valid session or the passphrase. Counts nothing against
     the rate limit; request handling goes through authenticate_request."""
@@ -534,16 +546,24 @@ def authenticate_request(request: Request, app_pwd: str) -> tuple[bool, bool]:
     """Check the request's credentials under the login rate limit.
 
     Returns (authenticated, stale_cookie), where stale_cookie means the failed credentials
-    came from cookies. A client IP over the limit gets the 429 HTTPException before anything
-    is compared, so even a right guess cannot get through. Each distinct wrong value counts
-    once per window, and a request is compared on no more new values than the limit has left;
-    requests without credentials and tokens signed with the passphrase do not count.
+    came from cookies. A client IP over the limit gets the 429 HTTPException before a guess
+    is compared, so even the right passphrase cannot get through. Each distinct wrong value
+    counts once per window, and a request is compared on no more new values than the limit
+    has left; requests without credentials and tokens signed with the passphrase do not count.
+
+    A session token that is still good gets through whatever its address has used up. It is
+    no guess: tokens are signed with the server's own secret as well as the passphrase
+    (``session_signing_key``), so nobody can make one to try a passphrase with. Everyone
+    behind one address (a bar's Wi-Fi, an office) shares its count, and one of them guessing
+    must not sign out the others, least of all the screen that runs a karaoke night.
     """
     if not app_pwd:
         return True, False
     creds, from_cookies = _presented_credentials(request)
     if not creds:
         return False, False
+    if holds_good_token(creds, app_pwd):
+        return True, False
     client_ip = get_client_ip(request)
     allowance = check_login_rate_limit(client_ip)
     known_wrong = _counted_this_window(client_ip, creds)
