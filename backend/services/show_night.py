@@ -39,7 +39,7 @@ and a way in for people who are not the host:
 - **How long the wait is.** A guest's own songs in the line come with a rough guess of the
   seconds until they are called (``services/show_wait``), while the show is moving.
 - **Whether a show is on** (``active``), for an update that should not restart the server
-  under a song.
+  under a song, or under a room that is signing up for one.
 - **A phone as a remote.** The host at the bar asks the host screen to start a song or add
   a singer from a phone. That is not a second host and writes no queue: its commands wait
   for the host screen's heartbeat (``services/show_remote``).
@@ -91,9 +91,11 @@ SINGER_MAX = 40
 # A host that has not been heard from for this long is gone (its screen says it is there
 # every few seconds)
 HOST_FRESH_SEC = 15.0
-# A show counts as on while a song plays and for this long after the last one did: the
-# stretch between two singers, not a host screen left open overnight
-ACTIVE_AFTER_SONG_SEC = 20 * 60
+# A show counts as on while a song plays and for this long after anything last happened in
+# its room: a song, a change the host made to the night, a guest's sign-up. That covers the
+# doors being open before the first singer and a break between two, and not a host screen
+# left open overnight
+ACTIVE_AFTER_SEC = 60 * 60
 QUEUE_MAX = 500
 # Sign-ups the host has not collected yet. A host screen collects them within seconds, so
 # this many waiting means nobody is collecting
@@ -134,6 +136,10 @@ _write_lock = threading.Lock()
 _rooms: dict[str, dict[str, dict[str, Any]]] = {}
 # Who hosts each room's night, in memory only: (file, room) -> host
 _hosts: dict[tuple[str, str], dict[str, Any]] = {}
+# When each room's night was last written, in memory only: (file, room) -> time.time(). Every
+# write is somebody doing something (the host screen saves when its night changes, never by
+# the clock), which is what tells a night that is under way from a screen left open
+_stirred: dict[tuple[str, str], float] = {}
 
 
 class NotHost(Exception):
@@ -361,6 +367,11 @@ def _commit(room: str, night: dict[str, Any]) -> None:
     finally:
         _lock.acquire()
     _rooms[str(path)] = rooms
+    _stirred[(str(path), room)] = time.time()
+    if len(_stirred) > 2 * MAX_ROOMS:
+        # Rooms that made way for others long ago
+        for gone in [key for key in _stirred if key[0] != str(path) or key[1] not in rooms]:
+            del _stirred[gone]
 
 
 def _fresh(host: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -395,7 +406,7 @@ def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
     if len(_hosts) > MAX_ROOMS:
         # Screens long gone, in rooms nobody may ever have saved: nothing asks about a host
         # not heard from for longer than a show counts as on after its last song
-        for gone in [k for k, h in _hosts.items() if now - h["seen_at"] > ACTIVE_AFTER_SONG_SEC]:
+        for gone in [k for k, h in _hosts.items() if now - h["seen_at"] > ACTIVE_AFTER_SEC]:
             del _hosts[gone]
 
 
@@ -912,14 +923,21 @@ def queued_videos() -> set[str]:
 
 
 def active() -> bool:
-    """Whether a show is on in any room: a host screen is there and a song is playing, or one
-    was within the last twenty minutes."""
+    """Whether a show is on in any room: a host screen is there, and a song is playing or
+    something happened in the room within the last hour (``ACTIVE_AFTER_SEC``): a song
+    played, the host changed the night (its queue, its name, whether sign-up is open), a
+    guest signed up, changed their song or took it back.
+
+    So the doors being open counts, with people signing up and house music on before
+    anybody sings, and so does a break. A host screen nobody has touched for an hour does
+    not, whatever it still shows."""
     now = time.time()
     path = str(state_file())
     with _lock:
         return any(
-            host["playing"] or now - host["sang_at"] < ACTIVE_AFTER_SONG_SEC
-            for (file, _room), host in _hosts.items()
+            host["playing"]
+            or now - max(host["sang_at"], _stirred.get((file, room), 0.0)) < ACTIVE_AFTER_SEC
+            for (file, room), host in _hosts.items()
             if file == path and _fresh(host)
         )
 
@@ -929,3 +947,4 @@ def forget_hosts() -> None:
     with _lock:
         _hosts.clear()
         _rooms.clear()
+        _stirred.clear()

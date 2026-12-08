@@ -15,7 +15,8 @@ share (the same way ``.update_requested`` works):
   The host restarts the container once the count is 0, the file goes stale (the server is not
   answering) or its deadline passes.
 
-A karaoke night that is on (``services/show_night.active``: a host screen is playing songs)
+A karaoke night that is on (``services/show_night.active``: a host screen is there and its
+room has sung, signed up or been changed within the hour)
 is in that report too, as ``"show": true`` and one more in the count. A restart would stop the
 song in the room, so the host script leaves an update for a later run while it reads that,
 and a show that starts while an update is already waiting holds the restart back like a job.
