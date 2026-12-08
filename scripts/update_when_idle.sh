@@ -116,8 +116,9 @@ main() {
   DEPLOYED_FILE="$DATA_DIR/.update_deployed"
 
   # Whether a karaoke night is on: the server writes "show": true into its job report while
-  # a host screen is playing songs, and for a while after the last one. A report the server
-  # has stopped rewriting says nothing about now.
+  # a host screen is there and its room is singing or signing up, and for an hour after the
+  # last thing that happened in it. A report the server has stopped rewriting says nothing
+  # about now.
   show_is_on() {
     [[ -f "$JOBS_FILE" ]] || return 1
     local written now

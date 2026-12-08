@@ -171,9 +171,76 @@ def test_a_show_is_on_while_a_song_plays_and_for_a_while_after(client, monkeypat
     assert show_night.active() is True
 
     # Long after the last song it is not, though the screen is still open
-    clock = [now + show_night.ACTIVE_AFTER_SONG_SEC + 5]
+    clock = [now + show_night.ACTIVE_AFTER_SEC + 5]
     monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
     client.post("/api/show/host", json={"host": "bar", "playing": False})
+    assert show_night.active() is False
+
+
+def test_a_show_is_on_once_the_host_sets_the_night_up(client, monkeypatch):
+    """The doors are open: house music, sign-up, nobody singing yet. An update then would
+    take the room's sign-ups and its music away."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    show_night.heartbeat("bar")
+    assert show_night.active() is False
+
+    show_night.save("bar", 0, title="Friday", turns=True, queue=[], signup={"open": True})
+    assert show_night.active() is True
+
+    # Still on most of an hour later, with the host screen there and nothing else done
+    clock[0] += show_night.ACTIVE_AFTER_SEC - 60
+    show_night.heartbeat("bar")
+    assert show_night.active() is True
+
+    # A screen nobody has touched for an hour holds nothing back
+    clock[0] += 120
+    show_night.heartbeat("bar")
+    assert show_night.active() is False
+
+
+def test_a_guest_signing_up_keeps_the_show_on(client, monkeypatch):
+    """A long break: nobody sings and the host touches nothing, but the room still signs up."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    show_night.heartbeat("bar")
+    show_night.save("bar", 0, title="Friday", turns=True, queue=[], signup={"open": True})
+    clock[0] += show_night.ACTIVE_AFTER_SEC + 60
+    show_night.heartbeat("bar")
+    assert show_night.active() is False
+
+    show_night.sign_up("Ana", {"kind": "youtube", "videoId": "abc", "title": "Dreams"}, "phone-1")
+
+    assert show_night.active() is True
+
+
+def test_a_night_nobody_hosts_is_not_on_whatever_guests_do(client, monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    show_night.heartbeat("bar")
+    show_night.save("bar", 0, title="Friday", turns=True, queue=[], signup={"open": True})
+
+    # The host screen was closed: a sign-up from a phone that still has the page open
+    clock[0] += show_night.HOST_FRESH_SEC + 1
+    show_night.sign_up("Ana", {"kind": "youtube", "videoId": "abc", "title": "Dreams"}, "phone-1")
+
+    assert show_night.active() is False
+
+
+def test_another_rooms_night_does_not_keep_a_quiet_room_on(client, monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    show_night.heartbeat("bar")
+    show_night.save("bar", 0, title="Friday", turns=True, queue=[])
+    clock[0] += show_night.ACTIVE_AFTER_SEC + 60
+    show_night.heartbeat("bar")
+
+    # Somebody saved a night at home and closed the screen: neither room is on
+    show_night.heartbeat("home", room="den")
+    show_night.save("home", 0, title="Den", turns=True, queue=[], room="den")
+    clock[0] += show_night.HOST_FRESH_SEC + 1
+    show_night.heartbeat("bar")
+
     assert show_night.active() is False
 
 
@@ -344,8 +411,9 @@ def test_a_save_being_written_does_not_keep_readers_waiting(client, monkeypatch)
     reader.join(5)
 
     assert not stuck
-    # Answered from the night as it was until the write was done
-    assert answers == [False, "main", "Friday"]
+    # Answered from the night as it was until the write was done (a show is on: its host
+    # has just opened sign-up)
+    assert answers == [True, "main", "Friday"]
     assert show_night.snapshot()["title"] == "Saturday"
 
 
@@ -357,7 +425,7 @@ def test_hosts_long_gone_are_forgotten_once_there_are_many(client, monkeypatch):
     assert len(show_night._hosts) == show_night.MAX_ROOMS
 
     # A host that sang a moment ago is still asked about; the rest left long ago
-    clock[0] += show_night.ACTIVE_AFTER_SONG_SEC - 60
+    clock[0] += show_night.ACTIVE_AFTER_SEC - 60
     show_night.heartbeat("host-0", playing=True, room="room-0")
     clock[0] += 120
     show_night.heartbeat("newcomer", room="another-room")
