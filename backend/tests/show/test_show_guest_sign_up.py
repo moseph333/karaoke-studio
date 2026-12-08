@@ -146,9 +146,25 @@ def test_guesses_at_the_code_are_limited_but_generously(code):
         phone.headers["X-Join-Code"] = f"GUESS{n:03d}"
         assert phone.get("/api/show/line").status_code == 403
 
-    # Past the limit even the right code waits
-    phone.headers["X-Join-Code"] = code
+    # Past the limit another guess waits
+    phone.headers["X-Join-Code"] = "GUESS999"
     assert phone.get("/api/show/line").status_code == 429
+
+
+def test_the_right_code_gets_in_from_an_address_that_guessed_too_often(code):
+    """A bar's phones share one address. Pages left open on last month's code, or one phone
+    trying codes, must not shut the rest of the room out."""
+    stale = TestClient(app)
+    for n in range(show_join.WRONG_CODES_PER_WINDOW + 5):
+        stale.headers["X-Join-Code"] = f"OLD{n:05d}"
+        stale.get("/api/show/line")
+    assert stale.get("/api/show/line").status_code == 429
+
+    guest = TestClient(app)
+    guest.headers["X-Join-Code"] = code
+    assert guest.get("/api/show/line").status_code == 200
+    signed_up = _sign_up(guest)
+    assert signed_up.status_code == 200
 
 
 # --- What a guest sees --------------------------------------------------------------------

@@ -25,6 +25,7 @@ from backend.auth import (
     check_login_rate_limit,
     create_session_token,
     get_client_ip,
+    holds_good_token,
     record_credential_failure,
 )
 
@@ -81,10 +82,16 @@ def _presented(request: Request) -> list[tuple[str, str]]:
 def is_admin(request: Request) -> bool:
     """Whether the request comes from the owner. A wrong passphrase or a forged token counts
     against the address's admin limit, and an address over it gets the 429 even with the
-    right one. An admin token that has only expired is no guess, so it does not count."""
+    right passphrase. An admin token that is still good gets through all the same: it is
+    signed with the server's own secret, so it is no guess (``auth.authenticate_request``).
+    One that has only expired is no guess either, so it does not count."""
     admin_pwd = config.ADMIN_PASSWORD
     if not admin_pwd:
         return False
+    if holds_good_token(
+        [value for _header, value in _presented(request)], _signing_secret(admin_pwd)
+    ):
+        return True
     client_ip = limit_key(request)
     check_login_rate_limit(client_ip)
     for header, value in _presented(request):

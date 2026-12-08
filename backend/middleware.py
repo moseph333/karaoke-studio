@@ -66,8 +66,9 @@ class PassphraseAuth:
     update, so they need a session.
 
     Wrong credentials in headers or cookies count against the login rate limit, and a client
-    IP over it gets a 429 with Retry-After before its credentials are compared. A 401 for
-    cookie credentials also expires both session cookies, so a stale cookie counts once.
+    IP over it gets a 429 with Retry-After before a guess is compared; a token that is still
+    good gets through all the same (``auth.authenticate_request``). A 401 for cookie
+    credentials also expires both session cookies, so a stale cookie counts once.
 
     A request without a session but with a show token (``show_auth``: a venue's sign-in, which
     only runs a show) goes through when it is one a show makes, and gets 403 otherwise."""

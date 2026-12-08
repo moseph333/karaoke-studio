@@ -94,6 +94,64 @@ def test_a_limited_ip_is_refused_even_with_the_right_passphrase(unauth_client):
     assert from_b.status_code == 200
 
 
+def test_a_good_session_token_gets_through_from_a_limited_ip(unauth_client):
+    """Everyone behind one address shares its count. One of them guessing must not sign the
+    others out: a token only the server can have signed is no guess."""
+    token = create_session_token(PASSPHRASE)
+    _limit(unauth_client, IP_A)
+
+    sends = [
+        {"X-Session-Token": token},
+        {"Authorization": f"Bearer {token}"},
+        {"Cookie": f"session_token={token}"},
+        {"Cookie": f"karaoke_token={token}"},
+    ]
+    for headers in sends:
+        assert unauth_client.get("/api/projects", headers={**IP_A, **headers}).status_code == 200
+    media = unauth_client.get(
+        "/static/output/nothing.wav", headers={**IP_A, "Cookie": f"session_token={token}"}
+    )
+    assert media.status_code == 404  # past the passphrase: only the file is not there
+
+    # The address is as limited as it was: the passphrase itself still waits
+    assert _failures("198.51.100.10") == 5
+    guess = unauth_client.get("/api/projects", headers={**IP_A, "X-App-Password": PASSPHRASE})
+    assert guess.status_code == 429
+
+
+def test_a_token_the_server_did_not_sign_does_not_get_through_from_a_limited_ip(unauth_client):
+    _limit(unauth_client, IP_A)
+    tokens = [
+        create_session_token("wrong_key"),
+        _signed_token(PASSPHRASE, time.time() - 8 * 86400),  # signed, and run out
+        "forged.signature",
+    ]
+
+    for token in tokens:
+        res = unauth_client.get("/api/projects", headers={**IP_A, "X-Session-Token": token})
+        assert res.status_code == 429
+
+
+def test_a_good_token_beside_a_wrong_one_counts_nothing(unauth_client):
+    token = create_session_token(PASSPHRASE)
+    headers = {**IP_A, "X-App-Password": "a-guess", "X-Session-Token": token}
+
+    for _ in range(6):
+        assert unauth_client.get("/api/projects", headers=headers).status_code == 200
+
+    assert _failures("198.51.100.10") == 0
+
+
+def test_auth_status_knows_a_good_token_while_its_address_is_limited(unauth_client):
+    token = create_session_token(PASSPHRASE)
+    _limit(unauth_client, IP_A)
+
+    status = unauth_client.get("/api/auth/status", headers={**IP_A, "X-Session-Token": token})
+
+    assert status.json()["authenticated"] is True
+    assert status.json()["expires_in"] > 6 * 86400
+
+
 def test_bearer_session_header_and_wrong_key_tokens_count_toward_the_login_limit(unauth_client):
     sends = [
         {"Authorization": "Bearer wrong-bearer-1"},

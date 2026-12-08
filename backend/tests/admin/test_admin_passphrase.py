@@ -171,6 +171,20 @@ def test_wrong_admin_passphrases_run_into_the_login_limit(client, owner, monkeyp
     assert client.post("/api/admin/login", json={"password": ADMIN}).status_code == 429
 
 
+def test_an_admin_token_gets_through_from_a_limited_address(client, owner, monkeypatch):
+    """A token is signed with the server's own secret, so it is no guess: the owner's open
+    settings page keeps working while somebody at the same address guesses."""
+    monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 2)
+    token = unlock(client)
+    for n in range(3):
+        client.post("/api/admin/login", json={"password": f"guess {n}"})
+    assert client.post("/api/admin/login", json={"password": ADMIN}).status_code == 429
+
+    assert client.get("/api/admin/settings", headers={"X-Admin-Token": token}).status_code == 200
+    forged = client.get("/api/admin/settings", headers={"X-Admin-Token": "forged.token"})
+    assert forged.status_code == 429
+
+
 def test_guesses_in_the_header_count_once_each(client, owner, monkeypatch):
     monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 2)
     wrong = {"X-Admin-Password": "guess"}

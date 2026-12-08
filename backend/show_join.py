@@ -14,9 +14,10 @@ own (``show_night.room_of_code``).
 A guest also has a say over the place they hold in the line: a song of their own is sung
 to another song in it, or goes one place later (``show_night.change_song``, ``go_later``).
 
-The code is short, so guesses at it are counted per address and refused past a limit. The
-limit is far more generous than the passphrases': a bar's phones often share one address,
-and a few of them holding last month's slip must not lock the room out.
+The code is short, so wrong ones are counted per address and refused past a limit. The
+limit is far more generous than the passphrases', and it never refuses the right code: a
+bar's phones often share one address, and a few of them holding last month's slip must not
+lock the room out (``holds_code``).
 
 ``throttle`` bounds what one phone and one address may ask for: every search is a search of
 YouTube made by the server.
@@ -97,26 +98,23 @@ def throttle(key: str, limit: int, window: float = WINDOW_SEC) -> None:
         _hits.setdefault(key, []).append(now)
 
 
-def _over(key: str, limit: int, window: float = WINDOW_SEC) -> bool:
-    with _lock:
-        return len(_recent(key, time.time(), window)) >= limit
-
-
 def holds_code(request: Request) -> bool:
     """Whether the request carries the venue's sign-up code while sign-up is open. A wrong
-    code counts against its address, and an address past the limit gets the 429 (an
-    HTTPException) even with the right one."""
+    code counts against its address, and past the limit the address's wrong codes get the
+    429 (an HTTPException).
+
+    The right code gets through whatever its address has used up. A bar's phones share one
+    address, and the count is theirs together: a few pages left open on a code that is no
+    longer in use, or one phone trying codes, would otherwise shut every guest in the room
+    out. The limit therefore slows nothing down for a phone that ignores the 429; what keeps
+    the code from being guessed is its length (``show_night.CODE_LENGTH`` characters of
+    ``CODE_ALPHABET``, about 8.5e11 codes), and all it opens is a guest's sign-up."""
     code = presented(request)
     if not code:
         return False
-    key = "join-code|" + get_client_ip(request)
-    if _over(key, WRONG_CODES_PER_WINDOW):
-        raise HTTPException(
-            status_code=429, detail=BUSY_DETAIL, headers={"Retry-After": str(int(WINDOW_SEC))}
-        )
     if show_night.room_of_code(code) is not None:
         return True
-    throttle(key, WRONG_CODES_PER_WINDOW + 1)
+    throttle("join-code|" + get_client_ip(request), WRONG_CODES_PER_WINDOW)
     return False
 
 

@@ -153,11 +153,41 @@ def test_a_changed_show_passphrase_ends_the_sign_in_renewed_or_not(show_on, monk
     assert _seconds_left(token) is None
 
 
-def test_an_address_over_the_guess_limit_is_not_renewed(show_on):
+def test_a_good_token_is_renewed_from_an_address_over_the_guess_limit(show_on):
+    """The host screen shares the bar's address with every phone in the room: somebody there
+    guessing at show tokens must not end the host's sign-in."""
     for guess in range(config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS):
         _renew({"X-Show-Token": f"guess-{guess}"})
 
     res = _renew({"X-Show-Token": _show_token_made(DAY)})
+
+    assert res.status_code == 200
+    assert res.json()["status"] == "ok"
+    assert _seconds_left(res.json()["token"]) > 6 * DAY
+
+
+def test_a_good_token_still_runs_the_show_from_an_address_over_the_guess_limit(show_on, song):
+    for guess in range(config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS):
+        _renew({"X-Show-Token": f"guess-{guess}"})
+    token = _show_token_made(DAY)
+
+    by_header = TestClient(app, headers={"X-Show-Token": token})
+    by_cookie = TestClient(app, cookies={show_auth.COOKIE_NAME: token})
+    guesser = TestClient(app, headers={"X-Show-Token": "one-more-guess"})
+
+    assert by_header.get(f"/api/project/{SONG}").status_code == 200
+    assert by_cookie.get(f"/api/project/{SONG}").status_code == 200
+    assert by_header.get("/api/show/night").status_code == 200
+    # Still a show sign-in and nothing more, and the guesser still waits
+    assert by_header.delete(f"/api/project/{SONG}").status_code == 403
+    assert guesser.get(f"/api/project/{SONG}").status_code == 429
+
+
+def test_a_forged_token_is_not_renewed_from_an_address_over_the_guess_limit(show_on):
+    for guess in range(config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS):
+        _renew({"X-Show-Token": f"guess-{guess}"})
+
+    res = _renew({"X-Show-Token": "one-more-guess"})
 
     assert res.status_code == 200
     assert res.json() == NOT_RENEWED
