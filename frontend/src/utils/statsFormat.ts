@@ -72,6 +72,17 @@ export function dateWords(seconds: number): string {
   });
 }
 
+/** "5 December, 21:14", for a moment in seconds since 1970: the day and the time of
+ *  something recent. */
+export function momentWords(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 /** How much of `whole` a part is, as a bar's width: 0 to 100. */
 export function share(part: number, whole: number): number {
   if (!(whole > 0) || !(part > 0)) return 0;

@@ -13,7 +13,9 @@ four questions the studio otherwise leaves to the logs:
 - **Where the disk went**: the data folder by what is in it, and what is free.
 
 It also carries the shows of every room (``services/show_stats``), which a venue sees for
-its own room from the host screen.
+its own room from the host screen, and whether YouTube still answers this server
+(``services/youtube_health``): which yt-dlp is installed, how old it is, and how the
+searches and downloads since the server started have ended.
 
 Days are the asker's: the page says how far its clock is from UTC (``tz_minutes``).
 """
@@ -32,7 +34,7 @@ from typing import Any
 
 from backend import config
 from backend.background_jobs import BUSY_PIPELINE_STATES, PROCESS_STARTED_AT_MS
-from backend.services import activity_log, show_stats
+from backend.services import activity_log, show_stats, youtube_health
 from backend.services.media_links import SITES, link_site
 from backend.services.separation_presets import PRESET_IDS
 
@@ -377,8 +379,9 @@ def forget_disk() -> None:
 def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
     """Everything the Server stats page shows: ``server`` (the version and since when it has
     been running), ``library``, ``activity`` (day by day for DAYS_LISTED days, the last 30
-    days and everything counted, why songs failed, what the cloud ran), ``disk`` and
-    ``shows`` (every room's, over 30 nights, with the rooms themselves)."""
+    days and everything counted, why songs failed, what the cloud ran), ``disk``,
+    ``shows`` (every room's, over 30 nights, with the rooms themselves) and ``youtube``
+    (see ``youtube_health.summary``)."""
     now = time.time() if now is None else now
     tz_minutes = max(-show_stats.TZ_MAX_MINUTES, min(show_stats.TZ_MAX_MINUTES, int(tz_minutes)))
     return {
@@ -394,4 +397,5 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
             **show_stats.summary(None, days=30, tz_minutes=tz_minutes, now=now),
             "rooms": show_stats.rooms(),
         },
+        "youtube": youtube_health.summary(now),
     }

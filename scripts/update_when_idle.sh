@@ -45,8 +45,10 @@
 # UPDATE_DRAIN_POLL_SEC (10), UPDATE_DRAIN_STALE_SEC (60), UPDATE_CI_POLL_SEC (30),
 # UPDATE_CI_WORKFLOW (ci.yml), UPDATE_CI_API_URL (https://api.github.com), COMPOSE_CMD
 # ("docker compose"), DOCKER_CMD ("docker"), UPDATE_SERVICE (the compose service,
-# karaoke-studio), UPDATE_HEALTH_POLL_SEC (5) and UPDATE_ROLLBACK_IMAGE (the name the old
-# image is kept under during an update, karaoke-studio-update:previous).
+# karaoke-studio), UPDATE_HEALTH_POLL_SEC (5), UPDATE_ROLLBACK_IMAGE (the name the old
+# image is kept under during an update, karaoke-studio-update:previous) and YTDLP_REFRESH
+# (the build argument that makes the image install the newest yt-dlp when it changes; the
+# day by default).
 set -euo pipefail
 
 # Everything runs from one function, parsed before the first line runs: the git reset below
@@ -399,6 +401,10 @@ main() {
 
   keep_running_image
   log "Building the new image; the running container keeps serving"
+  # The day, as a build argument: the image's yt-dlp layer is built again when it changes,
+  # so every update installs the newest yt-dlp (YouTube changes under an old one). Set
+  # YTDLP_REFRESH yourself to keep the copy an earlier build installed
+  export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
   compose build
 
   # The image took minutes to build, and a night may have begun meanwhile. Nothing has been

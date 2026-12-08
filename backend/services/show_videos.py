@@ -33,6 +33,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config, server_settings
+from backend.services import youtube_health
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 
@@ -310,9 +311,11 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
             _remove_partials(video_id)
             continue
         if target.is_file() and target.stat().st_size > 0:
+            youtube_health.worked("video")
             return target
         errors.append(f"{clients or 'default clients'}: no MP4 was written")
         _remove_partials(video_id)
+    youtube_health.failed("video", video_id, "; ".join(errors))
     raise RuntimeError(f"Could not download {video_id}: {'; '.join(errors)}")
 
 

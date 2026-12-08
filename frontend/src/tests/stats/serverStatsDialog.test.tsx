@@ -16,7 +16,13 @@ import {
   AdminServer,
   mockAdminServer,
 } from '../helpers/serverSettingsFixtures';
-import { emptyServerStats, serverStats } from '../helpers/statsFixtures';
+import { dayWords, momentWords } from '../../utils/statsFormat';
+import {
+  A_FRIDAY_NIGHT,
+  emptyServerStats,
+  serverStats,
+  youTubeFailing,
+} from '../helpers/statsFixtures';
 
 let server: AdminServer;
 
@@ -253,6 +259,93 @@ describe('the cloud and the disk', () => {
     expect(section('disk').getByRole('alert')).toHaveTextContent(
       'The disk is nearly full: the server takes no new songs below 2 GB free.'
     );
+  });
+});
+
+describe('YouTube', () => {
+  it('counts what was asked of YouTube and what failed', async () => {
+    await openUnlocked();
+
+    expect(figure('youtube', 'Searches')).toHaveTextContent('140');
+    expect(figure('youtube', 'Songs downloaded')).toHaveTextContent('9');
+    expect(figure('youtube', 'Songs downloaded')).toHaveTextContent('1 failed');
+    expect(figure('youtube', 'Karaoke videos copied')).toHaveTextContent('4');
+    expect(figure('youtube', 'House music fetched')).toHaveTextContent('0');
+    expect(section('youtube').queryByRole('alert')).toBeNull();
+    expect(section('youtube').queryByRole('status')).toBeNull();
+  });
+
+  it('says which yt-dlp is installed and how old it is', async () => {
+    await openUnlocked();
+
+    expect(
+      section('youtube').getByText(
+        `Counted since the server started. It asks with yt-dlp 2025.11.14, released ${dayWords(
+          '2025-11-14'
+        )} (21 days ago).`
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('says so when downloads have stopped, with what yt-dlp said', async () => {
+    server.stats = { ...serverStats(), youtube: youTubeFailing() };
+    await openUnlocked();
+
+    const alert = section('youtube').getByRole('alert');
+    expect(alert).toHaveTextContent(
+      `Songs downloaded: the last 5 failed, since ${momentWords(
+        A_FRIDAY_NIGHT - 5400
+      )}. An update of the server installs the newest yt-dlp, which is the usual cure.`
+    );
+    expect(alert).toHaveTextContent('[youtube] dQw4w9WgXcQ: Requested format is not available');
+    // Searches still answer, and say nothing
+    expect(section('youtube').getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('calls a yt-dlp of three months old', async () => {
+    server.stats = { ...serverStats(), youtube: youTubeFailing() };
+    await openUnlocked();
+
+    expect(section('youtube').getByRole('status')).toHaveTextContent(
+      'That is old. YouTube changes every few weeks, and a yt-dlp this old often stops ' +
+        'downloading: an update of the server installs the newest.'
+    );
+  });
+
+  it('says that nothing was asked on a server just started', async () => {
+    server.stats = emptyServerStats();
+    await openUnlocked();
+
+    expect(
+      section('youtube').getByText('Nothing has been asked of YouTube since the server started.')
+    ).toBeInTheDocument();
+    expect(section('youtube').queryByText('Searches')).toBeNull();
+    expect(section('youtube').getByText(/^It asks with yt-dlp 2025\.11\.14/)).toBeInTheDocument();
+  });
+
+  it('is left out for a server that says nothing of YouTube', async () => {
+    const { youtube: _unsaid, ...older } = serverStats();
+    server.stats = older;
+    await openUnlocked();
+
+    expect(screen.queryByTestId('server-stats-youtube')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'The disk' })).toBeInTheDocument();
+  });
+
+  it('reads past what it does not know', async () => {
+    server.stats = {
+      ...serverStats(),
+      youtube: {
+        version: 7,
+        kinds: [{ kind: 'livestream', worked: 3 }, 'noise', { kind: 'search', worked: '9' }],
+      },
+    };
+    await openUnlocked();
+
+    expect(section('youtube').queryByText('livestream')).toBeNull();
+    expect(
+      section('youtube').getByText('Nothing has been asked of YouTube since the server started.')
+    ).toBeInTheDocument();
   });
 });
 
