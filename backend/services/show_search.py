@@ -30,11 +30,18 @@ recording, and a video much shorter than the record it follows says so.
 Last, each says what this studio remembers of it (``here``, from ``show_video_memory``): how
 often it was sung to here, and whether a host liked or disliked it. A liked video is listed
 first, a disliked one last, and a guest is not shown a disliked one at all.
+
+What YouTube listed for a search is kept for a few minutes (``_youtube``, in memory): a room
+asks for the same few songs all night, and every phone in it can search. A search that is
+not kept is one more request to YouTube from this server's address, so guests' searches go
+there only a few at a time, and one that would wait too long is refused (``Busy``). The
+host's search never waits for them.
 """
 
 import itertools
 import logging
 import re
+import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any
@@ -61,6 +68,27 @@ RECORDINGS_WAIT_SEC = 2.5
 SHORTER_THAN_RECORD = 0.75
 SHORTER_NOTE = "Shorter than the record"
 _CATALOGS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="show-catalog")
+# What YouTube listed for a search is kept this long, for this many searches. Long enough for
+# a room that keeps asking for the same songs, short enough that a video taken down, or one
+# uploaded tonight, is not wrong for long
+SEARCH_KEPT_SEC = 10 * 60.0
+SEARCHES_KEPT = 300
+# How many guests' searches may be at YouTube at once, and how long another waits for a turn
+# before it is refused. YouTube answers in a second or two, so a real room seldom waits
+GUEST_SEARCHES_AT_ONCE = 3
+GUEST_WAIT_SEC = 6.0
+
+
+class Busy(Exception):
+    """Too many guests are searching YouTube at once: this search did not get a turn."""
+
+
+_kept_lock = threading.Lock()
+# (the words searched for, how many were asked for) -> (when, what YouTube listed)
+_kept: dict[tuple[str, int], tuple[float, list[dict[str, Any]]]] = {}
+# One lock per search under way, so the same words asked twice at once are searched once
+_asking: dict[tuple[str, int], threading.Lock] = {}
+_guest_turns = threading.BoundedSemaphore(GUEST_SEARCHES_AT_ONCE)
 _VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 
 # --- Whether an upload is a karaoke video ----------------------------------------------------
@@ -521,25 +549,20 @@ def _rank(video: dict[str, Any]) -> int:
     return 2 if video["stage"] == "never" else 1
 
 
-def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[str, Any]]:
-    """Karaoke videos on YouTube for the typed song, FIRST_RESULTS of them or MORE_RESULTS:
-    each an ``id``, ``title``, ``artist`` (the channel, "" when YouTube did not name it),
-    ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, ``stage``, how it
-    would reach the stage (see ``show_videos.stage``; None when that is not known), and
-    ``recording``, whose recording of the song it follows (see ``_by_recording``; None when
-    its title names none or the catalogs did not answer), and ``here``, what this studio
-    remembers of it (see ``show_video_memory.known``; None when that is nothing). They come
-    in YouTube's order behind the ones a host liked here, the ones that cannot play here
-    after the others, then the ones not called karaoke, and the ones a host disliked last;
-    where they follow more than one recording, recording by recording. For a ``guest`` the
-    disliked ones are left out. Raises what the search raised when YouTube could not be
-    searched."""
+def _kept_answer(key: tuple[str, int]) -> list[dict[str, Any]] | None:
+    """What YouTube listed for this search, while it is still kept."""
+    with _kept_lock:
+        kept = _kept.get(key)
+        if kept and time.monotonic() - kept[0] < SEARCH_KEPT_SEC:
+            return kept[1]
+        _kept.pop(key, None)
+        return None
+
+
+def _ask_youtube(query: str, limit: int) -> list[dict[str, Any]]:
+    """What YouTube lists for the query now. Raises what the search raised."""
     import backend.main as main_mod
 
-    limit = MORE_RESULTS if more else FIRST_RESULTS
-    query = karaoke_query(words)
-    catalogs_by = time.monotonic() + RECORDINGS_WAIT_SEC
-    catalogs = _CATALOGS.submit(_catalog_songs, words)
     found = main_mod.downloader.search_tracks_or_raise(query, limit=limit) or []
     if found and not any(video.get("channel") for video in found):
         # YouTube answers about one search in ten in a form with no channel in it, and
@@ -551,6 +574,71 @@ def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[st
             again = []
         if any(video.get("channel") for video in again):
             found = again
+    return found
+
+
+def _youtube(query: str, limit: int, *, guest: bool) -> list[dict[str, Any]]:
+    """What YouTube lists for the query: the answer kept from a moment ago, else asked now
+    and kept. The list is the kept one itself, so nothing may change it. An answer with no
+    videos, or with no channels, is not kept: either is as often YouTube's bad moment as the
+    truth, and the next search should ask again. Raises Busy for a guest's search that got
+    no turn at YouTube, and what the search raised."""
+    key = (" ".join(query.casefold().split()), limit)
+    kept = _kept_answer(key)
+    if kept is not None:
+        return kept
+    with _kept_lock:
+        asking = _asking.setdefault(key, threading.Lock())
+    with asking:
+        try:
+            # Somebody asked the same while this search waited: their answer is this one's
+            kept = _kept_answer(key)
+            if kept is not None:
+                return kept
+            if guest and not _guest_turns.acquire(timeout=GUEST_WAIT_SEC):
+                raise Busy()
+            try:
+                found = _ask_youtube(query, limit)
+            finally:
+                if guest:
+                    _guest_turns.release()
+            if any(video.get("channel") for video in found):
+                with _kept_lock:
+                    while len(_kept) >= SEARCHES_KEPT:
+                        _kept.pop(next(iter(_kept)))
+                    _kept[key] = (time.monotonic(), found)
+            return found
+        finally:
+            with _kept_lock:
+                _asking.pop(key, None)
+
+
+def forget() -> None:
+    """Forgets what YouTube listed (tests start each case with nothing kept)."""
+    with _kept_lock:
+        _kept.clear()
+        _asking.clear()
+
+
+def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[str, Any]]:
+    """Karaoke videos on YouTube for the typed song, FIRST_RESULTS of them or MORE_RESULTS:
+    each an ``id``, ``title``, ``artist`` (the channel, "" when YouTube did not name it),
+    ``duration``, ``thumbnail``, ``views``, what ``describe`` says of it, ``stage``, how it
+    would reach the stage (see ``show_videos.stage``; None when that is not known), and
+    ``recording``, whose recording of the song it follows (see ``_by_recording``; None when
+    its title names none or the catalogs did not answer), and ``here``, what this studio
+    remembers of it (see ``show_video_memory.known``; None when that is nothing). They come
+    in YouTube's order behind the ones a host liked here, the ones that cannot play here
+    after the others, then the ones not called karaoke, and the ones a host disliked last;
+    where they follow more than one recording, recording by recording. For a ``guest`` the
+    disliked ones are left out. What YouTube listed is kept a few minutes (``_youtube``);
+    the rest is worked out each time. Raises what the search raised when YouTube could not
+    be searched, and Busy for a ``guest`` whose search got no turn there."""
+    limit = MORE_RESULTS if more else FIRST_RESULTS
+    query = karaoke_query(words)
+    catalogs_by = time.monotonic() + RECORDINGS_WAIT_SEC
+    catalogs = _CATALOGS.submit(_catalog_songs, words)
+    found = _youtube(query, limit, guest=guest)
 
     videos: list[dict[str, Any]] = []
     seen: set[str] = set()

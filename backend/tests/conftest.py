@@ -198,7 +198,13 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
 
     # Who hosts a show, and what guests have asked for lately, are kept in memory
     from backend import show_join
-    from backend.services import show_cheers, show_files, show_night, show_remote
+    from backend.services import (
+        show_cheers,
+        show_files,
+        show_night,
+        show_remote,
+        show_search,
+    )
 
     projects.clear()
     active_cancellations.clear()
@@ -207,6 +213,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_files.forget()
     show_remote.forget()
     show_cheers.forget()
+    show_search.forget()
     show_join.forget()
 
     yield
@@ -218,6 +225,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_files.forget()
     show_remote.forget()
     show_cheers.forget()
+    show_search.forget()
     show_join.forget()
 
 
