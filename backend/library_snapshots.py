@@ -11,6 +11,12 @@ LIBRARY_SNAPSHOT_DAYS are kept (14 by default; 0 makes none and removes none).
 Nothing reads a snapshot back by itself: restoring one is the owner's decision, made with the
 server stopped (docs/SELF_HOSTING.md says how). The store is replaced in one step on every save, so the
 copy is read without ``PROJECTS_LOCK`` and is always one whole save.
+
+A venue's karaoke nights are kept the same way (``take_show_snapshots``): each of the files
+in ``services/show_files.NAMES`` (the night with the sign-up code on the venue's slips, what
+was sung, the house music, the do-not-play list, the songs asked for, the videos used) gets
+a copy of its own per day, ``snapshots/show_history-YYYY-MM-DD.json.gz`` and so on, on the
+same terms and for as many days.
 """
 
 import gzip
@@ -21,10 +27,13 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from backend import config
+from backend.services import show_files
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -32,7 +41,9 @@ SNAPSHOTS_DIR_NAME = "snapshots"
 DEFAULT_SNAPSHOT_DAYS = 14
 # How often the thread looks whether today has its copy yet
 CHECK_INTERVAL_SEC = 3600.0
-_SNAPSHOT_NAME = re.compile(r"projects-\d{4}-\d{2}-\d{2}\.json\.gz")
+# What the library's copies are called before the day; a show file's are called by its own
+# name without the ".json" (show_history-2026-12-07.json.gz)
+LIBRARY_PREFIX = "projects"
 
 _thread_lock = threading.Lock()
 _thread: threading.Thread | None = None
@@ -58,13 +69,19 @@ def _store_file() -> Path:
     return getattr(main_mod, "PROJECTS_STORE_FILE", PROJECTS_STORE_FILE)
 
 
-def list_snapshots() -> list[Path]:
-    """The snapshots there are, oldest first (their names sort by day)."""
+def _copies(prefix: str) -> list[Path]:
+    """The daily copies there are of one file, oldest first (their names sort by day)."""
+    named = re.compile(re.escape(prefix) + r"-\d{4}-\d{2}-\d{2}\.json\.gz")
     try:
-        names = [p for p in snapshots_dir().iterdir() if _SNAPSHOT_NAME.fullmatch(p.name)]
+        names = [p for p in snapshots_dir().iterdir() if named.fullmatch(p.name)]
     except OSError:
         return []
     return sorted(names, key=lambda p: p.name)
+
+
+def list_snapshots() -> list[Path]:
+    """The library's snapshots there are, oldest first."""
+    return _copies(LIBRARY_PREFIX)
 
 
 def take_snapshot(today: date | None = None) -> Path | None:
@@ -74,19 +91,55 @@ def take_snapshot(today: date | None = None) -> Path | None:
     songs or not a library (a damaged store must not push a good copy out).
 
     Raises OSError when the copy cannot be written, leaving no partial file."""
+    return _copy_of_the_day(
+        _store_file(),
+        LIBRARY_PREFIX,
+        today,
+        worth_keeping=lambda library: isinstance(library, dict) and bool(library),
+    )
+
+
+def take_show_snapshots(today: date | None = None) -> list[Path]:
+    """Copies each of a venue's show files (``show_files.NAMES``) to its snapshot of today,
+    on the library's terms: one a day, only when the file changed since its newest copy, the
+    newest LIBRARY_SNAPSHOT_DAYS kept, and never of a file that is missing or damaged.
+    Returns the new files. One that cannot be written is logged and the others still made."""
+    made: list[Path] = []
+    for name in show_files.NAMES:
+        try:
+            copy = _copy_of_the_day(
+                Path(config.DATA_DIR) / name,
+                name.removesuffix(".json"),
+                today,
+                worth_keeping=lambda stored: isinstance(stored, dict),
+            )
+        except OSError as exc:
+            # Usually a full disk; the next look tries again
+            logger.warning(f"Could not write a snapshot of {name}: {exc}")
+            continue
+        if copy is not None:
+            made.append(copy)
+    return made
+
+
+def _copy_of_the_day(
+    store: Path, prefix: str, today: date | None, *, worth_keeping: Callable[[Any], bool]
+) -> Path | None:
+    """One file's snapshot of today, and its copies past the limit removed: see
+    ``take_snapshot``, whose rules these are. ``worth_keeping`` says of the file's contents
+    whether they are what the file is meant to hold."""
     keep = snapshot_days()
     if keep <= 0:
         return None
-    store = _store_file()
     folder = snapshots_dir()
-    target = folder / f"projects-{(today or date.today()).isoformat()}.json.gz"
+    target = folder / f"{prefix}-{(today or date.today()).isoformat()}.json.gz"
     if target.exists():
         return None
     try:
         changed_at = store.stat().st_mtime
     except OSError:
-        return None  # no library yet
-    existing = list_snapshots()
+        return None  # no such file yet
+    existing = _copies(prefix)
     if existing:
         try:
             if changed_at <= existing[-1].stat().st_mtime:
@@ -96,11 +149,11 @@ def take_snapshot(today: date | None = None) -> Path | None:
 
     raw = store.read_bytes()
     try:
-        library = json.loads(raw)
+        stored = json.loads(raw)
     except ValueError:
-        logger.warning(f"{store.name} cannot be read as a library; no snapshot made of it")
+        logger.warning(f"{store.name} cannot be read; no snapshot made of it")
         return None
-    if not isinstance(library, dict) or not library:
+    if not worth_keeping(stored):
         return None
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -112,11 +165,11 @@ def take_snapshot(today: date | None = None) -> Path | None:
         temp.unlink(missing_ok=True)
         raise
 
-    for old in list_snapshots()[:-keep]:
+    for old in _copies(prefix)[:-keep]:
         try:
             old.unlink()
         except OSError as exc:
-            logger.warning(f"Could not remove the old library snapshot {old.name}: {exc}")
+            logger.warning(f"Could not remove the old snapshot {old.name}: {exc}")
     return target
 
 
@@ -129,6 +182,11 @@ def _keep_taking() -> None:
         except Exception as exc:
             # Usually a full disk; the next look tries again
             logger.warning(f"Could not write a library snapshot: {exc}")
+        try:
+            for copy in take_show_snapshots():
+                logger.info(f"Show snapshot written: {SNAPSHOTS_DIR_NAME}/{copy.name}")
+        except Exception as exc:
+            logger.warning(f"Could not write the shows' snapshots: {exc}")
         time.sleep(CHECK_INTERVAL_SEC)
 
 

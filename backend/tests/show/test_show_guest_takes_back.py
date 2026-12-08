@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_router
-from backend.services import show_night
+from backend.services import show_files, show_night
 
 VIDEO = {"kind": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Dancing Queen", "artist": "KaraFun"}
 PHONE = "phone-0001"
@@ -319,7 +319,7 @@ def test_a_full_disk_refuses_it_and_keeps_the_sign_up(client, guest, monkeypatch
     def full(*_args, **_kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_night, "write_text_atomically", full)
+    monkeypatch.setattr(show_files, "write_text_atomically", full)
 
     res = _take_back(guest, signup)
 

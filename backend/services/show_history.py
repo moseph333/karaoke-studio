@@ -82,8 +82,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.project_store import write_text_atomically
-from backend.services import show_blocklist
+from backend.services import show_blocklist, show_files
 from backend.services.show_requests import clean
 
 logger = logging.getLogger("karaoke_backend")
@@ -193,15 +192,10 @@ def _night(raw: Any) -> dict[str, Any] | None:
 
 
 def _read() -> dict[str, list[dict[str, Any]]]:
-    """Every room's nights, the earliest first. A file that cannot be read is no history."""
+    """Every room's nights, the earliest first. A file that cannot be read is read from its
+    backup, and is no history when that cannot be read either (``show_files.read``)."""
     path = history_file()
-    try:
-        stored: Any = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        logger.warning(f"Could not read {path.name}, starting the shows' history again: {e}")
-        return {}
+    stored: Any = show_files.read(path)
     rooms = stored.get("rooms") if isinstance(stored, dict) else None
     kept: dict[str, list[dict[str, Any]]] = {}
     for name, raw in rooms.items() if isinstance(rooms, dict) else ():
@@ -229,7 +223,7 @@ def _write(rooms: dict[str, list[dict[str, Any]]]) -> None:
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    write_text_atomically(history_file(), text)
+    show_files.write(history_file(), text)
 
 
 # --- Writing a song down --------------------------------------------------------------------

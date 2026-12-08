@@ -13,7 +13,7 @@ import pytest
 
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers.show import NO_SONG_DETAIL
-from backend.services import show_requests
+from backend.services import show_files, show_requests
 
 
 def ask(client, song, singer=None, show=None):
@@ -182,7 +182,7 @@ def test_a_full_disk_refuses_the_request_and_keeps_the_list(client, monkeypatch)
     def full_disk(path, text, **kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_requests, "write_text_atomically", full_disk)
+    monkeypatch.setattr(show_files, "write_text_atomically", full_disk)
 
     res = ask(client, "Jolene")
     removed = client.delete(

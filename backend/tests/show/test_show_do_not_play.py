@@ -15,7 +15,7 @@ import backend.main as main_mod
 from backend import config, show_auth
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
-from backend.services import show_blocklist
+from backend.services import show_blocklist, show_files
 from backend.shared_assets import load
 
 PHONE = "phone-0001"
@@ -254,7 +254,7 @@ def test_a_full_disk_refuses_the_entry(client, monkeypatch):
     def no_space(*args, **kwargs):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(show_blocklist, "write_text_atomically", no_space)
+    monkeypatch.setattr(show_files, "write_text_atomically", no_space)
 
     res = _block(client, "song", "Wagon Wheel")
 
