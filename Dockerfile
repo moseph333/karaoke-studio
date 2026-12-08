@@ -65,6 +65,17 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 RUN mkdir -p /models/torch /models/hf /models/audio-separator /models/mms_fa \
     && python -c "import demucs.pretrained; demucs.pretrained.get_model('htdemucs')"
 
+# yt-dlp has to keep up with YouTube: a copy a few months old stops downloading. The
+# dependency layer above is reused for as long as requirements.txt stays the same, which
+# froze yt-dlp at whatever was newest the day that layer was first built. This layer is
+# built again whenever YTDLP_REFRESH changes (scripts/update_when_idle.sh passes the day),
+# takes a few seconds, and keeps the copy it has when PyPI cannot be reached
+ARG YTDLP_REFRESH=
+RUN echo "yt-dlp as of ${YTDLP_REFRESH:-the dependency layer}" \
+    && (pip install --no-cache-dir --upgrade yt-dlp \
+        || echo "yt-dlp could not be upgraded; keeping the installed copy") \
+    && python -c "import yt_dlp.version as v; print('yt-dlp', v.__version__)"
+
 # Copy application source
 COPY backend /app/backend
 

@@ -3,7 +3,8 @@
  *
  * The owner's other page: what this server holds, what it has made and what that took. The
  * library as it is now, the last 30 days of songs made and songs that failed (and why), how
- * long the cloud machines ran, where the disk went, and what every room's shows have sung.
+ * long the cloud machines ran, where the disk went, what every room's shows have sung, and
+ * whether YouTube still answers this server.
  * It opens locked like Server settings, by the same admin passphrase, and changes nothing.
  */
 
@@ -13,9 +14,19 @@ import {
   cloudWorkName,
   otherJobsWords,
   presetName,
+  youTubeHealth,
+  youTubeKindName,
   type ServerStats,
 } from '../../utils/serverStats';
-import { countWords, dateWords, durationWords, plural, sizeWords } from '../../utils/statsFormat';
+import {
+  countWords,
+  dateWords,
+  dayWords,
+  durationWords,
+  momentWords,
+  plural,
+  sizeWords,
+} from '../../utils/statsFormat';
 import { DayColumns } from '../stats/DayColumns';
 import { RankedBars } from '../stats/RankedBars';
 import { StatFigures } from '../stats/StatFigures';
@@ -289,6 +300,63 @@ const Shows: React.FC<{ shows: ServerStats['shows'] }> = ({ shows }) => (
   </Section>
 );
 
+/** Whether YouTube still answers this server. Everything the studio takes from YouTube
+ *  goes through yt-dlp, which stops working as it ages: a song that fails tells whoever
+ *  asked for it, and only this tells the owner that all of them do. */
+const YouTube: React.FC<{ youtube: unknown }> = ({ youtube }) => {
+  const health = youTubeHealth(youtube);
+  if (!health) return null;
+  const failing = health.kinds.filter((kind) => kind.failing);
+  const asked = health.kinds.some((kind) => kind.worked + kind.failed > 0);
+  const age = health.age_days;
+  return (
+    <Section id="youtube" title="YouTube">
+      {failing.map((kind) => (
+        <div key={kind.kind} role="alert" className="mb-4">
+          <p className="text-sm text-theme-danger">
+            {youTubeKindName(kind.kind)}: the last {countWords(kind.failing?.count ?? 0)} failed
+            {kind.failing?.since ? `, since ${momentWords(kind.failing.since)}` : ''}. An update of
+            the server installs the newest yt-dlp, which is the usual cure.
+          </p>
+          {kind.failing?.error && (
+            <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">
+              {kind.failing.error}
+            </p>
+          )}
+        </div>
+      ))}
+      {asked ? (
+        <StatFigures
+          testId="server-stats-youtube-kinds"
+          figures={health.kinds.map((kind) => ({
+            label: youTubeKindName(kind.kind) ?? kind.kind,
+            value: countWords(kind.worked),
+            note: kind.failed > 0 ? `${countWords(kind.failed)} failed` : '',
+          }))}
+        />
+      ) : (
+        <p className={NOTE}>Nothing has been asked of YouTube since the server started.</p>
+      )}
+      {health.version && (
+        <p className={`mt-4 ${NOTE}`}>
+          {asked ? 'Counted since the server started. ' : ''}
+          It asks with yt-dlp {health.version}
+          {health.released && age !== null
+            ? `, released ${dayWords(health.released)} (${plural(age, 'day')} ago)`
+            : ''}
+          .
+        </p>
+      )}
+      {health.old && (
+        <p role="status" className="mt-2 text-sm text-theme-warning">
+          That is old. YouTube changes every few weeks, and a yt-dlp this old often stops
+          downloading: an update of the server installs the newest.
+        </p>
+      )}
+    </Section>
+  );
+};
+
 export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
   isOpen,
   onClose,
@@ -336,6 +404,7 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
             <Cloud activity={stats.activity} />
             <Disk disk={stats.disk} />
             <Shows shows={stats.shows} />
+            <YouTube youtube={stats.youtube} />
           </div>
           <p className={`mt-6 ${NOTE}`}>
             Karaoke Studio {stats.server.version}, running since{' '}

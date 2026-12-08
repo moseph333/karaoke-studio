@@ -5,6 +5,9 @@ services:
       dockerfile: Dockerfile
       args:
         INSTALL_ML_EXTRAS: ${INSTALL_ML_EXTRAS:-1}
+        # A new value installs the newest yt-dlp into the image (scripts/update_when_idle.sh
+        # passes the day); by hand: YTDLP_REFRESH=$(date +%F) docker compose build
+        YTDLP_REFRESH: ${YTDLP_REFRESH:-}
     container_name: karaoke-studio
     restart: unless-stopped
     # Lets requests in flight finish when an update recreates the container

@@ -63,6 +63,27 @@ export interface DiskStats {
   min_free: number;
 }
 
+/** One of the things the studio asks of YouTube, and how it has ended since the server
+ *  started. `failing` is the run of failures it is in, when it is in one. */
+export interface YouTubeKind {
+  kind: string;
+  worked: number;
+  failed: number;
+  last_worked: number | null;
+  last_failed: number | null;
+  failing: { count: number; since: number | null; error: string } | null;
+}
+
+/** Whether YouTube still answers this server (`services/youtube_health.py`): the yt-dlp
+ *  installed, the day it was released and how old that makes it, and each kind of asking. */
+export interface YouTubeHealth {
+  version: string;
+  released: string | null;
+  age_days: number | null;
+  old: boolean;
+  kinds: YouTubeKind[];
+}
+
 export interface ServerStats {
   server: { version: string; started_at: number; now: number };
   library: LibraryStats;
@@ -70,6 +91,8 @@ export interface ServerStats {
   disk: DiskStats;
   /** Every room's shows over 30 nights. */
   shows: ShowStats & { rooms: Array<{ room: string; songs: number }> };
+  /** Absent from a server older than the page. Read it with `youTubeHealth`. */
+  youtube?: unknown;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -109,6 +132,57 @@ const PRESETS: Record<string, string> = {
 };
 
 /** A stem quality as the studio names it. */
+const YOUTUBE_KINDS: Record<string, string> = {
+  search: 'Searches',
+  song: 'Songs downloaded',
+  video: 'Karaoke videos copied',
+  music: 'House music fetched',
+};
+
+/** What a kind of asking is called on the page; null for one the page does not know. */
+export function youTubeKindName(kind: string): string | null {
+  return YOUTUBE_KINDS[kind] ?? null;
+}
+
+const count = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+const moment = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+
+/** What the server said of YouTube, or null when it said nothing the page can read (an
+ *  older server says nothing at all). Kinds the page has no name for are left out. */
+export function youTubeHealth(value: unknown): YouTubeHealth | null {
+  if (!isObject(value) || !Array.isArray(value.kinds)) return null;
+  const kinds: YouTubeKind[] = [];
+  for (const entry of value.kinds) {
+    if (!isObject(entry) || typeof entry.kind !== 'string') continue;
+    if (!youTubeKindName(entry.kind)) continue;
+    const failing = isObject(entry.failing) ? entry.failing : null;
+    kinds.push({
+      kind: entry.kind,
+      worked: count(entry.worked),
+      failed: count(entry.failed),
+      last_worked: moment(entry.last_worked),
+      last_failed: moment(entry.last_failed),
+      failing: failing
+        ? {
+            count: count(failing.count),
+            since: moment(failing.since),
+            error: typeof failing.error === 'string' ? failing.error : '',
+          }
+        : null,
+    });
+  }
+  const age = typeof value.age_days === 'number' && value.age_days >= 0 ? value.age_days : null;
+  return {
+    version: typeof value.version === 'string' ? value.version : '',
+    released: typeof value.released === 'string' ? value.released : null,
+    age_days: age,
+    old: value.old === true,
+    kinds,
+  };
+}
+
 export function presetName(preset: string): string {
   return PRESETS[preset] ?? preset;
 }

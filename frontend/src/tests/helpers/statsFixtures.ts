@@ -4,7 +4,7 @@
  * (`services/server_stats.summary`).
  */
 
-import type { ServerStats } from '../../utils/serverStats';
+import type { ServerStats, YouTubeHealth } from '../../utils/serverStats';
 import type { ShowStats } from '../../utils/showStats';
 
 /** Friday 5 December 2025, 21:00 UTC. */
@@ -159,6 +159,78 @@ export function serverStats(): ServerStats {
         { room: 'back-bar', songs: 12 },
       ],
     },
+    youtube: youTubeAnswering(),
+  };
+}
+
+/** YouTube as a server sees it on a good week: everything asked of it worked, bar one song,
+ *  with a yt-dlp three weeks old. */
+export function youTubeAnswering(): YouTubeHealth {
+  return {
+    version: '2025.11.14',
+    released: '2025-11-14',
+    age_days: 21,
+    old: false,
+    kinds: [
+      {
+        kind: 'search',
+        worked: 140,
+        failed: 0,
+        last_worked: A_FRIDAY_NIGHT - 60,
+        last_failed: null,
+        failing: null,
+      },
+      {
+        kind: 'song',
+        worked: 9,
+        failed: 1,
+        last_worked: A_FRIDAY_NIGHT - 3600,
+        last_failed: A_FRIDAY_NIGHT - 7200,
+        failing: null,
+      },
+      {
+        kind: 'video',
+        worked: 4,
+        failed: 0,
+        last_worked: A_FRIDAY_NIGHT - 900,
+        last_failed: null,
+        failing: null,
+      },
+      {
+        kind: 'music',
+        worked: 0,
+        failed: 0,
+        last_worked: null,
+        last_failed: null,
+        failing: null,
+      },
+    ],
+  };
+}
+
+/** YouTube once downloads have stopped: searches still answer, songs and video copies have
+ *  failed in a row, and the yt-dlp is three months old. */
+export function youTubeFailing(): YouTubeHealth {
+  const answering = youTubeAnswering();
+  return {
+    version: '2025.9.5',
+    released: '2025-09-05',
+    age_days: 91,
+    old: true,
+    kinds: answering.kinds.map((kind) =>
+      kind.kind === 'song'
+        ? {
+            ...kind,
+            failed: 6,
+            last_failed: A_FRIDAY_NIGHT - 300,
+            failing: {
+              count: 5,
+              since: A_FRIDAY_NIGHT - 5400,
+              error: '[youtube] dQw4w9WgXcQ: Requested format is not available',
+            },
+          }
+        : kind
+    ),
   };
 }
 
@@ -194,5 +266,15 @@ export function emptyServerStats(): ServerStats {
     },
     disk: { ...full.disk, used_by_studio: 0, folders: [] },
     shows: { ...quietShowStats(30), rooms: [] },
+    youtube: {
+      ...youTubeAnswering(),
+      kinds: youTubeAnswering().kinds.map((kind) => ({
+        ...kind,
+        worked: 0,
+        failed: 0,
+        last_worked: null,
+        last_failed: null,
+      })),
+    },
   };
 }

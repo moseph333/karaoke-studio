@@ -210,6 +210,35 @@ def test_force_rebuilds_without_a_new_commit(install):
     assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
 
 
+def _build_argument(install) -> Path:
+    """Makes the fake compose write the YTDLP_REFRESH it was built with to a file."""
+    seen = install.data / "ytdlp_refresh"
+    build = install.compose.read_text()
+    notes = f'[[ "$1" == build ]] && printf \'%s\' "${{YTDLP_REFRESH-unset}}" > "{seen}"\n'
+    head, last_line, _ = build.rpartition("exit 0\n")
+    install.data.mkdir(exist_ok=True)
+    install.compose.write_text(head + notes + last_line)
+    return seen
+
+
+def test_a_build_is_told_the_day_so_the_image_gets_the_newest_yt_dlp(install):
+    seen = _build_argument(install)
+
+    res = install.run("--force")
+
+    assert res.returncode == 0, res.stderr
+    assert seen.read_text() == time.strftime("%Y-%m-%d")
+
+
+def test_a_build_keeps_the_yt_dlp_argument_it_was_given(install):
+    seen = _build_argument(install)
+
+    res = install.run("--force", YTDLP_REFRESH="pinned")
+
+    assert res.returncode == 0, res.stderr
+    assert seen.read_text() == "pinned"
+
+
 def test_an_unknown_argument_is_refused(install):
     res = install.run("--now")
 

@@ -55,6 +55,20 @@ if [ "${INSTALL_ML_EXTRAS:-0}" = "1" ] && ! "$PYTHON" -c "import audio_separator
     "$PYTHON" -m pip install --extra-index-url "$TORCH_INDEX_URL" -r backend/requirements-ml.txt
 fi
 
+# 3b. yt-dlp has to keep up with YouTube: a copy a few months old stops downloading. Its
+# version is the day it was released, so one more than a month old is upgraded here
+# (YTDLP_UPGRADE=0 leaves it alone). Without a network the installed copy stays
+if [ "${YTDLP_UPGRADE:-1}" = "1" ] && "$PYTHON" -c "
+import datetime, sys
+from yt_dlp.version import __version__ as version
+year, month, day = (int(part) for part in version.split('.')[:3])
+sys.exit(0 if (datetime.date.today() - datetime.date(year, month, day)).days > 30 else 1)
+" &> /dev/null; then
+    echo "📦 Updating yt-dlp (the installed copy is over a month old, and YouTube changes often)..."
+    "$PYTHON" -m pip install --quiet --upgrade yt-dlp \
+        || echo "⚠️  Could not update yt-dlp; keeping the installed copy."
+fi
+
 # 4. Check and build frontend if needed
 if [ ! -d "$PROJECT_DIR/frontend/dist" ] || [ "$PROJECT_DIR/frontend/src" -nt "$PROJECT_DIR/frontend/dist" ]; then
     echo "📦 Building frontend UI..."

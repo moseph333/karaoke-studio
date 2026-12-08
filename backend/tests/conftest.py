@@ -204,6 +204,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
         show_night,
         show_remote,
         show_search,
+        youtube_health,
     )
 
     projects.clear()
@@ -214,6 +215,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_remote.forget()
     show_cheers.forget()
     show_search.forget()
+    youtube_health.forget()
     show_join.forget()
 
     yield
@@ -226,6 +228,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_remote.forget()
     show_cheers.forget()
     show_search.forget()
+    youtube_health.forget()
     show_join.forget()
 
 

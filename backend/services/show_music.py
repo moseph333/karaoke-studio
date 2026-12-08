@@ -61,7 +61,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config
-from backend.services import show_files, show_videos
+from backend.services import show_files, show_videos, youtube_health
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.services.song_lookup import SongInfo, SongNotFound, find_on_youtube
@@ -706,9 +706,11 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
             errors.append(f"{clients or 'default clients'}: no sound was written")
             _remove_partials(video_id)
             continue
+        youtube_health.worked("music")
         on_progress(92.0)
         level(sources[0], target)
         return target
+    youtube_health.failed("music", video_id, "; ".join(errors))
     raise RuntimeError(f"Could not download {video_id}: {'; '.join(errors)}")
 
 

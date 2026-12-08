@@ -15,6 +15,7 @@ import yt_dlp
 
 from backend import server_settings
 from backend.config import DOWNLOADS_DIR
+from backend.services import youtube_health
 from backend.services.album_tracks import album_limit_seconds, looks_like_album
 from backend.services.lyrics import LyricsNormalizer
 from backend.services.media_links import (
@@ -256,7 +257,12 @@ class TrackDownloader:
         # lift the result cap. With the prefix, everything after it is search text.
         search = f"ytsearch{bounded_limit}:{query.strip()}"
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(search, download=False)
+            try:
+                info = ydl.extract_info(search, download=False)
+            except Exception as e:
+                youtube_health.failed("search", query.strip().casefold(), e)
+                raise
+            youtube_health.worked("search")
             if not info or "entries" not in info:
                 return []
 
@@ -521,6 +527,7 @@ class TrackDownloader:
                         meta = ydl.extract_info(url, download=True)
                         if meta:
                             logger.info(f"Download succeeded with client profile: {clients}")
+                            youtube_health.worked("song")
                             break
                 except Exception as e:
                     if _is_cancel(e) or isinstance(e, (UnusableLink, AlbumDetected)):
@@ -534,6 +541,7 @@ class TrackDownloader:
 
             if not meta:
                 summary = "; ".join(attempt_errors) if attempt_errors else "unknown error"
+                youtube_health.failed("song", video_id or url, last_err or summary)
                 raise RuntimeError(
                     f"Failed to extract/download video from '{url}' across all client profiles. Errors: {summary}"
                 ) from last_err
