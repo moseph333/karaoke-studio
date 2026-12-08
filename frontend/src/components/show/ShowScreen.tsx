@@ -65,6 +65,7 @@ import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemot
 import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useShowSync } from '../../hooks/useShowSync';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
+import { useShowUpdatePrompt } from '../../hooks/useShowUpdatePrompt';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSongRequests } from '../../hooks/useSongRequests';
@@ -105,6 +106,7 @@ import type { ShowChange, ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
+import { stageIsBehind } from '../../utils/build';
 import { roomMicMessage } from '../../utils/roomMic';
 import { ENCORE_SCORE, loadShowApplause, saveShowApplause } from '../../utils/showApplause';
 import { cheerCount, loadShowCheers, saveShowCheers, type Cheers } from '../../utils/showCheers';
@@ -436,6 +438,22 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     if (!stage.open()) toast.warning(POPUP_BLOCKED);
   }, [stage, toast]);
 
+  // An updated server: this screen offers its reload between songs. The stage window was
+  // loaded apart and says its own build; when the two differ, the build the server serves
+  // says which of them is the old one, so it is read at once
+  const builds = useShowUpdatePrompt(current !== null);
+  const { running: thisBuild, check: readServedBuild } = builds;
+  const stageBuild = stage.isOpen ? stage.build : null;
+  useEffect(() => {
+    if (thisBuild !== null && stageBuild !== null && stageBuild !== thisBuild) readServedBuild();
+  }, [thisBuild, stageBuild, readServedBuild]);
+  const stageBehind = stageIsBehind(thisBuild, builds.served, stageBuild);
+  // Loading the stage window again would cut off the song it shows: only between songs
+  const offerStageReload = stageBehind && current === null;
+  const reloadStage = useCallback(() => {
+    if (!stage.reload()) toast.warning(POPUP_BLOCKED);
+  }, [stage, toast]);
+
   // A song that did not join the end of the line says where it went. A singer added from
   // the phone comes with the id the phone gave the entry
   const addSinger = useCallback(
@@ -741,15 +759,23 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             {stage.canOpen && (
               <>
                 <p role="status" className="text-sm text-theme-text-muted">
-                  {stage.isOpen ? 'The stage window is open' : 'No stage window yet'}
+                  {stageBehind
+                    ? 'The stage window is on an older version'
+                    : stage.isOpen
+                      ? 'The stage window is open'
+                      : 'No stage window yet'}
                 </p>
                 <Button
                   variant="secondary"
                   className="min-h-[44px]"
                   leftIcon={<MonitorUp className="h-4 w-4" aria-hidden="true" />}
-                  onClick={openStage}
+                  onClick={offerStageReload ? reloadStage : openStage}
                 >
-                  {stage.isOpen ? 'Show stage window' : 'Open stage window'}
+                  {offerStageReload
+                    ? 'Reload stage window'
+                    : stage.isOpen
+                      ? 'Show stage window'
+                      : 'Open stage window'}
                 </Button>
               </>
             )}

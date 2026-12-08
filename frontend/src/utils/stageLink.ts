@@ -204,8 +204,10 @@ export type StageMessage =
   | { type: 'transport'; from: string; transport: StageTransport }
   /** From a studio: is a stage window open? One that is answers `hello`. */
   | { type: 'who' }
-  /** From a stage window: it opened, or it is answering `who`. */
-  | { type: 'hello' }
+  /** From a stage window: it opened, or it is answering `who`. `build` is the build of the
+   *  app it runs (`utils/build`): the two windows are loaded apart, so one can be running
+   *  older code than the other. A window from before builds were told says none. */
+  | { type: 'hello'; build?: string }
   /** From a stage window: it is closing. */
   | { type: 'closed' }
   /** From a stage window, to the studio it follows. */
@@ -227,8 +229,8 @@ export type StageMessage =
   /** From a show's host, every few seconds: is the stage window still there? A window that
    *  closes says `closed`, but one that crashed or was killed says nothing. */
   | { type: 'ping'; from: string }
-  /** From a stage window, to the host that asked. */
-  | { type: 'pong'; to: string };
+  /** From a stage window, to the host that asked, with its `build` as in `hello`. */
+  | { type: 'pong'; to: string; build?: string };
 
 /** How long a stage window keeps the night's name up after its host screen went. */
 export const STAGE_HOLD_MS = 30_000;

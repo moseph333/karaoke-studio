@@ -11,12 +11,15 @@
 import React from 'react';
 import { useConnectionNotice } from '../../hooks/useConnectionNotice';
 import { useShowAuth } from '../../hooks/useShowAuth';
+import { useUpdatePrompt } from '../../hooks/useUpdatePrompt';
 import { ShowSignIn } from '../show/ShowSignIn';
 import { RemoteScreen } from './RemoteScreen';
 
 export const RemoteApp: React.FC = () => {
   const auth = useShowAuth();
   useConnectionNotice();
+  // The remote plays nothing and keeps nothing: a reload onto a newer build loses nothing
+  useUpdatePrompt();
   if (auth.access === 'checking') return null;
   if (auth.access !== 'open') {
     return (

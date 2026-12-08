@@ -37,6 +37,7 @@ import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { getStageLook } from '../../theme/stageLooks';
 import { characterShortcutsEnabled } from '../../utils/shortcutPrefs';
+import { entryScript } from '../../utils/build';
 import {
   PAUSED_AT_START,
   STAGE_HOLD_MS,
@@ -132,6 +133,10 @@ export const StageWindow: React.FC = () => {
       studioRef.current = leader;
       follow((leader && transportsRef.current.get(leader)) || PAUSED_AT_START);
     };
+    // The build this window runs, told to whoever asks whether it is there: a host screen
+    // loaded later can be on newer code, and says so (`utils/build`)
+    const running = entryScript(document);
+    const build = running ? { build: running } : {};
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
     const hold = (title: string | null, theme?: string) => {
       if (holdTimer) clearTimeout(holdTimer);
@@ -172,14 +177,14 @@ export const StageWindow: React.FC = () => {
       } else if (message.type === 'level') {
         if (message.from === hostRef.current) applauseRef.current?.level(message.level);
       } else if (message.type === 'who') {
-        link?.post({ type: 'hello' });
+        link?.post({ type: 'hello', ...build });
       } else if (message.type === 'ping') {
         // Still here: a host that hears nothing for a while takes this window to be gone
-        link?.post({ type: 'pong', to: message.from });
+        link?.post({ type: 'pong', to: message.from, ...build });
       }
     });
     linkRef.current = link;
-    link?.post({ type: 'hello' });
+    link?.post({ type: 'hello', ...build });
     const leave = () => link?.post({ type: 'closed' });
     window.addEventListener('pagehide', leave);
     return () => {
