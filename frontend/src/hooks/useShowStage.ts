@@ -46,8 +46,14 @@ export interface UseShowStage {
   canOpen: boolean;
   /** A stage window is open and listening. */
   isOpen: boolean;
+  /** The build of the app the stage window says it runs (`utils/build`): '' when it says
+   *  none (a window from before builds were told), null until a window has spoken. */
+  build: string | null;
   /** Opens the stage window, or brings the open one forward. False when it was blocked. */
   open: () => boolean;
+  /** Loads the stage window again, onto the build the server serves now. False when the
+   *  browser blocked it. */
+  reload: () => boolean;
   /** Puts a scene on the stage window. */
   show: (scene: StageScene) => void;
   /** Sends a command to the video playing in the stage window. */
@@ -71,6 +77,7 @@ export function useShowStage(
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const [isOpen, setIsOpen] = useState(false);
+  const [build, setBuild] = useState<string | null>(null);
   const linkRef = useRef<StageLink | null>(null);
   const sceneRef = useRef<StageScene | null>(null);
   const onReportRef = useRef(onReport);
@@ -96,9 +103,11 @@ export function useShowStage(
         answers = true;
         missed = 0;
         setIsOpen(true);
+        setBuild(message.build ?? '');
       } else if (message.type === 'hello') {
         missed = 0;
         setIsOpen(true);
+        setBuild(message.build ?? '');
         const scene = sceneForNewWindow();
         if (scene) link?.post({ type: 'scene', from: hostId, scene });
       } else if (message.type === 'closed') {
@@ -171,6 +180,19 @@ export function useShowStage(
     [hostId]
   );
   const open = useCallback(() => openStageWindow(isOpen) !== null, [isOpen]);
+  // Opening the window's address again in the window that has it loads the page again
+  const reload = useCallback(() => openStageWindow(false) !== null, []);
 
-  return { hostId, canOpen: canOpenStageWindow(), isOpen, open, show, command, cheer, level };
+  return {
+    hostId,
+    canOpen: canOpenStageWindow(),
+    isOpen,
+    build,
+    open,
+    reload,
+    show,
+    command,
+    cheer,
+    level,
+  };
 }

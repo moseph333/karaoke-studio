@@ -31,6 +31,7 @@ import { Check, Search } from 'lucide-react';
 import { Button, Field, Input, Tabs } from '../ui';
 import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
+import { useGuestPageRefresh } from '../../hooks/useGuestPageRefresh';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
@@ -119,6 +120,11 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   // one was changed to
   const [changing, setChanging] = useState<{ id: string; title: string } | null>(null);
   const [changedTo, setChangedTo] = useState<string | null>(null);
+  // An updated server: the page loads again by itself when it is next looked at, unless
+  // the guest is in the middle of picking a song
+  useGuestPageRefresh(
+    words.trim() !== '' || picked !== null || changing !== null || sending || searching
+  );
   const songHeading = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
   const wordsId = useId();
