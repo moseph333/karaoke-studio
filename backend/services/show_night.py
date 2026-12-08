@@ -100,6 +100,12 @@ QUEUE_MAX = 500
 # Sign-ups the host has not collected yet. A host screen collects them within seconds, so
 # this many waiting means nobody is collecting
 INBOX_MAX = 100
+# How many of those may have come from one address. A phone names itself (``device``), so one
+# that makes up a new name for every sign-up is not held by WAITING_PER_DEVICE; its address
+# is the one thing it cannot make up. A bar's phones share the bar's address, so this is
+# sized for a whole room whose host has fallen behind, and still leaves the rest of the
+# inbox to everybody who is not at that address
+INBOX_PER_ADDRESS = 40
 # How many songs one phone may have waiting at once, counting the ones already in the queue
 WAITING_PER_DEVICE = 3
 # Whose phone each collected sign-up came from, for the night: the latest this many
@@ -140,6 +146,9 @@ _hosts: dict[tuple[str, str], dict[str, Any]] = {}
 # write is somebody doing something (the host screen saves when its night changes, never by
 # the clock), which is what tells a night that is under way from a screen left open
 _stirred: dict[tuple[str, str], float] = {}
+# The address each waiting sign-up came from, in memory only: sign-up id -> address. Never
+# written down and never sent to anybody; a restart forgets it, and the count starts again
+_filed_from: dict[str, str] = {}
 
 
 class NotHost(Exception):
@@ -654,10 +663,22 @@ def _waiting_of(night: dict[str, Any], device: str) -> int:
     return inbox + queued
 
 
+def _filed_by(night: dict[str, Any], address: str) -> int:
+    """How many of the sign-ups waiting to be collected came from this address."""
+    return sum(1 for s in night["inbox"] if _filed_from.get(s["id"]) == address)
+
+
 def sign_up(
-    singer: str, source: dict[str, Any], device: str, room: str = MAIN_ROOM
+    singer: str,
+    source: dict[str, Any],
+    device: str,
+    room: str = MAIN_ROOM,
+    *,
+    address: str = "",
 ) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
+    ``address`` is where the request came from: one address may have INBOX_PER_ADDRESS
+    sign-ups waiting to be collected and no more (without one, only the whole inbox counts).
     Raises SignUpClosed, TooManyWaiting, InboxFull, ValueError for a name that is empty, and
     OSError when the disk refuses the write."""
     name = clean(singer, SINGER_MAX)
@@ -671,6 +692,8 @@ def sign_up(
             raise TooManyWaiting()
         if len(current["inbox"]) >= INBOX_MAX:
             raise InboxFull()
+        if address and _filed_by(current, address) >= INBOX_PER_ADDRESS:
+            raise InboxFull()
         signup = {
             "id": f"g{uuid.uuid4().hex[:12]}",
             "singer": name,
@@ -681,6 +704,12 @@ def sign_up(
         night = copy.deepcopy(current)
         night["inbox"].append(signup)
         _commit(room, night)
+        if address:
+            # Written down only once the sign-up is saved. The oldest go first: a sign-up
+            # that old was collected long ago
+            while len(_filed_from) >= 4 * INBOX_MAX:
+                _filed_from.pop(next(iter(_filed_from)))
+            _filed_from[signup["id"]] = address
         return copy.deepcopy(signup)
 
 
@@ -948,3 +977,4 @@ def forget_hosts() -> None:
         _hosts.clear()
         _rooms.clear()
         _stirred.clear()
+        _filed_from.clear()

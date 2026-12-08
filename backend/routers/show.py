@@ -93,14 +93,22 @@ def _video_id(raw: str) -> str:
     return video_id
 
 
+SEARCH_BUSY_DETAIL = "A lot of people are searching just now. Try again in a moment."
+
+
 def _karaoke_videos(typed: str, more: bool, *, guest: bool = False) -> dict:
     """What both searches answer: the karaoke videos YouTube lists for the typed song. A
-    guest is not shown the ones a host disliked."""
+    guest is not shown the ones a host disliked, and is answered 429 when too many guests
+    are searching YouTube at once."""
     words = show_requests.clean(typed, 120)
     if len(words) < 2:
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     try:
         return {"results": show_search.find(words, more=more, guest=guest)}
+    except show_search.Busy as e:
+        raise HTTPException(
+            status_code=429, detail=SEARCH_BUSY_DETAIL, headers={"Retry-After": "5"}
+        ) from e
     except Exception as e:
         logger.exception("A show's video search failed")
         raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
@@ -961,7 +969,8 @@ YOUTUBE_THUMBNAIL = "https://i.ytimg.com/"
 SEARCHES_PER_PHONE = 12
 SEARCHES_PER_ADDRESS = 90
 SIGNUPS_PER_PHONE = 6
-SIGNUPS_PER_ADDRESS = 60
+# A room signing up when the doors open is a few a minute, all from the bar's one address
+SIGNUPS_PER_ADDRESS = 30
 NOT_THEIRS_DETAIL = "That song is not waiting in the line any more."
 ON_STAGE_DETAIL = "That song is on now. Tell the host."
 TAKE_BACKS_PER_PHONE = 12
@@ -1208,7 +1217,9 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     if refused:
         raise HTTPException(status_code=409, detail=show_blocklist.refusal(refused))
     try:
-        signup = show_night.sign_up(req.singer, source, req.device, room)
+        signup = show_night.sign_up(
+            req.singer, source, req.device, room, address=get_client_ip(request)
+        )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
     except show_night.SignUpClosed as e:
