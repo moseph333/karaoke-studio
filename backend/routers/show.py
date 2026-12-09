@@ -67,6 +67,7 @@ from backend.services import (
     show_requests,
     show_roulette,
     show_search,
+    show_singers,
     show_stats,
     show_video_memory,
     show_videos,
@@ -1219,7 +1220,12 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
         raise HTTPException(status_code=409, detail=show_blocklist.refusal(refused))
     try:
         signup = show_night.sign_up(
-            req.singer, source, req.device, room, address=get_client_ip(request)
+            req.singer,
+            source,
+            req.device,
+            room,
+            address=get_client_ip(request),
+            partners=req.partners,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
@@ -1238,7 +1244,8 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     return {
         "signup": {
             "id": signup["id"],
-            "singer": signup["singer"],
+            # A duet or a group by all its names, as the line lists it
+            "singer": show_singers.billed(signup),
             "title": signup["source"]["title"],
         },
         "line": _line(req.device, room),

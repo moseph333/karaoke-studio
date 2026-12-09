@@ -53,7 +53,7 @@ import {
   searchHouseMusic,
   setHouseClosing,
   setWalkUp as setWalkUpSong,
-  walkUpFor,
+  walkUpOf,
   type HouseAddAllResult,
   type HouseFade,
   type HouseMusic,
@@ -87,7 +87,7 @@ export interface UseHouseMusicOptions {
   /** The songs people are about to sing, which the music leaves alone. */
   songs: SongToSing[];
   /** The singer who is next, whom "Call up" calls; null when nobody waits. */
-  next?: { id: string; singer: string } | null;
+  next?: { id: string; singer: string; partners?: readonly string[] } | null;
 }
 
 type AudioProps = Pick<
@@ -133,7 +133,7 @@ export interface UseHouseMusic {
   /** A walk-up song can start: nobody is on stage. */
   canWalkUp: boolean;
   /** Plays the walk-up song of the singer who is next, from the top. */
-  callUp: (entry: { id: string; singer: string }) => void;
+  callUp: (entry: { id: string; singer: string; partners?: readonly string[] }) => void;
   /** Plays a walk-up song for the host to hear which recording it is. */
   hearWalkUp: (id: string) => void;
   /** Takes the walk-up song down; the house music comes back. */
@@ -509,8 +509,8 @@ export function useHouseMusic({
     setWalk({ id, entryId, n: calls.current });
   }, []);
   const callUp = useCallback(
-    (entry: { id: string; singer: string }) => {
-      const song = walkUpFor(latest.current.music.walkUps, entry.singer);
+    (entry: { id: string; singer: string; partners?: readonly string[] }) => {
+      const song = walkUpOf(latest.current.music.walkUps, entry);
       if (song?.status === 'ready' && song.url) startWalk(song.id, entry.id);
     },
     [startWalk]

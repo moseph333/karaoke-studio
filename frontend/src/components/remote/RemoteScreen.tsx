@@ -30,12 +30,14 @@ import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown } from '../../utils/joinLink';
 import type { ShowSignup } from '../../utils/showNight';
 import {
+  billedName,
+  calledEntries,
+  cleanPartners,
   finishedEntries,
   joinedNote,
   newEntryId,
-  playingEntry,
-  calledEntries,
   nextEntry,
+  playingEntry,
   waitingEntries,
   type ShowEntry,
   type ShowQueue,
@@ -118,7 +120,8 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   const offStage = useCallback(
     (entry: ShowEntry, how: 'end' | 'skip') => {
       if (!send({ name: how, entry: entry.id })) return;
-      const said = how === 'end' ? `${entry.singer}’s song is over` : `${entry.singer} skipped`;
+      const said =
+        how === 'end' ? `${billedName(entry)}’s song is over` : `${billedName(entry)} skipped`;
       toast.show(said, 'info', UNDO_MS, {
         label: 'Undo',
         onClick: () => send({ name: 'recall', entry: entry.id, head: true }),
@@ -132,7 +135,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
     (id: string) => {
       const entry = queue.find((e) => e.id === id);
       if (!send({ name: 'take-off', entry: id }) || !entry) return;
-      toast.show(`${entry.singer} is off the queue`, 'info', UNDO_MS, {
+      toast.show(`${billedName(entry)} is off the queue`, 'info', UNDO_MS, {
         label: 'Undo',
         onClick: () => send({ name: 'recall', entry: id }),
       });
@@ -150,13 +153,15 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   const waitingIds = useMemo(() => waiting.map((entry) => entry.id), [waiting]);
 
   const addSinger = useCallback(
-    (singer: string, source: ShowSource, drawn?: ShowRoulette) => {
-      const said = joinedNote(queue, singer, turns);
+    (singer: string, source: ShowSource, drawn?: ShowRoulette, partners?: string[]) => {
+      const others = cleanPartners(partners ?? [], singer);
+      const said = joinedNote(queue, singer, turns, others);
       const added = send({
         name: 'add',
         entry: newEntryId(),
         singer,
         source,
+        ...(others.length > 0 ? { partners: others } : {}),
         ...(drawn ? { roulette: drawn } : {}),
       });
       if (added) toast.success(said);
@@ -165,7 +170,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   );
   const addSignup = useCallback(
     (signup: ShowSignup) => {
-      const said = joinedNote(queue, signup.singer, turns);
+      const said = joinedNote(queue, signup.singer, turns, signup.partners);
       if (send({ name: 'signup-add', entry: signup.id })) toast.success(said);
     },
     [queue, turns, send, toast]
@@ -173,7 +178,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   const turnAway = useCallback(
     (signup: ShowSignup) => {
       if (send({ name: 'signup-turn-away', entry: signup.id })) {
-        toast.info(`${signup.singer}’s sign-up was turned away`);
+        toast.info(`${billedName(signup)}’s sign-up was turned away`);
       }
     },
     [send, toast]

@@ -11,7 +11,7 @@
 import React from 'react';
 import { Dices, Play } from 'lucide-react';
 import type { UseShowRoulette } from '../../hooks/useShowRoulette';
-import type { ShowEntry } from '../../utils/showQueue';
+import { billedName, type ShowEntry } from '../../utils/showQueue';
 import { ROULETTE_NAME, reelRows, rouletteSongLine } from '../../utils/showRoulette';
 import { RouletteReel } from '../show-roulette/RouletteReel';
 import { Button } from '../ui';
@@ -43,7 +43,7 @@ export const ShowRouletteCall: React.FC<ShowRouletteCallProps> = ({ next, roulet
         Up next
       </h2>
       <p className="ks-display break-words text-[48px] font-black text-theme-text sm:text-[72px]">
-        {next.singer}
+        {billedName(next)}
       </p>
       {spin ? (
         <RouletteReel

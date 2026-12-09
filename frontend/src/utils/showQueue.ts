@@ -27,8 +27,14 @@
  * the head of the line and the line goes on behind them. Nobody is told they are next, the
  * stage's cards leave them out, and the singer after them is the one called (`nextEntry`).
  * The host ends the hold when they are back; starting their song ends it too.
+ *
+ * A song may be sung by more than one person, a duet or a group: the entry's `singer` is
+ * the one it was signed up by and `partners` are the others. It is billed with all their
+ * names (`billedName`), and it is a turn for each of them (`turnPlace`), so neither partner
+ * of a duet sings again before everybody waiting has sung.
  */
 
+import rules from '@shared/show_line.json';
 import type { StageBilling } from './stageLink';
 import { roomKey } from './showRoom';
 import { ROULETTE_NAME, asRoulette, type ShowRoulette } from './showRoulette';
@@ -43,6 +49,8 @@ export const OLD_QUEUE_MS = 12 * 60 * 60 * 1000;
 export const DEFAULT_SHOW_TITLE = 'Karaoke night';
 const SINGER_MAX = 40;
 const TITLE_MAX = 60;
+/** How many people can sing a song with the singer it was signed up by. */
+export const PARTNERS_MAX: number = rules.partners_max;
 
 export type ShowSource =
   | {
@@ -71,7 +79,10 @@ export type ShowEntryStatus = 'waiting' | 'playing' | 'done' | 'skipped';
 
 export interface ShowEntry {
   id: string;
+  /** Who signed up for the song; the one name of a song sung alone. */
   singer: string;
+  /** Who else sings it, for a duet or a group. Never empty: a song sung alone has none. */
+  partners?: string[];
   source: ShowSource;
   status: ShowEntryStatus;
   /** The wheel drew this song (`utils/showRoulette`), and whether it has been told yet. */
@@ -89,6 +100,8 @@ export type ShowAction =
       type: 'add';
       id: string;
       singer: string;
+      /** Who else sings it (`cleanPartners`). */
+      partners?: readonly string[];
       source: ShowSource;
       turns?: boolean;
       /** The wheel drew the song: it joins the line untold. */
@@ -134,6 +147,47 @@ export function cleanShowTitle(title: string): string {
 /** Two names are one singer when only their capitals and spacing differ. */
 export const singerKey = (name: string): string => cleanSinger(name).toLowerCase();
 
+/** Who sings a song with its `singer`, among whatever was typed, stored or sent: names,
+ *  each once, never the singer's own, PARTNERS_MAX at most. */
+export function cleanPartners(raw: unknown, singer: string): string[] {
+  if (!Array.isArray(raw)) return [];
+  const taken = new Set([singerKey(singer)]);
+  const partners: string[] = [];
+  for (const item of raw) {
+    const name = typeof item === 'string' ? cleanSinger(item) : '';
+    const key = singerKey(name);
+    if (!name || taken.has(key) || partners.length >= PARTNERS_MAX) continue;
+    taken.add(key);
+    partners.push(name);
+  }
+  return partners;
+}
+
+/** The partners typed into one field: names told apart by a comma, "&", "+" or "and". */
+export function typedPartners(text: string, singer: string): string[] {
+  return cleanPartners(text.split(/\s*(?:,|&|\+|\band\b)\s*/i), singer);
+}
+
+/** Everybody who sings an entry: its singer first, then the partners. */
+export function singersOf(entry: { singer: string; partners?: readonly string[] }): string[] {
+  return [entry.singer, ...(entry.partners ?? [])];
+}
+
+/** Names as they are said together: "Ana", "Ana & Bo", "Ana, Bo & Cy". */
+export function joinNames(names: readonly string[]): string {
+  if (names.length <= 2) return names.join(' & ');
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/** How an entry is called on every screen: its singer, with the partners of a duet or a
+ *  group. */
+export function billedName(entry: { singer: string; partners?: readonly string[] }): string {
+  return joinNames(singersOf(entry));
+}
+
+const keysOf = (entry: { singer: string; partners?: readonly string[] }): string[] =>
+  singersOf(entry).map(singerKey);
+
 /**
  * Where a singer's next song goes when singers take turns: a place among the waiting
  * entries, 0 being the head of the line.
@@ -145,20 +199,27 @@ export const singerKey = (name: string): string => cleanSinger(name).toLowerCase
  * keep their order, and nobody is put ahead of the singer the stage has called while
  * nobody is on. Rounds are read from the line as it stands: a singer the host moved stays
  * where they were put.
+ *
+ * A duet or a group is a song of each of its singers: its round is that of the one who has
+ * the most songs ahead, and it counts as one ahead for all of them. `singer` is the one
+ * name of a song sung alone, or everybody's names.
  */
-export function turnPlace(queue: ShowQueue, singer: string): number {
+export function turnPlace(queue: ShowQueue, singer: string | readonly string[]): number {
   const ahead = new Map<string, number>();
+  const roundOf = (keys: string[]) => Math.max(0, ...keys.map((key) => ahead.get(key) ?? 0));
+  const count = (keys: string[]) =>
+    keys.forEach((key) => ahead.set(key, (ahead.get(key) ?? 0) + 1));
   const onStage = queue.find((e) => e.status === 'playing');
-  if (onStage) ahead.set(singerKey(onStage.singer), 1);
+  if (onStage) count(keysOf(onStage));
   const rounds = queue
     .filter((e) => e.status === 'waiting')
     .map((entry) => {
-      const key = singerKey(entry.singer);
-      const round = ahead.get(key) ?? 0;
-      ahead.set(key, round + 1);
+      const keys = keysOf(entry);
+      const round = roundOf(keys);
+      count(keys);
       return round;
     });
-  const round = ahead.get(singerKey(singer)) ?? 0;
+  const round = roundOf((typeof singer === 'string' ? [singer] : [...singer]).map(singerKey));
   let place = 0;
   rounds.forEach((other, index) => {
     if (other <= round) place = index + 1;
@@ -166,21 +227,33 @@ export function turnPlace(queue: ShowQueue, singer: string): number {
   return place;
 }
 
-/** Where a song joins the line, among the waiting entries: by turns, or at the end. */
-export function joinPlace(queue: ShowQueue, singer: string, turns: boolean): number {
+/** Where a song joins the line, among the waiting entries: by turns, or at the end.
+ *  `singer` is the one name of a song sung alone, or everybody's names. */
+export function joinPlace(
+  queue: ShowQueue,
+  singer: string | readonly string[],
+  turns: boolean
+): number {
   return turns ? turnPlace(queue, singer) : queue.filter((e) => e.status === 'waiting').length;
 }
 
 /** What the host is told when a song joins the line: that it has, and where when that is
- *  not the end. Read before the song is added. */
-export function joinedNote(queue: ShowQueue, singer: string, turns: boolean): string {
+ *  not the end. Read before the song is added. `partners` are who else sings it. */
+export function joinedNote(
+  queue: ShowQueue,
+  singer: string,
+  turns: boolean,
+  partners: readonly string[] = []
+): string {
   const waiting = queue.filter((e) => e.status === 'waiting');
-  const place = joinPlace(queue, singer, turns);
-  if (place === waiting.length) return `${singer} is in the queue`;
+  const singers = [singer, ...partners];
+  const place = joinPlace(queue, singers, turns);
+  const [who, verb] = [joinNames(singers), singers.length > 1 ? 'are' : 'is'];
+  if (place === waiting.length) return `${who} ${verb} in the queue`;
   const ahead = waiting[place - 1];
   return ahead
-    ? `${singer} is in the queue, after ${ahead.singer}`
-    : `${singer} is in the queue, next to sing`;
+    ? `${who} ${verb} in the queue, after ${billedName(ahead)}`
+    : `${who} ${verb} in the queue, next to sing`;
 }
 
 /** The queue with a waiting entry put at a place among the waiting ones. */
@@ -223,14 +296,16 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
     case 'add': {
       const singer = cleanSinger(action.singer);
       if (!singer || queue.some((e) => e.id === action.id)) return queue;
+      const partners = cleanPartners(action.partners ?? [], singer);
       const entry: ShowEntry = {
         id: action.id,
         singer,
+        ...(partners.length > 0 ? { partners } : {}),
         source: action.source,
         status: 'waiting',
         ...(action.roulette ? { roulette: action.roulette } : {}),
       };
-      return joined(queue, entry, joinPlace(queue, singer, action.turns === true));
+      return joined(queue, entry, joinPlace(queue, singersOf(entry), action.turns === true));
     }
     case 'reveal':
       return queue.map((entry) => (entry.id === action.id ? told(entry) : entry));
@@ -299,7 +374,7 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
       const entry = queue.find((e) => e.id === action.id);
       if (!entry || entry.status === 'waiting' || entry.status === 'playing') return queue;
       const rest = queue.filter((e) => e.id !== action.id);
-      const place = joinPlace(rest, entry.singer, action.turns === true);
+      const place = joinPlace(rest, singersOf(entry), action.turns === true);
       return joined(rest, { ...entry, status: 'waiting' }, place);
     }
     case 'clear-finished':
@@ -344,13 +419,15 @@ export function finishedEntries(queue: ShowQueue): ShowEntry[] {
  */
 export function billingOf(entry: ShowEntry): StageBilling {
   const { roulette } = entry;
-  if (roulette && !roulette.shown) return { singer: entry.singer, title: ROULETTE_NAME };
+  // A duet or a group is called by all its names
+  const singer = billedName(entry);
+  if (roulette && !roulette.shown) return { singer, title: ROULETTE_NAME };
   if (roulette) {
     const { title, artist } = roulette.song;
-    return { singer: entry.singer, title, ...(artist ? { artist } : {}) };
+    return { singer, title, ...(artist ? { artist } : {}) };
   }
   const artist = entry.source.kind === 'library' ? entry.source.artist : undefined;
-  return { singer: entry.singer, title: entry.source.title, ...(artist ? { artist } : {}) };
+  return { singer, title: entry.source.title, ...(artist ? { artist } : {}) };
 }
 
 /** Whether two sources are the same library song or the same video. */
@@ -398,9 +475,19 @@ function withHold(entry: ShowEntry): ShowEntry {
   return stored === true && rest.status === 'waiting' ? { ...rest, hold: true } : rest;
 }
 
+/** An entry with its partners read (`cleanPartners`): a song sung alone has no list. */
+function withPartners(entry: ShowEntry): ShowEntry {
+  if (!('partners' in entry)) return entry;
+  const { partners: stored, ...rest } = entry as ShowEntry & { partners?: unknown };
+  const partners = cleanPartners(stored, rest.singer);
+  return partners.length > 0 ? { ...rest, partners } : rest;
+}
+
 /** The entries among whatever was stored or sent: anything else is dropped. */
 export function validShowQueue(saved: unknown): ShowQueue {
-  return Array.isArray(saved) ? saved.filter(isEntry).map(withRoulette).map(withHold) : [];
+  return Array.isArray(saved)
+    ? saved.filter(isEntry).map(withRoulette).map(withHold).map(withPartners)
+    : [];
 }
 
 /**

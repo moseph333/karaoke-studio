@@ -61,7 +61,7 @@ import {
   type SungHere,
 } from '../../utils/showJoin';
 import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
-import type { ShowSource } from '../../utils/showQueue';
+import { PARTNERS_MAX, typedPartners, type ShowSource } from '../../utils/showQueue';
 import { showTheme } from '../../utils/showThemes';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
@@ -95,6 +95,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [ended, setEnded] = useState(false);
   const [away, setAway] = useState(false);
   const [name, setName] = useState(loadJoinName);
+  // Who sings the next song with them, as typed: "Sam, Lee"
+  const [withThem, setWithThem] = useState('');
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
   const [videos, setVideos] = useState<GuestVideo[] | null>(null);
@@ -127,6 +129,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   );
   const songHeading = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
+  const withId = useId();
   const wordsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -286,8 +289,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         setChanging(null);
       } else {
         saveJoinName(cleanName);
-        setLine(await signUp(code, device, cleanName, picked));
+        setLine(await signUp(code, device, cleanName, picked, typedPartners(withThem, cleanName)));
         setSignedUp(picked.title);
+        // The next song is their own until they say otherwise
+        setWithThem('');
       }
       setTookBack(null);
       setPicked(null);
@@ -459,6 +464,23 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                       autoComplete="given-name"
                       placeholder="What the host calls you"
                       onChange={(e) => setName(e.target.value)}
+                    />
+                  </Field>
+                )}
+                {!changing && (
+                  <Field
+                    label="Singing with"
+                    htmlFor={withId}
+                    hint={`For a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them.`}
+                  >
+                    <Input
+                      id={withId}
+                      value={withThem}
+                      maxLength={140}
+                      autoComplete="off"
+                      placeholder="Nobody: a song sung alone"
+                      data-testid="join-partners"
+                      onChange={(e) => setWithThem(e.target.value)}
                     />
                   </Field>
                 )}

@@ -1,5 +1,6 @@
 /**
- * A show's "Add a singer": the singer's name, then their song. A song is a karaoke video
+ * A show's "Add a singer": the singer's name, who sings with them when it is a duet or a
+ * group ("Singing with": names told apart by commas, `typedPartners`), then their song. A song is a karaoke video
  * found on YouTube (the typed words are searched with "karaoke" added; a pasted YouTube link
  * is taken as it is) or a song from the library. The videos are listed with what tells one
  * upload of a song from another, and each can be watched in its row before it is added
@@ -27,7 +28,7 @@ import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import type { PastSinger, SungBefore } from '../../utils/showHistory';
-import { cleanSinger, type ShowSource } from '../../utils/showQueue';
+import { PARTNERS_MAX, cleanSinger, typedPartners, type ShowSource } from '../../utils/showQueue';
 import {
   DEFAULT_WHEEL,
   WHEEL_OPTIONS,
@@ -61,7 +62,8 @@ const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowAddSingerProps {
   /** `roulette` comes with a song the wheel drew: it joins the line untold. */
-  onAdd: (singer: string, source: ShowSource, roulette?: ShowRoulette) => void;
+  /** `partners` are who sings with them, and only passed for a duet or a group. */
+  onAdd: (singer: string, source: ShowSource, roulette?: ShowRoulette, partners?: string[]) => void;
   /** What tonight's queue already holds (`rouletteTaken`), which the wheel does not draw. */
   taken?: readonly string[];
   /** What the wheel holds: karaoke videos, the library, or both. */
@@ -103,6 +105,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
 }) => {
   const namesId = useId();
   const [singer, setSinger] = useState('');
+  // Who sings with them, as typed: "Sam, Lee"
+  const [withThem, setWithThem] = useState('');
   const [needsName, setNeedsName] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
@@ -123,6 +127,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   const singerRef = useRef<HTMLInputElement>(null);
   const searchRun = useRef(0);
   const singerId = useId();
+  const withId = useId();
   const wordsId = useId();
 
   // A clean slate for the next singer: the name, the words searched and what they found
@@ -130,6 +135,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   const reset = useCallback(() => {
     searchRun.current += 1;
     setSinger('');
+    setWithThem('');
     setNeedsName(false);
     setWords('');
     setVideos(null);
@@ -151,14 +157,25 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     return null;
   }, [singer]);
 
+  // Told to the caller only for a duet or a group: a song sung alone is added as ever
+  const hand = useCallback(
+    (name: string, source: ShowSource, roulette?: ShowRoulette) => {
+      const partners = typedPartners(withThem, name);
+      if (partners.length > 0) onAdd(name, source, roulette, partners);
+      else if (roulette) onAdd(name, source, roulette);
+      else onAdd(name, source);
+    },
+    [withThem, onAdd]
+  );
+
   const add = useCallback(
     (source: ShowSource) => {
       const name = named();
       if (!name) return;
-      onAdd(name, source);
+      hand(name, source);
       reset();
     },
-    [named, onAdd, reset]
+    [named, hand, reset]
   );
 
   // The wheel picks: the server draws a song, and the singer joins the line with it untold
@@ -169,14 +186,14 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     setDrawError(null);
     try {
       const draw = await drawRoulette(taken, wheel);
-      onAdd(name, draw.source, draw.roulette);
+      hand(name, draw.source, draw.roulette);
       reset();
     } catch (err) {
       setDrawError(err instanceof Error ? err.message : ROULETTE_AWAY);
     } finally {
       setDrawing(false);
     }
-  }, [named, drawing, taken, wheel, onAdd, reset]);
+  }, [named, drawing, taken, wheel, hand, reset]);
 
   // What would be asked for: the typed words, unless they are a link to a video
   const wanted = youtubeVideoId(words.trim()) ? '' : cleanSongRequest(words);
@@ -369,6 +386,21 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
             setSinger(e.target.value);
             if (e.target.value.trim()) setNeedsName(false);
           }}
+        />
+      </Field>
+      <Field
+        label="Singing with"
+        htmlFor={withId}
+        hint={`For a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them.`}
+      >
+        <Input
+          id={withId}
+          value={withThem}
+          maxLength={140}
+          autoComplete="off"
+          placeholder="Nobody: a song sung alone"
+          data-testid="show-add-partners"
+          onChange={(e) => setWithThem(e.target.value)}
         />
       </Field>
       {singers.length > 0 && (

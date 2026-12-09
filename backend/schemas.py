@@ -16,6 +16,7 @@ from pydantic import (
 
 from backend.services.media_links import UnusableLink, parse_media_link, supported_sites_sentence
 from backend.services.separation_presets import normalize_preset, offered_presets
+from backend.services.show_singers import clean_partners
 from backend.services.vocal_mix import normalize_levels
 from backend.shared_assets import load
 
@@ -121,6 +122,13 @@ class ShowRoulette(BaseModel):
     reel: list[ShowRouletteSong] = Field(default_factory=list, max_length=SHOW_ROULETTE_REEL_MAX)
 
 
+def _partners(value: Any, singer: str | None) -> dict:
+    """The partners of a duet or a group as they are stored: the names among whatever was
+    sent (never a reason to refuse the request), and no field for a song sung alone."""
+    partners = clean_partners(value, singer or "")
+    return {"partners": partners} if partners else {}
+
+
 class ShowQueueEntry(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(..., min_length=1, max_length=64)
@@ -131,6 +139,10 @@ class ShowQueueEntry(BaseModel):
     hold: bool | None = Field(
         default=None,
         description="A waiting singer who is not there: they keep their place, uncalled",
+    )
+    partners: Any = Field(
+        default=None,
+        description="Who else sings it, for a duet or a group: names (`show_singers`)",
     )
 
     @field_validator("roulette", "hold", mode="wrap")
@@ -152,6 +164,7 @@ class ShowQueueEntry(BaseModel):
             **({"roulette": self.roulette.model_dump()} if self.roulette else {}),
             # Only somebody waiting is on hold
             **({"hold": True} if self.hold and self.status == "waiting" else {}),
+            **_partners(self.partners, self.singer),
         }
 
 
@@ -317,6 +330,7 @@ class ShowRemoteCommand(BaseModel):
     resume: bool = Field(default=False, description="`start`: from where the song was cut off")
     head: bool = Field(default=False, description="`recall`: as the next to sing")
     singer: str | None = Field(default=None, min_length=1, max_length=TEXT_LIMITS["singer"])
+    partners: Any = Field(default=None, description="`add`: who else sings it")
     source: ShowSongSource | None = None
     roulette: ShowRoulette | None = None
     anchor: str | None = Field(
@@ -366,6 +380,7 @@ class ShowRemoteCommand(BaseModel):
             told["head"] = True
         if name == "add" and self.source:
             told["singer"] = self.singer
+            told.update(_partners(self.partners, self.singer))
             told["source"] = self.source.stored()
             if self.roulette:
                 told["roulette"] = self.roulette.model_dump()
@@ -399,6 +414,9 @@ class ShowSignupsTaken(BaseModel):
 class ShowSignUp(BaseModel):
     model_config = ConfigDict(extra="ignore")
     singer: str = Field(..., max_length=TEXT_LIMITS["singer"])
+    partners: Any = Field(
+        default=None, description="Who sings it with them, for a duet or a group: names"
+    )
     device: str = Field(..., min_length=8, max_length=64, description="The phone signing up")
     source: ShowSongSource
 

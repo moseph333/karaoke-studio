@@ -38,6 +38,10 @@ and a way in for people who are not the host:
   host is told all the same.
 - **How long the wait is.** A guest's own songs in the line come with a rough guess of the
   seconds until they are called (``services/show_wait``), while the show is moving.
+- **Duets and groups.** An entry, and a sign-up, may name who else sings the song
+  (``partners``, ``services/show_singers``). The host screen counts it as a turn for each of
+  them; the server bills it by all their names where a phone reads the line, and writes the
+  song down for each of them.
 - **On hold.** A waiting entry the host screen saved with ``hold`` is a singer who was called
   and was not there. The server only passes that on: the line a phone reads says so, and
   the wait of the singers behind does not count them.
@@ -76,6 +80,7 @@ from typing import Any
 from backend import config
 from backend.services import show_files, show_history, show_stats, show_video_memory, show_wait
 from backend.services.show_requests import clean
+from backend.services.show_singers import billed, clean_partners
 from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
@@ -678,8 +683,10 @@ def sign_up(
     room: str = MAIN_ROOM,
     *,
     address: str = "",
+    partners: Any = None,
 ) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
+    ``partners`` are who sings it with them, for a duet or a group (``clean_partners``).
     ``address`` is where the request came from: one address may have INBOX_PER_ADDRESS
     sign-ups waiting to be collected and no more (without one, only the whole inbox counts).
     Raises SignUpClosed, TooManyWaiting, InboxFull, ValueError for a name that is empty, and
@@ -697,9 +704,11 @@ def sign_up(
             raise InboxFull()
         if address and _filed_by(current, address) >= INBOX_PER_ADDRESS:
             raise InboxFull()
+        others = clean_partners(partners, name)
         signup = {
             "id": f"g{uuid.uuid4().hex[:12]}",
             "singer": name,
+            **({"partners": others} if others else {}),
             "source": source,
             "device": device,
             "at": int(time.time()),
@@ -842,7 +851,7 @@ def song_told(entry: dict[str, Any]) -> str:
 
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     """The night as a guest sees it: its name and holiday theme, who is on, who is waiting in order (names and
-    songs, with this phone's own marked), this phone's sign-ups the host has not collected
+    songs, a duet or a group by all its names, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
     the host screen has taken it off the queue. ``sung`` is how many songs of the queue
@@ -896,11 +905,11 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "held": not night["signup"]["auto"],
             "host_on": _host(room) is not None,
             "now": (
-                {"singer": on_stage["singer"], "title": song_told(on_stage)} if on_stage else None
+                {"singer": billed(on_stage), "title": song_told(on_stage)} if on_stage else None
             ),
             "waiting": [
                 {
-                    "singer": e["singer"],
+                    "singer": billed(e),
                     "title": song_told(e),
                     "yours": e["id"] in theirs,
                     **({"hold": True} if e.get("hold") is True else {}),
@@ -910,7 +919,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                 if e["status"] == "waiting"
             ],
             "pending": [
-                {"id": s["id"], "singer": s["singer"], "title": s["source"]["title"]}
+                {"id": s["id"], "singer": billed(s), "title": s["source"]["title"]}
                 for s in night["inbox"]
                 if device and s["device"] == device
             ],

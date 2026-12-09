@@ -10,6 +10,7 @@ import React from 'react';
 import { Button } from '../ui';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import type { ShowSignup } from '../../utils/showNight';
+import { billedName } from '../../utils/showQueue';
 
 export interface ShowSignUpsProps {
   signups: ShowSignup[];
@@ -47,7 +48,7 @@ export const ShowSignUps: React.FC<ShowSignUpsProps> = ({
             >
               <p className="min-w-0 flex-1">
                 <span className="ks-display block truncate text-[24px] text-theme-text">
-                  {signup.singer}
+                  {billedName(signup)}
                 </span>
                 <span className="block truncate text-sm text-theme-text-muted">
                   {signup.source.title}
@@ -65,7 +66,7 @@ export const ShowSignUps: React.FC<ShowSignUpsProps> = ({
                 <Button
                   variant="primary"
                   className="min-h-[44px]"
-                  aria-label={`Add ${signup.singer} to the queue: ${signup.source.title}`}
+                  aria-label={`Add ${billedName(signup)} to the queue: ${signup.source.title}`}
                   onClick={() => onAdd(signup)}
                 >
                   Add
@@ -73,7 +74,7 @@ export const ShowSignUps: React.FC<ShowSignUpsProps> = ({
                 <Button
                   variant="ghost"
                   className="min-h-[44px]"
-                  aria-label={`Turn away ${signup.singer}: ${signup.source.title}`}
+                  aria-label={`Turn away ${billedName(signup)}: ${signup.source.title}`}
                   onClick={() => onTurnAway(signup)}
                 >
                   Turn away

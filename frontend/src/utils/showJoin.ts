@@ -288,16 +288,23 @@ export async function readSongs(code: string): Promise<GuestSong[]> {
   return Array.isArray(data?.songs) ? data.songs : [];
 }
 
-/** Leaves a sign-up for the host and answers the line as it now stands for this phone. */
+/** Leaves a sign-up for the host and answers the line as it now stands for this phone.
+ *  `partners` are who sings it with them, for a duet or a group. */
 export async function signUp(
   code: string,
   device: string,
   singer: string,
-  source: ShowSource
+  source: ShowSource,
+  partners: readonly string[] = []
 ): Promise<ShowLine> {
   const data = await ask<{ line?: unknown }>(code, '/api/show/signups', {
     method: 'POST',
-    body: JSON.stringify({ singer, device, source }),
+    body: JSON.stringify({
+      singer,
+      device,
+      source,
+      ...(partners.length > 0 ? { partners } : {}),
+    }),
   });
   return asLine(data?.line);
 }

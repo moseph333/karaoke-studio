@@ -15,7 +15,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { DEFAULT_SHOW_TITLE } from '../../utils/showQueue';
+import { DEFAULT_SHOW_TITLE, billedName } from '../../utils/showQueue';
 import {
   nightCounts,
   nightDay,
@@ -166,7 +166,9 @@ export const ShowPastNights: React.FC<ShowPastNightsProps> = ({ nights, readNigh
                             {song.at ? songTime(song.at) : ''}
                           </span>
                           <span className="min-w-0 flex-1 break-words">
-                            <span className="font-semibold text-theme-text">{song.singer}</span>{' '}
+                            <span className="font-semibold text-theme-text">
+                              {billedName(song)}
+                            </span>{' '}
                             <span className="text-theme-text-muted">{song.title}</span>
                           </span>
                         </li>

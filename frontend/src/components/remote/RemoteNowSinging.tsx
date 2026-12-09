@@ -12,7 +12,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
 import { formatTime } from '../../utils/format';
-import type { ShowEntry } from '../../utils/showQueue';
+import { billedName, type ShowEntry } from '../../utils/showQueue';
 import type { HostStatus, HostTrouble, RemoteCommand } from '../../utils/showRemote';
 import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, ProgressBar, Slider } from '../ui';
@@ -158,7 +158,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
           </p>
         ) : (
           <>
-            <p className={name}>{next.singer}</p>
+            <p className={name}>{billedName(next)}</p>
             <p className="text-lg text-theme-text">{songOf(next)}</p>
             {place !== null ? (
               <>
@@ -240,14 +240,14 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
         Now singing
       </h2>
       <div>
-        <p className={name}>{current.singer}</p>
+        <p className={name}>{billedName(current)}</p>
         <p className="text-lg text-theme-text">{songOf(current)}</p>
       </div>
 
       {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
       {mine?.counting && (
         <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
-          The stage window is counting {current.singer} in. The song starts with it.
+          The stage window is counting {billedName(current)} in. The song starts with it.
         </p>
       )}
 

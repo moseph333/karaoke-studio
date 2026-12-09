@@ -28,6 +28,7 @@ import time
 from typing import Any
 
 from backend.services import activity_log
+from backend.services.show_singers import clean_partners
 
 # A night runs from this hour to the same hour the next day, by the asker's clock
 NIGHT_STARTS_AT_HOUR = 6
@@ -47,11 +48,16 @@ def sung(room: str, entry: dict[str, Any], night: str = "", phone: bool = False)
     """A singer finished this queue entry. Never raises."""
     source = entry.get("source") or {}
     library = source.get("kind") == "library"
+    partners = clean_partners(entry.get("partners"), entry.get("singer"))
     activity_log.record(
         "sung",
         room=room,
         entry=entry.get("id"),
         singer=entry.get("singer"),
+        # Who else sang it, for a duet or a group: it is a song of each of them. The log
+        # keeps plain values, so the names are one text, a line each (a name has no line
+        # break: ``show_singers`` joins its words with single spaces)
+        **({"partners": "\n".join(partners)} if partners else {}),
         title=source.get("title"),
         artist=source.get("artist"),
         source="library" if library else "youtube",
@@ -71,6 +77,14 @@ def unsung(room: str, entry_id: str) -> None:
 
 def _fold(text: Any) -> str:
     return " ".join(str(text or "").split()).casefold()
+
+
+def _singers(event: dict[str, Any]) -> list[str]:
+    """Everybody who sang a counted song, as written: its singer, then the partners."""
+    singer = event.get("singer")
+    partners = event.get("partners")
+    listed = partners.split("\n") if isinstance(partners, str) else []
+    return [str(singer or ""), *clean_partners(listed, singer)]
 
 
 def _songs(room: str | None) -> list[dict[str, Any]]:
@@ -127,7 +141,7 @@ def _top_songs(songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for event in songs:
         row = rows.setdefault(_song_key(event), {"count": 0, "singers": set(), "last": 0})
         row["count"] += 1
-        row["singers"].add(_fold(event.get("singer")))
+        row["singers"].update(_fold(name) for name in _singers(event))
         if event["t"] >= row["last"]:
             # Named as it was last sung: a video's title, a library song's as it is now
             name, by, kind = _named(event)
@@ -149,11 +163,12 @@ def _top_songs(songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _top_singers(songs: list[dict[str, Any]], tz_minutes: int) -> list[dict[str, Any]]:
     rows: dict[str, dict[str, Any]] = {}
     for event in songs:
-        row = rows.setdefault(_fold(event.get("singer")), {"songs": 0, "nights": set(), "last": 0})
-        row["songs"] += 1
-        row["nights"].add(night_of(event["t"], tz_minutes))
-        if event["t"] >= row["last"]:
-            row.update(last=event["t"], singer=event.get("singer"))
+        for name in _singers(event):
+            row = rows.setdefault(_fold(name), {"songs": 0, "nights": set(), "last": 0})
+            row["songs"] += 1
+            row["nights"].add(night_of(event["t"], tz_minutes))
+            if event["t"] >= row["last"]:
+                row.update(last=event["t"], singer=name)
     ranked = sorted(rows.values(), key=lambda row: (-row["songs"], -row["last"]))
     return [
         {
@@ -175,7 +190,7 @@ def _by_night(songs: list[dict[str, Any]], tz_minutes: int) -> list[dict[str, An
             {"songs": 0, "singers": set(), "phones": 0, "first": event["t"], "name": ""},
         )
         night["songs"] += 1
-        night["singers"].add(_fold(event.get("singer")))
+        night["singers"].update(_fold(name) for name in _singers(event))
         night["phones"] += 1 if event.get("phone") is True else 0
         night["last"] = event["t"]
         # The name the night ended under
@@ -228,7 +243,7 @@ def summary(
         "since": every[0]["t"] if every else None,
         "tonight": tonight.isoformat(),
         "songs": len(songs),
-        "singers": len({_fold(event.get("singer")) for event in songs}),
+        "singers": len({_fold(name) for event in songs for name in _singers(event)}),
         "nights": len(by_night),
         "from_phones": sum(1 for event in songs if event.get("phone") is True),
         "library": sum(1 for event in songs if event.get("source") == "library"),

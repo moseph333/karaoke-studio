@@ -28,6 +28,8 @@ const json = (body: unknown, status = 200) =>
 export interface FakeSignup {
   id: string;
   singer: string;
+  /** Who sings it with them, for a duet or a group. */
+  partners?: string[];
   source: ShowSource;
   device: string;
 }
@@ -202,7 +204,12 @@ export function installFakeShowServer(
     },
     guestSignsUp(singer, source, id) {
       made += 1;
-      const signup = { id: id ?? `g${made}`, singer, source, device: `phone-${made}` };
+      const signup: FakeSignup = {
+        id: id ?? `g${made}`,
+        singer,
+        source,
+        device: `phone-${made}`,
+      };
       server.night.inbox.push(signup);
       return signup;
     },

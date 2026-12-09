@@ -50,7 +50,13 @@ export interface ShowRemoteHostOptions {
   /** The shout-out that is up. */
   shout: ShowShout | null;
   /** The screen's own handlers: what its buttons do. */
-  addSinger: (singer: string, source: ShowSource, drawn?: ShowRoulette, id?: string) => void;
+  addSinger: (
+    singer: string,
+    source: ShowSource,
+    drawn?: ShowRoulette,
+    id?: string,
+    partners?: readonly string[]
+  ) => void;
   takeOff: (id: string) => void;
   /** Puts a waiting singer on hold, or ends that. */
   hold: (id: string, on: boolean) => void;
@@ -147,7 +153,13 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
     }
     case 'add':
       if (!queue.some((e) => e.id === command.entry)) {
-        now.addSinger(command.singer, command.source, command.roulette, command.entry);
+        now.addSinger(
+          command.singer,
+          command.source,
+          command.roulette,
+          command.entry,
+          command.partners
+        );
       }
       return;
     case 'take-off':

@@ -18,9 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch, readApiError } from '../api';
 import {
+  billedName,
+  nextEntry,
   playingEntry,
   validShowQueue,
-  nextEntry,
   type ShowAction,
   type ShowEntry,
   type ShowQueue,
@@ -201,7 +202,7 @@ export function useShowRoulette({
     return {
       kind: 'roulette',
       title,
-      singer: spun.singer,
+      singer: billedName(spun),
       reel: reelRows(spun.roulette),
       spin: spin.n,
       landed: spin.landed,

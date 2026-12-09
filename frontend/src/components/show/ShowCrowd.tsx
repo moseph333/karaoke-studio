@@ -32,6 +32,7 @@ import {
 } from '../../utils/showApplause';
 import { cn } from '../../utils/cn';
 import { Button, Slider, Switch } from '../ui';
+import { billedName } from '../../utils/showQueue';
 
 /** How long a test shows what the microphone hears. */
 export const MIC_TEST_MS = 8000;
@@ -201,7 +202,7 @@ export const ShowCrowd: React.FC<ShowCrowdProps> = ({ cheers, applause }) => {
                   className="min-w-0 flex-1 text-sm text-theme-text"
                 >
                   Listening to the room for{' '}
-                  <span className="font-semibold">{phase.entry.singer}</span>
+                  <span className="font-semibold">{billedName(phase.entry)}</span>
                 </p>
                 <Button
                   variant="secondary"
@@ -219,7 +220,7 @@ export const ShowCrowd: React.FC<ShowCrowdProps> = ({ cheers, applause }) => {
                   data-testid="show-applause-status"
                   className="min-w-0 flex-1 text-sm text-theme-text"
                 >
-                  <span className="font-semibold">{phase.entry.singer}</span>:{' '}
+                  <span className="font-semibold">{billedName(phase.entry)}</span>:{' '}
                   <span className="font-semibold tabular-nums">{phase.score}</span>.{' '}
                   {verdictOf(phase.score)}
                   {phase.record ? ', the loudest of the night' : ''}

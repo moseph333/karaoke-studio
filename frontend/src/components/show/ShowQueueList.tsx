@@ -33,7 +33,7 @@ import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
 import { ordinal } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
-import { calledEntries, type ShowEntry } from '../../utils/showQueue';
+import { billedName, calledEntries, type ShowEntry } from '../../utils/showQueue';
 import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, IconButton, InlineConfirm, Switch } from '../ui';
 
@@ -78,7 +78,7 @@ const SongLine: React.FC<{
   walkUp?: string | null;
 }> = ({ entry, note, warning, walkUp }) => (
   <div className="min-w-0 flex-1">
-    <p className="truncate text-base font-semibold text-theme-text">{entry.singer}</p>
+    <p className="truncate text-base font-semibold text-theme-text">{billedName(entry)}</p>
     {entry.hold && (
       <p data-testid="queue-on-hold" className="text-sm font-semibold text-theme-warning">
         On hold
@@ -157,8 +157,8 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
     onHold?.(entry.id, on);
     setSaid(
       on
-        ? `${entry.singer} is on hold and keeps their place`
-        : `${entry.singer} is back in the line`
+        ? `${billedName(entry)} is on hold and keeps their place`
+        : `${billedName(entry)} is back in the line`
     );
   };
   const held = waiting.length - calledEntries(waiting).length;
@@ -169,7 +169,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
     moved.current = null;
     const at = waiting.findIndex((entry) => entry.id === last.id);
     if (at < 0) return;
-    setSaid(`${waiting[at].singer} is now ${ordinal(at + 1)} of ${waiting.length}`);
+    setSaid(`${billedName(waiting[at])} is now ${ordinal(at + 1)} of ${waiting.length}`);
     if (last.by === 0) return;
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
@@ -255,7 +255,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                       variant="secondary"
                       className="min-h-[44px]"
                       leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
-                      aria-label={`Start ${entry.singer}`}
+                      aria-label={`Start ${billedName(entry)}`}
                       onClick={() => onStart(entry)}
                     >
                       Start
@@ -263,7 +263,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   )}
                   <IconButton
                     icon={<ArrowUp className="h-4 w-4" aria-hidden="true" />}
-                    label={`Move ${entry.singer} up`}
+                    label={`Move ${billedName(entry)} up`}
                     className="min-h-[44px] min-w-[44px]"
                     aria-disabled={index === 0 || undefined}
                     data-move={`${entry.id}:-1`}
@@ -271,7 +271,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   />
                   <IconButton
                     icon={<ArrowDown className="h-4 w-4" aria-hidden="true" />}
-                    label={`Move ${entry.singer} down`}
+                    label={`Move ${billedName(entry)} down`}
                     className="min-h-[44px] min-w-[44px]"
                     aria-disabled={index === waiting.length - 1 || undefined}
                     data-move={`${entry.id}:1`}
@@ -280,7 +280,11 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   {onHold && (
                     <IconButton
                       icon={<Hand className="h-4 w-4" aria-hidden="true" />}
-                      label={entry.hold ? `${entry.singer} is back` : `Put ${entry.singer} on hold`}
+                      label={
+                        entry.hold
+                          ? `${billedName(entry)} is back`
+                          : `Put ${billedName(entry)} on hold`
+                      }
                       className={cn(
                         'min-h-[44px] min-w-[44px]',
                         entry.hold && 'text-theme-warning'
@@ -291,7 +295,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   )}
                   <IconButton
                     icon={<X className="h-4 w-4" aria-hidden="true" />}
-                    label={`Take ${entry.singer} off the queue`}
+                    label={`Take ${billedName(entry)} off the queue`}
                     className="min-h-[44px] min-w-[44px]"
                     onClick={() => onRemove(entry.id)}
                   />
@@ -328,7 +332,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   variant="ghost"
                   className="min-h-[44px] shrink-0"
                   leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                  aria-label={`Again: put ${entry.singer} back in the queue`}
+                  aria-label={`Again: put ${billedName(entry)} back in the queue`}
                   onClick={() => onAgain(entry.id)}
                 >
                   Again

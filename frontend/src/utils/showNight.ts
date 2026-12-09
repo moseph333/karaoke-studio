@@ -55,6 +55,8 @@ export const DEFAULT_SIGNUP: ShowSignupSettings = {
 export interface ShowSignup {
   id: string;
   singer: string;
+  /** Who else sings it, for a duet or a group. */
+  partners?: string[];
   source: ShowSource;
 }
 
@@ -179,7 +181,12 @@ export function asSignups(raw: unknown): ShowSignup[] {
   if (!Array.isArray(raw)) return [];
   // A sign-up is a queue entry in waiting: the same checks apply
   return validShowQueue(raw.map((item) => ({ ...(item as object), status: 'waiting' }))).map(
-    ({ id, singer, source }) => ({ id, singer, source })
+    ({ id, singer, source, partners }) => ({
+      id,
+      singer,
+      source,
+      ...(partners ? { partners } : {}),
+    })
   );
 }
 
