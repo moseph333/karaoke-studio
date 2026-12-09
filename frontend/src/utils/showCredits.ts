@@ -15,11 +15,14 @@
 
 import type { StageCredits } from './stageLink';
 import type { PastNight, PastNightSong } from './showHistory';
-import { OLD_QUEUE_MS, singerKey, type ShowQueue } from './showQueue';
+import { billedName, OLD_QUEUE_MS, singerKey, singersOf, type ShowQueue } from './showQueue';
 
 /** A song as the credits name it. */
 export interface CreditSong {
+  /** Who sang it, as they were called: a duet or a group by all its names. */
   singer: string;
+  /** Each of them by name, for a duet or a group: the credits count every singer. */
+  names?: string[];
   /** The song as a card names it: a library song with its artist, a video by its title. */
   song: string;
 }
@@ -53,13 +56,16 @@ export function creditsOf(title: string, sung: CreditSong[]): StageCredits | nul
       honours.push({ label: `Sang the most: ${most} songs`, name: leaders[0].singer });
     }
   }
-  return { title, cast: parts, songs: songs.length, singers: parts.length, honours };
+  // A duet is one part of the cast and two singers
+  const singers = new Set(songs.flatMap((one) => (one.names ?? [one.singer]).map(singerKey)));
+  return { title, cast: parts, songs: songs.length, singers: singers.size, honours };
 }
 
 /** A song of the room's history as the credits name it. */
 export function creditOfPast(song: PastNightSong): CreditSong {
   return {
-    singer: song.singer,
+    singer: billedName(song),
+    ...(song.partners ? { names: singersOf(song) } : {}),
     song: song.kind === 'library' && song.artist ? `${song.title} · ${song.artist}` : song.title,
   };
 }
@@ -77,7 +83,8 @@ export function sungInQueue(queue: ShowQueue): CreditSong[] {
   return queue
     .filter((entry) => entry.status === 'done')
     .map((entry) => ({
-      singer: entry.singer,
+      singer: billedName(entry),
+      ...(entry.partners ? { names: singersOf(entry) } : {}),
       song:
         entry.source.kind === 'library' && entry.source.artist
           ? `${entry.source.title} · ${entry.source.artist}`

@@ -14,7 +14,7 @@
  */
 
 import { apiFetch, readApiError } from '../api';
-import type { ShowSource } from './showQueue';
+import { cleanPartners, type ShowSource } from './showQueue';
 
 export interface PastNight {
   id: string;
@@ -57,6 +57,8 @@ export interface ShowHistory {
 
 export interface PastNightSong {
   singer: string;
+  /** Who else sang it, for a duet or a group. */
+  partners?: string[];
   title: string;
   artist: string;
   kind: 'library' | 'youtube';
@@ -192,9 +194,11 @@ export async function fetchPastNight(room: string, id: string): Promise<PastNigh
       const singer = text(song?.singer);
       const title = text(song?.title);
       if (!singer || !title) return [];
+      const partners = cleanPartners(song?.partners, singer);
       return [
         {
           singer,
+          ...(partners.length > 0 ? { partners } : {}),
           title,
           artist: text(song?.artist),
           kind: song?.kind === 'library' ? ('library' as const) : ('youtube' as const),

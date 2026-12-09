@@ -58,7 +58,7 @@ import { useShowApplause } from '../../hooks/useShowApplause';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowCheers } from '../../hooks/useShowCheers';
 import { useHouseMusic } from '../../hooks/useHouseMusic';
-import { walkUpFor } from '../../utils/houseMusic';
+import { walkUpOf } from '../../utils/houseMusic';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
@@ -72,7 +72,10 @@ import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
 import { useVisualTheme } from '../../hooks/useVisualTheme';
 import {
+  billedName,
   billingOf,
+  calledEntries,
+  cleanPartners,
   cleanShowTitle,
   finishedEntries,
   isOldQueue,
@@ -83,14 +86,14 @@ import {
   loadShowTitle,
   loadShowTurns,
   newEntryId,
+  nextEntry,
   playingEntry,
   saveShowQueue,
   saveShowTitle,
   saveShowTurns,
   showQueueReducer,
   singerKey,
-  calledEntries,
-  nextEntry,
+  singersOf,
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
@@ -257,8 +260,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   useEffect(() => saveShowWalkOn(walkOn), [walkOn]);
   const { singers: pastSingers, nights: pastNights } = history;
   const noteFor = useCallback(
-    (entry: { singer: string }) =>
-      singerNote(entry.singer, { singers: pastSingers, nights: pastNights }),
+    (entry: { singer: string; partners?: readonly string[] }) =>
+      // What the history says of one singer: a duet or a group has no one story
+      entry.partners?.length
+        ? null
+        : singerNote(entry.singer, { singers: pastSingers, nights: pastNights }),
     [pastSingers, pastNights]
   );
   const [shout, setShout] = useState<ShowShout | null>(loadShowShout);
@@ -296,7 +302,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       setCrowd((all) => withApplause(all, crowdSongOf(entry), score));
       if (score < ENCORE_SCORE) return;
       // Off the scale: the singer can be called straight back
-      toast.show(`${entry.singer} got ${score}: the room wants an encore`, 'info', UNDO_MS, {
+      toast.show(`${billedName(entry)} got ${score}: the room wants an encore`, 'info', UNDO_MS, {
         label: 'Encore',
         onClick: () => encore.current(entry.id),
       });
@@ -335,7 +341,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         const entry = queueNow.current.find((e) => e.id === id);
         if (entry?.status !== 'waiting') continue;
         dispatch({ type: 'set-aside', id });
-        toast.show(`${entry.singer} took their song back`, 'info', UNDO_MS, {
+        toast.show(`${billedName(entry)} took their song back`, 'info', UNDO_MS, {
           label: 'Undo',
           onClick: () => dispatch({ type: 'recall', id }),
         });
@@ -354,7 +360,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       for (const change of changes) {
         const entry = line.find((e) => e.id === change.entry);
         if (entry?.status !== 'waiting') continue;
-        const { id, singer } = entry;
+        const { id } = entry;
+        const singer = billedName(entry);
         if (change.kind === 'song') {
           const before = entry.source;
           const action = { type: 'swap', id, source: change.source } as const;
@@ -376,7 +383,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           const action = { type: 'move', id, by: 1 } as const;
           line = showQueueReducer(line, action);
           dispatch(action);
-          toast.show(`${singer} let ${behind.singer} go first`, 'info', UNDO_MS, {
+          toast.show(`${singer} let ${billedName(behind)} go first`, 'info', UNDO_MS, {
             label: 'Undo',
             onClick: () => dispatch({ type: 'move', id, by: -1 }),
           });
@@ -459,9 +466,24 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // A song that did not join the end of the line says where it went. A singer added from
   // the phone comes with the id the phone gave the entry
   const addSinger = useCallback(
-    (singer: string, source: ShowSource, drawn?: ShowRoulette, id: string = newEntryId()) => {
-      dispatch({ type: 'add', id, singer, source, turns, ...(drawn ? { roulette: drawn } : {}) });
-      toast.success(joinedNote(queue, singer, turns));
+    (
+      singer: string,
+      source: ShowSource,
+      drawn?: ShowRoulette,
+      id: string = newEntryId(),
+      partners: readonly string[] = []
+    ) => {
+      const others = cleanPartners(partners, singer);
+      dispatch({
+        type: 'add',
+        id,
+        singer,
+        source,
+        turns,
+        ...(others.length > 0 ? { partners: others } : {}),
+        ...(drawn ? { roulette: drawn } : {}),
+      });
+      toast.success(joinedNote(queue, singer, turns, others));
     },
     [queue, turns, toast]
   );
@@ -472,16 +494,23 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const { settle } = sync;
   const addSignup = useCallback(
     (entry: ShowSignup) => {
-      dispatch({ type: 'add', id: entry.id, singer: entry.singer, source: entry.source, turns });
+      dispatch({
+        type: 'add',
+        id: entry.id,
+        singer: entry.singer,
+        source: entry.source,
+        turns,
+        ...(entry.partners ? { partners: entry.partners } : {}),
+      });
       settle([entry.id]);
-      toast.success(joinedNote(queue, entry.singer, turns));
+      toast.success(joinedNote(queue, entry.singer, turns, entry.partners));
     },
     [queue, turns, settle, toast]
   );
   const turnAway = useCallback(
     (entry: ShowSignup) => {
       settle([entry.id]);
-      toast.info(`${entry.singer}’s sign-up was turned away`);
+      toast.info(`${billedName(entry)}’s sign-up was turned away`);
     },
     [settle, toast]
   );
@@ -500,7 +529,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       const entry = queue.find((e) => e.id === id);
       dispatch({ type: 'set-aside', id });
       if (!entry) return;
-      toast.show(`${entry.singer} is off the queue`, 'info', UNDO_MS, {
+      toast.show(`${billedName(entry)} is off the queue`, 'info', UNDO_MS, {
         label: 'Undo',
         onClick: () => dispatch({ type: 'recall', id }),
       });
@@ -516,7 +545,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       if (how === 'finish') finish();
       else skip();
       if (!entry) return;
-      const said = how === 'finish' ? `${entry.singer}’s song is over` : `${entry.singer} skipped`;
+      const said =
+        how === 'finish' ? `${billedName(entry)}’s song is over` : `${billedName(entry)} skipped`;
       // Called next again; the place the song was at is kept, so it can be resumed
       toast.show(said, 'info', UNDO_MS, {
         label: 'Undo',
@@ -613,7 +643,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     songs: toSing,
     next: nextUp,
   });
-  const nextSong = nextUp ? walkUpFor(house.music.walkUps, nextUp.singer) : null;
+  const nextSong = nextUp ? walkUpOf(house.music.walkUps, nextUp) : null;
   const nextWalkUp =
     nextUp && nextSong && house.music.downloads
       ? {
@@ -634,8 +664,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const singersTonight = useMemo(() => {
     const names = new Map<string, string>();
     for (const entry of queue) {
-      const key = singerKey(entry.singer);
-      if (key && !names.has(key)) names.set(key, entry.singer);
+      for (const name of singersOf(entry)) {
+        const key = singerKey(name);
+        if (key && !names.has(key)) names.set(key, name);
+      }
     }
     return [...names.values()];
   }, [queue]);
@@ -853,7 +885,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
-            walkUpOf={(entry) => walkUpFor(house.music.walkUps, entry.singer)?.title ?? null}
+            walkUpOf={(entry) => walkUpOf(house.music.walkUps, entry)?.title ?? null}
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
             // Offered once at a time: the line above asks the same while it is up
             onNewNight={oldQueue ? undefined : newNight}
@@ -861,7 +893,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         </div>
         <div className="flex min-w-0 flex-col gap-10">
           <ShowAddSinger
-            onAdd={addSinger}
+            onAdd={(singer, source, drawn, partners) =>
+              addSinger(singer, source, drawn, undefined, partners)
+            }
             onRequest={requestSong}
             blocked={blocked}
             singers={history.singers}
@@ -888,7 +922,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
                         on: cheersOn,
                         onChange: setCheersOn,
                         reachable: signup.open,
-                        singer: current?.singer ?? null,
+                        singer: current ? billedName(current) : null,
                         count: cheersFor(crowd, current?.id),
                       }
                     : undefined

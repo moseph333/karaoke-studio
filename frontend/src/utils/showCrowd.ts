@@ -15,7 +15,7 @@
 
 import type { StageCredits } from './stageLink';
 import { roomKey } from './showRoom';
-import type { ShowEntry } from './showQueue';
+import { billedName, type ShowEntry } from './showQueue';
 
 export const SHOW_CROWD_STORAGE_KEY = 'karaoke_show_crowd_v1';
 /** As many songs as a long night has; older ones give way. */
@@ -40,7 +40,7 @@ export function crowdSongOf(entry: ShowEntry): Pick<CrowdSong, 'id' | 'singer' |
   const { source } = entry;
   return {
     id: entry.id,
-    singer: entry.singer,
+    singer: billedName(entry),
     song:
       source.kind === 'library' && source.artist
         ? `${source.title} · ${source.artist}`

@@ -84,6 +84,7 @@ from typing import Any
 from backend import config
 from backend.services import show_blocklist, show_files
 from backend.services.show_requests import clean
+from backend.services.show_singers import clean_partners
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -157,10 +158,13 @@ def _song(raw: Any) -> dict[str, Any] | None:
         return None
     duration = raw.get("duration")
     phone = raw.get("phone")
+    partners = clean_partners(raw.get("partners"), singer)
     return {
         "entry": raw["entry"] if isinstance(raw.get("entry"), str) else "",
         "phone": phone if isinstance(phone, str) and re.fullmatch(PHONE_PATTERN, phone) else "",
         "singer": singer,
+        # Who else sang it, for a duet or a group: a song sung alone has no such field
+        **({"partners": partners} if partners else {}),
         "at": at,
         "kind": kind,
         "song": song_id,
@@ -241,6 +245,7 @@ def _as_song(entry: dict[str, Any], at: int, phones: dict[str, str]) -> dict[str
             "entry": entry.get("id"),
             "phone": phone_key(phones.get(entry.get("id") or "")),
             "singer": entry.get("singer"),
+            "partners": entry.get("partners"),
             "at": at,
             "kind": kind,
             "song": source.get("projectId" if kind == "library" else "videoId"),
@@ -323,6 +328,16 @@ def record(
 # --- Reading it back ------------------------------------------------------------------------
 
 
+def _names(song: dict[str, Any]) -> list[str]:
+    """Everybody who sang a song: its singer, and the partners of a duet or a group."""
+    return [song["singer"], *song.get("partners", ())]
+
+
+def _called(song: dict[str, Any], key: str) -> str | None:
+    """The name a song has for the singer with that key, or None when they did not sing it."""
+    return next((name for name in _names(song) if key and singer_key(name) == key), None)
+
+
 def _summary(night: dict[str, Any]) -> dict[str, Any]:
     songs = night["songs"]
     return {
@@ -331,7 +346,7 @@ def _summary(night: dict[str, Any]) -> dict[str, Any]:
         "started_at": songs[0]["at"],
         "ended_at": songs[-1]["at"],
         "songs": len(songs),
-        "singers": len({singer_key(song["singer"]) for song in songs}),
+        "singers": len({singer_key(name) for song in songs for name in _names(song)}),
     }
 
 
@@ -355,9 +370,9 @@ def nights(room: str = MAIN_ROOM) -> list[dict[str, Any]]:
 
 
 def night(night_id: str, room: str = MAIN_ROOM) -> dict[str, Any] | None:
-    """One night with its songs in the order they were sung: each a ``singer``, the song's
-    ``title`` and ``artist``, its ``kind`` and when it ended (``at``). None for a night the
-    room does not have."""
+    """One night with its songs in the order they were sung: each a ``singer`` (with the
+    ``partners`` of a duet or a group), the song's ``title`` and ``artist``, its ``kind`` and
+    when it ended (``at``). None for a night the room does not have."""
     with _lock:
         kept = _read().get(room, [])
     for found in kept:
@@ -367,6 +382,7 @@ def night(night_id: str, room: str = MAIN_ROOM) -> dict[str, Any] | None:
                 "songs": [
                     {
                         "singer": song["singer"],
+                        **({"partners": song["partners"]} if song.get("partners") else {}),
                         "title": song["title"],
                         "artist": song["artist"],
                         "kind": song["kind"],
@@ -381,18 +397,19 @@ def night(night_id: str, room: str = MAIN_ROOM) -> dict[str, Any] | None:
 def singers(room: str = MAIN_ROOM) -> list[dict[str, Any]]:
     """Everybody who has sung in the room, whoever sang last first: the ``name`` as it was
     last written, how many ``songs`` they have sung and when the last one ended
-    (``last_at``). At most SINGERS_LISTED of them."""
+    (``last_at``). A duet or a group is a song of each of its singers. At most
+    SINGERS_LISTED of them."""
     with _lock:
         kept = _read().get(room, [])
     found: dict[str, dict[str, Any]] = {}
     for one in kept:
         for song in one["songs"]:
-            key = singer_key(song["singer"])
-            entry = found.setdefault(key, {"name": song["singer"], "songs": 0, "last_at": 0})
-            entry["songs"] += 1
-            if song["at"] >= entry["last_at"]:
-                entry["name"] = song["singer"]
-                entry["last_at"] = song["at"]
+            for name in _names(song):
+                entry = found.setdefault(singer_key(name), {"name": name, "songs": 0, "last_at": 0})
+                entry["songs"] += 1
+                if song["at"] >= entry["last_at"]:
+                    entry["name"] = name
+                    entry["last_at"] = song["at"]
     return _latest_first(found.values())[:SINGERS_LISTED]
 
 
@@ -433,11 +450,12 @@ def singer_songs(name: str, room: str = MAIN_ROOM) -> dict[str, Any]:
     """What a singer has sung in the room, each song once, the one sung last first: the
     ``singer`` as last written ("" for somebody who has not sung here) and ``songs``, each
     the song as a queue entry holds it (``source``), how many ``times`` they sang it and when
-    last (``last_at``). At most SONGS_LISTED songs."""
+    last (``last_at``), the duets and group songs they were part of included. At most
+    SONGS_LISTED songs."""
     wanted = singer_key(name)
-    sung = _sung_by(room, lambda song: bool(wanted) and singer_key(song["singer"]) == wanted)
+    sung = _sung_by(room, lambda song: _called(song, wanted) is not None)
     return {
-        "singer": sung[-1]["singer"] if sung else "",
+        "singer": (_called(sung[-1], wanted) or "") if sung else "",
         "songs": _each_once(sung)[:SONGS_LISTED],
     }
 
@@ -466,7 +484,7 @@ def setlist(
     ``night`` is None when nothing has been sung tonight, else its ``title`` and when its
     first and last songs ended (``started_at``, ``ended_at``). ``songs`` are the ones sung
     from this phone's sign-ups (``device``) and the ones sung under ``name`` (capitals and
-    spacing do not count), each a ``title``, an ``artist``, its ``kind`` and when it ended
+    spacing do not count; a duet or a group is each of its singers'), each a ``title``, an ``artist``, its ``kind`` and when it ended
     (``at``); a song sung twice is there twice. ``singer`` is the name the last of them was
     sung under, "" when there are none, and ``by_name`` how many of tonight's songs were
     sung under ``name``: 0 tells a phone that nobody was called that."""
@@ -481,11 +499,11 @@ def setlist(
         return dict(NO_SETLIST)
     phone = phone_key(device)
     called = singer_key(name)
-    named = [song for song in latest["songs"] if called and singer_key(song["singer"]) == called]
+    named = [song for song in latest["songs"] if _called(song, called) is not None]
     theirs = [
         song
         for song in latest["songs"]
-        if (phone and song["phone"] == phone) or (called and singer_key(song["singer"]) == called)
+        if (phone and song["phone"] == phone) or _called(song, called) is not None
     ]
     return {
         "night": {
@@ -493,7 +511,8 @@ def setlist(
             "started_at": latest["songs"][0]["at"],
             "ended_at": latest["songs"][-1]["at"],
         },
-        "singer": theirs[-1]["singer"] if theirs else "",
+        # The name they were last called by: in a duet somebody else signed up for, theirs
+        "singer": (_called(theirs[-1], called) or theirs[-1]["singer"]) if theirs else "",
         "by_name": len(named),
         "songs": [
             {
@@ -558,7 +577,7 @@ def most_sung(room: str = MAIN_ROOM) -> list[dict[str, Any]]:
         listed.append(
             {
                 "times": len(sung),
-                "singers": len({singer_key(song["singer"]) for song in sung}),
+                "singers": len({singer_key(name) for song in sung for name in _names(song)}),
                 "last_at": sung[-1]["at"],
                 "sources": sources,
             }

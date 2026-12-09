@@ -27,7 +27,7 @@ import type { UseShowRoulette } from '../../hooks/useShowRoulette';
 import type { UseVisualThemeReturn } from '../../hooks/useVisualTheme';
 import type { ProjectState } from '../../types';
 import { formatTime } from '../../utils/format';
-import type { ShowEntry } from '../../utils/showQueue';
+import { billedName, type ShowEntry } from '../../utils/showQueue';
 import { Button, ProgressBar, Slider, Switch } from '../ui';
 import { ShowRouletteCall } from './ShowRouletteCall';
 import { ShowStageMonitor } from './ShowStageMonitor';
@@ -244,7 +244,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
         {next ? (
           <>
             <p className="ks-display break-words text-[48px] font-black text-theme-text sm:text-[72px]">
-              {next.singer}
+              {billedName(next)}
             </p>
             <p className="text-lg text-theme-text">{songOf(next)}</p>
             {nextNote && (
@@ -255,7 +255,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
             {walkUp && (
               <p data-testid="show-walk-up" className="break-words text-sm text-theme-text">
                 {walkUp.playing
-                  ? `${next.singer} is walking up to ${walkUp.song}. It plays until you start the song.`
+                  ? `${billedName(next)} is walking up to ${walkUp.song}. It plays until you start the song.`
                   : walkUp.ready
                     ? `Walks up to ${walkUp.song}.`
                     : `Walks up to ${walkUp.song}, once it is here. ${walkUp.standing ?? ''}`}
@@ -279,7 +279,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<Megaphone className="h-5 w-5" aria-hidden="true" />}
-                    aria-label={`Call up ${next.singer}`}
+                    aria-label={`Call up ${billedName(next)}`}
                     onClick={walkUp.onCall}
                   >
                     Call up
@@ -354,7 +354,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
       </h2>
       <div>
         <p className="ks-display break-words text-[48px] font-black text-theme-text sm:text-[72px]">
-          {current.singer}
+          {billedName(current)}
         </p>
         <p className="text-lg text-theme-text">{songOf(current)}</p>
       </div>
@@ -371,7 +371,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
       {trouble && <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />}
       {player.countingIn && (
         <p role="status" data-testid="show-counting-in" className="text-sm text-theme-text">
-          The stage window is counting {current.singer} in. The song starts with it.
+          The stage window is counting {billedName(current)} in. The song starts with it.
         </p>
       )}
 

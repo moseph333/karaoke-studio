@@ -268,16 +268,20 @@ export interface NightSinger {
 }
 
 /** A night's songs, in the order they were sung, as each singer's own: whoever sang first
- *  comes first. */
-export function singersOfNight(songs: Array<SetlistSong & { singer: string }>): NightSinger[] {
+ *  comes first. A duet or a group is a song of each of its singers. */
+export function singersOfNight(
+  songs: Array<SetlistSong & { singer: string; partners?: readonly string[] }>
+): NightSinger[] {
   const found = new Map<string, NightSinger>();
   for (const song of songs) {
-    const key = singerKey(song.singer);
-    if (!key) continue;
-    const singer = found.get(key) ?? { name: song.singer, songs: [] };
-    singer.name = song.singer;
-    singer.songs.push({ title: song.title, artist: song.artist, kind: song.kind, at: song.at });
-    found.set(key, singer);
+    for (const name of [song.singer, ...(song.partners ?? [])]) {
+      const key = singerKey(name);
+      if (!key) continue;
+      const singer = found.get(key) ?? { name, songs: [] };
+      singer.name = name;
+      singer.songs.push({ title: song.title, artist: song.artist, kind: song.kind, at: song.at });
+      found.set(key, singer);
+    }
   }
   return [...found.values()];
 }

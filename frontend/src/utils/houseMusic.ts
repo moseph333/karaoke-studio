@@ -441,6 +441,19 @@ export function walkUpFor(walkUps: readonly WalkUp[], singer: string): WalkUp | 
   return walkUps.find((walkUp) => singerKey(walkUp.singer) === key) ?? null;
 }
 
+/** The walk-up song a queue entry comes up to: its singer's, or for a duet or a group the
+ *  song of the first of them who has one. */
+export function walkUpOf(
+  walkUps: readonly WalkUp[],
+  entry: { singer: string; partners?: readonly string[] }
+): WalkUp | null {
+  for (const name of [entry.singer, ...(entry.partners ?? [])]) {
+    const song = walkUpFor(walkUps, name);
+    if (song) return song;
+  }
+  return null;
+}
+
 export interface HouseFade {
   from: number;
   to: number;

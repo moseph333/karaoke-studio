@@ -47,7 +47,15 @@ export type RemoteCommand =
    *  next to sing. */
   | { name: 'recall'; entry: string; head?: boolean }
   /** `entry` is the new entry's id, made by the remote. */
-  | { name: 'add'; entry: string; singer: string; source: ShowSource; roulette?: ShowRoulette }
+  | {
+      name: 'add';
+      entry: string;
+      singer: string;
+      /** Who else sings it, for a duet or a group. */
+      partners?: string[];
+      source: ShowSource;
+      roulette?: ShowRoulette;
+    }
   /** Puts a waiting entry just ahead of another waiting entry, or with `after` just behind. */
   | { name: 'move'; entry: string; anchor: string; after: boolean }
   /** Puts a waiting singer who is not there on hold (`on`), or ends that. */
@@ -206,12 +214,21 @@ function asCommand(raw: unknown): SentCommand | null {
         singer: value.singer,
         status: 'waiting',
         source: value.source,
+        ...(value.partners ? { partners: value.partners } : {}),
         ...(value.roulette ? { roulette: value.roulette } : {}),
       },
     ]);
     if (!added) return null;
-    const { singer, source, roulette } = added;
-    return { id, name, entry, singer, source, ...(roulette ? { roulette } : {}) };
+    const { singer, source, roulette, partners } = added;
+    return {
+      id,
+      name,
+      entry,
+      singer,
+      source,
+      ...(partners ? { partners } : {}),
+      ...(roulette ? { roulette } : {}),
+    };
   }
   return null;
 }
@@ -362,6 +379,7 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
           singer: command.singer,
           source: command.source,
           turns: view.turns,
+          ...(command.partners ? { partners: command.partners } : {}),
           ...(command.roulette ? { roulette: command.roulette } : {}),
         })
       );
@@ -377,6 +395,7 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
           singer: signup.singer,
           source: signup.source,
           turns: view.turns,
+          ...(signup.partners ? { partners: signup.partners } : {}),
         }),
       };
     }
