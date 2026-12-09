@@ -35,7 +35,7 @@ import type { ProjectState } from '../types';
 import {
   billingOf,
   playingEntry,
-  waitingEntries,
+  calledEntries,
   type ShowAction,
   type ShowEntry,
   type ShowQueue,
@@ -536,7 +536,8 @@ export function useShowPlayer({
 
   const countingNow = counting && counting.entryId === currentId ? counting : null;
   const scene = useMemo<StageScene>(() => {
-    const waiting = waitingEntries(queue);
+    // A singer on hold is not there: the cards call the ones who are
+    const waiting = calledEntries(queue);
     // Between singers the room can sign up: the cards carry the address while the host
     // shows it, and the host's shout-out while one is up; they wear the night's theme
     const between = {

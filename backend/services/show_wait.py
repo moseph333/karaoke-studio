@@ -41,7 +41,9 @@ def waits(queue: list[dict[str, Any]], left: tuple[str, float] | None = None) ->
     """Seconds until each waiting entry of the queue is called up, by the entry's id.
 
     ``left`` is the entry on stage and how many seconds of its song are left, where that is
-    known. With nobody on stage the head of the line waits for nothing."""
+    known. With nobody on stage the head of the line waits for nothing. A singer on hold
+    (they were called and were not there) has no wait to be told, and takes no time from the
+    ones behind them: nobody knows when they will be back."""
     on_stage = next((e for e in queue if e["status"] == "playing"), None)
     at = 0.0
     if on_stage is not None:
@@ -49,7 +51,7 @@ def waits(queue: list[dict[str, Any]], left: tuple[str, float] | None = None) ->
         at = (max(0.0, left[1]) if known and left else song_sec(on_stage) / 2) + BETWEEN_SEC
     ahead: dict[str, int] = {}
     for entry in queue:
-        if entry["status"] != "waiting":
+        if entry["status"] != "waiting" or entry.get("hold") is True:
             continue
         ahead[entry["id"]] = round(at)
         at += song_sec(entry) + BETWEEN_SEC

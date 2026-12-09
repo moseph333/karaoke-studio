@@ -38,6 +38,9 @@ and a way in for people who are not the host:
   host is told all the same.
 - **How long the wait is.** A guest's own songs in the line come with a rough guess of the
   seconds until they are called (``services/show_wait``), while the show is moving.
+- **On hold.** A waiting entry the host screen saved with ``hold`` is a singer who was called
+  and was not there. The server only passes that on: the line a phone reads says so, and
+  the wait of the singers behind does not count them.
 - **Whether a show is on** (``active``), for an update that should not restart the server
   under a song, or under a room that is signing up for one.
 - **A phone as a remote.** The host at the bar asks the host screen to start a song or add
@@ -851,7 +854,9 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     ``later`` that it moves one place back. While the show is moving (a song is on, or one
     was within ``MOVING_AFTER_SONG_SEC``), each of the phone's own songs in the line has a
     rough ``wait`` in seconds until it is called (``show_wait.waits``), guessed from what
-    the host screen last said is left of the song on stage."""
+    the host screen last said is left of the song on stage. A singer the host has put on
+    ``hold`` (called, and not there) says so: they keep their place, and the ones behind
+    them are called meanwhile."""
     # Here, not at the top: show_remote reads this module. And before the lock is taken:
     # it has a lock of its own
     from backend.services import show_remote
@@ -898,6 +903,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                     "singer": e["singer"],
                     "title": song_told(e),
                     "yours": e["id"] in theirs,
+                    **({"hold": True} if e.get("hold") is True else {}),
                     **(own(e) if e["id"] in theirs else {}),
                 }
                 for e in night["queue"]

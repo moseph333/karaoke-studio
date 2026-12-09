@@ -37,6 +37,8 @@ export interface ShowNowSingingProps {
   player: UseShowPlayer;
   /** The first singer waiting, called when nobody is on. */
   next: ShowEntry | null;
+  /** How many waiting singers are on hold: said when they are all that is left. */
+  held?: number;
   theme: UseVisualThemeReturn;
   onOpenStage: () => void;
   /** "Song is over" and "Skip", when the screen wraps them (to offer an undo); the
@@ -213,6 +215,7 @@ const SongStage: React.FC<{
 export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   player,
   next,
+  held = 0,
   theme,
   onOpenStage,
   onFinish = player.finish,
@@ -322,7 +325,9 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
           </>
         ) : (
           <p className="text-lg text-theme-text-muted">
-            Add a singer and their song, then start them from here.
+            {held > 0
+              ? 'Everybody waiting is on hold. End a hold in the queue when its singer is back, or add a singer.'
+              : 'Add a singer and their song, then start them from here.'}
           </p>
         )}
         {onWalkOnChange && (

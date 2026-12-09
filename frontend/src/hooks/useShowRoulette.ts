@@ -20,7 +20,7 @@ import { apiFetch, readApiError } from '../api';
 import {
   playingEntry,
   validShowQueue,
-  waitingEntries,
+  nextEntry,
   type ShowAction,
   type ShowEntry,
   type ShowQueue,
@@ -186,7 +186,7 @@ export function useShowRoulette({
   );
 
   // The singer the wheel is on stage for: the first one waiting, while nobody is on
-  const next = playingEntry(queue) ? null : (waitingEntries(queue)[0] ?? null);
+  const next = playingEntry(queue) ? null : nextEntry(queue);
   const spun = spin && next?.id === spin.entryId && next.roulette ? next : null;
   // The line changed under the spin: it is over, and tells nothing
   const over = spin !== null && spun === null;

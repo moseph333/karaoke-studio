@@ -89,6 +89,8 @@ import {
   saveShowTurns,
   showQueueReducer,
   singerKey,
+  calledEntries,
+  nextEntry,
   waitingEntries,
   type ShowSource,
 } from '../../utils/showQueue';
@@ -505,6 +507,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [queue, toast]
   );
+  // A singer who is called and is not there keeps their place: the line goes on behind
+  // them until the host says they are back. The row says so, and is its own way back
+  const hold = useCallback((id: string, on: boolean) => dispatch({ type: 'hold', id, on }), []);
   const offStage = useCallback(
     (how: 'finish' | 'skip') => {
       const entry = onNow;
@@ -595,6 +600,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         }),
     [queue]
   );
+  // The singer who is next comes up to the song the host picked for them, if any. One on
+  // hold is not there to be called: the next is the first who is
+  const nextUp = useMemo(() => nextEntry(queue), [queue]);
   const house = useHouseMusic({
     room,
     reloadKey: session,
@@ -603,10 +611,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     waitingForSong: player.trouble?.kind === 'fetching',
     credits: credits?.play ?? null,
     songs: toSing,
-    next: waiting[0] ?? null,
+    next: nextUp,
   });
-  // The singer who is next comes up to the song the host picked for them, if any
-  const nextUp = waiting[0] ?? null;
   const nextSong = nextUp ? walkUpFor(house.music.walkUps, nextUp.singer) : null;
   const nextWalkUp =
     nextUp && nextSong && house.music.downloads
@@ -646,6 +652,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     shout,
     addSinger,
     takeOff,
+    hold,
     endSong,
     skipSong,
     again: goAgain,
@@ -812,12 +819,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           )}
           <ShowNowSinging
             player={player}
-            next={waiting[0] ?? null}
+            next={nextUp}
+            held={waiting.length - calledEntries(waiting).length}
             theme={theme}
             onOpenStage={openStage}
             onFinish={endSong}
             onSkip={skipSong}
-            nextNote={waiting[0] ? noteFor(waiting[0]) : null}
+            nextNote={nextUp ? noteFor(nextUp) : null}
             walkOn={walkOn}
             onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
             roulette={roulette}
@@ -841,6 +849,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onMove={(id, by) => dispatch({ type: 'move', id, by })}
             onPlace={(id, at) => dispatch({ type: 'place', id, at })}
             onRemove={takeOff}
+            onHold={hold}
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}

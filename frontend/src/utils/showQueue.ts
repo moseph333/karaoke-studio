@@ -22,6 +22,11 @@
  * A singer may let the wheel pick (`utils/showRoulette`): their entry carries the song the
  * server drew and a `roulette` that says so. Until the wheel is spun for the room (`reveal`),
  * or the song is started, nobody is told which song it is.
+ *
+ * A singer who is called and is not there is put on hold (`hold`): they keep their place at
+ * the head of the line and the line goes on behind them. Nobody is told they are next, the
+ * stage's cards leave them out, and the singer after them is the one called (`nextEntry`).
+ * The host ends the hold when they are back; starting their song ends it too.
  */
 
 import type { StageBilling } from './stageLink';
@@ -71,6 +76,9 @@ export interface ShowEntry {
   status: ShowEntryStatus;
   /** The wheel drew this song (`utils/showRoulette`), and whether it has been told yet. */
   roulette?: ShowRoulette;
+  /** A waiting singer who was called and is not there: they keep their place while the
+   *  singers behind them are called. Only ever `true`, and only on a waiting entry. */
+  hold?: true;
 }
 
 export type ShowQueue = ShowEntry[];
@@ -103,6 +111,8 @@ export type ShowAction =
   | { type: 'move'; id: string; by: -1 | 1 }
   /** Puts a waiting entry at a place among the waiting ones; 0 is the head of the line. */
   | { type: 'place'; id: string; at: number }
+  /** Puts a waiting entry on hold (its singer is not there), or ends that. */
+  | { type: 'hold'; id: string; on: boolean }
   /** Puts the entry on stage; whoever was on is done. */
   | { type: 'start'; id: string }
   | { type: 'finish'; id: string }
@@ -187,8 +197,15 @@ const told = (entry: ShowEntry): ShowEntry =>
     ? { ...entry, roulette: { ...entry.roulette, shown: true } }
     : entry;
 
+/** An entry that is not on hold: a hold belongs to the place it was waiting in. */
+function released(entry: ShowEntry): ShowEntry {
+  if (!entry.hold) return entry;
+  const { hold: _hold, ...rest } = entry;
+  return rest;
+}
+
 const setStatus = (queue: ShowQueue, id: string, status: ShowEntryStatus): ShowQueue =>
-  queue.map((entry) => (entry.id === id ? { ...entry, status } : entry));
+  queue.map((entry) => (entry.id === id ? { ...released(entry), status } : entry));
 
 /** The queue with one entry placed just before (`after: false`) or after another. */
 function placed(queue: ShowQueue, id: string, anchorId: string, after: boolean): ShowQueue {
@@ -243,6 +260,14 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
       const rest = queue.filter((e) => e.id !== action.id);
       return joined(rest, { ...entry, status: 'waiting' }, 0);
     }
+    case 'hold': {
+      const entry = queue.find((e) => e.id === action.id);
+      if (entry?.status !== 'waiting' || (entry.hold === true) === action.on) return queue;
+      return queue.map((e) => {
+        if (e !== entry) return e;
+        return action.on ? { ...e, hold: true } : released(e);
+      });
+    }
     case 'move': {
       const waiting = queue.filter((e) => e.status === 'waiting');
       const at = waiting.findIndex((e) => e.id === action.id);
@@ -262,7 +287,7 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
       if (!queue.some((e) => e.id === action.id)) return queue;
       return queue.map((entry) => {
         // A song that is on is no secret, whether or not the wheel was spun for it
-        if (entry.id === action.id) return { ...told(entry), status: 'playing' };
+        if (entry.id === action.id) return { ...released(told(entry)), status: 'playing' };
         return entry.status === 'playing' ? { ...entry, status: 'done' } : entry;
       });
     }
@@ -294,6 +319,17 @@ export function playingEntry(queue: ShowQueue): ShowEntry | null {
 /** The entries still to sing, in order. */
 export function waitingEntries(queue: ShowQueue): ShowEntry[] {
   return queue.filter((e) => e.status === 'waiting');
+}
+
+/** The entries still to sing whose singers can be called, in order: the ones waiting and
+ *  not on hold. What the room is told of the line. */
+export function calledEntries(queue: ShowQueue): ShowEntry[] {
+  return queue.filter((e) => e.status === 'waiting' && !e.hold);
+}
+
+/** Who sings next: the first one waiting who is not on hold. */
+export function nextEntry(queue: ShowQueue): ShowEntry | null {
+  return queue.find((e) => e.status === 'waiting' && !e.hold) ?? null;
 }
 
 /** The entries that have been on, or were passed over, latest first. */
@@ -355,9 +391,16 @@ function withRoulette(entry: ShowEntry): ShowEntry {
   return roulette ? { ...rest, roulette } : rest;
 }
 
+/** An entry with its hold read: only a waiting entry is on hold, and only by `true`. */
+function withHold(entry: ShowEntry): ShowEntry {
+  if (!('hold' in entry)) return entry;
+  const { hold: stored, ...rest } = entry as ShowEntry & { hold?: unknown };
+  return stored === true && rest.status === 'waiting' ? { ...rest, hold: true } : rest;
+}
+
 /** The entries among whatever was stored or sent: anything else is dropped. */
 export function validShowQueue(saved: unknown): ShowQueue {
-  return Array.isArray(saved) ? saved.filter(isEntry).map(withRoulette) : [];
+  return Array.isArray(saved) ? saved.filter(isEntry).map(withRoulette).map(withHold) : [];
 }
 
 /**

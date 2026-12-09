@@ -102,6 +102,9 @@ export interface LineEntry {
   /** Roughly how many seconds until it is called, while the show is moving; only the
    *  phone's own songs have one. */
   wait?: number;
+  /** The host has put its singer on hold: they were called and were not there. They keep
+   *  their place, and the singers behind them are called meanwhile. */
+  hold?: boolean;
 }
 
 /** The night as a guest sees it. */
@@ -139,10 +142,18 @@ export interface YourTurn {
   key: string;
 }
 
+/** How many singers are called before a waiting song: the ones ahead of it who are not on
+ *  hold. 0 is the next to sing. */
+export function calledAhead(line: ShowLine, entry: LineEntry): number {
+  const at = line.waiting.indexOf(entry);
+  return line.waiting.slice(0, Math.max(at, 0)).filter((ahead) => !ahead.hold).length;
+}
+
 /** Whether this phone's song is the next to be sung, and how near that is. A song being
- *  taken back has no turn. */
+ *  taken back has no turn, and nor has one whose singer is on hold: the next is the first
+ *  singer who is not. */
 export function yourTurn(line: ShowLine | null): YourTurn | null {
-  const first = line?.waiting[0];
+  const first = line?.waiting.find((entry) => !entry.hold);
   if (!line || !first?.yours || first.leaving) return null;
   const key = first.id ?? first.title;
   return line.now
@@ -229,6 +240,7 @@ function asLine(raw: unknown): ShowLine {
               ? { changing: item.changing }
               : {}),
             ...(item.later === true ? { later: true } : {}),
+            ...(item.hold === true ? { hold: true } : {}),
             ...(typeof item.wait === 'number' && Number.isFinite(item.wait) && item.wait >= 0
               ? { wait: item.wait }
               : {}),

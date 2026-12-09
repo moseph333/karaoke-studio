@@ -128,11 +128,16 @@ class ShowQueueEntry(BaseModel):
     source: ShowSongSource
     status: Literal["waiting", "playing", "done", "skipped"]
     roulette: ShowRoulette | None = None
+    hold: bool | None = Field(
+        default=None,
+        description="A waiting singer who is not there: they keep their place, uncalled",
+    )
 
-    @field_validator("roulette", mode="wrap")
+    @field_validator("roulette", "hold", mode="wrap")
     @classmethod
-    def _a_roulette_or_none(cls, value: Any, handler: Any) -> Any:
-        """Something that is not a roulette is left out: a night's save never fails over it."""
+    def _as_meant_or_none(cls, value: Any, handler: Any) -> Any:
+        """Something that is not a roulette, or not a yes or no, is left out: a night's save
+        never fails over it."""
         try:
             return handler(value)
         except ValueError:
@@ -145,6 +150,8 @@ class ShowQueueEntry(BaseModel):
             "source": self.source.stored(),
             "status": self.status,
             **({"roulette": self.roulette.model_dump()} if self.roulette else {}),
+            # Only somebody waiting is on hold
+            **({"hold": True} if self.hold and self.status == "waiting" else {}),
         }
 
 
@@ -297,6 +304,7 @@ class ShowRemoteCommand(BaseModel):
         "signup-turn-away",
         "add",
         "move",
+        "hold",
         "volume",
         "signup",
         "turns",
@@ -316,7 +324,9 @@ class ShowRemoteCommand(BaseModel):
     )
     after: bool = Field(default=False, description="`move`: behind the anchor, not ahead of it")
     volume: float | None = Field(default=None, ge=0, le=1)
-    on: bool | None = Field(default=None, description="`signup` and `turns`: the switch")
+    on: bool | None = Field(
+        default=None, description="`signup` and `turns`: the switch. `hold`: on hold, or back"
+    )
     wheel: ShowWheel | None = Field(
         default=None, description="`wheel`: what the roulette's wheel holds from now on"
     )
@@ -336,6 +346,8 @@ class ShowRemoteCommand(BaseModel):
             raise ValueError("`volume` needs the volume")
         if name in ("signup", "turns") and self.on is None:
             raise ValueError(f"`{name}` needs `on`")
+        if name == "hold" and not (self.entry and self.on is not None):
+            raise ValueError("`hold` names an entry and says `on`")
         if name == "wheel" and self.wheel is None:
             raise ValueError("`wheel` needs what the wheel holds")
         if name == "shout" and not (self.text or "").strip():
@@ -346,7 +358,7 @@ class ShowRemoteCommand(BaseModel):
         """As the host screen is handed it: its id, its name and only what that name reads."""
         name = self.name
         told: dict[str, Any] = {"id": self.id, "name": name}
-        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move"):
+        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move", "hold"):
             told["entry"] = self.entry
         if name == "start" and self.resume:
             told["resume"] = True
@@ -362,7 +374,7 @@ class ShowRemoteCommand(BaseModel):
             told["after"] = self.after
         if name == "volume":
             told["volume"] = self.volume
-        if name in ("signup", "turns"):
+        if name in ("signup", "turns", "hold"):
             told["on"] = self.on
         if name == "wheel":
             told["wheel"] = self.wheel

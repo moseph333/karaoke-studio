@@ -921,7 +921,8 @@ def send_show_remote_command(req: ShowRemoteCommand):
     `spin` the roulette's wheel for the singer who is up; `add` a singer (`entry` is the new
     entry's id, with the `singer`, the `source` and a `roulette` when the wheel drew it),
     `take-off`, `recall` (with `head`, as the next to sing), `again`, `move` an `entry`
-    beside an `anchor` (`after` it, else ahead of it), `clear-finished`; `signup-add` and
+    beside an `anchor` (`after` it, else ahead of it), `hold` (`on`: a waiting singer who
+    is not there keeps their place, or is back), `clear-finished`; `signup-add` and
     `signup-turn-away` a sign-up from the inbox; `volume`; `signup` and `turns` (`on`);
     `wheel` (what the roulette's `wheel` holds: `videos`, `library` or `both`);
     `shout` (`text`, `confetti`) and `shout-down`. The server checks only that a command is
