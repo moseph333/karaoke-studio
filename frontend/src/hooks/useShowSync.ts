@@ -89,7 +89,9 @@ export interface UseShowSync {
   signup: ShowSignupSettings;
   /** Opening or closing sign-up ends a last call, unless the change sets one. */
   setSignup: (
-    change: Partial<Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit' | 'lastCall'>>
+    change: Partial<
+      Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit' | 'first_timers' | 'lastCall'>
+    >
   ) => void;
   /** Replaces the venue's code: slips and screens showing the old one stop working. */
   newCode: () => void;
@@ -203,6 +205,7 @@ export function useShowSync({
             auto: now.signup.auto,
             on_stage: now.signup.on_stage,
             limit: now.signup.limit,
+            first_timers: now.signup.first_timers,
             last_call: lastCallToSave(now.signup.lastCall),
           },
           ...(sent.new_night ? { new_night: true } : {}),
@@ -251,6 +254,7 @@ export function useShowSync({
   const auto = signup.auto;
   const onStage = signup.on_stage;
   const limit = signup.limit;
+  const firstTimers = signup.first_timers;
   const lastCall = signup.lastCall;
   useEffect(() => {
     if (!enabled) return;
@@ -285,6 +289,7 @@ export function useShowSync({
     auto,
     onStage,
     limit,
+    firstTimers,
     lastCall,
     save,
     noteWhereItStands,

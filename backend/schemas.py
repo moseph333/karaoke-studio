@@ -144,8 +144,15 @@ class ShowQueueEntry(BaseModel):
         default=None,
         description="Who else sings it, for a duet or a group: names (`show_singers`)",
     )
+    first: bool | None = Field(
+        default=None,
+        description=(
+            "Whether it is the singer's first time singing here, as the guest or the host "
+            "said; left out when nobody said"
+        ),
+    )
 
-    @field_validator("roulette", "hold", mode="wrap")
+    @field_validator("roulette", "hold", "first", mode="wrap")
     @classmethod
     def _as_meant_or_none(cls, value: Any, handler: Any) -> Any:
         """Something that is not a roulette, or not a yes or no, is left out: a night's save
@@ -165,6 +172,7 @@ class ShowQueueEntry(BaseModel):
             # Only somebody waiting is on hold
             **({"hold": True} if self.hold and self.status == "waiting" else {}),
             **_partners(self.partners, self.singer),
+            **({} if self.first is None else {"first": self.first}),
         }
 
 
@@ -180,6 +188,13 @@ class ShowSignupSettings(BaseModel):
     )
     limit: Any = Field(
         default=None, description="How many songs one phone may have waiting at once"
+    )
+    first_timers: bool | None = Field(
+        default=None,
+        description=(
+            "A first-timers night: a phone asks whether it is its singer's first time "
+            "singing here, and the stage window welcomes a first-timer"
+        ),
     )
     last_call: Any = Field(
         default=None,
@@ -429,6 +444,10 @@ class ShowSignUp(BaseModel):
     )
     device: str = Field(..., min_length=8, max_length=64, description="The phone signing up")
     source: ShowSongSource
+    first: Any = Field(
+        default=None,
+        description="`true`: it is their first time singing here (a first-timers night)",
+    )
 
 
 class ShowSongChange(BaseModel):

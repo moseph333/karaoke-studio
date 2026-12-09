@@ -46,6 +46,7 @@ function venue() {
       }>,
       pending: [] as Array<{ id?: string; singer: string; title: string }>,
       limit: 3,
+      first_timers: false,
     },
     refuse: null as null | { status: number; detail: string },
     signUpRefusal: null as null | { status: number; detail: string },
@@ -691,6 +692,70 @@ describe('telling the versions of a song apart, on a phone', () => {
 
     expect(await screen.findByTestId('join-picked')).toBeInTheDocument();
     expect(FakeYouTubePlayer.instances[0].destroyed).toBe(true);
+  });
+});
+
+describe('on a first-timers night', () => {
+  const box = () => screen.queryByRole('checkbox', { name: /It is my first time singing here/ });
+
+  it('asks nothing on any other night, and says nothing of it when signing up', async () => {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    expect(box()).toBeNull();
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+
+    await screen.findByRole('heading', { name: 'You are signed up' });
+    expect('first' in signUps(state)[0].body).toBe(false);
+  });
+
+  it('asks whether it is the guest’s first time, and tells the host when it is', async () => {
+    const state = venue();
+    state.line.first_timers = true;
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    // Not ticked until they say so
+    expect(box()).not.toBeChecked();
+    await typing.click(box() as HTMLElement);
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+
+    await screen.findByRole('heading', { name: 'You are signed up' });
+    expect(signUps(state)[0].body).toMatchObject({ singer: 'Dana', first: true });
+    // Their next song is not their first
+    expect(box()).not.toBeChecked();
+  });
+
+  it('says nothing for a regular, who leaves the box alone', async () => {
+    const state = venue();
+    state.line.first_timers = true;
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+
+    await screen.findByRole('heading', { name: 'You are signed up' });
+    expect('first' in signUps(state)[0].body).toBe(false);
+  });
+
+  it('stops asking when the host turns the night off', async () => {
+    const state = venue();
+    state.line.first_timers = true;
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    expect(box()).toBeInTheDocument();
+
+    state.line.first_timers = false;
+    await nextLook();
+
+    expect(box()).toBeNull();
   });
 });
 

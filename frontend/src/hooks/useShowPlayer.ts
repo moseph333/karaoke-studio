@@ -107,6 +107,8 @@ export interface UseShowPlayerOptions {
   walkOn?: boolean;
   /** What the room's history says of an entry's singer, for the cards that call them. */
   noteFor?: (entry: ShowEntry) => string | null;
+  /** Whether the cards welcome an entry's singer as a first-timer (a first-timers night). */
+  welcomes?: (entry: ShowEntry) => boolean;
   /** The host's line on the cards between songs. */
   shout?: ShowShout | null;
   /** The night's credits, on the stage window while nobody is on; `play` tells one rolling
@@ -184,6 +186,7 @@ export function useShowPlayer({
   lastCall = null,
   walkOn = false,
   noteFor,
+  welcomes,
   shout = null,
   credits = null,
   interlude = null,
@@ -553,7 +556,11 @@ export function useShowPlayer({
     // The singer a card calls, with what the room's history says of them
     const called = (entry: ShowEntry): StageBilling => {
       const note = noteFor?.(entry);
-      return note ? { ...billingOf(entry), note } : billingOf(entry);
+      return {
+        ...billingOf(entry),
+        ...(note ? { note } : {}),
+        ...(welcomes?.(entry) ? { first: true as const } : {}),
+      };
     };
     if (!current) {
       if (interlude) return interlude;
@@ -601,6 +608,7 @@ export function useShowPlayer({
     lastCall,
     shout,
     noteFor,
+    welcomes,
     credits,
     countingNow,
     interlude,

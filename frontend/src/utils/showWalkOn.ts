@@ -18,10 +18,15 @@
  * - "Welcome back" for somebody who has sung here on an earlier night and not yet tonight.
  *
  * Singers are matched by name alone, as the queue and the history match them.
+ *
+ * What the history cannot know, somebody can say: a queue entry's `first` is the guest's or
+ * the host's word on whether it is the singer's first time here, and it goes before the
+ * history's guess (`isFirstTimer`, `entryNote`). On a first-timers night (the host's switch,
+ * `ShowSignupSettings.first_timers`) the TV makes a welcome of it.
  */
 
 import { ordinal } from './format';
-import { OLD_QUEUE_MS, singerKey } from './showQueue';
+import { OLD_QUEUE_MS, singerKey, singersOf, type ShowEntry, type ShowQueue } from './showQueue';
 import { roomKey } from './showRoom';
 import type { PastNight, PastSinger } from './showHistory';
 
@@ -54,6 +59,8 @@ export function countAt(left: number): number {
 
 /** "First time here" is said only once the room's history holds this many earlier nights. */
 export const FIRST_TIME_NIGHTS = 3;
+/** What the cards say of a singer who is here for the first time. */
+export const FIRST_TIME_NOTE = 'First time here';
 
 /** The songs worth a word: a singer's 10th, 25th, 50th, 75th and every 50th after. */
 export function isMilestone(song: number): boolean {
@@ -77,9 +84,53 @@ export function singerNote(
   const known = history.singers.find((singer) => singerKey(singer.name) === key);
   if (!known || known.songs <= 0) {
     const nightsBefore = history.nights.filter((night) => earlier(night.endedAt)).length;
-    return nightsBefore >= FIRST_TIME_NIGHTS ? 'First time here' : null;
+    return nightsBefore >= FIRST_TIME_NIGHTS ? FIRST_TIME_NOTE : null;
   }
   const song = known.songs + 1;
   if (isMilestone(song)) return `${ordinal(song)} song here`;
   return known.lastAt > 0 && earlier(known.lastAt) ? 'Welcome back' : null;
+}
+
+type History = { singers: PastSinger[]; nights: PastNight[] };
+
+/** What the history says of an entry's singer: a duet or a group has no one story. */
+function historyNote(entry: ShowEntry, history: History, now: number): string | null {
+  return entry.partners?.length ? null : singerNote(entry.singer, history, now);
+}
+
+/**
+ * Whether an entry's singer is singing here for the first time. Somebody's word goes first
+ * (`ShowEntry.first`, the guest's or the host's), then the history's guess. Nobody is here
+ * for the first time twice: once a song of theirs has been on tonight, they have sung.
+ */
+export function isFirstTimer(
+  entry: ShowEntry,
+  queue: ShowQueue,
+  history: History,
+  now: number = Date.now()
+): boolean {
+  if (entry.first === false) return false;
+  if (entry.first === true) {
+    const names = new Set(singersOf(entry).map(singerKey));
+    return !queue.some(
+      (other) =>
+        other.id !== entry.id &&
+        (other.status === 'done' || other.status === 'playing') &&
+        singersOf(other).some((name) => names.has(singerKey(name)))
+    );
+  }
+  return historyNote(entry, history, now) === FIRST_TIME_NOTE;
+}
+
+/** What the cards say of the singer an entry calls: `singerNote`, with somebody's word on
+ *  whether it is their first time put before the history's guess. */
+export function entryNote(
+  entry: ShowEntry,
+  queue: ShowQueue,
+  history: History,
+  now: number = Date.now()
+): string | null {
+  if (isFirstTimer(entry, queue, history, now)) return FIRST_TIME_NOTE;
+  const note = historyNote(entry, history, now);
+  return note === FIRST_TIME_NOTE ? null : note;
 }

@@ -17,6 +17,11 @@
  * place, the row says "On hold", and the singers behind them are called meanwhile. The same
  * button ends the hold when they are back; so does starting their song.
  *
+ * On a first-timers night (the second switch beside the heading) each row says whether
+ * its singer is here for the first time, and a button on the row is the host's word on it:
+ * yes or no, whatever the guest's phone or the room's history said. The TV welcomes the
+ * ones marked.
+ *
  * "Clear the list" and "Start a new night" (everybody, waiting and sung) ask first, in
  * place: neither has an undo.
  *
@@ -27,7 +32,16 @@
  */
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Hand, Play, RotateCcw, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  Hand,
+  PartyPopper,
+  Play,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
@@ -61,6 +75,16 @@ export interface ShowQueueListProps {
    *  has no switch for it. */
   turns?: boolean;
   onTurnsChange?: (turns: boolean) => void;
+  /** Whether it is a first-timers night; without `onFirstTimersChange` the list has no
+   *  switch for it. */
+  firstTimers?: boolean;
+  onFirstTimersChange?: (on: boolean) => void;
+  /** Whether a waiting singer is here for the first time, as the rows say it on a
+   *  first-timers night. */
+  isFirstTimer?: (entry: ShowEntry) => boolean;
+  /** The host says a waiting singer is, or is not, here for the first time; without it
+   *  the rows have no button for it. */
+  onFirstTimer?: (id: string, on: boolean) => void;
   /** The song a waiting singer walks up to, when the host picked one: said on their row. */
   walkUpOf?: (entry: ShowEntry) => string | null;
 }
@@ -76,9 +100,16 @@ const SongLine: React.FC<{
   warning?: string | null;
   /** The song the singer walks up to. */
   walkUp?: string | null;
-}> = ({ entry, note, warning, walkUp }) => (
+  /** The singer is here for the first time, on a first-timers night. */
+  first?: boolean;
+}> = ({ entry, note, warning, walkUp, first }) => (
   <div className="min-w-0 flex-1">
     <p className="truncate text-base font-semibold text-theme-text">{billedName(entry)}</p>
+    {first && (
+      <p data-testid="queue-first-timer" className="text-sm font-semibold text-theme-text">
+        First time here
+      </p>
+    )}
     {entry.hold && (
       <p data-testid="queue-on-hold" className="text-sm font-semibold text-theme-warning">
         On hold
@@ -133,6 +164,10 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   onNewNight,
   turns = false,
   onTurnsChange,
+  firstTimers = false,
+  onFirstTimersChange,
+  isFirstTimer,
+  onFirstTimer,
   walkUpOf,
 }) => {
   // The move just asked for: once the list has it, the new place is said and the arrow
@@ -159,6 +194,17 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
       on
         ? `${billedName(entry)} is on hold and keeps their place`
         : `${billedName(entry)} is back in the line`
+    );
+  };
+  // Only a first-timers night says who is new, and asks the host
+  const firstOf = (entry: ShowEntry) => firstTimers && isFirstTimer?.(entry) === true;
+  const sayFirst = (entry: ShowEntry) => {
+    const on = !firstOf(entry);
+    onFirstTimer?.(entry.id, on);
+    setSaid(
+      on
+        ? `${billedName(entry)} is singing here for the first time`
+        : `${billedName(entry)} has sung here before`
     );
   };
   const held = waiting.length - calledEntries(waiting).length;
@@ -199,16 +245,28 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
               </span>
             )}
           </h2>
-          {onTurnsChange && (
-            <Switch
-              checked={turns}
-              onChange={onTurnsChange}
-              label="Take turns"
-              description="Everyone waiting sings before anyone sings again"
-              testId="show-turns"
-              className="w-full sm:w-auto"
-            />
-          )}
+          <div className="flex w-full flex-col gap-x-8 gap-y-1 sm:w-auto sm:flex-row">
+            {onTurnsChange && (
+              <Switch
+                checked={turns}
+                onChange={onTurnsChange}
+                label="Take turns"
+                description="Everyone waiting sings before anyone sings again"
+                testId="show-turns"
+                className="w-full sm:w-auto"
+              />
+            )}
+            {onFirstTimersChange && (
+              <Switch
+                checked={firstTimers}
+                onChange={onFirstTimersChange}
+                label="First-timers night"
+                description="The TV welcomes anyone singing here for the first time"
+                testId="show-first-timers"
+                className="w-full sm:w-auto"
+              />
+            )}
+          </div>
         </div>
         <p role="status" aria-live="polite" data-testid="show-queue-said" className="sr-only">
           {said}
@@ -248,6 +306,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   }
                   warning={refusedNote(blocked, entry)}
                   walkUp={walkUpOf?.(entry)}
+                  first={firstOf(entry)}
                 />
                 <div className="flex shrink-0 items-center gap-1">
                   {!busy && (
@@ -291,6 +350,19 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                       )}
                       data-hold={entry.hold ? 'on' : 'off'}
                       onClick={() => hold(entry)}
+                    />
+                  )}
+                  {firstTimers && onFirstTimer && (
+                    <IconButton
+                      icon={<PartyPopper className="h-4 w-4" aria-hidden="true" />}
+                      label={`First time here: ${billedName(entry)}`}
+                      aria-pressed={firstOf(entry)}
+                      className={cn(
+                        'min-h-[44px] min-w-[44px]',
+                        firstOf(entry) && 'text-theme-accent'
+                      )}
+                      data-first={firstOf(entry) ? 'on' : 'off'}
+                      onClick={() => sayFirst(entry)}
                     />
                   )}
                   <IconButton

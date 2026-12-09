@@ -89,6 +89,7 @@ import {
   newEntryId,
   nextEntry,
   playingEntry,
+  type ShowEntry,
   saveShowQueue,
   saveShowTitle,
   saveShowTurns,
@@ -110,7 +111,7 @@ import {
 import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
 import type { ShowChange, ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
-import { loadShowWalkOn, saveShowWalkOn, singerNote } from '../../utils/showWalkOn';
+import { entryNote, isFirstTimer, loadShowWalkOn, saveShowWalkOn } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
 import { stageIsBehind } from '../../utils/build';
 import { roomMicMessage } from '../../utils/roomMic';
@@ -261,13 +262,22 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [walkOn, setWalkOn] = useState(loadShowWalkOn);
   useEffect(() => saveShowWalkOn(walkOn), [walkOn]);
   const { singers: pastSingers, nights: pastNights } = history;
+  // Whether it is a singer's first time here: what the guest or the host said of the
+  // entry, and failing that what the history makes of the name
+  const firstTimer = useCallback(
+    (entry: ShowEntry) => isFirstTimer(entry, queue, { singers: pastSingers, nights: pastNights }),
+    [queue, pastSingers, pastNights]
+  );
   const noteFor = useCallback(
-    (entry: { singer: string; partners?: readonly string[] }) =>
-      // What the history says of one singer: a duet or a group has no one story
-      entry.partners?.length
-        ? null
-        : singerNote(entry.singer, { singers: pastSingers, nights: pastNights }),
-    [pastSingers, pastNights]
+    (entry: ShowEntry) => entryNote(entry, queue, { singers: pastSingers, nights: pastNights }),
+    [queue, pastSingers, pastNights]
+  );
+  // A first-timers night: the TV's cards welcome a first-timer. The switch is the sync's,
+  // which is made after the player
+  const [firstTimersNight, setFirstTimersNight] = useState(false);
+  const welcomes = useCallback(
+    (entry: ShowEntry) => firstTimersNight && firstTimer(entry),
+    [firstTimersNight, firstTimer]
   );
   const [shout, setShout] = useState<ShowShout | null>(loadShowShout);
   useEffect(() => saveShowShout(shout), [shout]);
@@ -326,6 +336,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     lastCall: stageLastCall,
     walkOn,
     noteFor,
+    welcomes,
     shout,
     credits,
     interlude: applause.scene ?? roulette.scene,
@@ -425,6 +436,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     () => setStageLastCall(joinAddress ? signup.lastCall : null),
     [joinAddress, signup.lastCall]
   );
+  useEffect(
+    () => setFirstTimersNight(sync.enabled && signup.first_timers),
+    [sync.enabled, signup.first_timers]
+  );
 
   // Cheers from the room's phones, while a song is on and phones can reach the show: they
   // float up the stage window and are counted for the singer
@@ -510,6 +525,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         source: entry.source,
         turns,
         ...(entry.partners ? { partners: entry.partners } : {}),
+        ...(entry.first ? { first: true } : {}),
       });
       settle([entry.id]);
       toast.success(joinedNote(queue, entry.singer, turns, entry.partners));
@@ -548,6 +564,12 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // A singer who is called and is not there keeps their place: the line goes on behind
   // them until the host says they are back. The row says so, and is its own way back
   const hold = useCallback((id: string, on: boolean) => dispatch({ type: 'hold', id, on }), []);
+  // On a first-timers night the host says who is singing here for the first time, and who
+  // is not: their word goes before the guest's and before the history's guess
+  const sayFirst = useCallback(
+    (id: string, on: boolean) => dispatch({ type: 'first', id, on }),
+    []
+  );
   const offStage = useCallback(
     (how: 'finish' | 'skip') => {
       const entry = onNow;
@@ -894,6 +916,12 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
+            firstTimers={signup.first_timers}
+            onFirstTimersChange={
+              sync.enabled ? (first_timers) => sync.setSignup({ first_timers }) : undefined
+            }
+            isFirstTimer={firstTimer}
+            onFirstTimer={sayFirst}
             walkUpOf={(entry) => walkUpOf(house.music.walkUps, entry)?.title ?? null}
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
             // Offered once at a time: the line above asks the same while it is up

@@ -44,6 +44,7 @@ def test_a_night_nobody_has_saved_is_empty_and_closed(client):
         "on_stage": True,
         "code": "",
         "limit": 3,
+        "first_timers": False,
         "last_call": None,
     }
     assert (night["host_on"], night["host_here"]) == (False, True)

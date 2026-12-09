@@ -54,6 +54,9 @@ export interface ShowSignupSettings {
   code: string;
   /** How many songs one phone may have waiting at once. */
   limit: number;
+  /** A first-timers night: a guest's phone asks whether it is their first time singing
+   *  here, the host says so on a singer's row, and the TV welcomes a first-timer. */
+  first_timers: boolean;
   /** Last call: when sign-up stops taking new songs, by this computer's clock
    *  (`Date.now()`); null while the host has called none. The server is told the seconds
    *  left and answers them, since its clock is another. */
@@ -66,6 +69,7 @@ export const DEFAULT_SIGNUP: ShowSignupSettings = {
   on_stage: true,
   code: '',
   limit: PHONE_SONGS.default,
+  first_timers: false,
   lastCall: null,
 };
 
@@ -105,6 +109,8 @@ export interface ShowSignup {
   /** Who else sings it, for a duet or a group. */
   partners?: string[];
   source: ShowSource;
+  /** The guest said it is their first time singing here. */
+  first?: true;
 }
 
 /** What a singer asked to change about a song of their own in the queue, from their
@@ -222,6 +228,7 @@ export function asSignupSettings(raw: unknown): ShowSignupSettings | null {
     on_stage: value.on_stage !== false,
     code: typeof value.code === 'string' ? value.code : '',
     limit: cleanPhoneSongs(value.limit),
+    first_timers: value.first_timers === true,
     // The server answers the seconds left: from now, by this computer's clock
     lastCall:
       typeof value.last_call === 'number' &&
@@ -236,11 +243,12 @@ export function asSignups(raw: unknown): ShowSignup[] {
   if (!Array.isArray(raw)) return [];
   // A sign-up is a queue entry in waiting: the same checks apply
   return validShowQueue(raw.map((item) => ({ ...(item as object), status: 'waiting' }))).map(
-    ({ id, singer, source, partners }) => ({
+    ({ id, singer, source, partners, first }) => ({
       id,
       singer,
       source,
       ...(partners ? { partners } : {}),
+      ...(first === true ? { first } : {}),
     })
   );
 }
@@ -304,7 +312,7 @@ export interface NightToSave {
   wheel: RouletteWheel;
   queue: ShowQueue;
   /** `last_call` is the seconds left of it, or -1 for none (`lastCallToSave`). */
-  signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit'> & {
+  signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit' | 'first_timers'> & {
     last_call: number;
   };
   new_night?: boolean;

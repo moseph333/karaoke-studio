@@ -72,12 +72,14 @@ export type StageCommand = { name: 'play' } | { name: 'pause' } | { name: 'seek'
 // up its edges over whatever is on, and the `level` of the applause meter.
 
 /** A singer and their song, as the cards name them. `note` is what the room's history says
- *  of the singer ("First time here", "10th song here"), on the card that calls them. */
+ *  of the singer ("First time here", "10th song here"), on the card that calls them.
+ *  `first` is a first-timer on a first-timers night: the card welcomes them. */
 export interface StageBilling {
   singer: string;
   title: string;
   artist?: string;
   note?: string;
+  first?: true;
 }
 
 /** A line the host puts on the cards between songs ("Happy birthday Sam!"). */

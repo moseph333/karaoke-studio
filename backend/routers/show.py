@@ -1067,7 +1067,8 @@ def show_line(
     their `id`, whether they are `leaving`, the song they are `changing` to, whether they
     move one place `later`, and while the show is moving a rough `wait` in seconds), this phone's
     sign-ups the host has not collected yet (`pending`), how many songs a phone may have
-    waiting (`limit`), how many songs of the queue have been sung (`sung`), and whether the
+    waiting (`limit`), whether it is a first-timers night (`first_timers`: a sign-up may then
+    say `first`), how many songs of the queue have been sung (`sung`), and whether the
     phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the
     venue's code in `X-Join-Code`."""
     return _line(device, room)
@@ -1219,7 +1220,8 @@ def guest_search(req: ShowGuestSearch, request: Request, room: str = guest):
 @router.post("/api/show/signups", summary="Sign up for a song from a phone")
 def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     """Leaves a guest's name and song for the host screen to collect; the host adds it to
-    the queue. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
+    the queue. On a first-timers night `first: true` says it is their first time singing
+    here. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
     it stands for this phone. 403 while sign-up is closed, 409 when this phone has its share
     of songs waiting, too many sign-ups wait for the host, or the song is one the venue does
     not take (its do-not-play list; the detail names the artist or the song), 404 for a song
@@ -1240,6 +1242,7 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
             room,
             address=get_client_ip(request),
             partners=req.partners,
+            first=req.first is True,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e

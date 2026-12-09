@@ -1,9 +1,10 @@
 /**
  * Running the line on a busy night, with a host screen, its TV and phones in the room: a
  * singer who is called and is not there is put on hold and keeps their place; a duet signs
- * up from one phone as one song for both singers; and the host sets how many songs a phone
- * may have waiting and calls last call, which the TV and the phones count down to. Each
- * window is a browser of its own, as each device is.
+ * up from one phone as one song for both singers; the host sets how many songs a phone
+ * may have waiting and calls last call, which the TV and the phones count down to; and on a
+ * first-timers night a guest says it is their first time, the host has the last word, and
+ * the TV welcomes them. Each window is a browser of its own, as each device is.
  */
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
@@ -222,6 +223,79 @@ test('the host sets the songs a phone may have and calls last call', async ({ br
   await host.getByRole('button', { name: 'Take new songs again' }).click();
   await expect(tv.getByTestId('stage-sign-up')).toBeVisible();
   await expect(sam.guest.getByRole('textbox', { name: 'Your name' })).toBeVisible(SOON);
+
+  await dana.pocket.close();
+  await sam.pocket.close();
+  await bar.close();
+});
+
+test('a first-timers night welcomes a guest who says it is their first time', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom());
+  const address = await openSignUp(host);
+  const firstTime = (guest: Page) =>
+    guest.getByRole('checkbox', { name: 'It is my first time singing here' });
+  const mark = (name: string) => host.getByRole('button', { name: `First time here: ${name}` });
+
+  // On any other night the phone does not ask, and no row says anything
+  const dana = await phone(browser, address);
+  await expect(firstTime(dana.guest)).toBeHidden();
+  await host.getByRole('switch', { name: 'First-timers night' }).click();
+  await expect(firstTime(dana.guest)).toBeVisible(SOON);
+  expect(await sidewaysOverflow(dana.guest)).toBe(0);
+  expect(await violations(dana.guest)).toEqual([]);
+
+  // Dana is new and says so; Sam is a regular and leaves the box alone
+  await firstTime(dana.guest).check();
+  await signUp(dana.guest, 'Dana', 'Harbor Lights');
+  const sam = await phone(browser, address);
+  await signUp(sam.guest, 'Sam', 'Neon Skyline');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await host.getByRole('button', { name: /^Add Sam to the queue/ }).click();
+
+  // The host's rows say who is new, and the button is the host's word on it
+  await expect(queueRows(host).nth(0).getByTestId('queue-first-timer')).toHaveText(
+    'First time here'
+  );
+  await expect(mark('Dana')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mark('Sam')).toHaveAttribute('aria-pressed', 'false');
+  await expect(queueRows(host).nth(1).getByTestId('queue-first-timer')).toBeHidden();
+  expect(await violations(host)).toEqual([]);
+
+  // Sam is new too, as the host knows. What was said is kept with the night: a reload of
+  // the host screen finds it
+  await mark('Sam').click();
+  await expect(mark('Sam')).toHaveAttribute('aria-pressed', 'true');
+  await host.reload();
+  await expect(host.getByRole('switch', { name: 'First-timers night' })).toBeChecked();
+  await expect(mark('Dana')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mark('Sam')).toHaveAttribute('aria-pressed', 'true');
+
+  // The TV welcomes Dana when she is called
+  const opening = host.waitForEvent('popup');
+  await host.getByRole('button', { name: 'Open stage window' }).click();
+  const tv = await opening;
+  const called = tv.getByTestId('stage-up-next');
+  await expect(called).toContainText('Dana');
+  await expect(called.getByTestId('stage-first-timer')).toHaveText('First time at the mic');
+  await expect(called.getByTestId('stage-confetti')).toBeVisible();
+  await expect(called.getByTestId('stage-singer-note')).toBeHidden();
+  expect(await sidewaysOverflow(tv)).toBe(0);
+  expect(await violations(tv)).toEqual([]);
+
+  // The host has the last word: not new after all, and then new again
+  await mark('Dana').click();
+  await expect(called.getByTestId('stage-first-timer')).toBeHidden();
+  await mark('Dana').click();
+  await expect(called.getByTestId('stage-first-timer')).toBeVisible();
+
+  // She is counted in with the welcome
+  await queueRows(host).nth(0).getByRole('button', { name: 'Start Dana' }).click();
+  const walkOn = tv.getByTestId('stage-walk-on');
+  await expect(walkOn).toContainText('A big welcome for');
+  await expect(walkOn.getByTestId('stage-first-timer')).toBeVisible();
 
   await dana.pocket.close();
   await sam.pocket.close();
