@@ -50,6 +50,8 @@ export type RemoteCommand =
   | { name: 'add'; entry: string; singer: string; source: ShowSource; roulette?: ShowRoulette }
   /** Puts a waiting entry just ahead of another waiting entry, or with `after` just behind. */
   | { name: 'move'; entry: string; anchor: string; after: boolean }
+  /** Puts a waiting singer who is not there on hold (`on`), or ends that. */
+  | { name: 'hold'; entry: string; on: boolean }
   | { name: 'volume'; volume: number }
   /** `signup`: whether guests can sign up from their phones. `turns`: whether singers take
    *  turns. */
@@ -188,6 +190,9 @@ function asCommand(raw: unknown): SentCommand | null {
   if (name === 'start') return { id, name, entry, ...(value.resume === true && { resume: true }) };
   if (name === 'recall') return { id, name, entry, ...(value.head === true && { head: true }) };
   if (OF_ENTRY.has(name)) return { id, name, entry } as SentCommand;
+  if (name === 'hold') {
+    return typeof value.on === 'boolean' ? { id, name, entry, on: value.on } : null;
+  }
   if (name === 'move') {
     return typeof value.anchor === 'string' && value.anchor
       ? { id, name, entry, anchor: value.anchor, after: value.after === true }
@@ -385,6 +390,10 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
         ? view
         : withQueue(showQueueReducer(queue, { type: 'place', id: command.entry, at }));
     }
+    case 'hold':
+      return withQueue(
+        showQueueReducer(queue, { type: 'hold', id: command.entry, on: command.on })
+      );
     case 'volume':
       return withStatus({ volume: Math.min(1, Math.max(0, command.volume)) });
     case 'signup':

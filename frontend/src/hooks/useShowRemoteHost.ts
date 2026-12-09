@@ -19,6 +19,7 @@ import type React from 'react';
 import type { ShowSignup, ShowSignupSettings } from '../utils/showNight';
 import {
   playingEntry,
+  nextEntry,
   waitingEntries,
   type ShowAction,
   type ShowQueue,
@@ -51,6 +52,8 @@ export interface ShowRemoteHostOptions {
   /** The screen's own handlers: what its buttons do. */
   addSinger: (singer: string, source: ShowSource, drawn?: ShowRoulette, id?: string) => void;
   takeOff: (id: string) => void;
+  /** Puts a waiting singer on hold, or ends that. */
+  hold: (id: string, on: boolean) => void;
   endSong: () => void;
   skipSong: () => void;
   again: (id: string) => void;
@@ -78,7 +81,7 @@ function statusOf(now: ShowRemoteHostOptions): HostStatus {
   const { player, queue } = now;
   const { current, trouble } = player;
   // The singer called while nobody is on may have a song that was cut off
-  const next = current ? null : (waitingEntries(queue)[0] ?? null);
+  const next = current ? null : nextEntry(queue);
   const place = next ? player.resumeFor(next) : null;
   const time = player.isVideo ? player.videoTime : player.audio.audioRef.current?.currentTime;
   return {
@@ -138,7 +141,7 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
     }
     case 'spin': {
       // The wheel is for the singer who is up, while nobody is on
-      const next = onStage ? null : waitingEntries(queue)[0];
+      const next = onStage ? null : nextEntry(queue);
       if (next?.id === command.entry && next.roulette) now.spin(next.id);
       return;
     }
@@ -164,6 +167,9 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
       if (at !== null) dispatch({ type: 'place', id: command.entry, at });
       return;
     }
+    case 'hold':
+      now.hold(command.entry, command.on);
+      return;
     case 'clear-finished':
       dispatch({ type: 'clear-finished' });
       return;

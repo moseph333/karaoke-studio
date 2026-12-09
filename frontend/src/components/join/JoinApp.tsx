@@ -681,6 +681,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                           {entry.singer}
                         </span>
                         <span className="text-theme-text-muted"> · {entry.title}</span>
+                        {entry.hold && <span className="text-theme-warning"> · On hold</span>}
                       </p>
                       {entry.yours && (
                         <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-theme-accent">

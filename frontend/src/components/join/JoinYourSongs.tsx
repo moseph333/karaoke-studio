@@ -19,7 +19,7 @@
 import React, { useState } from 'react';
 import { Button } from '../ui';
 import { ordinal } from '../../utils/format';
-import type { ShowLine } from '../../utils/showJoin';
+import { calledAhead, type ShowLine } from '../../utils/showJoin';
 import { waitWords } from '../../utils/showWait';
 
 interface Song {
@@ -68,7 +68,13 @@ function ownSongs(line: ShowLine): OwnSong[] {
   }));
   const queued = line.waiting.flatMap((entry, index) => {
     if (!entry.yours) return [];
-    const place = index === 0 ? 'next to sing' : `${ordinal(index + 1)} in the line`;
+    // Singers on hold are not called: the place is among the ones who are
+    const ahead = calledAhead(line, entry);
+    const place = entry.hold
+      ? 'on hold'
+      : ahead === 0
+        ? 'next to sing'
+        : `${ordinal(ahead + 1)} in the line`;
     return [
       {
         key: entry.id ?? `queued-${index}`,
@@ -104,7 +110,7 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
   const songs = ownSongs(line);
   // The place is the first song's that is staying
   const mine = line.waiting.find((entry) => entry.yours && !entry.leaving);
-  const myPlace = mine ? line.waiting.indexOf(mine) : -1;
+  const myPlace = mine ? calledAhead(line, mine) : -1;
 
   const send = async (song: OwnSong, how: (song: Song) => Promise<void>) => {
     if (!song.id || sending) return;
@@ -253,7 +259,13 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
           );
         })}
       </ul>
-      {myPlace >= 0 && (
+      {mine?.hold && (
+        <p className="text-lg text-theme-accent" data-testid="join-on-hold">
+          You were called and the host could not find you. Your place is kept: tell the host when
+          you are back.
+        </p>
+      )}
+      {mine && !mine.hold && (
         <p className="text-lg text-theme-text" data-testid="join-place">
           {myPlace === 0 ? 'You are next.' : `You are ${ordinal(myPlace + 1)} in the line.`}
           {mine?.wait !== undefined && <span data-testid="join-wait"> {waitWords(mine.wait)}</span>}

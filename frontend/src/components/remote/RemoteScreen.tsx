@@ -34,6 +34,8 @@ import {
   joinedNote,
   newEntryId,
   playingEntry,
+  calledEntries,
+  nextEntry,
   waitingEntries,
   type ShowEntry,
   type ShowQueue,
@@ -281,7 +283,8 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
 
             <RemoteNowSinging
               current={current}
-              next={waiting[0] ?? null}
+              next={nextEntry(queue)}
+              held={waiting.length - calledEntries(waiting).length}
               status={night.hostOn ? night.status : null}
               statusAt={night.statusAt}
               onCommand={send}
@@ -318,6 +321,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 onMove={(id, by) => move(id, besideByStep(waitingIds, id, by))}
                 onPlace={(id, at) => move(id, besideByPlace(waitingIds, id, at))}
                 onRemove={takeOff}
+                onHold={(id, on) => send({ name: 'hold', entry: id, on })}
                 onAgain={(id) => send({ name: 'again', entry: id })}
                 turns={turns}
                 onTurnsChange={(on) => send({ name: 'turns', on })}

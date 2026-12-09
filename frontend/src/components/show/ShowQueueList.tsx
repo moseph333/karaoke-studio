@@ -13,6 +13,10 @@
  * "Do not play": the host added it, or it joined before the list named it. A song the
  * roulette drew reads "Karaoke roulette" until the wheel has been spun for it.
  *
+ * A singer who is called and is not there is put on hold from their row: they keep their
+ * place, the row says "On hold", and the singers behind them are called meanwhile. The same
+ * button ends the hold when they are back; so does starting their song.
+ *
  * "Clear the list" and "Start a new night" (everybody, waiting and sung) ask first, in
  * place: neither has an undo.
  *
@@ -23,13 +27,13 @@
  */
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Hand, Play, RotateCcw, X } from 'lucide-react';
 import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
 import { ordinal } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
-import type { ShowEntry } from '../../utils/showQueue';
+import { calledEntries, type ShowEntry } from '../../utils/showQueue';
 import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, IconButton, InlineConfirm, Switch } from '../ui';
 
@@ -46,6 +50,9 @@ export interface ShowQueueListProps {
   /** A singer's row was dropped at a place in the queue; 0 is the head of the line. */
   onPlace: (id: string, at: number) => void;
   onRemove: (id: string) => void;
+  /** Puts a waiting singer who is not there on hold, or ends that; without it the rows have
+   *  no button for it. */
+  onHold?: (id: string, on: boolean) => void;
   onAgain: (id: string) => void;
   onClearFinished: () => void;
   /** Empties the queue and the list of who has sung; without it the list does not offer to. */
@@ -72,6 +79,11 @@ const SongLine: React.FC<{
 }> = ({ entry, note, warning, walkUp }) => (
   <div className="min-w-0 flex-1">
     <p className="truncate text-base font-semibold text-theme-text">{entry.singer}</p>
+    {entry.hold && (
+      <p data-testid="queue-on-hold" className="text-sm font-semibold text-theme-warning">
+        On hold
+      </p>
+    )}
     {isRouletteHidden(entry) ? (
       // The wheel's secret until it is spun, on this screen too
       <p className="truncate text-sm text-theme-text-muted">{ROULETTE_NAME}</p>
@@ -115,6 +127,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   onMove,
   onPlace,
   onRemove,
+  onHold,
   onAgain,
   onClearFinished,
   onNewNight,
@@ -139,6 +152,16 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
     moved.current = { id, by };
     onMove(id, by);
   };
+  const hold = (entry: ShowEntry) => {
+    const on = !entry.hold;
+    onHold?.(entry.id, on);
+    setSaid(
+      on
+        ? `${entry.singer} is on hold and keeps their place`
+        : `${entry.singer} is back in the line`
+    );
+  };
+  const held = waiting.length - calledEntries(waiting).length;
   const order = waiting.map((entry) => entry.id).join(' ');
   useLayoutEffect(() => {
     const last = moved.current;
@@ -167,6 +190,14 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
             <span className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-text-muted">
               {waiting.length}
             </span>
+            {held > 0 && (
+              <span
+                data-testid="show-queue-held"
+                className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-warning"
+              >
+                {held} on hold
+              </span>
+            )}
           </h2>
           {onTurnsChange && (
             <Switch
@@ -246,6 +277,18 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                     data-move={`${entry.id}:1`}
                     onClick={() => move(entry.id, index, 1)}
                   />
+                  {onHold && (
+                    <IconButton
+                      icon={<Hand className="h-4 w-4" aria-hidden="true" />}
+                      label={entry.hold ? `${entry.singer} is back` : `Put ${entry.singer} on hold`}
+                      className={cn(
+                        'min-h-[44px] min-w-[44px]',
+                        entry.hold && 'text-theme-warning'
+                      )}
+                      data-hold={entry.hold ? 'on' : 'off'}
+                      onClick={() => hold(entry)}
+                    />
+                  )}
                   <IconButton
                     icon={<X className="h-4 w-4" aria-hidden="true" />}
                     label={`Take ${entry.singer} off the queue`}

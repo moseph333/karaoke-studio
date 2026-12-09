@@ -22,6 +22,8 @@ export interface RemoteNowSingingProps {
   current: ShowEntry | null;
   /** The first singer waiting, called when nobody is on. */
   next: ShowEntry | null;
+  /** How many waiting singers are on hold: said when they are all that is left. */
+  held?: number;
   /** What the host screen says of its player; null when it has said nothing lately. */
   status: HostStatus | null;
   /** When it said so, by this phone's clock (milliseconds). */
@@ -129,6 +131,7 @@ const Volume: React.FC<{ volume: number; onSet: (volume: number) => void }> = ({
 export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
   current,
   next,
+  held = 0,
   status,
   statusAt,
   onCommand,
@@ -149,7 +152,9 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
         </h2>
         {!next ? (
           <p className="text-lg text-theme-text-muted">
-            Add a singer and their song, then start them from here.
+            {held > 0
+              ? 'Everybody waiting is on hold. End a hold in the queue when its singer is back, or add a singer.'
+              : 'Add a singer and their song, then start them from here.'}
           </p>
         ) : (
           <>
