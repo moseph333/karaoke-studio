@@ -178,6 +178,16 @@ class ShowSignupSettings(BaseModel):
     on_stage: bool | None = Field(
         default=None, description="The stage window shows the sign-up code between singers"
     )
+    limit: Any = Field(
+        default=None, description="How many songs one phone may have waiting at once"
+    )
+    last_call: Any = Field(
+        default=None,
+        description=(
+            "Last call: the seconds until sign-up takes no new songs (0 for now), or a "
+            "negative number for no last call"
+        ),
+    )
 
 
 class ShowNightSave(BaseModel):

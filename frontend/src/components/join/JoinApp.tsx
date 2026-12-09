@@ -60,6 +60,7 @@ import {
   type ShowLine,
   type SungHere,
 } from '../../utils/showJoin';
+import { minutesLeft } from '../../utils/showNight';
 import { notTakenNote, type BlockedNote } from '../../utils/showBlocklist';
 import { PARTNERS_MAX, typedPartners, type ShowSource } from '../../utils/showQueue';
 import { showTheme } from '../../utils/showThemes';
@@ -349,6 +350,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
   const shown = line ? own.length + line.pending.length : 0;
   const atLimit = line ? mine >= line.limit : false;
+  // Last call: no new songs once it has passed; a song in the line can still be changed
+  const lastCallOver = line?.lastCall === 0;
+  const lastCallLeft = line && line.lastCall ? line.lastCall : null;
   const typedSongs = words.trim().toLowerCase();
   const shownSongs = (songs ?? []).filter(
     (song) =>
@@ -447,13 +451,27 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                 </Button>
               </div>
             )}
-            {atLimit && !changing ? (
+            {lastCallOver && !changing ? (
+              <p className="text-base text-theme-text" data-testid="join-last-call-over">
+                Last call has passed: the host is not taking more songs tonight. The songs already
+                in the line will be sung.
+              </p>
+            ) : atLimit && !changing ? (
               <p className="text-base text-theme-text-muted" data-testid="join-limit">
-                You have {line?.limit} songs waiting, which is as many as one phone can have. Sign
-                up for another once you have sung one.
+                You have {line?.limit === 1 ? '1 song' : `${line?.limit} songs`} waiting, which is
+                as many as one phone can have. Sign up for another once you have sung one.
               </p>
             ) : (
               <>
+                {lastCallLeft !== null && !changing && (
+                  <p
+                    role="status"
+                    className="text-base font-semibold text-theme-warning"
+                    data-testid="join-last-call"
+                  >
+                    Last call: the host takes new songs for {minutesLeft(lastCallLeft)} more.
+                  </p>
+                )}
                 {!changing && (
                   <Field label="Your name" htmlFor={nameId}>
                     <Input

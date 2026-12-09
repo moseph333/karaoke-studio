@@ -10,7 +10,7 @@
  */
 
 import { vi } from 'vitest';
-import type { ShowChange } from '../../utils/showNight';
+import { DEFAULT_SIGNUP, asSignupSettings, type ShowChange } from '../../utils/showNight';
 import type { ShowQueue, ShowSource } from '../../utils/showQueue';
 import { cleanWheel, type RouletteWheel } from '../../utils/showRoulette';
 import {
@@ -163,7 +163,7 @@ export function installFakeShowServer(
         inbox: server.night.inbox,
         turns: server.night.turns,
         wheel: server.night.wheel,
-        signup: server.night.signup,
+        signup: asSignupSettings(server.night.signup) ?? DEFAULT_SIGNUP,
         status: said,
       };
       for (const command of server.remote.waiting) view = applyCommand(view, command);

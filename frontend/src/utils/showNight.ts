@@ -13,6 +13,7 @@
  * reached, leaves the host screen working from its own copy as it always did.
  */
 
+import rules from '@shared/show_line.json';
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
 import { asCheers, type Cheers } from './showCheers';
@@ -33,6 +34,15 @@ export const SHOW_HOST_ID_STORAGE_KEY = 'karaoke_show_host_id';
  *  the server has not taken yet. */
 export const SHOW_SYNC_STORAGE_KEY = 'karaoke_show_sync_v1';
 
+/** How many songs one phone may have waiting at once: what the host can set it to. */
+export const PHONE_SONGS = {
+  min: rules.phone_songs_min,
+  max: rules.phone_songs_max,
+  default: rules.phone_songs_default,
+} as const;
+/** The last calls the host screen offers, in minutes from now; 0 is now. */
+export const LAST_CALL_MINUTES: readonly number[] = rules.last_call_minutes;
+
 export interface ShowSignupSettings {
   /** Guests can sign up from their phones. */
   open: boolean;
@@ -42,6 +52,12 @@ export interface ShowSignupSettings {
   on_stage: boolean;
   /** The venue's code, in the QR; empty until sign-up has been opened once. */
   code: string;
+  /** How many songs one phone may have waiting at once. */
+  limit: number;
+  /** Last call: when sign-up stops taking new songs, by this computer's clock
+   *  (`Date.now()`); null while the host has called none. The server is told the seconds
+   *  left and answers them, since its clock is another. */
+  lastCall: number | null;
 }
 
 export const DEFAULT_SIGNUP: ShowSignupSettings = {
@@ -49,7 +65,38 @@ export const DEFAULT_SIGNUP: ShowSignupSettings = {
   auto: false,
   on_stage: true,
   code: '',
+  limit: PHONE_SONGS.default,
+  lastCall: null,
 };
+
+/** How many songs one phone may have waiting, among whatever was sent or picked. */
+export function cleanPhoneSongs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return PHONE_SONGS.default;
+  return Math.max(PHONE_SONGS.min, Math.min(PHONE_SONGS.max, value));
+}
+
+/** The seconds left of a last call: 0 once its time is up, null while there is none. */
+export function lastCallLeft(lastCall: number | null, now: number = Date.now()): number | null {
+  return lastCall === null ? null : Math.max(0, Math.ceil((lastCall - now) / 1000));
+}
+
+/** What a save says of the last call: the seconds left, or -1 for none. */
+export function lastCallToSave(lastCall: number | null, now: number = Date.now()): number {
+  return lastCallLeft(lastCall, now) ?? -1;
+}
+
+/** Seconds as a clock counts them down: "4:32", "0:07". */
+export function clockLeft(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** Seconds as a room is told them: "5 minutes", "1 minute", "less than a minute". */
+export function minutesLeft(seconds: number): string {
+  if (seconds < 60) return 'less than a minute';
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
 
 /** A guest's name and song, waiting for the host screen to collect it. */
 export interface ShowSignup {
@@ -174,6 +221,14 @@ export function asSignupSettings(raw: unknown): ShowSignupSettings | null {
     auto: value.auto === true,
     on_stage: value.on_stage !== false,
     code: typeof value.code === 'string' ? value.code : '',
+    limit: cleanPhoneSongs(value.limit),
+    // The server answers the seconds left: from now, by this computer's clock
+    lastCall:
+      typeof value.last_call === 'number' &&
+      Number.isFinite(value.last_call) &&
+      value.last_call >= 0
+        ? Date.now() + value.last_call * 1000
+        : null,
   };
 }
 
@@ -248,7 +303,10 @@ export interface NightToSave {
   turns: boolean;
   wheel: RouletteWheel;
   queue: ShowQueue;
-  signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>;
+  /** `last_call` is the seconds left of it, or -1 for none (`lastCallToSave`). */
+  signup: Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit'> & {
+    last_call: number;
+  };
   new_night?: boolean;
   new_code?: boolean;
 }

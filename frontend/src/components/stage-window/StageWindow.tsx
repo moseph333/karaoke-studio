@@ -305,6 +305,7 @@ export const StageWindow: React.FC = () => {
         now={scene.now}
         next={scene.next}
         join={scene.join}
+        lastCall={scene.lastCall}
         shout={scene.shout}
         theme={scene.theme}
       />
@@ -315,6 +316,7 @@ export const StageWindow: React.FC = () => {
         title={scene.title}
         next={scene.next}
         join={scene.join}
+        lastCall={scene.lastCall}
         shout={scene.shout}
         theme={scene.theme}
       />

@@ -108,13 +108,16 @@ export interface StageApplauseResult {
 
 export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
-   *  sign up at, drawn as a QR, while the host shows it on the TV. `theme` is the night's
-   *  holiday theme (`utils/showThemes`), which the card is dressed in. */
+   *  sign up at, drawn as a QR, while the host shows it on the TV. `lastCall` is when it
+   *  stops taking new songs, the host's `Date.now()` (both windows are on one computer):
+   *  the card counts down to it. `theme` is the night's holiday theme
+   *  (`utils/showThemes`), which the card is dressed in. */
   | {
       kind: 'idle';
       title: string;
       next: StageBilling[];
       join?: string;
+      lastCall?: number;
       shout?: StageShout;
       theme?: string;
     }
@@ -125,6 +128,7 @@ export type StageScene =
       now: StageBilling;
       next: StageBilling[];
       join?: string;
+      lastCall?: number;
       shout?: StageShout;
       theme?: string;
     }

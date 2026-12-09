@@ -17,7 +17,9 @@
 import React, { useEffect, useState } from 'react';
 import type { StageBilling, StageShout } from '../../utils/stageLink';
 import { QrCode } from '../ui/QrCode';
+import { useLastCallLeft } from '../../hooks/useLastCall';
 import { joinUrlShown } from '../../utils/showJoin';
+import { clockLeft } from '../../utils/showNight';
 import { countAt } from '../../utils/showWalkOn';
 import { showTheme, themeVariables } from '../../utils/showThemes';
 import { CardDressing } from '../show-theme/CardDressing';
@@ -71,14 +73,25 @@ const ComingUp: React.FC<{ heading: string; next: StageBilling[] }> = ({ heading
     </div>
   );
 
-/** How the room signs up: the venue's code to scan, in a corner of the card. */
-const SignUpCode: React.FC<{ join?: string }> = ({ join }) =>
-  join ? (
+/** How the room signs up: the venue's code to scan, in a corner of the card. With last
+ *  call called (`lastCall`, the host's clock), it counts down to it, and is gone once the
+ *  time is up: the code takes no new songs then. */
+const SignUpCode: React.FC<{ join?: string; lastCall?: number }> = ({ join, lastCall }) => {
+  const left = useLastCallLeft(lastCall ?? null);
+  return join && left !== 0 ? (
     <div
       data-testid="stage-sign-up"
       className="absolute bottom-[4vh] right-[4vh] flex items-end gap-[2vh] text-right"
     >
       <p className="max-w-[30vh] text-[2.8vh] font-semibold leading-tight text-theme-text">
+        {left !== null && (
+          <span
+            data-testid="stage-last-call"
+            className="ks-display mb-[1vh] block text-[4.4vh] font-black leading-none text-theme-accent"
+          >
+            Last call <span className="tabular-nums">{clockLeft(left)}</span>
+          </span>
+        )}
         Scan to sign up from your phone
         <span className="mt-[0.6vh] block break-all text-[1.6vh] font-normal text-theme-text-muted">
           {joinUrlShown(join)}
@@ -91,6 +104,7 @@ const SignUpCode: React.FC<{ join?: string }> = ({ join }) =>
       />
     </div>
   ) : null;
+};
 
 /** What the room's history says of the singer called. */
 const SingerNote: React.FC<{ note?: string }> = ({ note }) =>
@@ -170,9 +184,10 @@ export const ShowIdleCard: React.FC<{
   title: string;
   next: StageBilling[];
   join?: string;
+  lastCall?: number;
   shout?: StageShout;
   theme?: string;
-}> = ({ title, next, join, shout, theme }) => (
+}> = ({ title, next, join, lastCall, shout, theme }) => (
   <ThemedCard theme={theme} testId="stage-show-idle">
     <Shout shout={shout} />
     <h1 className="ks-display text-balance text-[64px] font-black text-theme-text sm:text-[128px]">
@@ -185,7 +200,7 @@ export const ShowIdleCard: React.FC<{
     ) : (
       <ComingUp heading="Coming up" next={next} />
     )}
-    <SignUpCode join={join} />
+    <SignUpCode join={join} lastCall={lastCall} />
   </ThemedCard>
 );
 
@@ -194,9 +209,10 @@ export const UpNextCard: React.FC<{
   now: StageBilling;
   next: StageBilling[];
   join?: string;
+  lastCall?: number;
   shout?: StageShout;
   theme?: string;
-}> = ({ title, now, next, join, shout, theme }) => (
+}> = ({ title, now, next, join, lastCall, shout, theme }) => (
   <ThemedCard theme={theme} testId="stage-up-next">
     <Shout shout={shout} />
     <p className={labelOf(Boolean(showTheme(theme)))}>{title} · Up next</p>
@@ -206,7 +222,7 @@ export const UpNextCard: React.FC<{
     <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
     <SingerNote note={now.note} />
     <ComingUp heading="Then" next={next} />
-    <SignUpCode join={join} />
+    <SignUpCode join={join} lastCall={lastCall} />
   </ThemedCard>
 );
 

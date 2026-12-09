@@ -171,6 +171,7 @@ describe('a guest’s phone', () => {
     waiting: entries,
     pending: [],
     limit: 3,
+    lastCall: null,
     sung: 0,
     cheers: false,
   });

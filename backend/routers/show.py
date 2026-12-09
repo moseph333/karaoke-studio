@@ -960,9 +960,23 @@ def collect_show_cheers(req: ShowCheersCollect):
 # --- Guests: signing up from a phone with the venue's code ----------------------------------
 
 CLOSED_DETAIL = "Sign-up is closed at the moment. Ask the host."
-TOO_MANY_DETAIL = (
-    f"You have {show_night.WAITING_PER_DEVICE} songs waiting already. "
-    "Sign up for another once you have sung one."
+
+
+def _too_many(limit: int) -> str:
+    songs = "1 song" if limit == 1 else f"{limit} songs"
+    return f"You have {songs} waiting already. Sign up for another once you have sung one."
+
+
+def _too_many_detail(room: str) -> str:
+    """What a phone is told when it has as many songs waiting as the room's host allows."""
+    return _too_many(show_night.snapshot(room=room)["signup"]["limit"])
+
+
+# A night whose host has not changed how many songs one phone may have waiting
+TOO_MANY_DETAIL = _too_many(show_night.WAITING_PER_DEVICE)
+LAST_CALL_DETAIL = (
+    "Last call has passed: the host is not taking more songs tonight. "
+    "The songs already in the line will be sung."
 )
 INBOX_FULL_DETAIL = "A lot of sign-ups are waiting for the host. Try again in a few minutes."
 NO_NAME_DETAIL = "Type your name."
@@ -1231,8 +1245,10 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
     except show_night.SignUpClosed as e:
         raise HTTPException(status_code=403, detail=CLOSED_DETAIL) from e
+    except show_night.LastCallPassed as e:
+        raise HTTPException(status_code=409, detail=LAST_CALL_DETAIL) from e
     except show_night.TooManyWaiting as e:
-        raise HTTPException(status_code=409, detail=TOO_MANY_DETAIL) from e
+        raise HTTPException(status_code=409, detail=_too_many_detail(room)) from e
     except show_night.InboxFull as e:
         raise HTTPException(status_code=409, detail=INBOX_FULL_DETAIL) from e
     except show_night.TooManyRooms as e:
