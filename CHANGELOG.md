@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.26.0](https://github.com/moseph333/karaoke-studio/compare/v2.25.0...v2.26.0) (2026-12-09)
+
+
+### Features
+
+* **show:** a first-timers night, with the host's word on who is new ([6beb8a2](https://github.com/moseph333/karaoke-studio/commit/6beb8a20831526f8c3c554b8707a9a49ad062bf2))
+* **show:** eleven themes with pieces of their own ([8822e8c](https://github.com/moseph333/karaoke-studio/commit/8822e8c384a0f12f4cf6819e0ab0b73fdb0c52aa))
+* **show:** hold the place of a singer who is not there ([2bef2e3](https://github.com/moseph333/karaoke-studio/commit/2bef2e386198ce74bea9119ca45b06470ae6fdba))
+* **show:** let the host say what the roulette's wheel holds ([f3a25c5](https://github.com/moseph333/karaoke-studio/commit/f3a25c537799f48a8fcc74e2694855eb80490ab4))
+* **show:** set the songs one phone may have waiting, and call last call ([74424d6](https://github.com/moseph333/karaoke-studio/commit/74424d665c77b1583edd9bf0bb79d7758972b56a))
+* **show:** seven more themes for a night, from the pieces there are ([99158c3](https://github.com/moseph333/karaoke-studio/commit/99158c39fd7f8b29be702d96ef854d2ccee95082))
+* **show:** sign up a duet or a group as one song ([374ae5d](https://github.com/moseph333/karaoke-studio/commit/374ae5d1f6a380e27a48157aabadb9e766c82100))
+* **show:** start the roulette's wheel on karaoke videos alone ([ef80fd0](https://github.com/moseph333/karaoke-studio/commit/ef80fd05e0f6536ad944935fe69d66cf7f0ef411))
+
+
+### Bug Fixes
+
+* **auth:** let a good token and the right sign-up code through a limited address ([dc3181d](https://github.com/moseph333/karaoke-studio/commit/dc3181d8cd900aea7718b2616e9233dbe8e94444))
+* **server:** keep yt-dlp new and tell the owner when YouTube stops answering ([243fede](https://github.com/moseph333/karaoke-studio/commit/243fede2893fa5c416b4920d0df36c2f46d83186))
+* **show:** hold an update back while a room is signing up or on a break ([a562d4d](https://github.com/moseph333/karaoke-studio/commit/a562d4d725d94d19d1e404d36446e81e43f7be62))
+* **show:** keep a backup and daily copies of a venue's show files ([06ca607](https://github.com/moseph333/karaoke-studio/commit/06ca60796ab13f1a06692e030e9223b3341e9d0c))
+* **show:** keep one phone from flooding the search and the sign-ups ([2d4ddbc](https://github.com/moseph333/karaoke-studio/commit/2d4ddbc9bf9bab631c28074c4f552f3afc717c03))
+* **show:** tell a night's screens when the server has a newer version ([c1bd347](https://github.com/moseph333/karaoke-studio/commit/c1bd3474018c1e47534363fd84f43e037e5d2d8b))
+
 ## [2.25.0](https://github.com/moseph333/karaoke-studio/compare/v2.24.0...v2.25.0) (2026-12-06)
 
 
