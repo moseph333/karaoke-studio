@@ -63,6 +63,7 @@ import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowPlayer } from '../../hooks/useShowPlayer';
 import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemoteHost';
 import { useShowRoulette } from '../../hooks/useShowRoulette';
+import { useLastCallPassed } from '../../hooks/useLastCall';
 import { useShowSync } from '../../hooks/useShowSync';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { useShowUpdatePrompt } from '../../hooks/useShowUpdatePrompt';
@@ -249,6 +250,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The address guests sign up at goes on the TV's cards while the host shows it there.
   // It is known before the player is, and the player's state is what the sync reports
   const [stageJoin, setStageJoin] = useState<string | null>(null);
+  const [stageLastCall, setStageLastCall] = useState<number | null>(null);
 
   // What the room's shows have sung, read again a moment after each song ends
   const sung = useMemo(() => queue.filter((entry) => entry.status === 'done').length, [queue]);
@@ -321,6 +323,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     videos,
     fetchCopy,
     join: stageJoin,
+    lastCall: stageLastCall,
     walkOn,
     noteFor,
     shout,
@@ -411,11 +414,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     onCommands: (commands) => remoteHost.current?.run(commands),
   });
   const { signup } = sync;
+  // Once last call has passed the code takes no new songs: it leaves the TV's cards
+  const lastCallOver = useLastCallPassed(signup.lastCall);
   const joinAddress =
-    sync.enabled && signup.open && signup.on_stage && signup.code
+    sync.enabled && signup.open && signup.on_stage && signup.code && !lastCallOver
       ? joinUrl(signup.code, window.location)
       : null;
   useEffect(() => setStageJoin(joinAddress), [joinAddress]);
+  useEffect(
+    () => setStageLastCall(joinAddress ? signup.lastCall : null),
+    [joinAddress, signup.lastCall]
+  );
 
   // Cheers from the room's phones, while a song is on and phones can reach the show: they
   // float up the stage window and are counted for the singer

@@ -123,6 +123,9 @@ export interface ShowLine {
   pending: LineEntry[];
   /** How many songs a phone may have waiting. */
   limit: number;
+  /** Last call: the seconds left to sign up for a new song as the venue last said, 0 once
+   *  it has passed; null while the host has called none. */
+  lastCall: number | null;
   /** How many songs of the queue have been sung: when it moves, a song has ended. */
   sung: number;
   /** Somebody is singing and the host screen shows cheers: a shape tapped now floats up
@@ -222,7 +225,7 @@ async function ask<T>(code: string, path: string, init: RequestInit = {}): Promi
   );
 }
 
-function asLine(raw: unknown): ShowLine {
+export function asLine(raw: unknown): ShowLine {
   const value = (raw ?? {}) as Record<string, unknown>;
   const entries = (list: unknown): LineEntry[] =>
     Array.isArray(list)
@@ -260,6 +263,10 @@ function asLine(raw: unknown): ShowLine {
     waiting: entries(value.waiting),
     pending: entries(value.pending),
     limit: typeof value.limit === 'number' ? value.limit : 3,
+    lastCall:
+      typeof value.last_call === 'number' && Number.isFinite(value.last_call)
+        ? Math.max(0, value.last_call)
+        : null,
     sung: typeof value.sung === 'number' ? value.sung : 0,
     cheers: value.cheers === true,
   };

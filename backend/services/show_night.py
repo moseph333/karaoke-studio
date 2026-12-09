@@ -69,6 +69,7 @@ import copy
 import hmac
 import json
 import logging
+import math
 import re
 import secrets
 import threading
@@ -114,8 +115,15 @@ INBOX_MAX = 100
 # sized for a whole room whose host has fallen behind, and still leaves the rest of the
 # inbox to everybody who is not at that address
 INBOX_PER_ADDRESS = 40
-# How many songs one phone may have waiting at once, counting the ones already in the queue
-WAITING_PER_DEVICE = 3
+# How many songs one phone may have waiting at once, counting the ones already in the queue,
+# until the host says otherwise: a night's ``signup.limit``, from PHONE_SONGS_MIN to
+# PHONE_SONGS_MAX (backend/assets/shared/show_line.json, which the host screen reads too)
+_LINE_RULES = load("show_line")
+WAITING_PER_DEVICE: int = _LINE_RULES["phone_songs_default"]
+PHONE_SONGS_MIN: int = _LINE_RULES["phone_songs_min"]
+PHONE_SONGS_MAX: int = _LINE_RULES["phone_songs_max"]
+# The longest a last call may be set ahead: a night is not longer
+LAST_CALL_MAX_SEC = 6 * 60 * 60
 # Whose phone each collected sign-up came from, for the night: the latest this many
 TAKEN_KEPT = 500
 # Sign-ups taken back that the host has not heard of yet: the latest this many
@@ -169,6 +177,10 @@ class StaleRevision(Exception):
 
 class SignUpClosed(Exception):
     """The host is not taking sign-ups."""
+
+
+class LastCallPassed(Exception):
+    """The host called last call and its time is up: no new songs tonight."""
 
 
 class InboxFull(Exception):
@@ -230,13 +242,46 @@ def _empty() -> dict[str, Any]:
         "queue": [],
         "saved_at": 0,
         # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
-        # over) unless the venue lets them straight in; the code is made when first needed
-        "signup": {"open": False, "auto": False, "on_stage": True, "code": ""},
+        # over) unless the venue lets them straight in; the code is made when first needed.
+        # ``limit`` is how many songs one phone may have waiting; ``closes_at`` is when last
+        # call ends by this server's clock, 0 while the host has called none
+        "signup": {
+            "open": False,
+            "auto": False,
+            "on_stage": True,
+            "code": "",
+            "limit": WAITING_PER_DEVICE,
+            "closes_at": 0,
+        },
         "inbox": [],
         "taken": {},
         "cancels": [],
         "changes": [],
     }
+
+
+def clean_limit(value: Any) -> int | None:
+    """How many songs one phone may have waiting, among whatever was sent or stored: a
+    whole number, held to PHONE_SONGS_MIN..PHONE_SONGS_MAX. None for anything else."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    return max(PHONE_SONGS_MIN, min(PHONE_SONGS_MAX, value))
+
+
+def _last_call(night: dict[str, Any]) -> int | None:
+    """How many seconds of the night's last call are left: None while the host has called
+    none, 0 once its time is up."""
+    closes_at = night["signup"]["closes_at"]
+    return max(0, closes_at - int(time.time())) if closes_at else None
+
+
+def _signup_told(night: dict[str, Any]) -> dict[str, Any]:
+    """The night's sign-up settings as a host screen and the remote read them: with
+    ``last_call``, the seconds left of it (``_last_call``), in place of the server's own
+    time, which another computer's clock cannot be held to."""
+    told = {key: value for key, value in night["signup"].items() if key != "closes_at"}
+    told["last_call"] = _last_call(night)
+    return told
 
 
 def _as_night(stored: Any) -> dict[str, Any]:
@@ -267,6 +312,10 @@ def _as_night(stored: Any) -> dict[str, Any]:
                 night["signup"][key] = signup[key]
         if isinstance(signup.get("code"), str):
             night["signup"]["code"] = signup["code"]
+        night["signup"]["limit"] = clean_limit(signup.get("limit")) or WAITING_PER_DEVICE
+        closes_at = signup.get("closes_at")
+        if isinstance(closes_at, int) and not isinstance(closes_at, bool) and closes_at > 0:
+            night["signup"]["closes_at"] = closes_at
     if isinstance(stored.get("inbox"), list):
         night["inbox"] = [s for s in stored["inbox"] if _is_signup(s)][:INBOX_MAX]
     if isinstance(stored.get("taken"), dict):
@@ -439,7 +488,7 @@ def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, 
         "wheel": night["wheel"],
         "queue": copy.deepcopy(night["queue"]),
         "saved_at": night["saved_at"],
-        "signup": dict(night["signup"]),
+        "signup": _signup_told(night),
         "inbox": copy.deepcopy(night["inbox"]),
         # Whether a host is there, and whether it is the one asking
         "host_on": host is not None,
@@ -471,7 +520,7 @@ def heartbeat(
             "host_here": _is_host(room, host_id),
             "night": night["night"],
             "rev": night["rev"],
-            "signup": dict(night["signup"]),
+            "signup": _signup_told(night),
             "inbox": copy.deepcopy(night["inbox"]),
             "cancels": list(night["cancels"]),
             "changes": copy.deepcopy(night["changes"]),
@@ -487,7 +536,7 @@ def save(
     queue: list[dict[str, Any]],
     theme: str | None = None,
     wheel: str | None = None,
-    signup: dict[str, bool] | None = None,
+    signup: dict[str, Any] | None = None,
     new_night: bool = False,
     new_code: bool = False,
     room: str = MAIN_ROOM,
@@ -500,8 +549,14 @@ def save(
     ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
     from before the themes sends, keeps the one it has. ``wheel`` is what the roulette's
     wheel holds (``clean_wheel``), and None keeps that the same way.
-    ``new_night`` starts another night with it: sign-ups waiting are dropped. ``new_code``
-    replaces the code in the QR, so slips and screens showing the old one stop working."""
+    ``signup`` holds the settings that changed: the three switches, ``limit`` (how many
+    songs one phone may have waiting, ``clean_limit``) and ``last_call``, the seconds until
+    sign-up takes no new songs, as the host screen counts them (0 for now, a negative number
+    for no last call; without it the last call stands, unless this save opens or closes
+    sign-up, which ends it).
+    ``new_night`` starts another night with it: sign-ups waiting are dropped, and a last
+    call is over. ``new_code`` replaces the code in the QR, so slips and screens showing
+    the old one stop working."""
     with _write_lock, _lock:
         if not _is_host(room, host_id):
             raise NotHost()
@@ -534,7 +589,18 @@ def save(
             for key in ("open", "auto", "on_stage"):
                 if isinstance(signup.get(key), bool):
                     night["signup"][key] = signup[key]
+            night["signup"]["limit"] = clean_limit(signup.get("limit")) or night["signup"]["limit"]
+            left = signup.get("last_call")
+            if isinstance(left, int | float) and not isinstance(left, bool):
+                # Counted from now by this server's clock: the host screen's may be another
+                night["signup"]["closes_at"] = (
+                    0 if left < 0 else night["saved_at"] + min(LAST_CALL_MAX_SEC, math.ceil(left))
+                )
+            elif night["signup"]["open"] != current["signup"]["open"]:
+                # A host screen from before last call opens or closes sign-up: a fresh start
+                night["signup"]["closes_at"] = 0
         if new_night:
+            night["signup"]["closes_at"] = 0
             night["night"] = _new_night_id()
             night["inbox"] = []
             night["taken"] = {}
@@ -689,7 +755,8 @@ def sign_up(
     ``partners`` are who sings it with them, for a duet or a group (``clean_partners``).
     ``address`` is where the request came from: one address may have INBOX_PER_ADDRESS
     sign-ups waiting to be collected and no more (without one, only the whole inbox counts).
-    Raises SignUpClosed, TooManyWaiting, InboxFull, ValueError for a name that is empty, and
+    Raises SignUpClosed, LastCallPassed, TooManyWaiting (the phone has the night's
+    ``signup.limit`` of songs waiting), InboxFull, ValueError for a name that is empty, and
     OSError when the disk refuses the write."""
     name = clean(singer, SINGER_MAX)
     if not name:
@@ -698,7 +765,9 @@ def sign_up(
         current = _night(room)
         if not current["signup"]["open"]:
             raise SignUpClosed()
-        if _waiting_of(current, device) >= WAITING_PER_DEVICE:
+        if _last_call(current) == 0:
+            raise LastCallPassed()
+        if _waiting_of(current, device) >= current["signup"]["limit"]:
             raise TooManyWaiting()
         if len(current["inbox"]) >= INBOX_MAX:
             raise InboxFull()
@@ -923,7 +992,9 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                 for s in night["inbox"]
                 if device and s["device"] == device
             ],
-            "limit": WAITING_PER_DEVICE,
+            "limit": night["signup"]["limit"],
+            # Seconds left of the host's last call, 0 once it is over: no new songs then
+            **({} if (last_call := _last_call(night)) is None else {"last_call": last_call}),
             "sung": sum(1 for e in night["queue"] if e["status"] == "done"),
         }
 

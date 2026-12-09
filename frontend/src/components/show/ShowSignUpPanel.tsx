@@ -7,23 +7,39 @@
  * their ticket, where the venue uses tickets), or joins the queue by itself. The code stays
  * the same from night to night, so it can be printed on the venue's slips; "New code"
  * replaces it when it has got about.
+ *
+ * The host also says how many songs one phone may have waiting at once, and calls last
+ * call (`ShowLastCall`): from then, or from a few minutes on, phones take no new songs.
  */
 
 import React from 'react';
-import { Button, InlineConfirm, Switch } from '../ui';
+import { Button, InlineConfirm, SegmentedControl, Switch } from '../ui';
 import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown, slipsUrl } from '../../utils/showJoin';
-import type { ShowSignupSettings } from '../../utils/showNight';
+import { PHONE_SONGS, cleanPhoneSongs, type ShowSignupSettings } from '../../utils/showNight';
+import { ShowLastCall } from './ShowLastCall';
 
 export interface ShowSignUpPanelProps {
   signup: ShowSignupSettings;
-  onChange: (change: Partial<Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>>) => void;
+  onChange: (
+    change: Partial<Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit' | 'lastCall'>>
+  ) => void;
   onNewCode: () => void;
   /** The server has not taken the latest changes: it cannot be reached. */
   behind?: boolean;
 }
+
+// 1 to 5: each said in full to a screen reader, and to somebody who presses it by voice
+const PHONE_SONG_OPTIONS = Array.from(
+  { length: PHONE_SONGS.max - PHONE_SONGS.min + 1 },
+  (_, index) => PHONE_SONGS.min + index
+).map((songs) => ({
+  value: String(songs),
+  label: String(songs),
+  ariaLabel: `${songs} ${songs === 1 ? 'song' : 'songs'} a phone`,
+}));
 
 export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
   signup,
@@ -100,6 +116,28 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
                 : 'Each sign-up waits for you to add it: when the singer hands over their ticket.'
             }
             testId="show-signup-auto"
+          />
+          <div className="space-y-2">
+            <p id="show-phone-songs-label" className="text-sm font-semibold text-theme-text">
+              Songs one phone can have waiting
+            </p>
+            <SegmentedControl
+              value={String(signup.limit)}
+              onChange={(picked) => onChange({ limit: cleanPhoneSongs(Number(picked)) })}
+              options={PHONE_SONG_OPTIONS}
+              semantics="radio"
+              ariaLabel="Songs one phone can have waiting"
+              size="sm"
+              testId="show-phone-songs"
+            />
+            <p className="text-sm text-theme-text-muted">
+              A phone signs up for another once one of its songs is sung. Your own Add a singer is
+              never held to it.
+            </p>
+          </div>
+          <ShowLastCall
+            lastCall={signup.lastCall}
+            onChange={(lastCall) => onChange({ lastCall })}
           />
           <InlineConfirm
             message="Make a new code? Slips and screens showing this one stop working."

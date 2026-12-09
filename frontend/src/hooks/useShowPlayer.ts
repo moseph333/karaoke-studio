@@ -94,6 +94,9 @@ export interface UseShowPlayerOptions {
   dispatch: React.Dispatch<ShowAction>;
   /** The address guests sign up at, while the stage's cards show it; null otherwise. */
   join?: string | null;
+  /** When sign-up stops taking new songs (the host's `Date.now()`), while the cards show
+   *  the address and the host has called last call; null otherwise. */
+  lastCall?: number | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
   /** The night's holiday theme, which the stage's cards are dressed in; '' for none. */
@@ -178,6 +181,7 @@ export function useShowPlayer({
   videos,
   fetchCopy,
   join = null,
+  lastCall = null,
   walkOn = false,
   noteFor,
   shout = null,
@@ -542,6 +546,7 @@ export function useShowPlayer({
     // shows it, and the host's shout-out while one is up; they wear the night's theme
     const between = {
       ...(join ? { join } : {}),
+      ...(join && lastCall ? { lastCall } : {}),
       ...stageShout(shout),
       ...(theme ? { theme } : {}),
     };
@@ -593,6 +598,7 @@ export function useShowPlayer({
     mode,
     copyUrl,
     join,
+    lastCall,
     shout,
     noteFor,
     credits,

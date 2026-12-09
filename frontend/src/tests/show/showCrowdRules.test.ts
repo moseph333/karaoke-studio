@@ -347,6 +347,7 @@ describe('a guest’s turn', () => {
     waiting: [],
     pending: [],
     limit: 3,
+    lastCall: null,
     sung: 0,
     cheers: false,
     ...change,

@@ -34,6 +34,7 @@ import { sameSong, type ShowQueue } from '../utils/showQueue';
 import {
   DEFAULT_SIGNUP,
   hostBeat,
+  lastCallToSave,
   loadShowSync,
   saveNight,
   saveShowSync,
@@ -86,7 +87,10 @@ export interface UseShowSync {
   /** False without a server copy: the screen then shows nothing about sign-ups. */
   enabled: boolean;
   signup: ShowSignupSettings;
-  setSignup: (change: Partial<Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage'>>) => void;
+  /** Opening or closing sign-up ends a last call, unless the change sets one. */
+  setSignup: (
+    change: Partial<Pick<ShowSignupSettings, 'open' | 'auto' | 'on_stage' | 'limit' | 'lastCall'>>
+  ) => void;
   /** Replaces the venue's code: slips and screens showing the old one stop working. */
   newCode: () => void;
   /** The next save starts another night: sign-ups nobody collected are dropped. */
@@ -198,6 +202,8 @@ export function useShowSync({
             open: now.signup.open,
             auto: now.signup.auto,
             on_stage: now.signup.on_stage,
+            limit: now.signup.limit,
+            last_call: lastCallToSave(now.signup.lastCall),
           },
           ...(sent.new_night ? { new_night: true } : {}),
           ...(sent.new_code ? { new_code: true } : {}),
@@ -244,6 +250,8 @@ export function useShowSync({
   const open = signup.open;
   const auto = signup.auto;
   const onStage = signup.on_stage;
+  const limit = signup.limit;
+  const lastCall = signup.lastCall;
   useEffect(() => {
     if (!enabled) return;
     if (first.current) {
@@ -266,7 +274,21 @@ export function useShowSync({
       due.current = false;
       clearTimeout(timer);
     };
-  }, [enabled, queue, title, theme, turns, wheel, open, auto, onStage, save, noteWhereItStands]);
+  }, [
+    enabled,
+    queue,
+    title,
+    theme,
+    turns,
+    wheel,
+    open,
+    auto,
+    onStage,
+    limit,
+    lastCall,
+    save,
+    noteWhereItStands,
+  ]);
 
   // The heartbeat: this screen is the host, and here is what guests have left
   useEffect(() => {
@@ -381,7 +403,12 @@ export function useShowSync({
   }, [enabled, paused, save, unsaved]);
 
   const setSignup = useCallback<UseShowSync['setSignup']>((change) => {
-    setSignupState((current) => ({ ...current, ...change }));
+    setSignupState((current) => {
+      const next = { ...current, ...change };
+      // Sign-up switched off or on again is a fresh start: a last call does not outlast it
+      if (next.open !== current.open && change.lastCall === undefined) next.lastCall = null;
+      return next;
+    });
   }, []);
 
   const newCode = useCallback(() => {
@@ -394,6 +421,10 @@ export function useShowSync({
     settled.current.clear();
     heard.current.clear();
     setInbox([]);
+    // A new night is not at last call
+    setSignupState((current) =>
+      current.lastCall === null ? current : { ...current, lastCall: null }
+    );
     void save();
   }, [save]);
 

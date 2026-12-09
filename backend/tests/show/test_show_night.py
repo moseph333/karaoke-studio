@@ -38,7 +38,14 @@ def test_a_night_nobody_has_saved_is_empty_and_closed(client):
 
     assert (night["rev"], night["queue"], night["title"]) == (0, [], "Karaoke night")
     assert night["turns"] is True
-    assert night["signup"] == {"open": False, "auto": False, "on_stage": True, "code": ""}
+    assert night["signup"] == {
+        "open": False,
+        "auto": False,
+        "on_stage": True,
+        "code": "",
+        "limit": 3,
+        "last_call": None,
+    }
     assert (night["host_on"], night["host_here"]) == (False, True)
 
 

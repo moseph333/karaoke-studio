@@ -1,3 +1,7 @@
 {
-  "partners_max": 3
+  "partners_max": 3,
+  "phone_songs_min": 1,
+  "phone_songs_max": 5,
+  "phone_songs_default": 3,
+  "last_call_minutes": [0, 5, 10, 15]
 }
