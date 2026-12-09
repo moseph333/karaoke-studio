@@ -1,13 +1,14 @@
 /**
- * A karaoke night's themes: the occasions on the calendar (Valentine's Day, Mardi Gras,
- * Pride, Halloween, Christmas, New Year's Eve) and the ones for any night (Heartbreak Hotel,
- * Campfire, Rainy night, Starlight, Disco).
+ * A karaoke night's themes: the occasions on the calendar (Lunar New Year to New Year's
+ * Eve, and a birthday) and the ones for any night (Heartbreak Hotel, Campfire, Broadway,
+ * Arcade, ...).
  *
  * A theme is the night's, picked on the host screen and saved with the night like its name.
  * It is worn by the show and nothing else: the host screen and a guest's sign-up page take
  * its colours, and the cards the stage window shows between singers are dressed in it (a row
  * of bulbs along the top and bottom, and pieces drifting behind the words: snow, confetti,
- * hearts, bats). The song on stage keeps its own look, and the studio keeps its one.
+ * hearts, bats, stars, balloons, ...). The song on stage keeps its own look, and the studio
+ * keeps its one.
  *
  * The themes are data the server reads too (backend/assets/shared/show_themes.json): the
  * colours a theme puts in place of the app's tokens, its bulbs' colours and its pieces.
@@ -18,7 +19,20 @@
 import spec from '@shared/show_themes.json';
 import { roomKey } from './showRoom';
 
-export type PieceShape = 'snow' | 'confetti' | 'heart' | 'bat';
+export type PieceShape =
+  | 'snow'
+  | 'confetti'
+  | 'heart'
+  | 'bat'
+  | 'star'
+  | 'coin'
+  | 'bolt'
+  | 'bubble'
+  | 'balloon'
+  | 'cat'
+  | 'clover'
+  | 'lantern'
+  | 'leaf';
 /** Down the card, up it, or across it. */
 export type PieceMotion = 'fall' | 'rise' | 'cross';
 
@@ -117,10 +131,12 @@ export function themeBulbs(theme: ShowTheme, count = BULBS_PER_ROW): string[] {
 // --- Pieces ---------------------------------------------------------------------------------
 
 /**
- * Each shape as rows of squares, like everything else the app draws: `X` is filled. A full
- * turn of a piece on its way across the card, in degrees, is `spin` (0: it stays upright).
+ * Each shape as rows of squares, like everything else the app draws: `X` is filled. How far
+ * a piece turns on its way across the card, in degrees, is `spin` (0: it stays upright). A
+ * shape that `faces` a side is drawn the other way round when it crosses the card towards
+ * the other one, so a cat never walks backwards.
  */
-export const PIECE_SHAPES: Record<PieceShape, { rows: string[]; spin: number }> = {
+export const PIECE_SHAPES: Record<PieceShape, { rows: string[]; spin: number; faces?: 'right' }> = {
   snow: { rows: ['X'], spin: 0 },
   confetti: { rows: ['XXXXX', 'XXXXX'], spin: 720 },
   heart: {
@@ -139,6 +155,128 @@ export const PIECE_SHAPES: Record<PieceShape, { rows: string[]; spin: number }> 
       '.......X.X.......',
     ],
     spin: 0,
+  },
+  star: {
+    rows: [
+      '....X....',
+      '....X....',
+      '...XXX...',
+      'XXXXXXXXX',
+      '.XXXXXXX.',
+      '..XXXXX..',
+      '..XXXXX..',
+      '.XXX.XXX.',
+      '.XX...XX.',
+    ],
+    spin: 72,
+  },
+  coin: {
+    rows: [
+      '..XXXX..',
+      '.XXXXXX.',
+      'XXX..XXX',
+      'XXX..XXX',
+      'XXX..XXX',
+      'XXX..XXX',
+      '.XXXXXX.',
+      '..XXXX..',
+    ],
+    spin: 0,
+  },
+  bolt: {
+    rows: [
+      '...XXX',
+      '..XXX.',
+      '.XXX..',
+      'XXXXXX',
+      '...XXX',
+      '..XXX.',
+      '.XXX..',
+      '.XX...',
+      '.X....',
+    ],
+    spin: 0,
+  },
+  bubble: {
+    rows: ['..XXX..', '.X...X.', 'X.X...X', 'X.....X', 'X.....X', '.X...X.', '..XXX..'],
+    spin: 0,
+  },
+  balloon: {
+    rows: [
+      '..XXX..',
+      '.XXXXX.',
+      'XXXXXXX',
+      'XXXXXXX',
+      'XXXXXXX',
+      '.XXXXX.',
+      '..XXX..',
+      '...X...',
+      '...X...',
+      '..X....',
+      '...X...',
+    ],
+    spin: 0,
+  },
+  cat: {
+    rows: [
+      '..........X.X',
+      'X.........XXX',
+      '.X........XXX',
+      '.X........XX.',
+      '.XXXXXXXXXXX.',
+      '..XXXXXXXXXX.',
+      '..XXXXXXXXXX.',
+      '..X.X....X.X.',
+      '..X.X....X.X.',
+    ],
+    spin: 0,
+    faces: 'right',
+  },
+  clover: {
+    rows: [
+      '..XX.XX..',
+      '..XXXXX..',
+      '...XXX...',
+      'XX..X..XX',
+      'XXXXXXXXX',
+      'XXXXXXXXX',
+      'XX..X..XX',
+      '....X....',
+      '...XX....',
+    ],
+    spin: 40,
+  },
+  lantern: {
+    rows: [
+      '...XXX...',
+      '.XXXXXXX.',
+      'XXXXXXXXX',
+      'XX.XXX.XX',
+      'XXXXXXXXX',
+      'XX.XXX.XX',
+      'XXXXXXXXX',
+      '.XXXXXXX.',
+      '...XXX...',
+      '....X....',
+      '...XXX...',
+    ],
+    spin: 0,
+  },
+  leaf: {
+    rows: [
+      '.....X.....',
+      '....XXX....',
+      '.X..XXX..X.',
+      '.XXXXXXXXX.',
+      'XXXXXXXXXXX',
+      '.XXXXXXXXX.',
+      '..XXXXXXX..',
+      '.XXXXXXXXX.',
+      '.XX..X..XX.',
+      '.....X.....',
+      '.....X.....',
+    ],
+    spin: 50,
   },
 };
 
@@ -169,6 +307,8 @@ export interface ThemePiece {
   startedAgo: number;
   /** How far it turns on the way, in degrees. */
   spin: number;
+  /** Drawn the other way round: it faces one side and is going to the other. */
+  mirrored: boolean;
 }
 
 /** How far outside the card a piece starts and ends, in hundredths of its side. */
@@ -205,12 +345,14 @@ export function themePieces(theme: ShowTheme): ThemePiece[] {
     const turn = PIECE_SHAPES[shape].spin * (next() < 0.5 ? -1 : 1);
     let from: ThemePiece['from'];
     let to: ThemePiece['to'];
+    let mirrored = false;
     if (motion === 'cross') {
       // Half of them come from each side, and none along the bottom, where the code is
       const height = round(4 + y * 0.7);
       const leftToRight = index % 2 === 0;
       from = { x: leftToRight ? -OUTSIDE : 100 + OUTSIDE, y: height };
       to = { x: leftToRight ? 100 + OUTSIDE : -OUTSIDE, y: round(height + sway) };
+      mirrored = PIECE_SHAPES[shape].faces === 'right' && !leftToRight;
     } else {
       const top = { x, y: -OUTSIDE };
       const bottom = { x: round(x + sway), y: 100 + OUTSIDE };
@@ -227,6 +369,7 @@ export function themePieces(theme: ShowTheme): ThemePiece[] {
       seconds: duration,
       startedAgo: round(next() * duration),
       spin: turn,
+      mirrored,
     };
   });
 }

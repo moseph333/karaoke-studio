@@ -12,6 +12,22 @@ from backend.services import show_night
 from backend.shared_assets import load
 
 HEX = re.compile(r"#[0-9a-f]{6}")
+# The pieces the host screen can draw (PIECE_SHAPES in frontend/src/utils/showThemes.ts)
+SHAPES = (
+    "snow",
+    "confetti",
+    "heart",
+    "bat",
+    "star",
+    "coin",
+    "bolt",
+    "bubble",
+    "balloon",
+    "cat",
+    "clover",
+    "lantern",
+    "leaf",
+)
 
 
 def _save(client, rev: int, **extra):
@@ -27,12 +43,17 @@ def test_the_themes_are_the_occasions_and_the_ones_for_any_night():
     themes = load("show_themes")["themes"]
 
     assert [theme["id"] for theme in themes if theme["kind"] == "occasion"] == [
+        "lunar_new_year",
         "valentines",
         "mardi_gras",
+        "st_patricks",
         "pride",
+        "fourth_of_july",
         "halloween",
+        "friday_thirteenth",
         "christmas",
         "new_year",
+        "birthday",
     ]
     assert [theme["id"] for theme in themes if theme["kind"] == "mood"] == [
         "heartbreak",
@@ -40,6 +61,12 @@ def test_the_themes_are_the_occasions_and_the_ones_for_any_night():
         "rain",
         "starlight",
         "disco",
+        "broadway",
+        "arcade",
+        "thunder",
+        "yacht_rock",
+        "honky_tonk",
+        "autumn",
     ]
     assert sorted(show_night.THEMES) == sorted(theme["id"] for theme in themes)
     assert len(show_night.THEMES) == len(themes)
@@ -48,7 +75,7 @@ def test_the_themes_are_the_occasions_and_the_ones_for_any_night():
         assert theme["name"].strip() == theme["name"] != ""
         colours = [*theme["tokens"].values(), *theme["bulbs"], *theme["pieces"]["colors"]]
         assert all(HEX.fullmatch(colour) for colour in colours), theme["id"]
-        assert theme["pieces"]["shape"] in ("snow", "confetti", "heart", "bat")
+        assert theme["pieces"]["shape"] in SHAPES, theme["id"]
         assert theme["pieces"]["motion"] in ("fall", "rise", "cross")
         assert theme["pieces"]["count"] > 0
         for low, high in (theme["pieces"]["size"], theme["pieces"]["seconds"]):

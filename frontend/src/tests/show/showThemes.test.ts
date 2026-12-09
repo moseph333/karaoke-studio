@@ -37,9 +37,36 @@ describe('the themes', () => {
     ).toEqual([
       [
         'Occasions',
-        ["Valentine's Day", 'Mardi Gras', 'Pride', 'Halloween', 'Christmas', "New Year's Eve"],
+        [
+          'Lunar New Year',
+          "Valentine's Day",
+          'Mardi Gras',
+          "St Patrick's Day",
+          'Pride',
+          'Fourth of July',
+          'Halloween',
+          'Friday the 13th',
+          'Christmas',
+          "New Year's Eve",
+          'Birthday',
+        ],
       ],
-      ['Any night', ['Heartbreak Hotel', 'Campfire', 'Rainy night', 'Starlight', 'Disco']],
+      [
+        'Any night',
+        [
+          'Heartbreak Hotel',
+          'Campfire',
+          'Rainy night',
+          'Starlight',
+          'Disco',
+          'Broadway',
+          'Arcade',
+          'Thunder',
+          'Yacht rock',
+          'Honky-tonk',
+          'Autumn',
+        ],
+      ],
     ]);
     // Every theme is offered, once
     expect(SHOW_THEME_GROUPS.flatMap((group) => group.themes)).toHaveLength(SHOW_THEMES.length);
@@ -174,6 +201,25 @@ describe('a theme’s bulbs and pieces', () => {
     expect(piece('rain').seconds[1]).toBeLessThan(piece('christmas').seconds[0]);
     expect(first('starlight').from.y).toBe(first('starlight').y);
     expect(piece('starlight').seconds[0]).toBeGreaterThan(piece('christmas').seconds[1]);
+    // A star falls on Broadway, rises on the Fourth of July and crosses a honky-tonk
+    for (const id of ['broadway', 'fourth_of_july', 'honky_tonk']) {
+      expect(piece(id).shape).toBe('star');
+    }
+    expect(first('broadway').to.y).toBeGreaterThan(100);
+    expect(first('fourth_of_july').to.y).toBeLessThan(0);
+    expect(first('honky_tonk').from.y).toBe(first('honky_tonk').y);
+  });
+
+  it('turns a piece that faces one way round when it goes the other', () => {
+    // A cat is drawn facing right: the ones that cross from the right are mirrored
+    expect(PIECE_SHAPES.cat.faces).toBe('right');
+    const cats = themePieces(showTheme('friday_thirteenth')!);
+    expect(cats.some((cat) => cat.mirrored)).toBe(true);
+    for (const cat of cats) expect(cat.mirrored).toBe(cat.from.x > cat.to.x);
+    // A bat looks the same both ways, and nothing that falls or rises is turned
+    for (const id of ['halloween', 'honky_tonk', 'birthday', 'christmas']) {
+      expect(themePieces(showTheme(id)!).every((each) => !each.mirrored)).toBe(true);
+    }
   });
 
   it.each(SHOW_THEMES)('$name keeps the words readable over its larger pieces', (theme) => {
