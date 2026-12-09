@@ -17,10 +17,7 @@ import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtu
 /** Every theme's name, from the data the app and the server read. */
 const THEME_NAMES: string[] = (
   JSON.parse(
-    readFileSync(
-      new URL('../../backend/assets/shared/show_themes.json', import.meta.url),
-      'utf8'
-    )
+    readFileSync(new URL('../../backend/assets/shared/show_themes.json', import.meta.url), 'utf8')
   ) as { themes: { name: string }[] }
 ).themes.map((each) => each.name);
 
