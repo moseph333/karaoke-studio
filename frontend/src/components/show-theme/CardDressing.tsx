@@ -1,8 +1,9 @@
 /**
- * What a holiday theme puts on a stage card, behind the words: a row of bulbs along the top
+ * What a theme puts on a stage card, behind the words: a row of bulbs along the top
  * and the bottom, and the theme's pieces crossing the card (snow and confetti fall, hearts
- * rise, bats fly across). All of it is flat squares, like the rest of the app, and none of
- * it is content: it is hidden from assistive technology and takes no clicks.
+ * rise, bats fly across; a piece that faces one way, like a cat, is turned round when it
+ * goes the other). All of it is flat squares, like the rest of the app, and none of it is
+ * content: it is hidden from assistive technology and takes no clicks.
  *
  * It fills the nearest positioned ancestor and sits under that ancestor's other content, so
  * the card must be `relative isolate`. Sizes follow the card (`ks-card-dressing` makes it
@@ -49,7 +50,10 @@ export const CardDressing: React.FC<{ theme: ShowTheme }> = ({ theme }) => {
             } as React.CSSProperties
           }
         >
-          <path d={shape.path} />
+          <path
+            d={shape.path}
+            transform={piece.mirrored ? `matrix(-1 0 0 1 ${shape.width} 0)` : undefined}
+          />
         </svg>
       ))}
       <ThemeBulbs theme={theme} bulbClassName="ks-bulb" className={`${bulbRow} top-[1.6cqmin]`} />

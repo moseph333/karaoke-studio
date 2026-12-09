@@ -1,5 +1,5 @@
 /**
- * Puts a show's holiday theme on the whole page: the theme's colours in place of the app's
+ * Puts a show's theme on the whole page: the theme's colours in place of the app's
  * tokens on the root element, so everything the page draws takes them, dialogs and toasts
  * included. The host screen and a guest's sign-up page wear the night's theme this way; the
  * stage window does not (only its cards are dressed, and a song keeps its own look).

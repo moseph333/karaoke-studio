@@ -5,7 +5,7 @@ the songs. That screen stays the one that decides: the server does not order sin
 how a song is going. What the server adds is a copy of the night that outlasts the browser,
 and a way in for people who are not the host:
 
-- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its holiday
+- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its
   theme and whether singers take turns, as the host screen last saved them, with a revision
   that goes up on every save. Another computer opens the host screen and finds the night
   there.
@@ -89,7 +89,7 @@ logger = logging.getLogger("karaoke_backend")
 STATE_FILE_NAME = "show_night.json"
 DEFAULT_TITLE = "Karaoke night"
 TITLE_MAX = 60
-# The holiday themes a night can wear (backend/assets/shared/show_themes.json, which the
+# The themes a night can wear (backend/assets/shared/show_themes.json, which the
 # host screen, the stage window and a guest's page draw from); "" is a night without one
 THEMES = frozenset(theme["id"] for theme in load("show_themes")["themes"])
 # What a karaoke roulette's wheel may hold, and what it holds until the host says otherwise
@@ -220,7 +220,7 @@ def _new_night_id() -> str:
 
 
 def clean_theme(value: Any) -> str:
-    """A holiday theme's id, or "" for no theme and for anything that is not one."""
+    """A theme's id, or "" for no theme and for anything that is not one."""
     return value if isinstance(value, str) and value in THEMES else ""
 
 
@@ -244,13 +244,16 @@ def _empty() -> dict[str, Any]:
         # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
         # over) unless the venue lets them straight in; the code is made when first needed.
         # ``limit`` is how many songs one phone may have waiting; ``closes_at`` is when last
-        # call ends by this server's clock, 0 while the host has called none
+        # call ends by this server's clock, 0 while the host has called none.
+        # ``first_timers`` is a first-timers night: a phone may say it is its singer's first
+        # time singing here
         "signup": {
             "open": False,
             "auto": False,
             "on_stage": True,
             "code": "",
             "limit": WAITING_PER_DEVICE,
+            "first_timers": False,
             "closes_at": 0,
         },
         "inbox": [],
@@ -258,6 +261,11 @@ def _empty() -> dict[str, Any]:
         "cancels": [],
         "changes": [],
     }
+
+
+# The sign-up settings that are a yes or a no. A save that leaves one out keeps it: a host
+# screen from before ``first_timers`` sends three
+SIGNUP_SWITCHES = ("open", "auto", "on_stage", "first_timers")
 
 
 def clean_limit(value: Any) -> int | None:
@@ -307,7 +315,7 @@ def _as_night(stored: Any) -> dict[str, Any]:
         night["saved_at"] = saved_at
     signup = stored.get("signup")
     if isinstance(signup, dict):
-        for key in ("open", "auto", "on_stage"):
+        for key in SIGNUP_SWITCHES:
             if isinstance(signup.get(key), bool):
                 night["signup"][key] = signup[key]
         if isinstance(signup.get("code"), str):
@@ -546,10 +554,10 @@ def save(
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
     latest (the caller reads the night again), TooManyRooms when this would be one room too
     many, and OSError when the disk refuses the write.
-    ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
+    ``theme`` is the night's theme ("" for none); None, which is what a host screen
     from before the themes sends, keeps the one it has. ``wheel`` is what the roulette's
     wheel holds (``clean_wheel``), and None keeps that the same way.
-    ``signup`` holds the settings that changed: the three switches, ``limit`` (how many
+    ``signup`` holds the settings that changed: the switches (``SIGNUP_SWITCHES``), ``limit`` (how many
     songs one phone may have waiting, ``clean_limit``) and ``last_call``, the seconds until
     sign-up takes no new songs, as the host screen counts them (0 for now, a negative number
     for no last call; without it the last call stands, unless this save opens or closes
@@ -586,7 +594,7 @@ def save(
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
         if signup is not None:
-            for key in ("open", "auto", "on_stage"):
+            for key in SIGNUP_SWITCHES:
                 if isinstance(signup.get(key), bool):
                     night["signup"][key] = signup[key]
             night["signup"]["limit"] = clean_limit(signup.get("limit")) or night["signup"]["limit"]
@@ -750,9 +758,12 @@ def sign_up(
     *,
     address: str = "",
     partners: Any = None,
+    first: bool = False,
 ) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
     ``partners`` are who sings it with them, for a duet or a group (``clean_partners``).
+    ``first`` is the guest's word that it is their first time singing here: kept on a
+    first-timers night (``signup.first_timers``), when the phone asks, and on no other.
     ``address`` is where the request came from: one address may have INBOX_PER_ADDRESS
     sign-ups waiting to be collected and no more (without one, only the whole inbox counts).
     Raises SignUpClosed, LastCallPassed, TooManyWaiting (the phone has the night's
@@ -778,6 +789,7 @@ def sign_up(
             "id": f"g{uuid.uuid4().hex[:12]}",
             "singer": name,
             **({"partners": others} if others else {}),
+            **({"first": True} if first is True and current["signup"]["first_timers"] else {}),
             "source": source,
             "device": device,
             "at": int(time.time()),
@@ -919,7 +931,7 @@ def song_told(entry: dict[str, Any]) -> str:
 
 
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
-    """The night as a guest sees it: its name and holiday theme, who is on, who is waiting in order (names and
+    """The night as a guest sees it: its name and theme, who is on, who is waiting in order (names and
     songs, a duet or a group by all its names, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
@@ -993,6 +1005,8 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
                 if device and s["device"] == device
             ],
             "limit": night["signup"]["limit"],
+            # A first-timers night: the phone asks whether it is its singer's first time
+            "first_timers": night["signup"]["first_timers"],
             # Seconds left of the host's last call, 0 once it is over: no new songs then
             **({} if (last_call := _last_call(night)) is None else {"last_call": last_call}),
             "sung": sum(1 for e in night["queue"] if e["status"] == "done"),

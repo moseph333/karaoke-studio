@@ -32,20 +32,28 @@ export interface FakeSignup {
   partners?: string[];
   source: ShowSource;
   device: string;
+  /** The guest said it is their first time singing here. */
+  first?: true;
 }
 
 export interface FakeShowServer {
   night: {
     rev: number;
     title: string;
-    /** The night's holiday theme; '' for none. */
+    /** The night's theme; '' for none. */
     theme: string;
     turns: boolean;
     /** What the roulette's wheel holds. */
     wheel: RouletteWheel;
     queue: ShowQueue;
     saved_at: number;
-    signup: { open: boolean; auto: boolean; on_stage: boolean; code: string };
+    signup: {
+      open: boolean;
+      auto: boolean;
+      on_stage: boolean;
+      code: string;
+      first_timers?: boolean;
+    };
     inbox: FakeSignup[];
     /** Sign-ups their singers took back, until the host screen says it has heard. */
     cancels: string[];

@@ -72,12 +72,14 @@ export type StageCommand = { name: 'play' } | { name: 'pause' } | { name: 'seek'
 // up its edges over whatever is on, and the `level` of the applause meter.
 
 /** A singer and their song, as the cards name them. `note` is what the room's history says
- *  of the singer ("First time here", "10th song here"), on the card that calls them. */
+ *  of the singer ("First time here", "10th song here"), on the card that calls them.
+ *  `first` is a first-timer on a first-timers night: the card welcomes them. */
 export interface StageBilling {
   singer: string;
   title: string;
   artist?: string;
   note?: string;
+  first?: true;
 }
 
 /** A line the host puts on the cards between songs ("Happy birthday Sam!"). */
@@ -110,7 +112,7 @@ export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
    *  sign up at, drawn as a QR, while the host shows it on the TV. `lastCall` is when it
    *  stops taking new songs, the host's `Date.now()` (both windows are on one computer):
-   *  the card counts down to it. `theme` is the night's holiday theme
+   *  the card counts down to it. `theme` is the night's theme
    *  (`utils/showThemes`), which the card is dressed in. */
   | {
       kind: 'idle';
@@ -217,7 +219,7 @@ export type StageMessage =
   /** From a stage window, to the studio it follows. */
   | { type: 'command'; to: string; command: StageCommand }
   /** From a show's host: what the stage window shows, or null when the host screen went
-   *  (it closed, or is being reloaded). A null scene carries the night's name and holiday
+   *  (it closed, or is being reloaded). A null scene carries the night's name and
    *  theme, which the stage window keeps up for a while: a reload is back in a moment. */
   | { type: 'scene'; from: string; scene: StageScene | null; title?: string; theme?: string }
   /** From a show's host, to the video playing in the stage window. */

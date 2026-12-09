@@ -1,5 +1,5 @@
 /**
- * A row of bulbs in a holiday theme's colours, edge to edge: the marquee's lights. On a
+ * A row of bulbs in a theme's colours, edge to edge: the marquee's lights. On a
  * stage card they take turns being lit (`ks-bulb`); on the host screen and a guest's page
  * they are a quiet strip that says which night it is, and do not move.
  */

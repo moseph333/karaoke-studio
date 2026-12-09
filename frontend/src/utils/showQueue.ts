@@ -32,6 +32,11 @@
  * the one it was signed up by and `partners` are the others. It is billed with all their
  * names (`billedName`), and it is a turn for each of them (`turnPlace`), so neither partner
  * of a duet sings again before everybody waiting has sung.
+ *
+ * An entry may say whether it is its singer's first time singing here (`first`): the guest
+ * said so signing up from their phone, or the host said yes or no on the row. Left out,
+ * nobody said, and the room's history is asked (`utils/showWalkOn.isFirstTimer`). A singer
+ * who has sung and goes again is no first-timer any more.
  */
 
 import rules from '@shared/show_line.json';
@@ -90,6 +95,9 @@ export interface ShowEntry {
   /** A waiting singer who was called and is not there: they keep their place while the
    *  singers behind them are called. Only ever `true`, and only on a waiting entry. */
   hold?: true;
+  /** Whether it is the singer's first time singing here, as the guest or the host said;
+   *  left out, nobody said. */
+  first?: boolean;
 }
 
 export type ShowQueue = ShowEntry[];
@@ -106,6 +114,8 @@ export type ShowAction =
       turns?: boolean;
       /** The wheel drew the song: it joins the line untold. */
       roulette?: ShowRoulette;
+      /** Whether it is the singer's first time here, when somebody said. */
+      first?: boolean;
     }
   /** The wheel was spun for a waiting entry: its song is told from now on. */
   | { type: 'reveal'; id: string }
@@ -126,6 +136,8 @@ export type ShowAction =
   | { type: 'place'; id: string; at: number }
   /** Puts a waiting entry on hold (its singer is not there), or ends that. */
   | { type: 'hold'; id: string; on: boolean }
+  /** The host says whether it is the entry's singer's first time singing here. */
+  | { type: 'first'; id: string; on: boolean }
   /** Puts the entry on stage; whoever was on is done. */
   | { type: 'start'; id: string }
   | { type: 'finish'; id: string }
@@ -281,6 +293,12 @@ const setStatus = (queue: ShowQueue, id: string, status: ShowEntryStatus): ShowQ
   queue.map((entry) => (entry.id === id ? { ...released(entry), status } : entry));
 
 /** The queue with one entry placed just before (`after: false`) or after another. */
+/** An entry of which nobody says whether it is its singer's first time. */
+function unsaid(entry: ShowEntry): ShowEntry {
+  const { first: _first, ...rest } = entry;
+  return rest;
+}
+
 function placed(queue: ShowQueue, id: string, anchorId: string, after: boolean): ShowQueue {
   const entry = queue.find((e) => e.id === id);
   if (!entry || id === anchorId) return queue;
@@ -304,6 +322,7 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
         source: action.source,
         status: 'waiting',
         ...(action.roulette ? { roulette: action.roulette } : {}),
+        ...(typeof action.first === 'boolean' ? { first: action.first } : {}),
       };
       return joined(queue, entry, joinPlace(queue, singersOf(entry), action.turns === true));
     }
@@ -343,6 +362,11 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
         return action.on ? { ...e, hold: true } : released(e);
       });
     }
+    case 'first': {
+      const entry = queue.find((e) => e.id === action.id);
+      if (!entry || entry.first === action.on) return queue;
+      return queue.map((e) => (e === entry ? { ...e, first: action.on } : e));
+    }
     case 'move': {
       const waiting = queue.filter((e) => e.status === 'waiting');
       const at = waiting.findIndex((e) => e.id === action.id);
@@ -375,7 +399,9 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
       if (!entry || entry.status === 'waiting' || entry.status === 'playing') return queue;
       const rest = queue.filter((e) => e.id !== action.id);
       const place = joinPlace(rest, singersOf(entry), action.turns === true);
-      return joined(rest, { ...entry, status: 'waiting' }, place);
+      // Somebody who has sung is not here for the first time when they go again
+      const back = entry.status === 'done' && entry.first === true ? unsaid(entry) : entry;
+      return joined(rest, { ...back, status: 'waiting' }, place);
     }
     case 'clear-finished':
       return queue.filter((e) => e.status === 'waiting' || e.status === 'playing');
@@ -483,10 +509,15 @@ function withPartners(entry: ShowEntry): ShowEntry {
   return partners.length > 0 ? { ...rest, partners } : rest;
 }
 
+/** An entry with its `first` read: only a yes or a no says anything. */
+function withFirst(entry: ShowEntry): ShowEntry {
+  return !('first' in entry) || typeof entry.first === 'boolean' ? entry : unsaid(entry);
+}
+
 /** The entries among whatever was stored or sent: anything else is dropped. */
 export function validShowQueue(saved: unknown): ShowQueue {
   return Array.isArray(saved)
-    ? saved.filter(isEntry).map(withRoulette).map(withHold).map(withPartners)
+    ? saved.filter(isEntry).map(withRoulette).map(withHold).map(withPartners).map(withFirst)
     : [];
 }
 

@@ -1,4 +1,4 @@
-"""The night's holiday theme: saved with the night like its name, told to another host
+"""The night's theme: saved with the night like its name, told to another host
 screen and to a guest's phone, and never anything but one of the themes the app has."""
 
 import json
@@ -12,6 +12,22 @@ from backend.services import show_night
 from backend.shared_assets import load
 
 HEX = re.compile(r"#[0-9a-f]{6}")
+# The pieces the host screen can draw (PIECE_SHAPES in frontend/src/utils/showThemes.ts)
+SHAPES = (
+    "snow",
+    "confetti",
+    "heart",
+    "bat",
+    "star",
+    "coin",
+    "bolt",
+    "bubble",
+    "balloon",
+    "cat",
+    "clover",
+    "lantern",
+    "leaf",
+)
 
 
 def _save(client, rev: int, **extra):
@@ -23,20 +39,43 @@ def _stored(room: str = "main") -> dict:
     return json.loads(show_night.state_file().read_text(encoding="utf-8"))["rooms"][room]
 
 
-def test_the_themes_are_the_four_holidays():
+def test_the_themes_are_the_occasions_and_the_ones_for_any_night():
     themes = load("show_themes")["themes"]
 
-    assert [theme["name"] for theme in themes] == [
-        "Valentine's Day",
-        "Halloween",
-        "Christmas",
-        "New Year's Eve",
+    assert [theme["id"] for theme in themes if theme["kind"] == "occasion"] == [
+        "lunar_new_year",
+        "valentines",
+        "mardi_gras",
+        "st_patricks",
+        "pride",
+        "fourth_of_july",
+        "halloween",
+        "friday_thirteenth",
+        "christmas",
+        "new_year",
+        "birthday",
     ]
-    assert sorted(show_night.THEMES) == ["christmas", "halloween", "new_year", "valentines"]
+    assert [theme["id"] for theme in themes if theme["kind"] == "mood"] == [
+        "heartbreak",
+        "campfire",
+        "rain",
+        "starlight",
+        "disco",
+        "broadway",
+        "arcade",
+        "thunder",
+        "yacht_rock",
+        "honky_tonk",
+        "autumn",
+    ]
+    assert sorted(show_night.THEMES) == sorted(theme["id"] for theme in themes)
+    assert len(show_night.THEMES) == len(themes)
     for theme in themes:
+        assert theme["kind"] in ("occasion", "mood"), theme["id"]
+        assert theme["name"].strip() == theme["name"] != ""
         colours = [*theme["tokens"].values(), *theme["bulbs"], *theme["pieces"]["colors"]]
         assert all(HEX.fullmatch(colour) for colour in colours), theme["id"]
-        assert theme["pieces"]["shape"] in ("snow", "confetti", "heart", "bat")
+        assert theme["pieces"]["shape"] in SHAPES, theme["id"]
         assert theme["pieces"]["motion"] in ("fall", "rise", "cross")
         assert theme["pieces"]["count"] > 0
         for low, high in (theme["pieces"]["size"], theme["pieces"]["seconds"]):

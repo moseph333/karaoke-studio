@@ -2,11 +2,12 @@
  * The stage window's cards: what the room sees when no song is on. Without a show it is the
  * app's name; a show names the night and who is coming up, and calls the next singer. While
  * the host takes sign-ups by phone and shows the code on the TV, each card carries it in a
- * corner as a QR. A night with a holiday theme has its cards dressed in it (`ThemedCard`):
+ * corner as a QR. A night with a theme has its cards dressed in it (`ThemedCard`):
  * the theme's colours, bulbs along the edges and pieces drifting behind the words.
  *
  * Three things make a moment of it. The card that calls a singer says what the room's
- * history knows of them (`note`: "First time here", "10th song here"). When the host starts
+ * history knows of them (`note`: "First time here", "10th song here"); on a first-timers
+ * night a first-timer (`first`) is welcomed instead, with confetti. When the host starts
  * their song the walk-on card counts them in: 3, 2, 1, to the moment the host screen starts
  * the song (`until`, read off the one clock both windows share). And a shout-out the host
  * typed ("Happy birthday Sam!") heads the cards between songs, with confetti when asked:
@@ -31,7 +32,7 @@ const label = 'text-xl font-semibold text-theme-text-muted sm:text-2xl';
 const labelOf = (themed: boolean) => cn(label, themed && 'text-theme-accent');
 
 /**
- * A show's card, in the night's holiday theme when it has one: the theme's colours hold for
+ * A show's card, in the night's theme when it has one: the theme's colours hold for
  * everything inside, and its dressing is drawn under the words. `isolate` keeps the dressing
  * above the card's ground and below what the card says.
  */
@@ -106,9 +107,10 @@ const SignUpCode: React.FC<{ join?: string; lastCall?: number }> = ({ join, last
   ) : null;
 };
 
-/** What the room's history says of the singer called. */
-const SingerNote: React.FC<{ note?: string }> = ({ note }) =>
-  note ? (
+/** What the room's history says of the singer called; a first-timer who is welcomed
+ *  (`FirstTimer`) has been told of already. */
+const SingerNote: React.FC<{ note?: string; first?: boolean }> = ({ note, first }) =>
+  note && !first ? (
     <p
       data-testid="stage-singer-note"
       className="ks-display text-[32px] font-black text-theme-accent sm:text-[56px]"
@@ -154,6 +156,21 @@ const Confetti: React.FC = () => (
     ))}
   </div>
 );
+
+/** A first-timers night's welcome for somebody singing here for the first time, at the
+ *  head of the card that calls them: a line, and confetti behind the words. */
+const FirstTimer: React.FC<{ first?: boolean }> = ({ first }) =>
+  first ? (
+    <>
+      <Confetti />
+      <p
+        data-testid="stage-first-timer"
+        className="ks-display max-w-[90vw] text-balance border-b-2 border-theme-accent pb-[2vh] text-[36px] font-black text-theme-accent sm:text-[8vh]"
+      >
+        First time at the mic
+      </p>
+    </>
+  ) : null;
 
 /** The host's shout-out, at the head of a card between songs. */
 const Shout: React.FC<{ shout?: StageShout }> = ({ shout }) =>
@@ -214,13 +231,15 @@ export const UpNextCard: React.FC<{
   theme?: string;
 }> = ({ title, now, next, join, lastCall, shout, theme }) => (
   <ThemedCard theme={theme} testId="stage-up-next">
+    {/* One line heads a card: the host's own words go before the welcome */}
     <Shout shout={shout} />
+    <FirstTimer first={now.first && !shout} />
     <p className={labelOf(Boolean(showTheme(theme)))}>{title} · Up next</p>
     <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
       {now.singer}
     </h1>
     <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
-    <SingerNote note={now.note} />
+    <SingerNote note={now.note} first={now.first && !shout} />
     <ComingUp heading="Then" next={next} />
     <SignUpCode join={join} lastCall={lastCall} />
   </ThemedCard>
@@ -243,13 +262,16 @@ export const WalkOnCard: React.FC<{ title: string; now: StageBilling; until: num
     return () => clearInterval(timer);
   }, [until]);
   return (
-    <div className={card} data-testid="stage-walk-on">
-      <p className={label}>{title} · Give it up for</p>
+    <div className={cn(card, 'relative isolate')} data-testid="stage-walk-on">
+      <FirstTimer first={now.first} />
+      <p className={label}>
+        {title} · {now.first ? 'A big welcome for' : 'Give it up for'}
+      </p>
       <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
         {now.singer}
       </h1>
       <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
-      <SingerNote note={now.note} />
+      <SingerNote note={now.note} first={now.first} />
       <p
         data-testid="stage-count"
         className="ks-display text-[120px] font-black tabular-nums text-theme-accent sm:text-[24vh]"

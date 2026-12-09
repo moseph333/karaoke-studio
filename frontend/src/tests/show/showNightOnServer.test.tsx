@@ -107,7 +107,15 @@ describe('which copy of the night a host screen starts from', () => {
     wheel: 'both',
     queue: [entry('a', 'Ana')],
     savedAt,
-    signup: { open: false, auto: false, on_stage: true, code: '', limit: 3, lastCall: null },
+    signup: {
+      open: false,
+      auto: false,
+      on_stage: true,
+      code: '',
+      limit: 3,
+      first_timers: false,
+      lastCall: null,
+    },
     inbox: [],
     hostHere: true,
   });

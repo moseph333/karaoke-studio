@@ -39,7 +39,15 @@ const view = (queue: ShowQueue, change: Partial<RemoteView> = {}): RemoteView =>
   inbox: [],
   turns: false,
   wheel: 'both',
-  signup: { open: false, auto: false, on_stage: true, code: '', limit: 3, lastCall: null },
+  signup: {
+    open: false,
+    auto: false,
+    on_stage: true,
+    code: '',
+    limit: 3,
+    first_timers: false,
+    lastCall: null,
+  },
   status: { ...IDLE_STATUS },
   ...change,
 });

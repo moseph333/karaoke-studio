@@ -110,7 +110,7 @@ export interface LineEntry {
 /** The night as a guest sees it. */
 export interface ShowLine {
   title: string;
-  /** The night's holiday theme (`utils/showThemes`), which the page wears; '' for none. */
+  /** The night's theme (`utils/showThemes`), which the page wears; '' for none. */
   theme: string;
   open: boolean;
   /** A sign-up waits for the host to add it (the venue takes a ticket), rather than joining
@@ -123,6 +123,8 @@ export interface ShowLine {
   pending: LineEntry[];
   /** How many songs a phone may have waiting. */
   limit: number;
+  /** A first-timers night: the page asks whether it is the guest's first time singing here. */
+  firstTimers: boolean;
   /** Last call: the seconds left to sign up for a new song as the venue last said, 0 once
    *  it has passed; null while the host has called none. */
   lastCall: number | null;
@@ -263,6 +265,7 @@ export function asLine(raw: unknown): ShowLine {
     waiting: entries(value.waiting),
     pending: entries(value.pending),
     limit: typeof value.limit === 'number' ? value.limit : 3,
+    firstTimers: value.first_timers === true,
     lastCall:
       typeof value.last_call === 'number' && Number.isFinite(value.last_call)
         ? Math.max(0, value.last_call)
@@ -296,13 +299,15 @@ export async function readSongs(code: string): Promise<GuestSong[]> {
 }
 
 /** Leaves a sign-up for the host and answers the line as it now stands for this phone.
- *  `partners` are who sings it with them, for a duet or a group. */
+ *  `partners` are who sings it with them, for a duet or a group; `first` says it is the
+ *  guest's first time singing here, on a first-timers night. */
 export async function signUp(
   code: string,
   device: string,
   singer: string,
   source: ShowSource,
-  partners: readonly string[] = []
+  partners: readonly string[] = [],
+  first = false
 ): Promise<ShowLine> {
   const data = await ask<{ line?: unknown }>(code, '/api/show/signups', {
     method: 'POST',
@@ -311,6 +316,7 @@ export async function signUp(
       device,
       source,
       ...(partners.length > 0 ? { partners } : {}),
+      ...(first ? { first: true } : {}),
     }),
   });
   return asLine(data?.line);

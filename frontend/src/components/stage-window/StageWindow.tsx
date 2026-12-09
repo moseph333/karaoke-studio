@@ -79,7 +79,7 @@ interface HostedScene {
 export const StageWindow: React.FC = () => {
   const [stage, setStage] = useState<FollowedStage | null>(null);
   const [hosted, setHosted] = useState<HostedScene | null>(null);
-  /** The night's name and holiday theme, kept up after the show's host screen went. */
+  /** The night's name and theme, kept up after the show's host screen went. */
   const [held, setHeld] = useState<{ title: string; theme?: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);

@@ -28,7 +28,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
-import { Button, Field, Input, Tabs } from '../ui';
+import { Button, Checkbox, Field, Input, Tabs } from '../ui';
 import { Spinner } from '../ui/Spinner';
 import { formatTime } from '../../utils/format';
 import { useGuestPageRefresh } from '../../hooks/useGuestPageRefresh';
@@ -98,6 +98,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [name, setName] = useState(loadJoinName);
   // Who sings the next song with them, as typed: "Sam, Lee"
   const [withThem, setWithThem] = useState('');
+  // On a first-timers night: whether this is their first time singing here
+  const [firstTime, setFirstTime] = useState(false);
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
   const [videos, setVideos] = useState<GuestVideo[] | null>(null);
@@ -208,7 +210,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   }, [changingId]);
 
   const title = line?.title ?? 'Karaoke night';
-  // The page wears the night's holiday theme, as the host screen and the stage's cards do
+  // The page wears the night's theme, as the host screen and the stage's cards do
   const worn = showTheme(line?.theme);
   useShowThemeOnPage(line?.theme);
   useEffect(() => {
@@ -290,10 +292,20 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         setChanging(null);
       } else {
         saveJoinName(cleanName);
-        setLine(await signUp(code, device, cleanName, picked, typedPartners(withThem, cleanName)));
+        setLine(
+          await signUp(
+            code,
+            device,
+            cleanName,
+            picked,
+            typedPartners(withThem, cleanName),
+            Boolean(line?.firstTimers) && firstTime
+          )
+        );
         setSignedUp(picked.title);
-        // The next song is their own until they say otherwise
+        // The next song is their own until they say otherwise, and no longer their first
         setWithThem('');
+        setFirstTime(false);
       }
       setTookBack(null);
       setPicked(null);
@@ -501,6 +513,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                       onChange={(e) => setWithThem(e.target.value)}
                     />
                   </Field>
+                )}
+                {!changing && line?.firstTimers && (
+                  <Checkbox
+                    checked={firstTime}
+                    onChange={setFirstTime}
+                    label="It is my first time singing here"
+                    description="Tonight the screen gives first-timers a welcome."
+                    testId="join-first-time"
+                  />
                 )}
 
                 {picked ? (
