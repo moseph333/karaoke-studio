@@ -3,6 +3,7 @@
     {
       "id": "valentines",
       "name": "Valentine's Day",
+      "kind": "occasion",
       "tokens": {
         "bg": "#1c0712",
         "surface": "#1c0712",
@@ -27,8 +28,71 @@
       }
     },
     {
+      "id": "mardi_gras",
+      "name": "Mardi Gras",
+      "kind": "occasion",
+      "tokens": {
+        "bg": "#14081f",
+        "surface": "#14081f",
+        "surface-subtle": "#1f102d",
+        "surface-raised": "#2a173b",
+        "border-subtle": "#4a2f63",
+        "text-muted": "#bcaacf",
+        "accent": "#f2c230",
+        "accent-hover": "#f7d667",
+        "focus": "#f2c230",
+        "sung": "#f2c230"
+      },
+      "bulbs": ["#b266ff", "#3ddc84", "#f2c230"],
+      "pieces": {
+        "shape": "confetti",
+        "motion": "fall",
+        "count": 46,
+        "colors": ["#9b4dff", "#2fbf71", "#f2c230", "#c79bff", "#7be3a6"],
+        "size": [1.2, 2.4],
+        "seconds": [9, 18]
+      }
+    },
+    {
+      "id": "pride",
+      "name": "Pride",
+      "kind": "occasion",
+      "tokens": {
+        "bg": "#0c0a12",
+        "surface": "#0c0a12",
+        "surface-subtle": "#16131f",
+        "surface-raised": "#1f1b2b",
+        "border-subtle": "#3a3450",
+        "text-muted": "#b0abc0"
+      },
+      "bulbs": [
+        "#ff4d4d",
+        "#ff9933",
+        "#ffe033",
+        "#33cc66",
+        "#4d8cff",
+        "#b266ff"
+      ],
+      "pieces": {
+        "shape": "confetti",
+        "motion": "fall",
+        "count": 48,
+        "colors": [
+          "#ff4d4d",
+          "#ff9933",
+          "#ffe033",
+          "#33cc66",
+          "#4d8cff",
+          "#b266ff"
+        ],
+        "size": [1.2, 2.4],
+        "seconds": [9, 18]
+      }
+    },
+    {
       "id": "halloween",
       "name": "Halloween",
+      "kind": "occasion",
       "tokens": {
         "bg": "#0e0816",
         "surface": "#0e0816",
@@ -55,6 +119,7 @@
     {
       "id": "christmas",
       "name": "Christmas",
+      "kind": "occasion",
       "tokens": {
         "bg": "#07180f",
         "surface": "#07180f",
@@ -76,6 +141,7 @@
     {
       "id": "new_year",
       "name": "New Year's Eve",
+      "kind": "occasion",
       "tokens": {
         "bg": "#070a1f",
         "surface": "#070a1f",
@@ -96,6 +162,137 @@
         "colors": ["#f6c453", "#dfe6ff", "#ffffff", "#7fe3ff", "#ff7ab8"],
         "size": [1.2, 2.4],
         "seconds": [9, 18]
+      }
+    },
+    {
+      "id": "heartbreak",
+      "name": "Heartbreak Hotel",
+      "kind": "mood",
+      "tokens": {
+        "bg": "#0f0e13",
+        "surface": "#0f0e13",
+        "surface-subtle": "#19171f",
+        "surface-raised": "#22202a",
+        "border-subtle": "#3d3a4a",
+        "text-muted": "#b3adc0",
+        "accent": "#c4a1ff",
+        "accent-hover": "#d8c0ff",
+        "focus": "#c4a1ff",
+        "sung": "#c4a1ff"
+      },
+      "bulbs": ["#c4a1ff", "#d9d4e0", "#77708a"],
+      "pieces": {
+        "shape": "heart",
+        "motion": "fall",
+        "count": 22,
+        "colors": ["#6b6578", "#5a4a7a", "#4a4458"],
+        "size": [2.2, 5],
+        "seconds": [18, 32]
+      }
+    },
+    {
+      "id": "campfire",
+      "name": "Campfire",
+      "kind": "mood",
+      "tokens": {
+        "bg": "#0a1020",
+        "surface": "#0a1020",
+        "surface-subtle": "#121a2e",
+        "surface-raised": "#19233b",
+        "border-subtle": "#2f3c5c",
+        "text-muted": "#a9b2c8",
+        "accent": "#ff9933",
+        "accent-hover": "#ffb366",
+        "focus": "#ff9933",
+        "sung": "#ff9933",
+        "warning": "#ffd21f"
+      },
+      "bulbs": ["#ff9933", "#ffe9c9", "#ffc266"],
+      "pieces": {
+        "shape": "snow",
+        "motion": "rise",
+        "count": 40,
+        "colors": ["#ff9933", "#ffc266", "#ff6a2b"],
+        "size": [0.5, 1.3],
+        "seconds": [8, 20]
+      }
+    },
+    {
+      "id": "rain",
+      "name": "Rainy night",
+      "kind": "mood",
+      "tokens": {
+        "bg": "#0a1218",
+        "surface": "#0a1218",
+        "surface-subtle": "#121d26",
+        "surface-raised": "#1a2833",
+        "border-subtle": "#33475a",
+        "text-muted": "#a3b3c2",
+        "accent": "#7fc4ff",
+        "accent-hover": "#a8d7ff",
+        "focus": "#7fc4ff",
+        "sung": "#7fc4ff"
+      },
+      "bulbs": ["#7fc4ff", "#dfe9f2", "#4d8fcc"],
+      "pieces": {
+        "shape": "snow",
+        "motion": "fall",
+        "count": 60,
+        "colors": ["#8fb8d9", "#6b9ac0", "#b9d3e6"],
+        "size": [0.5, 1],
+        "seconds": [2.5, 5]
+      }
+    },
+    {
+      "id": "starlight",
+      "name": "Starlight",
+      "kind": "mood",
+      "tokens": {
+        "bg": "#080a1c",
+        "surface": "#080a1c",
+        "surface-subtle": "#10132b",
+        "surface-raised": "#181c3a",
+        "border-subtle": "#313866",
+        "text-muted": "#a8aed1",
+        "accent": "#b3c5ff",
+        "accent-hover": "#d0dbff",
+        "focus": "#b3c5ff",
+        "sung": "#b3c5ff"
+      },
+      "bulbs": ["#ffffff", "#b3c5ff", "#ffe9a8"],
+      "pieces": {
+        "shape": "snow",
+        "motion": "cross",
+        "count": 50,
+        "colors": ["#ffffff", "#dfe6ff", "#ffe9a8"],
+        "size": [0.4, 1.2],
+        "seconds": [40, 90]
+      }
+    },
+    {
+      "id": "disco",
+      "name": "Disco",
+      "kind": "mood",
+      "tokens": {
+        "bg": "#10061a",
+        "surface": "#10061a",
+        "surface-subtle": "#1b0e28",
+        "surface-raised": "#251435",
+        "border-subtle": "#45295f",
+        "text-muted": "#baa9cc",
+        "accent": "#ff66d9",
+        "accent-hover": "#ff94e4",
+        "focus": "#ff66d9",
+        "sung": "#ff66d9"
+      },
+      "bulbs": ["#ff66d9", "#e6e6f0", "#5fe3ff", "#f6c453"],
+      "pieces": {
+        "shape": "confetti",
+        "motion": "fall",
+        "count": 40,
+        "colors": ["#e6e6f0", "#c0c0d0", "#f6c453", "#ff94e4", "#ffffff"],
+        "size": [1, 2],
+        "seconds": [16, 30]
       }
     }
   ]

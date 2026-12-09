@@ -1,5 +1,7 @@
 /**
- * A karaoke night's holiday themes: Valentine's Day, Halloween, Christmas and New Year's Eve.
+ * A karaoke night's themes: the occasions on the calendar (Valentine's Day, Mardi Gras,
+ * Pride, Halloween, Christmas, New Year's Eve) and the ones for any night (Heartbreak Hotel,
+ * Campfire, Rainy night, Starlight, Disco).
  *
  * A theme is the night's, picked on the host screen and saved with the night like its name.
  * It is worn by the show and nothing else: the host screen and a guest's sign-up page take
@@ -20,9 +22,13 @@ export type PieceShape = 'snow' | 'confetti' | 'heart' | 'bat';
 /** Down the card, up it, or across it. */
 export type PieceMotion = 'fall' | 'rise' | 'cross';
 
+/** A date on the calendar, or a mood that suits any night. */
+export type ShowThemeKind = 'occasion' | 'mood';
+
 export interface ShowTheme {
   id: string;
   name: string;
+  kind: ShowThemeKind;
   /** The app's colour tokens the theme replaces (`bg`, `accent`, ...), as `#rrggbb`. */
   tokens: Record<string, string>;
   /** The colours of the bulbs along a card's edges, in order. */
@@ -44,6 +50,14 @@ export const SHOW_THEMES: readonly ShowTheme[] = (spec as unknown as { themes: S
 /** A night without a theme. */
 export const NO_SHOW_THEME = '';
 export const SHOW_THEME_STORAGE_KEY = 'karaoke_show_theme_v1';
+
+/** The themes as the host is offered them: each kind under its heading, in the data's order. */
+export const SHOW_THEME_GROUPS: readonly { label: string; themes: readonly ShowTheme[] }[] = (
+  [
+    ['occasion', 'Occasions'],
+    ['mood', 'Any night'],
+  ] as const
+).map(([kind, label]) => ({ label, themes: SHOW_THEMES.filter((theme) => theme.kind === kind) }));
 
 const BY_ID = new Map(SHOW_THEMES.map((theme) => [theme.id, theme]));
 

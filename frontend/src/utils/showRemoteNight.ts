@@ -17,7 +17,7 @@ import { cleanShowTheme } from './showThemes';
 export interface RemoteNight extends RemoteView {
   rev: number;
   title: string;
-  /** The night's holiday theme; '' for none. */
+  /** The night's theme; '' for none. */
   theme: string;
   /** A host screen is running the show. Without one nothing can be asked for. */
   hostOn: boolean;

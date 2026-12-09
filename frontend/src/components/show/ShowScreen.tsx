@@ -6,7 +6,7 @@
  * singer and their song, a karaoke video from YouTube or a song from the library, and starts
  * each in turn; between singers the stage window calls the next one. Singers take turns
  * unless the host turns that off: a singer's next song waits behind everybody who has not
- * been on. The queue, that choice, the night's name and its holiday theme (`ShowThemePicker`:
+ * been on. The queue, that choice, the night's name and its theme (`ShowThemePicker`:
  * this screen takes the theme's colours, and the cards between singers are dressed in it) are
  * kept in this browser, so a reload does not lose them, and saved to the server
  * (`useShowSync`), so another computer finds the night. A singer can also let the wheel pick
@@ -211,7 +211,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [turns, setTurns] = useState(() => opening?.turns ?? loadShowTurns());
   // What the roulette's wheel holds: karaoke videos, the library, or both
   const [wheel, setWheel] = useState(() => opening?.wheel ?? loadShowWheel());
-  // The night's holiday theme: this screen wears its colours, as the stage's cards do
+  // The night's theme: this screen wears its colours, as the stage's cards do
   const [themeId, setThemeId] = useState(() => opening?.theme ?? loadShowTheme());
   const worn = showTheme(themeId);
   useShowThemeOnPage(themeId);

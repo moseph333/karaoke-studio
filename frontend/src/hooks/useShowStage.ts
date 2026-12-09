@@ -68,7 +68,7 @@ export function useShowStage(
   onReport: (report: PlayerReport) => void,
   /** The night's name, left on the stage window when this screen goes. */
   title = '',
-  /** The night's holiday theme, left with its name. */
+  /** The night's theme, left with its name. */
   theme = ''
 ): UseShowStage {
   const [hostId] = useState(newStudioId);

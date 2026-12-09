@@ -110,7 +110,7 @@ export type StageScene =
   /** Nobody is on: the night's name and who is coming up. `join` is the address guests
    *  sign up at, drawn as a QR, while the host shows it on the TV. `lastCall` is when it
    *  stops taking new songs, the host's `Date.now()` (both windows are on one computer):
-   *  the card counts down to it. `theme` is the night's holiday theme
+   *  the card counts down to it. `theme` is the night's theme
    *  (`utils/showThemes`), which the card is dressed in. */
   | {
       kind: 'idle';
@@ -217,7 +217,7 @@ export type StageMessage =
   /** From a stage window, to the studio it follows. */
   | { type: 'command'; to: string; command: StageCommand }
   /** From a show's host: what the stage window shows, or null when the host screen went
-   *  (it closed, or is being reloaded). A null scene carries the night's name and holiday
+   *  (it closed, or is being reloaded). A null scene carries the night's name and
    *  theme, which the stage window keeps up for a while: a reload is back in a moment. */
   | { type: 'scene'; from: string; scene: StageScene | null; title?: string; theme?: string }
   /** From a show's host, to the video playing in the stage window. */

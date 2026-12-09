@@ -110,7 +110,7 @@ export interface LineEntry {
 /** The night as a guest sees it. */
 export interface ShowLine {
   title: string;
-  /** The night's holiday theme (`utils/showThemes`), which the page wears; '' for none. */
+  /** The night's theme (`utils/showThemes`), which the page wears; '' for none. */
   theme: string;
   open: boolean;
   /** A sign-up waits for the host to add it (the venue takes a ticket), rather than joining

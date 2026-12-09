@@ -1,5 +1,5 @@
 /**
- * A karaoke night's holiday themes, as data (backend/assets/shared/show_themes.json): each
+ * A karaoke night's themes, as data (backend/assets/shared/show_themes.json): each
  * replaces only tokens the app has, keeps the contrast the app's own palette is held to,
  * and draws its bulbs and pieces the same every time.
  */
@@ -9,6 +9,7 @@ import {
   BULBS_PER_ROW,
   PIECE_SHAPES,
   SHOW_THEMES,
+  SHOW_THEME_GROUPS,
   cleanShowTheme,
   shapePath,
   showTheme,
@@ -29,17 +30,24 @@ const appColors = Object.fromEntries(
 // Where text can sit: the page, dialogs, and the hover and pressed surfaces
 const SURFACES = ['bg', 'surface', 'surface-subtle', 'surface-raised'];
 
-describe('the holiday themes', () => {
-  it('are the four holidays, each under an id the server can keep', () => {
-    expect(SHOW_THEMES.map((theme) => theme.name)).toEqual([
-      "Valentine's Day",
-      'Halloween',
-      'Christmas',
-      "New Year's Eve",
+describe('the themes', () => {
+  it('are the occasions and the ones for any night, each under an id the server can keep', () => {
+    expect(
+      SHOW_THEME_GROUPS.map((group) => [group.label, group.themes.map((theme) => theme.name)])
+    ).toEqual([
+      [
+        'Occasions',
+        ["Valentine's Day", 'Mardi Gras', 'Pride', 'Halloween', 'Christmas', "New Year's Eve"],
+      ],
+      ['Any night', ['Heartbreak Hotel', 'Campfire', 'Rainy night', 'Starlight', 'Disco']],
     ]);
+    // Every theme is offered, once
+    expect(SHOW_THEME_GROUPS.flatMap((group) => group.themes)).toHaveLength(SHOW_THEMES.length);
     const ids = SHOW_THEMES.map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z][a-z_]{1,39}$/);
+    const names = SHOW_THEMES.map((theme) => theme.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('name a theme by its id, and nothing else', () => {
@@ -151,6 +159,23 @@ describe('a theme’s bulbs and pieces', () => {
     for (const bat of bats) expect(bat.y).toBeLessThanOrEqual(75);
   });
 
+  it('tells two themes with the same piece apart by its way and its pace', () => {
+    const piece = (id: string) => showTheme(id)!.pieces;
+    const first = (id: string) => themePieces(showTheme(id)!)[0];
+    // A heartbreak's hearts are a valentine's, sinking
+    expect(piece('heartbreak').shape).toBe(piece('valentines').shape);
+    expect(first('heartbreak').from.y).toBeLessThan(0);
+    expect(first('heartbreak').to.y).toBeGreaterThan(100);
+    // One square is snow, an ember, a raindrop or a star
+    for (const id of ['campfire', 'rain', 'starlight']) expect(piece(id).shape).toBe('snow');
+    expect(first('campfire').from.y).toBeGreaterThan(100);
+    expect(first('campfire').to.y).toBeLessThan(0);
+    expect(first('rain').from.y).toBeLessThan(0);
+    expect(piece('rain').seconds[1]).toBeLessThan(piece('christmas').seconds[0]);
+    expect(first('starlight').from.y).toBe(first('starlight').y);
+    expect(piece('starlight').seconds[0]).toBeGreaterThan(piece('christmas').seconds[1]);
+  });
+
   it.each(SHOW_THEMES)('$name keeps the words readable over its larger pieces', (theme) => {
     // A piece wider than a letter's stroke passes behind whole letters: the words, which
     // are large, keep 3:1 over it. Snow and confetti are smaller than a stroke
@@ -174,7 +199,8 @@ describe('a theme’s bulbs and pieces', () => {
     expect([heart.width, heart.height]).toEqual([7, 6]);
     // A run of squares is one rectangle: the top of a heart is two
     expect(heart.path.startsWith('M1 0h2v1H1zM4 0h2v1H4z')).toBe(true);
-    expect(SHOW_THEMES.map((theme) => theme.pieces.shape).sort()).toEqual(
+    // Every theme's piece is a shape there is, and no shape is left unused
+    expect([...new Set(SHOW_THEMES.map((theme) => theme.pieces.shape))].sort()).toEqual(
       Object.keys(PIECE_SHAPES).sort()
     );
   });

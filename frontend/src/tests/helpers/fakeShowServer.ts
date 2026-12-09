@@ -38,7 +38,7 @@ export interface FakeShowServer {
   night: {
     rev: number;
     title: string;
-    /** The night's holiday theme; '' for none. */
+    /** The night's theme; '' for none. */
     theme: string;
     turns: boolean;
     /** What the roulette's wheel holds. */

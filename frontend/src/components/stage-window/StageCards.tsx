@@ -2,7 +2,7 @@
  * The stage window's cards: what the room sees when no song is on. Without a show it is the
  * app's name; a show names the night and who is coming up, and calls the next singer. While
  * the host takes sign-ups by phone and shows the code on the TV, each card carries it in a
- * corner as a QR. A night with a holiday theme has its cards dressed in it (`ThemedCard`):
+ * corner as a QR. A night with a theme has its cards dressed in it (`ThemedCard`):
  * the theme's colours, bulbs along the edges and pieces drifting behind the words.
  *
  * Three things make a moment of it. The card that calls a singer says what the room's
@@ -31,7 +31,7 @@ const label = 'text-xl font-semibold text-theme-text-muted sm:text-2xl';
 const labelOf = (themed: boolean) => cn(label, themed && 'text-theme-accent');
 
 /**
- * A show's card, in the night's holiday theme when it has one: the theme's colours hold for
+ * A show's card, in the night's theme when it has one: the theme's colours hold for
  * everything inside, and its dressing is drawn under the words. `isolate` keeps the dressing
  * above the card's ground and below what the card says.
  */

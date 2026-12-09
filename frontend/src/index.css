@@ -178,7 +178,7 @@
     text-transform: uppercase;
   }
 
-  /* A show's holiday theme on the cards the stage window shows between singers
+  /* A show's theme on the cards the stage window shows between singers
      (stage-window/CardDressing): a row of bulbs along the top and the bottom, and pieces
      drifting behind the words. Lengths are in container units, so a card of any size is
      drawn alike. Where each piece goes is in its own custom properties (utils/showThemes). */
@@ -536,7 +536,7 @@
   }
 }
 
-/* A show's holiday theme: bulbs take turns being lit, pieces cross the card */
+/* A show's theme: bulbs take turns being lit, pieces cross the card */
 @keyframes ks-bulb-blink {
   0% {
     opacity: 1;

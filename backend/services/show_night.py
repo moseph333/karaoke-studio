@@ -5,7 +5,7 @@ the songs. That screen stays the one that decides: the server does not order sin
 how a song is going. What the server adds is a copy of the night that outlasts the browser,
 and a way in for people who are not the host:
 
-- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its holiday
+- **The night** (``<data dir>/show_night.json``): the queue, the night's name, its
   theme and whether singers take turns, as the host screen last saved them, with a revision
   that goes up on every save. Another computer opens the host screen and finds the night
   there.
@@ -89,7 +89,7 @@ logger = logging.getLogger("karaoke_backend")
 STATE_FILE_NAME = "show_night.json"
 DEFAULT_TITLE = "Karaoke night"
 TITLE_MAX = 60
-# The holiday themes a night can wear (backend/assets/shared/show_themes.json, which the
+# The themes a night can wear (backend/assets/shared/show_themes.json, which the
 # host screen, the stage window and a guest's page draw from); "" is a night without one
 THEMES = frozenset(theme["id"] for theme in load("show_themes")["themes"])
 # What a karaoke roulette's wheel may hold, and what it holds until the host says otherwise
@@ -220,7 +220,7 @@ def _new_night_id() -> str:
 
 
 def clean_theme(value: Any) -> str:
-    """A holiday theme's id, or "" for no theme and for anything that is not one."""
+    """A theme's id, or "" for no theme and for anything that is not one."""
     return value if isinstance(value, str) and value in THEMES else ""
 
 
@@ -546,7 +546,7 @@ def save(
     Raises NotHost when another screen runs the show, StaleRevision when ``rev`` is not the
     latest (the caller reads the night again), TooManyRooms when this would be one room too
     many, and OSError when the disk refuses the write.
-    ``theme`` is the night's holiday theme ("" for none); None, which is what a host screen
+    ``theme`` is the night's theme ("" for none); None, which is what a host screen
     from before the themes sends, keeps the one it has. ``wheel`` is what the roulette's
     wheel holds (``clean_wheel``), and None keeps that the same way.
     ``signup`` holds the settings that changed: the three switches, ``limit`` (how many
@@ -919,7 +919,7 @@ def song_told(entry: dict[str, Any]) -> str:
 
 
 def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
-    """The night as a guest sees it: its name and holiday theme, who is on, who is waiting in order (names and
+    """The night as a guest sees it: its name and theme, who is on, who is waiting in order (names and
     songs, a duet or a group by all its names, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until

@@ -1,5 +1,5 @@
 /**
- * A night's holiday theme in real windows: the host picks it, the host screen takes its
+ * A night's theme in real windows: the host picks it, the host screen takes its
  * colours, the TV's card between singers is dressed in it (colours, bulbs, pieces on the
  * move behind the words), a guest's phone wears it, and the song on stage does not.
  *
@@ -8,10 +8,21 @@
  * the words, the pieces moving, and resting for somebody who asked for no motion.
  */
 
+import { readFileSync } from 'node:fs';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES, SONG } from './support/servers';
 import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+
+/** Every theme's name, from the data the app and the server read. */
+const THEME_NAMES: string[] = (
+  JSON.parse(
+    readFileSync(
+      new URL('../../backend/assets/shared/show_themes.json', import.meta.url),
+      'utf8'
+    )
+  ) as { themes: { name: string }[] }
+).themes.map((each) => each.name);
 
 /** Christmas's ground, and the app's own. */
 const EVERGREEN = 'rgb(7, 24, 15)';
@@ -155,7 +166,7 @@ test.describe('for somebody who asked for no motion', () => {
 });
 
 test.describe('each theme on the host screen', () => {
-  for (const name of ["Valentine's Day", 'Halloween', 'Christmas', "New Year's Eve"]) {
+  for (const name of THEME_NAMES) {
     test(`${name} passes axe with a queue`, async ({ page }) => {
       await page.goto(showAt());
       await addSinger(page, 'Dana', SONG.title);

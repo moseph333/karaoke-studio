@@ -208,7 +208,7 @@ describe('a guest’s page', () => {
     expect(state.sent[0].url).toBe(`/api/show/line?device=${device}`);
   });
 
-  it('wears the night’s holiday theme, and takes it off when the host does', async () => {
+  it('wears the night’s theme, and takes it off when the host does', async () => {
     const state = venue();
     state.line.theme = 'valentines';
     render(<JoinApp code={CODE} />);

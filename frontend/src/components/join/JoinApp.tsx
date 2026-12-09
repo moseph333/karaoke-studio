@@ -208,7 +208,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   }, [changingId]);
 
   const title = line?.title ?? 'Karaoke night';
-  // The page wears the night's holiday theme, as the host screen and the stage's cards do
+  // The page wears the night's theme, as the host screen and the stage's cards do
   const worn = showTheme(line?.theme);
   useShowThemeOnPage(line?.theme);
   useEffect(() => {

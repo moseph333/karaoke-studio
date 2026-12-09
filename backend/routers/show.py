@@ -808,7 +808,7 @@ def _night_conflict(reason: str, host: str, room: str) -> JSONResponse:
 def read_show_night(
     host: str = Query("", max_length=64, description="The screen asking"), room: str = ROOM
 ):
-    """The queue, the night's name, its holiday `theme` ("" for none), whether singers take
+    """The queue, the night's name, its `theme` ("" for none), whether singers take
     turns, what the roulette's `wheel` holds and the sign-up settings, with the revision they were saved at (`rev`), the sign-ups waiting to be collected (`inbox`),
     whether a host screen is there (`host_on`) and whether it is the one asking
     (`host_here`)."""
@@ -1062,7 +1062,7 @@ def _line(device: str, room: str) -> dict:
 def show_line(
     device: str = Query("", max_length=64, description="The phone asking"), room: str = guest
 ):
-    """The night's name and holiday `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
+    """The night's name and `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in
     order (each a `singer` and a song `title`; `yours` for this phone's own, which carry
     their `id`, whether they are `leaving`, the song they are `changing` to, whether they
     move one place `later`, and while the show is moving a rough `wait` in seconds), this phone's

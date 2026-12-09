@@ -199,7 +199,7 @@ class ShowNightSave(BaseModel):
     theme: str | None = Field(
         default=None,
         max_length=40,
-        description='The night\'s holiday theme, "" for none; left out, it stays as it is',
+        description='The night\'s theme, "" for none; left out, it stays as it is',
     )
     turns: bool = True
     wheel: str | None = Field(

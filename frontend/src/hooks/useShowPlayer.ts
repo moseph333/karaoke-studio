@@ -99,7 +99,7 @@ export interface UseShowPlayerOptions {
   lastCall?: number | null;
   /** The night's name, shown on the stage's cards. */
   title: string;
-  /** The night's holiday theme, which the stage's cards are dressed in; '' for none. */
+  /** The night's theme, which the stage's cards are dressed in; '' for none. */
   theme?: string;
   videos: Record<string, ShowVideoInfo>;
   fetchCopy: (videoId: string) => void;

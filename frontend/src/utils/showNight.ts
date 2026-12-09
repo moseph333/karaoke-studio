@@ -116,7 +116,7 @@ export type ShowChange =
 export interface ShowNight {
   rev: number;
   title: string;
-  /** The night's holiday theme (`utils/showThemes`); '' for none. */
+  /** The night's theme (`utils/showThemes`); '' for none. */
   theme: string;
   turns: boolean;
   /** What the roulette's wheel holds (`utils/showRoulette`). */

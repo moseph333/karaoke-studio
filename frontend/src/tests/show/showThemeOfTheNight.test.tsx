@@ -1,5 +1,5 @@
 /**
- * The night's holiday theme, from the host's choice to the screens that wear it: the host
+ * The night's theme, from the host's choice to the screens that wear it: the host
  * screen takes its colours, the cards the stage window shows between singers are dressed in
  * it, and the choice is kept for a reload. The song on stage is not the theme's.
  */
@@ -14,7 +14,7 @@ import { SHOW_QUEUE_STORAGE_KEY, type ShowQueue } from '../../utils/showQueue';
 import {
   BULBS_PER_ROW,
   SHOW_THEME_STORAGE_KEY,
-  SHOW_THEMES,
+  SHOW_THEME_GROUPS,
   showTheme,
 } from '../../utils/showThemes';
 import {
@@ -71,14 +71,24 @@ const pick = (host: ReturnType<typeof openHost>['host'], name: string) => {
 const root = () => document.documentElement;
 
 describe('the host’s choice of a theme', () => {
-  it('offers no theme and the four holidays, and starts with none', () => {
+  it('offers no theme, the occasions and the themes for any night, and starts with none', () => {
     const { host } = openHost();
     const select = host.getByLabelText('Theme of the night') as HTMLSelectElement;
 
     expect(Array.from(select.options).map((option) => option.text)).toEqual([
       'No theme',
-      ...SHOW_THEMES.map((theme) => theme.name),
+      ...SHOW_THEME_GROUPS.flatMap((group) => group.themes.map((theme) => theme.name)),
     ]);
+    // Each kind under its own heading
+    expect(Array.from(select.querySelectorAll('optgroup')).map((group) => group.label)).toEqual([
+      'Occasions',
+      'Any night',
+    ]);
+    expect(
+      within(select.querySelector('optgroup[label="Any night"]') as HTMLElement)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toContain('Campfire');
     expect(select).toHaveValue('');
     expect(root()).not.toHaveAttribute('data-show-theme');
     expect(host.queryByTestId('theme-bulbs')).toBeNull();

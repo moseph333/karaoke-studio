@@ -57,7 +57,7 @@ export interface UseShowSyncOptions {
   start: NightStart | null;
   queue: ShowQueue;
   title: string;
-  /** The night's holiday theme; '' for none. */
+  /** The night's theme; '' for none. */
   theme?: string;
   turns: boolean;
   /** What the roulette's wheel holds. */
