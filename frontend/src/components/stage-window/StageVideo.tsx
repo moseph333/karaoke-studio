@@ -8,14 +8,20 @@
  * clicked or typed in; a video that does not start is reported as `blocked`, and the host
  * says to click the stage window once.
  *
+ * A TV has no pointer. While the stage window's has been still and is put away (`resting`),
+ * YouTube's frame takes none either, or the pointer would show over it whatever this page
+ * says; a press then lands on this page, which does with it what YouTube does with a press
+ * on a video: play it, or pause it. That is also the one click a blocked video needs.
+ *
  * `at` is where a player starts when it is not the video's first: the stage window was
  * closed and opened again in the middle of a song. It is read once, when the player is made,
  * so a scene sent again to a window that is already playing moves nothing.
  */
 
-import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import type { PlayerCommand, PlayerError, PlayerReport } from '../../utils/stageLink';
 import { YT_STATE, loadYouTubeApi, type YouTubePlayer } from '../../utils/youtube';
+import { cn } from '../../utils/cn';
 
 export interface StageVideoHandle {
   command(command: PlayerCommand): void;
@@ -31,6 +37,8 @@ interface StageVideoProps {
   /** Seconds into the video to start at; from the top without it. */
   at?: number;
   onReport: (report: PlayerReport) => void;
+  /** The window's pointer is put away: see above. */
+  resting?: boolean;
 }
 
 const REPORT_MS = 250;
@@ -49,7 +57,7 @@ function youtubeError(code: number): PlayerError {
 export const YouTubeVideo = React.forwardRef<
   StageVideoHandle,
   StageVideoProps & { videoId: string }
->(function YouTubeVideo({ videoId, play, at, onReport }, ref) {
+>(function YouTubeVideo({ videoId, play, at, onReport, resting = false }, ref) {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const reportRef = useRef(onReport);
@@ -160,6 +168,13 @@ export const YouTubeVideo = React.forwardRef<
     };
   }, [videoId, play]);
 
+  const toggle = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    if (player.getPlayerState() === YT_STATE.playing) player.pauseVideo();
+    else player.playVideo();
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -175,18 +190,13 @@ export const YouTubeVideo = React.forwardRef<
           else player.unMute();
         }
       },
-      toggle() {
-        const player = playerRef.current;
-        if (!player) return;
-        if (player.getPlayerState() === YT_STATE.playing) player.pauseVideo();
-        else player.playVideo();
-      },
+      toggle,
       nudge(seconds) {
         const player = playerRef.current;
         if (player) player.seekTo(Math.max(0, player.getCurrentTime() + seconds), true);
       },
     }),
-    []
+    [toggle]
   );
 
   return (
@@ -194,7 +204,11 @@ export const YouTubeVideo = React.forwardRef<
       ref={mountRef}
       data-testid="stage-youtube"
       data-video={videoId}
-      className="absolute inset-0 bg-black [&>iframe]:h-full [&>iframe]:w-full"
+      className={cn(
+        'absolute inset-0 bg-black [&>iframe]:h-full [&>iframe]:w-full',
+        resting && '[&>iframe]:pointer-events-none'
+      )}
+      onPointerDown={resting ? toggle : undefined}
     />
   );
 });

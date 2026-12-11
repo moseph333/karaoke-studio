@@ -173,3 +173,38 @@ test('the address to type is read from across the room: the place on one line, t
   expect(code.left).toBeGreaterThanOrEqual(qr!.x - 40);
   expect(code.right).toBeLessThanOrEqual(qr!.x + qr!.width + 40);
 });
+
+test('a pointer left over the TV is put away once it is still, and is back when it moves @everywhere', async ({
+  page,
+}) => {
+  await openTv(page);
+  await showOnTv(page, {
+    kind: 'upnext',
+    title: 'Friday',
+    now: { singer: 'Ana', title: 'Halo' },
+    next: THEN,
+  });
+  const tv = page.getByTestId('stage-window');
+  /** The pointer the browser draws over the singer's name, and over the window around it. */
+  const pointers = () =>
+    page.evaluate(() => [
+      getComputedStyle(document.querySelector('h1')!).cursor,
+      getComputedStyle(document.querySelector('[data-testid="stage-window"]')!).cursor,
+    ]);
+
+  await page.mouse.move(640, 300);
+  await expect(tv).toHaveAttribute('data-pointer', 'awake');
+  expect(await pointers()).toEqual(['auto', 'auto']);
+
+  // Still for a few seconds: no pointer on a TV
+  await expect(tv).toHaveAttribute('data-pointer', 'resting', { timeout: 8000 });
+  expect(await pointers()).toEqual(['none', 'none']);
+
+  // The next card comes up under it: it stays away
+  await showOnTv(page, { kind: 'idle', title: 'Friday', next: THEN });
+  await expect(tv).toHaveAttribute('data-pointer', 'resting');
+
+  await page.mouse.move(660, 320);
+  await expect(tv).toHaveAttribute('data-pointer', 'awake');
+  expect(await pointers()).toEqual(['auto', 'auto']);
+});
