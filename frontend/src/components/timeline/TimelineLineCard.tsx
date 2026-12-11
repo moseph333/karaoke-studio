@@ -43,8 +43,8 @@ export interface TimelineLineCardProps {
   idx: number;
   /**
    * The timeline's list is one stop for Tab (`useTimelineRoving`): the name of the control in
-   * this row that Tab stops on, or null when the stop is in another row. Left out, every
-   * control is a stop of its own.
+   * this row that Tab stops on ("line", or "2.seek" for a control of its third word), or null
+   * when the stop is in another row. Left out, every control is a stop of its own.
    */
   tabStop?: string | null;
   isCurrentlyActive: boolean;
@@ -203,7 +203,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
   return (
     <div
       data-testid={`timeline-line-${line.id}`}
-      data-line-row={line.id}
+      data-roving-row={line.id}
       data-active-line={isCurrentlyActive ? 'true' : undefined}
       data-singer={singerRole}
       data-needs-review={issueMessages ? 'true' : undefined}
@@ -697,6 +697,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
           onNudgeWordBoundary={onNudgeWordBoundary}
           onUpdateWordTiming={onUpdateWordTiming}
           onSplitAfterWord={onSplitAfterWord}
+          tabStop={tabStop}
         />
       )}
     </div>

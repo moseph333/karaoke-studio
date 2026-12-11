@@ -243,3 +243,96 @@ describe('the arrow keys in the line list', () => {
     expect(here).toHaveFocus();
   });
 });
+
+describe('an opened line’s word editor', () => {
+  const open = async () => {
+    const user = userEvent.setup();
+    const rendered = renderEditor();
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => lineButton('All night long').focus());
+    // Enter on the line opens its words
+    await user.keyboard('{Enter}');
+    return { user, ...rendered };
+  };
+  const fields = (list: HTMLElement) => Array.from(list.querySelectorAll('input'));
+
+  it('adds only its time fields to Tab’s stops', async () => {
+    const { list } = await open();
+
+    // Three words: a start and an end each
+    expect(fields(list)).toHaveLength(6);
+    expect(fields(list).every((field) => field.tabIndex === 0)).toBe(true);
+    expect(stops(list)).toEqual([lineButton('All night long')]);
+    // Its buttons are all still there for the arrows
+    expect(list.querySelectorAll('[data-roving-row="2.0"] [data-row-item]')).toHaveLength(10);
+  });
+
+  it('is reached with Down from its line, word by word, and left for the next line', async () => {
+    const { user, list } = await open();
+
+    await user.keyboard('{ArrowDown}');
+    expect(named('All: play from this word')).toHaveFocus();
+    expect(stops(list)).toEqual([named('All: play from this word')]);
+    await user.keyboard('{ArrowDown}');
+    expect(named('night: play from this word')).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(lineButton('Home again')).toHaveFocus();
+
+    // And back up into the last word
+    await user.keyboard('{ArrowUp}');
+    expect(named('long: play from this word')).toHaveFocus();
+  });
+
+  it('goes through a word’s buttons with Left and Right, passing over the time fields', async () => {
+    const { user } = await open();
+    await user.keyboard('{ArrowDown}');
+
+    const reached: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      await user.keyboard('{ArrowRight}');
+      reached.push(document.activeElement!.getAttribute('aria-label')!);
+    }
+    expect(reached).toEqual([
+      'Split line 2 after word 1, All',
+      'Nudge word All 0.05s earlier',
+      'Nudge word All 0.05s later',
+      'Nudge start of word All 0.05s earlier',
+      'Nudge start of word All 0.05s later',
+      'Nudge end of word All 0.05s earlier',
+      'Nudge end of word All 0.05s later',
+      'Start to Playhead: snap the start of word All',
+      'End to Playhead: snap the end of word All',
+    ]);
+
+    // The same button of the next word
+    await user.keyboard('{ArrowDown}');
+    expect(named('End to Playhead: snap the end of word night')).toHaveFocus();
+  });
+
+  it('keeps Tab’s stop on a word’s button while its time field is typed in', async () => {
+    const { user, list } = await open();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    const word = named('night: play from this word');
+
+    // Tab goes on to the fields after the button, and Shift+Tab comes back to it
+    await user.tab();
+    const start = screen.getByRole('spinbutton', { name: 'Start time for word night' });
+    expect(start).toHaveFocus();
+    expect(stops(list)).toEqual([word]);
+    // In a field the arrows are the field's
+    expect(fireEvent.keyDown(start, { key: 'ArrowLeft' })).toBe(true);
+    await user.tab({ shift: true });
+    expect(word).toHaveFocus();
+  });
+
+  it('gives the stop back to the line when it is closed', async () => {
+    const { user, list } = await open();
+    await user.keyboard('{ArrowDown}');
+    expect(stops(list)).toEqual([named('All: play from this word')]);
+
+    // Closed without the keyboard having moved (the palette, a click elsewhere)
+    fireEvent.click(named('Collapse word timings for line 2'));
+
+    expect(stops(list)).toEqual([lineButton('All night long')]);
+  });
+});
