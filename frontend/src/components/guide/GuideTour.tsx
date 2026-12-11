@@ -260,13 +260,17 @@ export const GuideTour: React.FC<GuideTourProps> = ({
     };
   }, [anchor, isTour]);
 
-  // A tour holds the page still; only the callout itself scrolls
+  // A tour holds the page still; only the callout itself scrolls. Zooming stays the
+  // reader's: two fingers, Ctrl + wheel (a trackpad's pinch), and moving about a page that
+  // is zoomed in
   useEffect(() => {
     if (!isTour) return;
     const hold = (event: Event) => {
-      const inCallout =
-        event.target instanceof Element && event.target.closest('[data-guide-callout]');
-      if (!inCallout) event.preventDefault();
+      if (event.target instanceof Element && event.target.closest('[data-guide-callout]')) return;
+      if ('touches' in event && (event as TouchEvent).touches.length > 1) return;
+      if ('ctrlKey' in event && (event as WheelEvent).ctrlKey) return;
+      if ((window.visualViewport?.scale ?? 1) > 1.01) return;
+      event.preventDefault();
     };
     window.addEventListener('wheel', hold, { passive: false });
     window.addEventListener('touchmove', hold, { passive: false });
