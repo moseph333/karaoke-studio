@@ -323,9 +323,16 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     return hasFiltered ? `Showing all ${total} ${songs}` : '';
   })();
 
-  const clearFilters = () => {
+  // The buttons that clear a search or a filter go away as they are pressed: the keyboard
+  // goes on from the search field, not from the top of the page
+  const searchRef = useRef<HTMLInputElement>(null);
+  const clearSearch = () => {
     setSearchQuery('');
+    searchRef.current?.focus();
+  };
+  const clearFilters = () => {
     setStatusFilter('all');
+    clearSearch();
   };
 
   const onTabKeyDown = (e: React.KeyboardEvent) => {
@@ -449,6 +456,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             aria-hidden="true"
           />
           <input
+            ref={searchRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -459,7 +467,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
+              onClick={clearSearch}
               aria-label="Clear search query"
               className={cn(
                 'absolute right-1.5 top-1/2 flex min-h-[28px] min-w-[28px] -translate-y-1/2 items-center justify-center p-1 text-theme-text-muted transition-colors hover:text-theme-text',
@@ -495,13 +503,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
           </select>
 
           {(searchQuery || statusFilter !== 'all') && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-              aria-label="Reset filters"
-              className="mouse:min-h-[36px]"
-            >
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="mouse:min-h-[36px]">
               Clear Filters
             </Button>
           )}
