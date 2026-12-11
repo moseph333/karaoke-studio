@@ -90,6 +90,11 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: 'Undo or redo',
         description: 'Up to 50 lyric or chord edits',
       },
+      {
+        keys: ['Mod', '+', 'S'],
+        label: 'Save lyric edits',
+        description: 'What you are typing in a line is kept first',
+      },
     ],
   },
   {

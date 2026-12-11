@@ -13,6 +13,7 @@ import { Spinner } from '../ui/Spinner';
 import { focusRing } from '../ui/variants';
 import { Tooltip } from '../Tooltip';
 import { cn } from '../../utils/cn';
+import { modKeyLabel } from '../../utils/platform';
 import type { TimelineFilter } from '../../hooks/useTimelineFilter';
 
 export interface TimelineToolbarProps {
@@ -214,7 +215,11 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
                 <span className="sr-only">Discard Changes</span>
               </button>
             </Tooltip>
-            <Tooltip content="Save lyrics & timing changes to server" position="top">
+            <Tooltip
+              content="Save lyrics & timing changes to server"
+              hotkey={`${modKeyLabel()}+S`}
+              position="top"
+            >
               <button
                 type="button"
                 data-testid="save-lyrics-btn"
