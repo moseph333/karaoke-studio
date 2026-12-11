@@ -233,6 +233,7 @@ Shortcuts are ignored while you type in a field or while a dialog is open.
 | <kbd>C</kbd> | Chord bar |
 | <kbd>T</kbd> | Tap-to-sync stamp |
 | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Y</kbd> | Undo / redo lyric or chord edits |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> | Save lyric edits (also while typing a line's text, which is kept first) |
 | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Command palette: every action, song and lyric line |
 | <kbd>?</kbd> | Help and usage guide |
 | Media keys | Play, pause, previous / next line, seek (MediaSession) |

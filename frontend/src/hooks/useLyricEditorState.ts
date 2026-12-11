@@ -14,6 +14,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { LyricLine, WordTiming, SingerRole, BulkAssignOptions } from '../types';
 import { useToast } from './useToast';
 import { useLyricHistory } from './useLyricHistory';
+import { useSaveShortcut } from './useSaveShortcut';
 import {
   recalculateWordTimings,
   calculateLineInsertTimes,
@@ -325,6 +326,8 @@ export function useLyricEditorState({
       setIsSaving(false);
     }
   };
+
+  useSaveShortcut(() => void handleSave());
 
   /** Puts a line re-timed by the aligner in place (an undoable edit, not a hand edit). */
   const applyRealignedLine = (lineId: number, line: LyricLine) => {
