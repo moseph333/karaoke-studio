@@ -122,6 +122,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [picked, setPicked] = useState<ShowSource | null>(null);
   // The picked song's sign-up, named once: every try at it is the same sign-up to the venue
   const request = useRef('');
+  // The song was picked before a name was typed: the confirm asks for the name, and says
+  // so once it is pressed without one
+  const [nameInConfirm, setNameInConfirm] = useState(false);
+  const [nameMissing, setNameMissing] = useState(false);
   const [sending, setSending] = useState(false);
   // Shown until another song is looked for: the sign-up went through
   const [signedUp, setSignedUp] = useState<string | null>(null);
@@ -278,18 +282,21 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setSignedUp(null);
     setTookBack(null);
     setChangedTo(null);
-    // A song that is changed keeps the name it was signed up under
-    if (!changing && !cleanName) {
-      setProblem('Type your name first, so the host can call you.');
-      nameRef.current?.focus();
-      return;
-    }
+    // The pick is kept whether or not there is a name yet: the confirm asks for one. A song
+    // that is changed keeps the name it was signed up under
+    setNameInConfirm(!changing && !cleanName);
+    setNameMissing(false);
     request.current = signUpRequest();
     setPicked(source);
   };
 
   const send = async () => {
     if (!picked || sending) return;
+    if (!changing && !cleanName) {
+      setNameMissing(true);
+      nameRef.current?.focus();
+      return;
+    }
     setSending(true);
     setProblem(null);
     try {
@@ -329,6 +336,12 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       setSending(false);
     }
   };
+
+  // The name is asked for where the song was picked: in the confirm, with the keyboard up
+  const confirmAsksName = picked !== null && nameInConfirm && !changing;
+  useEffect(() => {
+    if (confirmAsksName) nameRef.current?.focus();
+  }, [confirmAsksName]);
 
   const startChange = (song: { id: string; title: string }) => {
     setChanging(song);
@@ -387,6 +400,26 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         {videos && videos.length > 0 ? 'These are other songs.' : 'Pick another song.'}
       </span>
     </p>
+  );
+
+  // Above the song while there is none picked, and in the confirm of a song that was
+  // picked before a name was typed
+  const nameField = (
+    <Field
+      label="Your name"
+      htmlFor={nameId}
+      error={nameMissing && !cleanName ? 'Type your name, so the host can call you.' : undefined}
+    >
+      <Input
+        id={nameId}
+        ref={nameRef}
+        value={name}
+        maxLength={NAME_MAX}
+        autoComplete="given-name"
+        placeholder="What the host calls you"
+        onChange={(e) => setName(e.target.value)}
+      />
+    </Field>
   );
 
   // The line as last read: who is on, and who is waiting in order
@@ -552,19 +585,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                     Last call: the host takes new songs for {minutesLeft(lastCallLeft)} more.
                   </p>
                 )}
-                {!changing && (
-                  <Field label="Your name" htmlFor={nameId}>
-                    <Input
-                      id={nameId}
-                      ref={nameRef}
-                      value={name}
-                      maxLength={NAME_MAX}
-                      autoComplete="given-name"
-                      placeholder="What the host calls you"
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </Field>
-                )}
+                {!changing && !confirmAsksName && nameField}
                 {!changing && (
                   <Field
                     label="Singing with"
@@ -593,24 +614,34 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                 )}
 
                 {picked ? (
-                  <div
+                  <form
+                    noValidate
                     className="space-y-3 border-y-2 border-theme-border py-4"
                     data-testid="join-picked"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void send();
+                    }}
                   >
                     <p className="text-sm text-theme-text-muted">You picked</p>
                     <p className="ks-display text-[26px] leading-tight text-theme-text">
                       {picked.title}
                     </p>
+                    {confirmAsksName && nameField}
                     <div className="flex flex-wrap gap-2">
                       <Button
+                        type="submit"
                         variant="primary"
                         size="lg"
                         className="min-h-[48px]"
                         loading={sending}
                         loadingLabel={changing ? 'Changing' : 'Signing up'}
-                        onClick={() => void send()}
                       >
-                        {changing ? 'Change to this song' : `Sign up as ${cleanName}`}
+                        {changing
+                          ? 'Change to this song'
+                          : cleanName
+                            ? `Sign up as ${cleanName}`
+                            : 'Sign up'}
                       </Button>
                       <Button
                         variant="ghost"
@@ -621,7 +652,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                         Pick another
                       </Button>
                     </div>
-                  </div>
+                  </form>
                 ) : (
                   <>
                     <Tabs

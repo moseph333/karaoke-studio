@@ -282,7 +282,7 @@ describe('a guest’s page', () => {
     expect(mine).toHaveTextContent('You');
   });
 
-  it('asks for a name before a song can be picked', async () => {
+  it('keeps a song picked before the name was typed, and asks for the name with it', async () => {
     const state = venue();
     const typing = user();
     render(<JoinApp code={CODE} />);
@@ -290,10 +290,60 @@ describe('a guest’s page', () => {
 
     await pickTheVideo(typing, '');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Type your name first');
-    expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveFocus();
-    expect(screen.queryByTestId('join-picked')).not.toBeInTheDocument();
+    // The pick stands, and the name is asked for beside it, with the keyboard already there
+    const picked = screen.getByTestId('join-picked');
+    expect(picked).toHaveTextContent('Dancing Queen (Karaoke)');
+    const name = within(picked).getByRole('textbox', { name: 'Your name' });
+    expect(name).toHaveFocus();
+    expect(screen.getAllByRole('textbox', { name: 'Your name' })).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Pressed without one: it says what is missing, on the field, and sends nothing
+    await typing.click(within(picked).getByRole('button', { name: 'Sign up' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Type your name, so the host can call you.'
+    );
+    expect(name).toHaveAccessibleDescription('Type your name, so the host can call you.');
+    expect(name).toBeInvalid();
+    expect(name).toHaveFocus();
     expect(signUps(state)).toHaveLength(0);
+
+    // Typed, and sent with Enter from the field
+    await typing.type(name, 'Dana');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(picked).getByRole('button', { name: 'Sign up as Dana' })).toBeInTheDocument();
+    await typing.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: 'You are signed up' })).toBeInTheDocument();
+    expect(signUps(state)).toHaveLength(1);
+    expect(signUps(state)[0].body).toMatchObject({
+      singer: 'Dana',
+      source: { videoId: 'a3vO3thiYV4' },
+    });
+    // Back above the song for the next one
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveValue('Dana');
+  });
+
+  it('puts the name field back above the song when another is picked instead', async () => {
+    venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await pickTheVideo(typing, '');
+    await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Da');
+
+    await typing.click(screen.getByRole('button', { name: 'Pick another' }));
+
+    expect(screen.queryByTestId('join-picked')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveValue('Da');
+    // With a name there, the next pick asks for nothing more
+    await typing.click(
+      await screen.findByRole('button', { name: 'Pick the video Dancing Queen (Karaoke)' })
+    );
+    expect(
+      within(screen.getByTestId('join-picked')).queryByRole('textbox', { name: 'Your name' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign up as Da' })).toBeInTheDocument();
   });
 
   it('offers the venue’s own songs, found as they are typed', async () => {

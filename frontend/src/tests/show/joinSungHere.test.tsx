@@ -186,7 +186,7 @@ describe('a guest’s page offers what was sung here before', () => {
     expect(screen.getByTestId('join-sung-yours')).toBeInTheDocument();
   });
 
-  it('asks for a name before one of the most sung can be picked', async () => {
+  it('asks for a name with one of the most sung picked, and keeps the pick', async () => {
     const state = venue({ yours: [], most: [{ source: NEON, times: 4 }] });
     const typing = userEvent.setup();
     await open();
@@ -194,11 +194,10 @@ describe('a guest’s page offers what was sung here before', () => {
 
     await typing.click(pick);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Type your name first');
+    expect(screen.getByTestId('join-picked')).toHaveTextContent('Neon Skyline');
     expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveFocus();
 
     await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Sam');
-    await typing.click(pick);
     await typing.click(screen.getByRole('button', { name: 'Sign up as Sam' }));
 
     await waitFor(() => expect(signUps(state)).toHaveLength(1));
