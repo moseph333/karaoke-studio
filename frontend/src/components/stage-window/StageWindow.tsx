@@ -282,18 +282,20 @@ export const StageWindow: React.FC = () => {
 
   // A pointer left over the stage is put away once it has been still, and is back when it
   // goes somewhere. A browser also sends a move when what lies under a still pointer changes
-  // (the next card): that is not the pointer moving, and its place tells the two apart
+  // (the next card): that is not the pointer moving, and its place tells the two apart. The
+  // place is read both on the screen and in the window: some browsers report no screen position
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let last: { x: number; y: number } | null = null;
+    let last: string | null = null;
     const stir = () => {
       setPointerResting(false);
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => setPointerResting(true), PROMPT_IDLE_MS);
     };
     const moved = (event: MouseEvent) => {
-      if (last && last.x === event.screenX && last.y === event.screenY) return;
-      last = { x: event.screenX, y: event.screenY };
+      const place = [event.screenX, event.screenY, event.clientX, event.clientY].join();
+      if (place === last) return;
+      last = place;
       stir();
     };
     stir();
