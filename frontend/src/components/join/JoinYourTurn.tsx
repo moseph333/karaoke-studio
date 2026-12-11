@@ -1,12 +1,14 @@
 /**
  * A guest's turn, said so that it cannot be missed: when this phone's song is the next to
  * be sung, the page says so at its head, and the phone buzzes where it can (Android; an
- * iPhone's browser has no way to). Two moments:
+ * iPhone's browser has no way to). Three moments:
  *
  * - **Next**: somebody else is singing and this phone's song follows theirs.
  * - **Up**: nobody is on, so this phone's song is the one the stage window calls.
+ * - **On**: this phone's song is the one on stage. Said, and not buzzed: its singer is
+ *   holding a microphone, not a phone.
  *
- * Each is buzzed once for a song. A page that is not looked at reads nothing (`JoinApp`
+ * Next and up are each buzzed once for a song. A page that is not looked at reads nothing (`JoinApp`
  * only asks while it is shown), so a phone in a pocket stays quiet: this is for the guest
  * who is watching their place, not a way to call somebody back from the bar.
  */
@@ -14,14 +16,18 @@
 import React, { useEffect, useRef } from 'react';
 import { yourTurn, type ShowLine, type YourTurn } from '../../utils/showJoin';
 
-/** One long buzz for "next", three short ones for "up". */
+/** One long buzz for "next", three short ones for "up", none for a song that is on. */
 const BUZZ: Record<YourTurn['kind'], number[]> = {
   next: [300],
   up: [200, 120, 200, 120, 200],
+  on: [],
 };
 
 /** The turn in words: the head of the page shows them, and the page says them aloud. */
 function turnWords(turn: YourTurn): { head: string; more: string } {
+  if (turn.kind === 'on') {
+    return { head: 'You are on', more: 'This is your song. The stage is yours.' };
+  }
   return turn.kind === 'up'
     ? {
         head: 'You are up',
@@ -51,6 +57,7 @@ export const JoinYourTurn: React.FC<JoinYourTurnProps> = ({ line, onTurn }) => {
     if (!moment || !kind || buzzed.current === moment) return;
     buzzed.current = moment;
     tell.current?.(aloud);
+    if (BUZZ[kind].length === 0) return;
     try {
       navigator.vibrate?.(BUZZ[kind]);
     } catch {

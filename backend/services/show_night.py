@@ -962,7 +962,8 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     songs, a duet or a group by all its names, with this phone's own marked), this phone's sign-ups the host has not collected
     yet, and whether a sign-up waits for the host to add it (``held``). This phone's own
     songs carry the ``id`` they are taken back by; one it has taken back is ``leaving`` until
-    the host screen has taken it off the queue. ``sung`` is how many songs of the queue
+    the host screen has taken it off the queue. The song on stage is marked ``yours`` for
+    the phone that signed up for it, and for nobody else. ``sung`` is how many songs of the queue
     have been sung: when it moves a song has ended, and a phone reads its setlist again.
     A roulette's song is told as ``song_told`` tells it.
 
@@ -1013,7 +1014,14 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "held": not night["signup"]["auto"],
             "host_on": _host(room) is not None,
             "now": (
-                {"singer": billed(on_stage), "title": song_told(on_stage)} if on_stage else None
+                {
+                    "singer": billed(on_stage),
+                    "title": song_told(on_stage),
+                    # This phone's own song is the one on: its singer is not asked to cheer
+                    **({"yours": True} if on_stage["id"] in theirs else {}),
+                }
+                if on_stage
+                else None
             ),
             "waiting": [
                 {

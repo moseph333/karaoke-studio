@@ -426,8 +426,16 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     }
   };
 
-  // Somebody is singing and the host screen shows cheers: the bar at the foot is up
-  const cheering = !ended && line?.now && line.cheers ? line.now.singer : null;
+  // This phone's own song is the one on stage
+  const onStage = !ended && line?.now?.yours === true;
+  // Somebody else is singing and the host screen shows cheers: the bar at the foot is up.
+  // Nobody is asked to cheer for themselves
+  const cheering = !ended && line?.now && line.cheers && !onStage ? line.now.singer : null;
+  // A sign-up is no longer news once its song is on: the heading that said so would stand
+  // over an empty list, and come back when the song was over
+  useEffect(() => {
+    if (onStage) setSignedUp(null);
+  }, [onStage]);
   const cheer = useCallback((cheers: Cheers) => sendCheers(code, device, cheers), [code, device]);
 
   // A song being taken off the line is still shown, and no longer counts as waiting
@@ -486,6 +494,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             <span className="text-theme-text-muted">Singing now: </span>
             <span className="font-semibold">{line.now.singer}</span>
             <span className="text-theme-text-muted"> · {line.now.title}</span>
+            {line.now.yours && <span className="font-semibold text-theme-accent"> · You</span>}
           </p>
         )}
         {line.waiting.length === 0 ? (
@@ -592,7 +601,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             </p>
           )}
 
-          {(signedUp || shown > 0) && line && (
+          {((signedUp && !onStage) || shown > 0) && line && (
             <JoinYourSongs
               line={line}
               justSignedUp={Boolean(signedUp)}
