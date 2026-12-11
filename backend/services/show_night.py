@@ -165,6 +165,11 @@ _stirred: dict[tuple[str, str], float] = {}
 # The address each waiting sign-up came from, in memory only: sign-up id -> address. Never
 # written down and never sent to anybody; a restart forgets it, and the count starts again
 _filed_from: dict[str, str] = {}
+# The sign-up each request made, in memory only: (file, room, phone, the request's own id)
+# -> the sign-up. A phone names each sign-up it asks for, so one asked for twice (the answer
+# was lost on the way back, and the guest pressed again) is one sign-up
+_asked_for: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+ASKED_FOR_MAX = 4 * INBOX_MAX
 
 
 class NotHost(Exception):
@@ -745,6 +750,14 @@ def _waiting_of(night: dict[str, Any], device: str) -> int:
     return inbox + queued
 
 
+def _still_signed_up(night: dict[str, Any], signup_id: str, device: str) -> bool:
+    """Whether a sign-up this phone left still stands: the host has yet to collect it, or
+    collected it and the phone has not taken it back since."""
+    if any(s["id"] == signup_id and s["device"] == device for s in night["inbox"]):
+        return True
+    return night["taken"].get(signup_id) == device and signup_id not in night["cancels"]
+
+
 def _filed_by(night: dict[str, Any], address: str) -> int:
     """How many of the sign-ups waiting to be collected came from this address."""
     return sum(1 for s in night["inbox"] if _filed_from.get(s["id"]) == address)
@@ -759,8 +772,13 @@ def sign_up(
     address: str = "",
     partners: Any = None,
     first: bool = False,
+    request: str = "",
 ) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
+    ``request`` is the phone's own name for this sign-up: asked for again under the same one
+    while that sign-up still stands (waiting for the host, or collected and not taken back),
+    nothing is added and the same sign-up is returned, so a guest whose answer was lost on
+    bad wifi and who presses again is in the line once. It is remembered in memory only.
     ``partners`` are who sings it with them, for a duet or a group (``clean_partners``).
     ``first`` is the guest's word that it is their first time singing here: kept on a
     first-timers night (``signup.first_timers``), when the phone asks, and on no other.
@@ -776,6 +794,11 @@ def sign_up(
         current = _night(room)
         if not current["signup"]["open"]:
             raise SignUpClosed()
+        # Before anything is counted: the song this request left is one of the phone's share
+        asked = (str(state_file()), room, device, request) if request else None
+        before = _asked_for.get(asked) if asked else None
+        if before and _still_signed_up(current, before["id"], device):
+            return copy.deepcopy(before)
         if _last_call(current) == 0:
             raise LastCallPassed()
         if _waiting_of(current, device) >= current["signup"]["limit"]:
@@ -803,6 +826,10 @@ def sign_up(
             while len(_filed_from) >= 4 * INBOX_MAX:
                 _filed_from.pop(next(iter(_filed_from)))
             _filed_from[signup["id"]] = address
+        if asked:
+            while len(_asked_for) >= ASKED_FOR_MAX:
+                _asked_for.pop(next(iter(_asked_for)))
+            _asked_for[asked] = copy.deepcopy(signup)
         return copy.deepcopy(signup)
 
 
@@ -1078,3 +1105,4 @@ def forget_hosts() -> None:
         _rooms.clear()
         _stirred.clear()
         _filed_from.clear()
+        _asked_for.clear()

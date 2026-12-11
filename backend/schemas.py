@@ -501,6 +501,12 @@ class ShowSignUp(BaseModel):
         default=None,
         description="`true`: it is their first time singing here (a first-timers night)",
     )
+    request: str | None = Field(
+        default=None,
+        min_length=8,
+        max_length=64,
+        description="The phone's own name for this sign-up: sent again, it signs up once",
+    )
 
 
 class ShowSongChange(BaseModel):
