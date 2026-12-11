@@ -201,7 +201,7 @@ Set `ADMIN_PASSWORD` and the studio gains a **Server settings** page for the ser
 
 For example, to stop offering the heavy video model for song loops and make the light one the default: switch **Best** off under "Video models offered" (the default moves to **Fast**) and save.
 
-- A saved change applies at once, for everyone, and is kept in `<data dir>/settings.json`, so it survives restarts and updates. It wins over the matching variable in `.env`.
+- Nothing changes until **Save changes** is pressed. A saved change applies at once, for everyone, and is kept in `<data dir>/settings.json`, so it survives restarts and updates. It wins over the matching variable in `.env`. Closing the page, or going to Server stats, with changes that are not saved asks first.
 - A setting changed on the page says what the server's own setting (its `.env` or the built-in default) is. **Reset** removes the saved value so that one applies again.
 - Turning a cloud option on still needs the Modal credentials on the server; the page says when they are missing.
 - Without `ADMIN_PASSWORD` the page is off and the studio does not offer it. The admin passphrase is separate from the studio's: singers who know `APP_PASSWORD` cannot change settings. Wrong guesses are rate limited like studio ones, counted apart from them.

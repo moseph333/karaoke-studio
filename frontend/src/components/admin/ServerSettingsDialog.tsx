@@ -4,10 +4,12 @@
  * The owner's page: which options this server offers everyone (song loops and their video
  * models, the stem qualities, the cloud, limits, the song search) and their defaults. It
  * opens locked; the admin passphrase (the server's ADMIN_PASSWORD) unlocks it for this
- * browser. Changes are saved together and apply at once, without a restart.
+ * browser. Changes are saved together and apply as soon as they are saved, without a
+ * restart. Leaving with changes that are not saved asks first: closing used to drop them
+ * without a word.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useServerSettings } from '../../hooks/useServerSettings';
 import { useToast } from '../../hooks/useToast';
 import type { ServerSettingValue } from '../../types';
@@ -40,10 +42,45 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
   const [draft, setDraft] = useState<SettingDraft>({});
   const changes = changeCount(draft);
 
+  // Where the owner asked to go with changes not saved: the footer asks before it happens
+  const [leaving, setLeaving] = useState<'close' | 'stats' | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const askedFromRef = useRef<HTMLElement | null>(null);
+
   // A page opened again starts from what the server has, not from an old draft
   useEffect(() => {
-    if (!isOpen) setDraft({});
+    if (isOpen) return;
+    setDraft({});
+    setLeaving(null);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (leaving) keepRef.current?.focus();
+  }, [leaving]);
+
+  const go = (to: 'close' | 'stats') => {
+    setLeaving(null);
+    if (to === 'stats') onOpenStats?.();
+    else onClose();
+  };
+  const keepEditing = () => {
+    setLeaving(null);
+    const from = askedFromRef.current;
+    // After the question has gone, so the press that answered it lands nowhere else
+    // (the footer's own buttons are drawn anew, so its Close stands in for either of them)
+    window.setTimeout(() => {
+      (from?.isConnected ? from : closeRef.current)?.focus();
+    }, 0);
+  };
+  /** Close, Escape, the backdrop and Server stats all come through here. */
+  const leave = (to: 'close' | 'stats') => {
+    if (leaving) return keepEditing();
+    if (changes === 0 || phase !== 'ready') return go(to);
+    askedFromRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setLeaving(to);
+  };
 
   const handleSave = async () => {
     if (!changes || busy) return;
@@ -63,7 +100,7 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
   return (
     <Dialog
       open={isOpen}
-      onClose={onClose}
+      onClose={() => leave('close')}
       titleId="server-settings-title"
       descriptionId="server-settings-desc"
       size="3xl"
@@ -74,9 +111,9 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
       <DialogHeader
         title="Server settings"
         titleId="server-settings-title"
-        description="What this server offers everyone who uses it. Changes apply at once."
+        description="What this server offers everyone who uses it. Changes apply as soon as you save them."
         descriptionId="server-settings-desc"
-        onClose={onClose}
+        onClose={() => leave('close')}
         closeLabel="Close server settings"
       />
 
@@ -129,33 +166,60 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
         </>
       )}
 
-      <DialogFooter>
-        {phase === 'ready' && changes > 0 && (
-          <p className="self-center text-sm text-theme-text-muted tabular-nums sm:mr-auto">
-            {changes === 1 ? '1 change not saved yet' : `${changes} changes not saved yet`}
-          </p>
-        )}
-        {onOpenStats && (
-          <Button variant="ghost" fullWidth="mobile" onClick={onOpenStats}>
-            Server stats
-          </Button>
-        )}
-        <Button variant="secondary" fullWidth="mobile" onClick={onClose}>
-          Close
-        </Button>
-        {phase === 'ready' && (
-          <Button
-            variant="primary"
-            fullWidth="mobile"
-            loading={busy}
-            loadingLabel="Saving"
-            disabled={changes === 0}
-            onClick={() => void handleSave()}
+      {leaving ? (
+        <DialogFooter>
+          <div
+            role="alertdialog"
+            aria-labelledby="server-settings-leave"
+            data-testid="server-settings-leave"
+            className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-end"
           >
-            Save changes
+            <p id="server-settings-leave" className="text-sm text-theme-text sm:mr-auto">
+              {changes === 1 ? '1 change is not saved.' : `${changes} changes are not saved.`}{' '}
+              {leaving === 'stats' ? 'Go to Server stats without saving?' : 'Close without saving?'}
+            </p>
+            <Button variant="danger" fullWidth="mobile" onClick={() => go(leaving)}>
+              Discard changes
+            </Button>
+            <Button ref={keepRef} variant="secondary" fullWidth="mobile" onClick={keepEditing}>
+              Keep editing
+            </Button>
+          </div>
+        </DialogFooter>
+      ) : (
+        <DialogFooter>
+          {phase === 'ready' && changes > 0 && (
+            <p className="self-center text-sm text-theme-text-muted tabular-nums sm:mr-auto">
+              {changes === 1 ? '1 change not saved yet' : `${changes} changes not saved yet`}
+            </p>
+          )}
+          {onOpenStats && (
+            <Button variant="ghost" fullWidth="mobile" onClick={() => leave('stats')}>
+              Server stats
+            </Button>
+          )}
+          <Button
+            ref={closeRef}
+            variant="secondary"
+            fullWidth="mobile"
+            onClick={() => leave('close')}
+          >
+            Close
           </Button>
-        )}
-      </DialogFooter>
+          {phase === 'ready' && (
+            <Button
+              variant="primary"
+              fullWidth="mobile"
+              loading={busy}
+              loadingLabel="Saving"
+              disabled={changes === 0}
+              onClick={() => void handleSave()}
+            >
+              Save changes
+            </Button>
+          )}
+        </DialogFooter>
+      )}
     </Dialog>
   );
 };
