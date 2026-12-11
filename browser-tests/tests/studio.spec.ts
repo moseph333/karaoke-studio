@@ -68,3 +68,47 @@ test.describe('playing a song', () => {
     await expect(page.getByRole('button', { name: 'Start playback' })).toBeVisible();
   });
 });
+
+test.describe('the timeline by keyboard', () => {
+  test('the line list is one stop for Tab, and the arrows move in it, not the song', async ({
+    page,
+  }) => {
+    await openSong(page);
+    const list = page.getByRole('group', { name: 'Lyric lines' });
+    const rows = list.locator('[data-roving-row]');
+    const firstLine = page.getByRole('button', {
+      name: new RegExp(`${SONG.firstLine}: jump to this line`),
+    });
+    await expect(firstLine).toBeVisible();
+
+    // A dozen controls a row, and one of them all is in Tab's way
+    expect(await list.locator('[data-row-item]').count()).toBeGreaterThan(100);
+    await expect(list.locator('[data-row-item][tabindex="0"]')).toHaveCount(1);
+
+    // Tab leaves the rows for what follows them, and comes back to the same line
+    await firstLine.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Add Lyric Line' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(firstLine).toBeFocused();
+
+    // The arrows go from line to line and through a line's controls
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.nth(1).locator('[data-row-item="line"]')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(rows.nth(1).locator('[data-row-item="edit"]')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.first().locator('[data-row-item="singer"]')).toBeFocused();
+    // Left and Right seek everywhere else in the studio: here they left the song alone
+    expect(await songTime(page)).toBe(0);
+
+    // On a line that was clicked, they seek as they always did
+    await firstLine.click();
+    await expect.poll(() => songTime(page)).toBeCloseTo(SONG.firstLineAt, 0);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => songTime(page)).toBeCloseTo(SONG.firstLineAt + 5, 0);
+    await expect(firstLine).toBeFocused();
+  });
+});

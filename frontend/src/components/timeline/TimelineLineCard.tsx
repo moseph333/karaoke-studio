@@ -41,6 +41,12 @@ export type { ActiveWordLocation };
 export interface TimelineLineCardProps {
   line: LyricLine;
   idx: number;
+  /**
+   * The timeline's list is one stop for Tab (`useTimelineRoving`): the name of the control in
+   * this row that Tab stops on, or null when the stop is in another row. Left out, every
+   * control is a stop of its own.
+   */
+  tabStop?: string | null;
   isCurrentlyActive: boolean;
   isExpanded: boolean;
   editingLineId: number | null;
@@ -117,6 +123,7 @@ const nudgeControl = cn(rowControl, 'px-2 text-xs font-semibold tabular-nums mou
 export const TimelineLineCard = React.memo(function TimelineLineCard({
   line,
   idx,
+  tabStop,
   isCurrentlyActive,
   isExpanded,
   editingLineId,
@@ -174,6 +181,12 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
       ? confidenceDescription
       : null;
 
+  /** Names a control for the arrow keys, and says whether Tab stops on it. */
+  const rowItem = (item: string) => ({
+    'data-row-item': item,
+    tabIndex: tabStop === undefined ? undefined : tabStop === item ? 0 : -1,
+  });
+
   // When the inline editor closes from the keyboard (Enter, Escape) or its buttons, focus
   // returns to this row's Edit button instead of the top of the page. Deferred so the key
   // press that closed the editor cannot reach the button and reopen it; skipped if focus
@@ -190,6 +203,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
   return (
     <div
       data-testid={`timeline-line-${line.id}`}
+      data-line-row={line.id}
       data-active-line={isCurrentlyActive ? 'true' : undefined}
       data-singer={singerRole}
       data-needs-review={issueMessages ? 'true' : undefined}
@@ -294,6 +308,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 aria-label={singerChipName(singer, nextSinger)}
                 data-testid={`toggle-singer-${line.id}`}
                 data-singer={singerRole}
+                {...rowItem('singer')}
                 className={cn(
                   // One width for S1, S2 and Both, so the times and words line up down the list
                   'inline-flex min-h-[44px] min-w-[44px] w-[3.75rem] shrink-0 items-center justify-start gap-1 px-1 text-xs font-bold text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[30px] mouse:min-w-[44px]',
@@ -314,6 +329,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               }}
               // What the row shows, in the order it shows it, then what pressing it does
               aria-label={`${timeRange} ${line.text}: jump to this line`}
+              {...rowItem('line')}
               aria-describedby={
                 [
                   confidence && confidenceDescription ? confidenceDescriptionId : null,
@@ -392,6 +408,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 onClick={() => onStartEditing(line)}
                 aria-label={`Edit text for line ${line.id}`}
                 data-testid={`edit-line-text-${line.id}`}
+                {...rowItem('edit')}
                 className={cn(rowControl, 'shrink-0', calm, onLit)}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -410,6 +427,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 type="button"
                 onClick={() => onNudgeLine(line.id, -0.2)}
                 aria-label={`Nudge line ${line.id} 0.2s earlier`}
+                {...rowItem('nudge-0')}
                 className={nudgeControl}
               >
                 <Rewind className="h-3.5 w-3.5" aria-hidden="true" />
@@ -420,6 +438,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 type="button"
                 onClick={() => onNudgeLine(line.id, -0.05)}
                 aria-label={`Nudge line ${line.id} 0.05s earlier`}
+                {...rowItem('nudge-1')}
                 className={nudgeControl}
               >
                 -0.05s
@@ -430,6 +449,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 type="button"
                 onClick={() => onNudgeLine(line.id, 0.05)}
                 aria-label={`Nudge line ${line.id} 0.05s later`}
+                {...rowItem('nudge-2')}
                 className={nudgeControl}
               >
                 +0.05s
@@ -440,6 +460,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 type="button"
                 onClick={() => onNudgeLine(line.id, 0.2)}
                 aria-label={`Nudge line ${line.id} 0.2s later`}
+                {...rowItem('nudge-3')}
                 className={nudgeControl}
               >
                 <FastForward className="h-3.5 w-3.5" aria-hidden="true" />
@@ -456,6 +477,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   onClick={() => onInsertLineAbove(idx)}
                   aria-label={`Insert line above line ${line.id}`}
                   data-testid={`insert-line-above-${line.id}`}
+                  {...rowItem('insert-above')}
                   className={rowControl}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -470,6 +492,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   onClick={() => onInsertLineBelow(idx)}
                   aria-label={`Insert line below line ${line.id}`}
                   data-testid={`insert-line-below-${line.id}`}
+                  {...rowItem('insert-below')}
                   className={rowControl}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -484,6 +507,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   onClick={() => onDeleteLine(line)}
                   aria-label={`Delete line ${line.id}`}
                   data-testid={`delete-line-${line.id}`}
+                  {...rowItem('delete')}
                   className={cn(rowControl, 'hover:text-theme-danger')}
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -502,6 +526,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   aria-label={`More actions for line ${line.id}`}
                   data-testid={`line-more-${line.id}`}
                   data-guide="line-more"
+                  {...rowItem('more')}
                   className={cn(rowControl, calm)}
                 >
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -588,6 +613,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               }
               aria-expanded={isExpanded}
               data-guide="line-expand"
+              {...rowItem('expand')}
               className={cn(rowControl, isExpanded && 'text-theme-text')}
               title="Expand word timings"
             >
@@ -642,6 +668,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 }
                 aria-current={isWordActive ? 'true' : undefined}
                 aria-label={`Jump to word ${w.word} in timeline at ${formatLineTime(w.start_time)}s`}
+                {...rowItem(`word-${wIdx}`)}
                 className={cn(
                   // The word being sung is lit; the others are plain words to click
                   'inline-flex min-h-[34px] cursor-pointer items-center px-1.5 font-theme-body text-sm transition-colors mouse:min-h-[28px]',
