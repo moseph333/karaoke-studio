@@ -164,6 +164,15 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
   const confidence = confidenceLevel(line.confidence);
   const confidenceDescription = confidenceText(line);
   const confidenceDescriptionId = `line-confidence-desc-${line.id}`;
+  const reviewNoteId = `line-review-note-${line.id}`;
+  // What the row's marks mean, in words under it: a flagged line always says why, and an
+  // opened line says what its confidence mark stands for. A tooltip alone is out of reach
+  // of a finger and of the keyboard.
+  const marked = confidence === 'medium' || confidence === 'low';
+  const confidenceNote =
+    isExpanded && marked && !issues?.some((i) => i.kind === 'low_confidence')
+      ? confidenceDescription
+      : null;
 
   // When the inline editor closes from the keyboard (Enter, Escape) or its buttons, focus
   // returns to this row's Edit button instead of the top of the page. Deferred so the key
@@ -306,7 +315,12 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               // What the row shows, in the order it shows it, then what pressing it does
               aria-label={`${timeRange} ${line.text}: jump to this line`}
               aria-describedby={
-                confidence && confidenceDescription ? confidenceDescriptionId : undefined
+                [
+                  confidence && confidenceDescription ? confidenceDescriptionId : null,
+                  issueMessages ? reviewNoteId : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               }
               className={cn(
                 // Narrow cards stack the time above the lyric so the text keeps the full width
@@ -359,17 +373,16 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               </span>
             )}
             {issueMessages && (
+              // The mark; the words are under the row
               <span
-                role="img"
-                data-testid={`line-review-${line.id}`}
-                aria-label={`Needs review: ${issueMessages.join('; ')}`}
-                title={issueMessages.join('\n')}
+                aria-hidden="true"
+                data-testid={`line-review-mark-${line.id}`}
                 className={cn(
                   'flex h-6 w-6 shrink-0 items-center justify-center text-theme-warning',
                   onLit
                 )}
               >
-                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                <AlertTriangle className="h-3.5 w-3.5" />
               </span>
             )}
             <Tooltip content="Edit lyric text inline" position="top" portal>
@@ -586,6 +599,25 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
           </div>
         </div>
       </div>
+
+      {(issueMessages || confidenceNote) && (
+        <div className="pb-1 pl-1 text-xs @[480px]:pl-9">
+          {issueMessages && (
+            <p
+              id={reviewNoteId}
+              data-testid={`line-review-${line.id}`}
+              className="text-theme-warning"
+            >
+              Needs review: {issueMessages.join('; ')}
+            </p>
+          )}
+          {confidenceNote && (
+            <p data-testid={`line-confidence-note-${line.id}`} className="text-theme-text-muted">
+              {confidenceNote}
+            </p>
+          )}
+        </div>
+      )}
 
       {showWords && line.words && line.words.length > 0 && (
         <div
