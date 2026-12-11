@@ -174,8 +174,17 @@ describe('Timeline redesign', () => {
       const user = userEvent.setup();
       renderEditor({ lines: flagged });
 
+      // In words on the row, where a finger and the keyboard can read them, and as the
+      // line's description for a screen reader
       const marker = screen.getByTestId('line-review-2');
-      expect(marker).toHaveAccessibleName('Needs review: No word timings');
+      expect(marker).toHaveTextContent('Needs review: No word timings');
+      expect(marker).toBeVisible();
+      expect(marker).not.toHaveAttribute('title');
+      expect(
+        within(screen.getByTestId('timeline-line-2')).getByRole('button', {
+          name: /: jump to this line$/,
+        })
+      ).toHaveAccessibleDescription(/Needs review: No word timings/);
       expect(screen.queryByTestId('line-review-1')).not.toBeInTheDocument();
 
       const filter = screen.getByRole('button', { name: 'Needs review (1)' });
@@ -212,6 +221,38 @@ describe('Timeline redesign', () => {
     it('hides the filter when no line needs review', () => {
       renderEditor();
       expect(screen.queryByTestId('timeline-review-filter')).not.toBeInTheDocument();
+    });
+
+    it('says every reason a line is flagged for, once', () => {
+      renderEditor({
+        lines: [
+          { ...lines[0], confidence: 0.2, align_method: 'ctc', end_time: 9 },
+          lines[1],
+          lines[2],
+        ],
+      });
+
+      expect(screen.getByTestId('line-review-1')).toHaveTextContent(
+        'Needs review: Low sync confidence (20%); Overlaps the next line by 1.00s'
+      );
+      // The confidence is in the reason already, so the opened line does not say it twice
+      fireEvent.click(screen.getByRole('button', { name: 'Expand word timings for line 1' }));
+      expect(screen.queryByTestId('line-confidence-note-1')).not.toBeInTheDocument();
+    });
+
+    it('says what a confidence mark stands for on the line that is opened', () => {
+      renderEditor({
+        lines: [{ ...lines[0], confidence: 0.7, align_method: 'ctc' }, lines[1], lines[2]],
+      });
+
+      // A doubtful line that is not flagged carries a mark; its words wait for the line
+      expect(screen.getByTestId('line-confidence-1')).toHaveAttribute('data-level', 'medium');
+      expect(screen.queryByTestId('line-confidence-note-1')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Expand word timings for line 1' }));
+      expect(screen.getByTestId('line-confidence-note-1')).toHaveTextContent(
+        'Sync confidence 70% (neural aligner)'
+      );
     });
   });
 
