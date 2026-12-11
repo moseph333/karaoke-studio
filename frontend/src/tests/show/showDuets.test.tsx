@@ -359,6 +359,18 @@ describe('Add a singer', () => {
     expect(screen.getAllByRole('textbox', { name: /singer/i })).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Singing with' })).toBeInTheDocument();
   });
+
+  it('says under the duet field that it is left empty for a song sung alone', () => {
+    render(<ShowAddSinger onAdd={vi.fn()} />);
+
+    const field = screen.getByRole('textbox', { name: 'Singing with' });
+    expect(field).toHaveAccessibleDescription(
+      /^Only for a duet or a group: up to \d+ more names, with commas between them\. Leave it empty for a song sung alone\.$/
+    );
+    // Names as the example, as on a guest's phone: "Nobody" read as something to type
+    expect(field).toHaveAttribute('placeholder', 'Sam, Lee');
+    expect(screen.queryByPlaceholderText(/Nobody/)).toBeNull();
+  });
 });
 
 describe('the host screen', () => {

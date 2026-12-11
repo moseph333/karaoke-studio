@@ -399,14 +399,16 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
       <Field
         label="Singing with"
         htmlFor={withId}
-        hint={`For a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them.`}
+        // The field says what to type and the line under it says when: a placeholder is gone
+        // once a name is typed, and "Nobody" read as a name to put there
+        hint={`Only for a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them. Leave it empty for a song sung alone.`}
       >
         <Input
           id={withId}
           value={withThem}
           maxLength={140}
           autoComplete="off"
-          placeholder="Nobody: a song sung alone"
+          placeholder="Sam, Lee"
           data-testid="show-add-partners"
           onChange={(e) => setWithThem(e.target.value)}
         />
