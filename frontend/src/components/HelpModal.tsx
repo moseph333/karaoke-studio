@@ -79,6 +79,16 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Lyrics',
     items: [
       { keys: ['[', '/', ']'], label: 'Previous or next line' },
+      {
+        keys: ['↑', '/', '↓'],
+        label: 'Line above or below',
+        description: 'In the line list, which is one stop for Tab',
+      },
+      {
+        keys: ['←', '/', '→'],
+        label: 'Through a line’s controls',
+        description: 'In the line list, where the arrows move the keyboard and not the song',
+      },
       { keys: ['R'], label: 'Replay the current line' },
       {
         keys: ['T'],

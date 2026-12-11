@@ -18,6 +18,7 @@ import {
   workspacePanelProps,
 } from './studio/workspacePanels';
 import { useTimelineAutoScroll } from '../hooks/useTimelineAutoScroll';
+import { TIMELINE_KEYS_HINT_ID, useTimelineRoving } from '../hooks/useTimelineRoving';
 import { useLyricEditorState } from '../hooks/useLyricEditorState';
 import { useTimelineFilter } from '../hooks/useTimelineFilter';
 import { useStableHandlers } from '../hooks/useStableHandlers';
@@ -199,18 +200,13 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     getCurrentTime: readTime,
   });
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement)?.closest('button, input, select, textarea, [role="button"]'))
-      return;
-    if (containerRef.current && e.target === containerRef.current) handleUserScrollInteraction();
-  };
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const el = e.target as HTMLElement | null;
-    const tag = el?.tagName?.toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || el?.isContentEditable) return;
-    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key))
-      handleUserScrollInteraction();
-  };
+  // One stop for Tab in the list; the arrow keys move between its rows and their controls
+  const roving = useTimelineRoving({
+    containerRef,
+    rows: review.rows,
+    homeLineId: currentLine?.id,
+    onUserScroll: handleUserScrollInteraction,
+  });
 
   const toggleTapToSync = () => {
     ed.setIsTapToSyncActive(!ed.isTapToSyncActive);
@@ -323,14 +319,15 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
             ref={containerRef}
             data-testid="timeline-scroll-container"
             data-guide="timeline-list"
-            tabIndex={0}
             onScroll={handleScroll}
             onWheel={handleUserScrollInteraction}
             onTouchMove={handleUserScrollInteraction}
-            onPointerDown={handlePointerDown}
-            onKeyDown={handleKeyDown}
+            {...roving.listProps}
             className={S_SCROLL_AREA}
           >
+            <p id={TIMELINE_KEYS_HINT_ID} className="sr-only">
+              The arrow keys move between the lines and their controls.
+            </p>
             {isEmpty ? (
               <TimelineEmptyState
                 onFindLyrics={() => setDialog('replace')}
@@ -356,6 +353,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
                       key={line.id}
                       line={line}
                       idx={index}
+                      tabStop={roving.stopFor(line.id)}
                       isCurrentlyActive={isActive}
                       isExpanded={isExpanded}
                       editingLineId={isEditing ? line.id : null}
