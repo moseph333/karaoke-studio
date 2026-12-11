@@ -30,6 +30,9 @@ interface Song {
   title: string;
 }
 
+/** The section's heading: where the page puts the focus once a sign-up has gone through. */
+export const YOURS_HEADING_ID = 'join-yours-heading';
+
 export interface JoinYourSongsProps {
   line: ShowLine;
   /** A sign-up has just gone through: the heading says so. */
@@ -140,11 +143,15 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
 
   return (
     <section
-      aria-labelledby="join-yours-heading"
+      aria-labelledby={YOURS_HEADING_ID}
       data-testid="join-yours"
       className="space-y-2 border-b-2 border-theme-border pb-5"
     >
-      <h2 id="join-yours-heading" className="ks-display text-[28px] font-black">
+      <h2
+        id={YOURS_HEADING_ID}
+        tabIndex={-1}
+        className="ks-display scroll-mt-4 text-[28px] font-black outline-none"
+      >
         {justSignedUp ? 'You are signed up' : 'Your songs'}
       </h2>
       {line.pending.length > 0 && (

@@ -20,37 +20,56 @@ const BUZZ: Record<YourTurn['kind'], number[]> = {
   up: [200, 120, 200, 120, 200],
 };
 
-export const JoinYourTurn: React.FC<{ line: ShowLine | null }> = ({ line }) => {
+/** The turn in words: the head of the page shows them, and the page says them aloud. */
+function turnWords(turn: YourTurn): { head: string; more: string } {
+  return turn.kind === 'up'
+    ? {
+        head: 'You are up',
+        more: 'Nobody is on and your song is the next one. Head for the stage.',
+      }
+    : { head: 'You are next', more: `Get ready: you sing after ${turn.after}.` };
+}
+
+export interface JoinYourTurnProps {
+  line: ShowLine | null;
+  /** Told once for each moment, in words to say aloud: the page's live region reads them.
+   *  The section itself is no live region, since one that arrives with its words is often
+   *  not read out. */
+  onTurn?: (words: string) => void;
+}
+
+export const JoinYourTurn: React.FC<JoinYourTurnProps> = ({ line, onTurn }) => {
   const turn = yourTurn(line);
   const moment = turn ? `${turn.key}:${turn.kind}` : null;
   const buzzed = useRef<string | null>(null);
   const kind = turn?.kind ?? null;
+  const words = turn ? turnWords(turn) : null;
+  const aloud = words ? `${words.head}. ${words.more}` : '';
+  const tell = useRef(onTurn);
+  tell.current = onTurn;
   useEffect(() => {
     if (!moment || !kind || buzzed.current === moment) return;
     buzzed.current = moment;
+    tell.current?.(aloud);
     try {
       navigator.vibrate?.(BUZZ[kind]);
     } catch {
       // A browser that will not buzz for a page nobody has touched yet: the words say it
     }
-  }, [moment, kind]);
+  }, [moment, kind, aloud]);
 
-  if (!turn) return null;
+  if (!turn || !words) return null;
   return (
     <section
-      role="status"
+      aria-label="Your turn"
       data-testid="join-your-turn"
       data-turn={turn.kind}
       className="border-y-2 border-theme-accent py-4"
     >
       <p className="ks-display text-[40px] font-black leading-[0.95] text-theme-accent">
-        {turn.kind === 'up' ? 'You are up' : 'You are next'}
+        {words.head}
       </p>
-      <p className="mt-1 text-lg text-theme-text">
-        {turn.kind === 'up'
-          ? 'Nobody is on and your song is the next one. Head for the stage.'
-          : `Get ready: you sing after ${turn.after}.`}
-      </p>
+      <p className="mt-1 text-lg text-theme-text">{words.more}</p>
       <p className="text-base text-theme-text-muted">{turn.song}</p>
     </section>
   );
