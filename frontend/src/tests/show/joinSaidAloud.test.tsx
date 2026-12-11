@@ -113,7 +113,7 @@ async function open(name = 'Dana') {
 }
 
 async function signUpFor(typing: ReturnType<typeof user>, song: string) {
-  await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+  await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
   await typing.click(await screen.findByRole('button', { name: `Pick the song ${song}` }));
   await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
   await screen.findByRole('heading', { name: 'You are signed up' });
@@ -215,7 +215,7 @@ describe('what a guest’s page says aloud', () => {
     await signUpFor(typing, 'Neon Skyline');
 
     await typing.click(screen.getByRole('button', { name: 'Change song: Neon Skyline' }));
-    await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
     await typing.click(await screen.findByRole('button', { name: 'Pick the song Harbor Lights' }));
     await typing.click(screen.getByRole('button', { name: 'Change to this song' }));
 
@@ -229,7 +229,7 @@ describe('what a guest’s page says aloud', () => {
   it('goes back to the song’s heading from “Pick another” and “Keep my song”', async () => {
     venue();
     const typing = await open();
-    await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
     await typing.click(await screen.findByRole('button', { name: 'Pick the song Neon Skyline' }));
 
     await typing.click(screen.getByRole('button', { name: 'Pick another' }));

@@ -63,7 +63,7 @@ test('a phone is told its turn and its cheers float up the TV', async ({ page, b
   const guest = await pocket.newPage();
   await guest.goto(address);
   await guest.getByRole('textbox', { name: 'Your name' }).fill('Lee');
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await guest.getByRole('textbox', { name: 'Find in the venue’s songs' }).fill('Harbor Lights');
   await guest.getByRole('button', { name: 'Pick the song Harbor Lights' }).click();
   await guest.getByRole('button', { name: 'Sign up as Lee' }).click();

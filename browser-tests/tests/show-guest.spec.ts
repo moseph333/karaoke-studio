@@ -79,7 +79,7 @@ test('the confirm of a song picked far down a long list is on the screen', async
   await guest.reload();
   await expect(guest.getByTestId('join-line').getByRole('listitem')).toHaveCount(40);
   await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   const last = guest.getByRole('button', { name: 'Pick the song Song number 40' });
   await last.scrollIntoViewIfNeeded();
   expect(await guest.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
@@ -111,7 +111,7 @@ test('a sign-up is said aloud and the keyboard goes to “You are signed up”',
   await expect(said).toHaveAttribute('role', 'status');
   await expect(said).toBeEmpty();
   await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await guest.getByRole('button', { name: 'Pick the song Neon Skyline' }).click();
 
   await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
@@ -138,7 +138,7 @@ test('a guest whose own song is on is told so, and is not asked to cheer for the
 }) => {
   const guest = await hostAndGuest(browser, host);
   await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await guest.getByRole('button', { name: 'Pick the song Neon Skyline' }).click();
   await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
   await expect(guest.getByRole('heading', { name: 'You are signed up' })).toBeVisible();
