@@ -4,6 +4,7 @@ import { render, screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastItem, ToastContainer } from '../../components/Toast';
 import { ToastProvider, useToast } from '../../hooks/useToast';
+import { useToastsAtStart } from '../../hooks/useToastSide';
 import { Toast } from '../../types';
 import { expectTouchTarget } from '../helpers/responsiveTestUtils';
 
@@ -49,6 +50,34 @@ describe('Toast Component & ToastProvider', () => {
     expect(toast.className).toContain('border-theme-success');
     expect(toast.className).not.toMatch(/slate|emerald/);
     expectTouchTarget(screen.getByRole('button', { name: /dismiss notification/i }), 36);
+  });
+
+  it('takes the lower left of a wide window for a screen that works in its right-hand column', () => {
+    const Screen = () => {
+      useToastsAtStart();
+      return <p>Host screen</p>;
+    };
+    const Page = ({ show }: { show: boolean }) => (
+      <ToastProvider>{show ? <Screen /> : <p>Studio</p>}</ToastProvider>
+    );
+    const view = render(<Page show={false} />);
+    const region = screen.getByLabelText('Notifications');
+    expect(region).toHaveAttribute('data-side', 'end');
+    expect(region.className).not.toContain('lg:left-5');
+
+    view.rerender(<Page show />);
+
+    // From the `lg` width, where that screen has two columns; narrower windows are as before
+    expect(region).toHaveAttribute('data-side', 'start');
+    expect(region.className).toContain('lg:left-5 lg:right-auto');
+    expect(region.className).toContain('sm:right-5');
+    region.querySelectorAll('[aria-live]').forEach((list) => {
+      expect(list.className).toContain('lg:items-start');
+    });
+
+    // The screen leaves: the next one gets its toasts where they always were
+    view.rerender(<Page show={false} />);
+    expect(region).toHaveAttribute('data-side', 'end');
   });
 
   it('announces error toasts through the assertive live region', () => {

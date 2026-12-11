@@ -366,6 +366,67 @@ describe('a guest’s page', () => {
     await waitFor(() => expect(screen.queryByTestId('join-ended')).not.toBeInTheDocument());
     expect(screen.getByRole('textbox', { name: 'Your name' })).toBeInTheDocument();
   });
+
+  it('keeps a waiting guest’s songs and place on the page when the host closes sign-up', async () => {
+    const state = venue();
+    state.line.waiting = [
+      { singer: 'Bo', title: 'Jolene', yours: false },
+      { singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' },
+    ];
+    render(<JoinApp code={CODE} />);
+    expect(await screen.findByTestId('join-place')).toHaveTextContent('You are 2nd in the line.');
+    expect(screen.getByRole('button', { name: 'Take back: Dancing Queen' })).toBeInTheDocument();
+
+    // The host closes sign-up: the code now opens nothing
+    state.refuse = { status: 403, detail: 'This sign-up code is not in use.' };
+    await nextLook();
+
+    expect(await screen.findByTestId('join-ended')).toHaveTextContent(
+      'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.'
+    );
+    // What the page last read, as that: nothing it says is still being followed
+    expect(screen.getByTestId('join-own-songs')).toHaveTextContent('Dancing Queen');
+    expect(screen.getByTestId('join-place')).toHaveTextContent(
+      'You were 2nd in the line when sign-up closed.'
+    );
+    expect(
+      screen.getByRole('heading', { name: 'The line when sign-up closed' })
+    ).toBeInTheDocument();
+    // Nothing to press that the venue would refuse, and no new song to sign up
+    expect(screen.queryByRole('button', { name: /^(Take back|Change song|Go later)/ })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Your name' })).not.toBeInTheDocument();
+  });
+
+  it('follows the line again when sign-up is opened once more', async () => {
+    const state = venue();
+    state.line.waiting = [{ singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' }];
+    render(<JoinApp code={CODE} />);
+    await screen.findByTestId('join-place');
+    state.refuse = { status: 403, detail: 'This sign-up code is not in use.' };
+    await nextLook();
+    await screen.findByTestId('join-ended');
+
+    state.refuse = null;
+    await nextLook();
+
+    await waitFor(() => expect(screen.queryByTestId('join-ended')).not.toBeInTheDocument());
+    expect(screen.getByTestId('join-place')).toHaveTextContent('You are next.');
+    expect(screen.getByRole('button', { name: 'Take back: Dancing Queen' })).toBeInTheDocument();
+  });
+
+  it('says only that sign-up is not open to a guest with no song in the line', async () => {
+    const state = venue();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('textbox', { name: 'Your name' });
+
+    state.refuse = { status: 403, detail: 'This sign-up code is not in use.' };
+    await nextLook();
+
+    expect(await screen.findByTestId('join-ended')).toHaveTextContent(
+      'Sign-up is not open with this code right now.'
+    );
+    expect(screen.queryByRole('heading', { name: /The line/ })).not.toBeInTheDocument();
+  });
 });
 
 describe('taking a song back', () => {

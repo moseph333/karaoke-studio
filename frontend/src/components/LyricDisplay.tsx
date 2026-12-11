@@ -99,6 +99,11 @@ export interface LyricDisplayProps {
   /** Shown under the screen, outside the video's frame, and with it in fullscreen (practice's
    *  pitch lane). Not part of what a stage window is sent. */
   underScreen?: React.ReactNode;
+  /** The stage is a picture to watch here, not a control: its words, lines and chords take
+   *  no press and no focus (a show's host screen, where a stray click would move the song
+   *  the room is singing). The toolbar and the fullscreen controls work as ever. Not part
+   *  of what a stage window is sent. */
+  watchOnly?: boolean;
 }
 
 /** Card text: blank values, and the backend's placeholder artist, are left out. */
@@ -155,6 +160,7 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
   trackArtist,
   bare = false,
   underScreen,
+  watchOnly = false,
 }) => {
   const look = selectedTheme ?? getStageLook(DEFAULT_STAGE_LOOK_ID);
   const aspect = aspectRatio === '9:16' ? '9:16' : '16:9';
@@ -253,6 +259,18 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
         : internalShowChordBar;
   const toggleInternalChordBar = useCallback(() => setInternalShowChordBar((v) => !v), []);
   const handleToggleChordBar = onToggleChordBar || toggleInternalChordBar;
+
+  // A stage that is only watched: nothing in the screen is pressed, focused or read out.
+  // `inert` is set by hand (React 18 does not know the attribute), and the handlers are
+  // withheld as well, for a browser that does not know it either
+  const screenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const screen = screenRef.current;
+    if (!screen) return;
+    if (watchOnly) screen.setAttribute('inert', '');
+    else screen.removeAttribute('inert');
+  }, [watchOnly]);
+  const seekFromScreen = watchOnly ? undefined : onSeek;
 
   // --- Fullscreen & auto-hiding controls -------------------------------------------
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -577,6 +595,7 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
       )}
 
       <div
+        ref={screenRef}
         data-testid="stage-screen"
         className={screenClasses}
         style={{ backgroundColor: look.palette.ground }}
@@ -586,7 +605,7 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
           aspect={aspect}
           scene={scene}
           time={effectiveTime}
-          onSeek={onSeek}
+          onSeek={seekFromScreen}
           pictureOnly={!(stillArt && Boolean(artworkUrl))}
         >
           <StageBackground
@@ -632,8 +651,8 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
               semitones={effectiveSemitones}
               keyHint={keyHint}
               visible={isChordBarVisible}
-              onSeek={onSeek}
-              onEditChord={onEditChord}
+              onSeek={seekFromScreen}
+              onEditChord={watchOnly ? undefined : onEditChord}
               className="pointer-events-auto mx-auto max-w-xl"
             />
           </div>

@@ -85,6 +85,9 @@ const TABS: Array<{ id: SongTab; label: string }> = [
 
 const NOT_IN_USE =
   'Sign-up is not open with this code right now. When the host opens it, scan the code on the screen again.';
+// To a phone with a song in the line: closing sign-up takes nobody off it
+const CLOSED_WITH_SONGS =
+  'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.';
 
 export interface JoinAppProps {
   code: string;
@@ -381,6 +384,55 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     </p>
   );
 
+  // The line as last read: who is on, and who is waiting in order
+  const lineSection = (heading: string) =>
+    line && (
+      <section aria-labelledby="join-line-heading" className="space-y-2">
+        <h2 id="join-line-heading" className="ks-display text-[28px] font-black">
+          {heading}
+        </h2>
+        {line.now && (
+          <p className="text-base text-theme-text" data-testid="join-now">
+            <span className="text-theme-text-muted">Singing now: </span>
+            <span className="font-semibold">{line.now.singer}</span>
+            <span className="text-theme-text-muted"> · {line.now.title}</span>
+          </p>
+        )}
+        {line.waiting.length === 0 ? (
+          <p className="text-sm text-theme-text-muted">Nobody is waiting.</p>
+        ) : (
+          <ol className="border-t border-theme-border-subtle" data-testid="join-line">
+            {line.waiting.map((entry, index) => (
+              <li
+                key={index}
+                aria-current={entry.yours ? 'true' : undefined}
+                className="flex items-baseline gap-3 border-b border-theme-border-subtle py-2"
+              >
+                <span className="ks-display w-8 shrink-0 text-[22px] tabular-nums text-theme-text-muted">
+                  {index + 1}
+                </span>
+                <p className="min-w-0 flex-1">
+                  <span
+                    className={entry.yours ? 'font-semibold text-theme-accent' : 'font-semibold'}
+                  >
+                    {entry.singer}
+                  </span>
+                  <span className="text-theme-text-muted"> · {entry.title}</span>
+                  {entry.hold && <span className="text-theme-warning"> · On hold</span>}
+                </p>
+                {entry.yours && (
+                  <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-theme-accent">
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    You
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    );
+
   return (
     <main
       className={cn(
@@ -399,7 +451,18 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         </h1>
       </header>
 
-      {ended ? (
+      {ended && line && shown > 0 ? (
+        // The code opens nothing now, so the page cannot ask how the line stands. A phone
+        // with a song in it is shown what the page last read, with nothing to press: its
+        // singer is waiting for their name, and has not been taken off
+        <>
+          <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
+            {CLOSED_WITH_SONGS}
+          </p>
+          <JoinYourSongs line={line} justSignedUp={false} closed onTakeBack={takeSongBack} />
+          {lineSection('The line when sign-up closed')}
+        </>
+      ) : ended ? (
         <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
           {NOT_IN_USE}
         </p>
@@ -708,54 +771,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             )}
           </section>
 
-          {line && (
-            <section aria-labelledby="join-line-heading" className="space-y-2">
-              <h2 id="join-line-heading" className="ks-display text-[28px] font-black">
-                The line
-              </h2>
-              {line.now && (
-                <p className="text-base text-theme-text" data-testid="join-now">
-                  <span className="text-theme-text-muted">Singing now: </span>
-                  <span className="font-semibold">{line.now.singer}</span>
-                  <span className="text-theme-text-muted"> · {line.now.title}</span>
-                </p>
-              )}
-              {line.waiting.length === 0 ? (
-                <p className="text-sm text-theme-text-muted">Nobody is waiting.</p>
-              ) : (
-                <ol className="border-t border-theme-border-subtle" data-testid="join-line">
-                  {line.waiting.map((entry, index) => (
-                    <li
-                      key={index}
-                      aria-current={entry.yours ? 'true' : undefined}
-                      className="flex items-baseline gap-3 border-b border-theme-border-subtle py-2"
-                    >
-                      <span className="ks-display w-8 shrink-0 text-[22px] tabular-nums text-theme-text-muted">
-                        {index + 1}
-                      </span>
-                      <p className="min-w-0 flex-1">
-                        <span
-                          className={
-                            entry.yours ? 'font-semibold text-theme-accent' : 'font-semibold'
-                          }
-                        >
-                          {entry.singer}
-                        </span>
-                        <span className="text-theme-text-muted"> · {entry.title}</span>
-                        {entry.hold && <span className="text-theme-warning"> · On hold</span>}
-                      </p>
-                      {entry.yours && (
-                        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-theme-accent">
-                          <Check className="h-4 w-4" aria-hidden="true" />
-                          You
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          )}
+          {lineSection('The line')}
         </>
       )}
 

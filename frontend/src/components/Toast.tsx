@@ -93,32 +93,53 @@ export const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
   );
 };
 
+/** Which lower corner of a wide screen the notices take; narrower screens are not changed. */
+export type ToastSide = 'end' | 'start';
+
 interface ToastContainerProps {
   toasts: Toast[];
   onDismiss: (id: string) => void;
+  /** `start` on a screen whose right-hand column is worked in while notices come up (a
+   *  show's host screen adds singers there): from the `lg` width up they take the left. */
+  side?: ToastSide;
 }
 
 // Never display: none, even empty: a hidden live region drops out of the accessibility tree
 const liveList = 'flex w-full flex-col items-center gap-2.5 sm:items-end';
+const corner: Record<ToastSide, string> = { end: '', start: 'lg:left-5 lg:right-auto' };
+const listSide: Record<ToastSide, string> = { end: '', start: 'lg:items-start' };
 
 /**
  * Both live regions stay mounted, empty or not: screen readers announce what is added to a
  * live region that already exists, and often miss one that appears together with its text.
  * Errors interrupt; the rest wait their turn. (No role="status": the processing view owns it.)
  */
-export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => (
+export const ToastContainer: React.FC<ToastContainerProps> = ({
+  toasts,
+  onDismiss,
+  side = 'end',
+}) => (
   <section
     aria-label="Notifications"
-    className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-height,env(safe-area-inset-bottom,0px))+1rem)] z-[60] flex flex-col items-center gap-2.5 px-4 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm sm:items-end sm:px-0"
+    data-side={side}
+    className={`pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-height,env(safe-area-inset-bottom,0px))+1rem)] z-[60] flex flex-col items-center gap-2.5 px-4 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm sm:items-end sm:px-0 ${corner[side]} ${listSide[side]}`}
   >
-    <div aria-live="polite" aria-relevant="additions text" className={liveList}>
+    <div
+      aria-live="polite"
+      aria-relevant="additions text"
+      className={`${liveList} ${listSide[side]}`}
+    >
       {toasts
         .filter((toast) => toast.type !== 'error')
         .map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
         ))}
     </div>
-    <div aria-live="assertive" aria-relevant="additions text" className={liveList}>
+    <div
+      aria-live="assertive"
+      aria-relevant="additions text"
+      className={`${liveList} ${listSide[side]}`}
+    >
       {toasts
         .filter((toast) => toast.type === 'error')
         .map((toast) => (

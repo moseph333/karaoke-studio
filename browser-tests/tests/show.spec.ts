@@ -238,3 +238,69 @@ test('the songs a room sings again and again are counted as its most sung', asyn
   await page.setViewportSize({ width: 390, height: 780 });
   expect(await sidewaysOverflow(page)).toBe(0);
 });
+
+test('a slip of the hand does not reach the room’s song, and a wrong press is taken back', async ({
+  page,
+}) => {
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', SONG.title);
+  await addSinger(page, 'Lee', 'Harbor Lights');
+
+  // One notice for who joined last, at the lower left: clear of the lists singers are added from
+  const notices = page.getByRole('region', { name: 'Notifications' }).locator('[data-toast-type]');
+  await expect(notices).toHaveCount(1);
+  await expect(notices).toContainText('Lee is in the queue');
+  const notice = (await notices.boundingBox())!;
+  const adding = (await page.getByRole('heading', { name: 'Add a singer' }).boundingBox())!;
+  expect(notice.x + notice.width).toBeLessThan(adding.x);
+
+  await page.getByRole('button', { name: 'Start the song' }).click();
+  await expect.poll(() => showTime(page), { timeout: 15_000 }).toBeGreaterThan(0.5);
+  const nowSinging = page.getByRole('region', { name: 'Now singing' });
+  const paused = (): Promise<boolean> =>
+    page.getByTestId('show-audio').evaluate((audio: HTMLAudioElement) => audio.paused);
+
+  // Space is the song's key, but not from under the stats
+  await page.getByRole('button', { name: 'Stats' }).click();
+  await expect(page.getByRole('dialog', { name: 'Show stats' })).toBeVisible();
+  await page.keyboard.press('Space');
+  expect(await paused()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The lyrics on the host screen are to watch: a click on a word moves nothing
+  await nowSinging.getByRole('slider', { name: 'Song position' }).fill('7');
+  await nowSinging.getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(paused).toBe(true);
+  const lyrics = nowSinging.getByTestId('stage-screen');
+  await expect(lyrics.locator('.ks-word').first()).toBeVisible();
+  const before = await showTime(page);
+  const words = await lyrics.locator('.ks-word').evaluateAll((all) =>
+    all.map((word) => {
+      const box = word.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })
+  );
+  expect(words.length).toBeGreaterThan(1);
+  for (const word of words) await page.mouse.click(word.x, word.y);
+  expect(await showTime(page)).toBe(before);
+  // Nor are they a hundred buttons to tab through: none of them takes the focus
+  const focused = await lyrics.locator('.ks-word').evaluateAll((all) =>
+    all.filter((word) => {
+      (word as HTMLElement).focus();
+      return document.activeElement === word;
+    })
+  );
+  expect(focused).toHaveLength(0);
+
+  // Ending the song by mistake: taken back from under Now singing, by the keys
+  await nowSinging.getByRole('button', { name: 'Song is over' }).click();
+  const undo = page.getByTestId('show-undo');
+  await expect(undo).toContainText('Dana’s song is over.');
+  await expect(undo.getByRole('button', { name: 'Put Dana back', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Dana');
+  await expect(undo.getByRole('status')).toHaveText('Dana is back, and is called next.');
+
+  expect(await violations(page)).toEqual([]);
+});

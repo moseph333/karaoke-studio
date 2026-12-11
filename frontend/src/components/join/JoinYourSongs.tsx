@@ -14,6 +14,9 @@
  *
  * Under the songs stands the phone's place in the line and, while the show is moving,
  * roughly how long that is (`utils/showWait`).
+ *
+ * Once sign-up has closed the page is told nothing more (`closed`): the songs and the place
+ * are shown as they stood, and there is nothing to press.
  */
 
 import React, { useState } from 'react';
@@ -39,6 +42,9 @@ export interface JoinYourSongsProps {
   /** Lets the singer behind go first; rejects with the reason, in words for the guest.
    *  Without it no song is offered to go later. */
   onGoLater?: (song: Song) => Promise<void>;
+  /** Sign-up has closed and the page can no longer ask the venue anything: the songs are
+   *  listed as they stood then, with nothing to press. */
+  closed?: boolean;
 }
 
 interface OwnSong {
@@ -102,6 +108,7 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
   onTakeBack,
   onChangeSong,
   onGoLater,
+  closed = false,
 }) => {
   // The song the guest is asked about once more and what about, and the one being sent
   const [asking, setAsking] = useState<{ key: string; what: 'take-back' | 'later' } | null>(null);
@@ -219,6 +226,7 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
                 </div>
               ) : (
                 song.id &&
+                !closed &&
                 !song.leaving && (
                   <div className="-ml-3 flex flex-wrap gap-x-1">
                     {onChangeSong && (
@@ -267,8 +275,16 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
       )}
       {mine && !mine.hold && (
         <p className="text-lg text-theme-text" data-testid="join-place">
-          {myPlace === 0 ? 'You are next.' : `You are ${ordinal(myPlace + 1)} in the line.`}
-          {mine?.wait !== undefined && <span data-testid="join-wait"> {waitWords(mine.wait)}</span>}
+          {closed
+            ? myPlace === 0
+              ? 'You were next when sign-up closed.'
+              : `You were ${ordinal(myPlace + 1)} in the line when sign-up closed.`
+            : myPlace === 0
+              ? 'You are next.'
+              : `You are ${ordinal(myPlace + 1)} in the line.`}
+          {!closed && mine?.wait !== undefined && (
+            <span data-testid="join-wait"> {waitWords(mine.wait)}</span>
+          )}
         </p>
       )}
       {problem && (

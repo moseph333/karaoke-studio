@@ -1,7 +1,8 @@
 /**
  * A new night: the queue outlasts the night it was made on, so the host screen says when the
  * one it opened with is from another day and offers to start again with an empty one. "Start
- * a new night" is also under the queue at any time, and asks first, as "Clear the list" does.
+ * a new night" is also under the queue at any time. Both ask first, as "Clear the list" does:
+ * a night that is cleared cannot be put back.
  */
 
 import React from 'react';
@@ -135,6 +136,7 @@ describe('a host screen opened with another night’s queue', () => {
     expect(stage.getByTestId('stage-up-next')).toHaveTextContent('Alex');
 
     fireEvent.click(host.getByRole('button', { name: 'Start a new night' }));
+    fireEvent.click(host.getByRole('button', { name: 'Clear the queue' }));
 
     expect(rows(host)).toBe(0);
     expect(host.queryByTestId('show-sung')).toBeNull();
@@ -142,6 +144,29 @@ describe('a host screen opened with another night’s queue', () => {
     expect(stored()).toEqual([]);
     expect(stage.getByRole('heading', { name: 'Thursday at Sluggos' })).toBeInTheDocument();
     expect(screen.getByText('A new night: the queue is empty')).toBeInTheDocument();
+  });
+
+  it('asks before it clears the night, with the choice that keeps it in focus', () => {
+    savedQueue(queue, 2 * 24 * HOUR);
+    const { host } = openShow();
+
+    fireEvent.click(host.getByRole('button', { name: 'Start a new night' }));
+
+    expect(rows(host)).toBe(2);
+    expect(stored()).toHaveLength(3);
+    expect(
+      host.getByRole('alertdialog', {
+        name: 'Start a new night? Everybody waiting and everybody who has sung is cleared.',
+      })
+    ).toBeInTheDocument();
+    expect(host.getByRole('button', { name: 'Keep the queue' })).toHaveFocus();
+
+    fireEvent.click(host.getByRole('button', { name: 'Keep the queue' }));
+
+    // Still offered: the host only said not yet
+    expect(rows(host)).toBe(2);
+    expect(host.getByRole('button', { name: 'Start a new night' })).toHaveFocus();
+    expect(host.getByRole('button', { name: 'Keep this queue' })).toBeInTheDocument();
   });
 
   it('keeps the queue when told to, and does not ask again', () => {
@@ -172,6 +197,7 @@ describe('a host screen opened with another night’s queue', () => {
     expect(host.getByRole('button', { name: 'Resume at 1:23' })).toBeInTheDocument();
 
     fireEvent.click(host.getByRole('button', { name: 'Start a new night' }));
+    fireEvent.click(host.getByRole('button', { name: 'Clear the queue' }));
 
     expect(loadShowResume()).toBeNull();
   });
