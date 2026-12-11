@@ -340,14 +340,14 @@ export const VisualThemePicker: React.FC<VisualThemePickerProps> = ({
               {
                 id: 'sung-color-picker',
                 label: 'Sung words',
-                aria: 'Sung highlight color',
+                aria: 'Sung words color',
                 value: activeSungColor,
                 onChange: onCustomSungColorChange,
               },
               {
                 id: 'unsung-color-picker',
                 label: 'Words to sing',
-                aria: 'Unsung text color',
+                aria: 'Words to sing color',
                 value: activeUnsungColor,
                 onChange: onCustomUnsungColorChange,
               },
@@ -379,6 +379,7 @@ export const VisualThemePicker: React.FC<VisualThemePickerProps> = ({
                   id={c.id}
                   type="color"
                   data-testid={c.id}
+                  // Starts with the words beside the swatch, for somebody who says what they see
                   aria-label={c.aria}
                   value={c.value}
                   onChange={(e) => c.onChange?.(e.target.value)}
