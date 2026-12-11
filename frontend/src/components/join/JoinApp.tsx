@@ -37,7 +37,7 @@ import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
-import { JoinYourSongs } from './JoinYourSongs';
+import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
 import { JoinYourTurn } from './JoinYourTurn';
 import {
   JoinError,
@@ -90,6 +90,22 @@ const NOT_IN_USE =
 const CLOSED_WITH_SONGS =
   'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.';
 
+const SONG_HEADING_ID = 'join-song-heading';
+const TOOK_BACK_ID = 'join-took-back-said';
+const CHANGED_ID = 'join-changed-said';
+
+/** What a search found, said aloud: how many videos, and what the venue does not take. */
+function searchSaid(words: string, found: number, blocked: BlockedNote[]): string {
+  const notes = blocked.map(notTakenNote).join(' ');
+  const videos =
+    found === 0
+      ? blocked.length > 0
+        ? 'Pick another song.'
+        : `No karaoke video was found for “${words}”.`
+      : `${found} karaoke ${found === 1 ? 'video' : 'videos'} found for “${words}”.`;
+  return notes ? `${notes} ${videos}` : videos;
+}
+
 export interface JoinAppProps {
   code: string;
 }
@@ -141,6 +157,21 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     words.trim() !== '' || picked !== null || changing !== null || sending || searching
   );
   const songHeading = useRef<HTMLHeadingElement>(null);
+  // What the page says aloud of a press's result or of the guest's turn: one live region
+  // that is always there, since one that arrives with its words is often not read out
+  const [said, setSaid] = useState('');
+  // Where the focus goes after a press that took its own button away
+  const [landing, setLanding] = useState<{ id: string; press: number } | null>(null);
+  const land = useCallback(
+    (id: string) => setLanding((was) => ({ id, press: (was?.press ?? 0) + 1 })),
+    []
+  );
+  useEffect(() => {
+    if (!landing) return;
+    const place = document.getElementById(landing.id);
+    place?.scrollIntoView?.({ block: 'start' });
+    place?.focus({ preventScroll: true });
+  }, [landing]);
   const nameId = useId();
   const withId = useId();
   const wordsId = useId();
@@ -251,6 +282,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       setNotTaken(found.blocked);
       setSearched(typed);
       setCanMore(found.videos.length > 0);
+      setSaid(searchSaid(typed, found.videos.length, found.blocked));
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
     } finally {
@@ -268,6 +300,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       setVideos(found.videos);
       setNotTaken(found.blocked);
       setCanMore(false);
+      setSaid(`${found.videos.length} karaoke videos are listed now.`);
     } catch (err) {
       // The videos already listed stay
       setProblem(err instanceof Error ? err.message : 'The search did not answer. Try again.');
@@ -304,6 +337,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         setLine(await changeSong(code, device, changing.id, picked));
         setChangedTo(picked.title);
         setChanging(null);
+        setSaid(`You changed your song to “${picked.title}”. You keep your place.`);
+        land(CHANGED_ID);
       } else {
         saveJoinName(cleanName);
         setLine(
@@ -318,6 +353,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )
         );
         setSignedUp(picked.title);
+        setSaid(
+          `You are signed up for “${picked.title}”. ${
+            line?.held === false
+              ? 'You will be in the line in a moment.'
+              : 'Now tell the host, who adds you to the line.'
+          }`
+        );
+        land(YOURS_HEADING_ID);
         // The next song is their own until they say otherwise, and no longer their first
         setWithThem('');
         setFirstTime(false);
@@ -374,6 +417,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       setSignedUp(null);
       setChangedTo(null);
       setTookBack(song.title);
+      setSaid(`You took “${song.title}” back.`);
+      land(TOOK_BACK_ID);
     } catch (err) {
       // The line may have moved on (the song was sung, or the host took it off): read it
       void refresh();
@@ -401,7 +446,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       song.artist.toLowerCase().includes(typedSongs)
   );
   const notTakenLine = notTaken.length > 0 && (
-    <p role="status" data-testid="join-not-taken" className="pb-2 text-base text-theme-text">
+    <p data-testid="join-not-taken" className="pb-2 text-base text-theme-text">
       {notTaken.map(notTakenNote).join(' ')}{' '}
       <span className="text-theme-text-muted">
         {videos && videos.length > 0 ? 'These are other songs.' : 'Pick another song.'}
@@ -496,6 +541,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         </h1>
       </header>
 
+      <p role="status" aria-live="polite" data-testid="join-said" className="sr-only">
+        {said}
+      </p>
+
       {ended && line && shown > 0 ? (
         // The code opens nothing now, so the page cannot ask how the line stands. A phone
         // with a song in it is shown what the page last read, with nothing to press: its
@@ -519,16 +568,26 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             </p>
           )}
 
-          <JoinYourTurn line={line} />
+          <JoinYourTurn line={line} onTurn={setSaid} />
 
           {tookBack && (
-            <p role="status" data-testid="join-took-back" className="text-lg text-theme-text">
+            <p
+              id={TOOK_BACK_ID}
+              tabIndex={-1}
+              data-testid="join-took-back"
+              className="scroll-mt-4 text-lg text-theme-text outline-none"
+            >
               You took “{tookBack}” back.
             </p>
           )}
 
           {changedTo && (
-            <p role="status" data-testid="join-changed" className="text-lg text-theme-text">
+            <p
+              id={CHANGED_ID}
+              tabIndex={-1}
+              data-testid="join-changed"
+              className="scroll-mt-4 text-lg text-theme-text outline-none"
+            >
               You changed your song to “{changedTo}”. You keep your place.
             </p>
           )}
@@ -543,9 +602,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             />
           )}
 
-          <section aria-labelledby="join-song-heading" className="space-y-4">
+          <section aria-labelledby={SONG_HEADING_ID} className="space-y-4">
             <h2
-              id="join-song-heading"
+              id={SONG_HEADING_ID}
               ref={songHeading}
               tabIndex={-1}
               className="ks-display scroll-mt-4 text-[28px] font-black outline-none"
@@ -565,6 +624,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                     setChanging(null);
                     setPicked(null);
                     setProblem(null);
+                    land(SONG_HEADING_ID);
                   }}
                 >
                   Keep my song
@@ -657,7 +717,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                         variant="ghost"
                         size="lg"
                         className="min-h-[48px]"
-                        onClick={() => setPicked(null)}
+                        onClick={() => {
+                          setPicked(null);
+                          land(SONG_HEADING_ID);
+                        }}
                       >
                         Pick another
                       </Button>

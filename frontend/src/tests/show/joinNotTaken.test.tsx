@@ -113,7 +113,8 @@ describe('a guest looks for what the venue does not take', () => {
 
     await searchFor('a song nobody recorded');
 
-    expect(await screen.findByText(/No karaoke video was found/)).toBeInTheDocument();
+    // On the page, and said aloud
+    expect(await screen.findAllByText(/No karaoke video was found/)).toHaveLength(2);
     expect(screen.queryByTestId('join-not-taken')).toBeNull();
     expect(screen.getByTestId('join-ask')).toBeInTheDocument();
   });

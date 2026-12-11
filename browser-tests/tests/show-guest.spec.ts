@@ -84,3 +84,37 @@ test('the confirm of a song picked far down a long list is on the screen', async
 
   await guest.context().close();
 });
+
+test('a sign-up is said aloud and the keyboard goes to “You are signed up”', async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await hostAndGuest(browser, host);
+  // With a long line the page is long: what was signed up for is far above the line
+  await withALongLine(guest);
+  await guest.reload();
+  const said = guest.getByTestId('join-said');
+  // The region is on the page before it has anything to say
+  await expect(said).toHaveAttribute('role', 'status');
+  await expect(said).toBeEmpty();
+  await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('button', { name: 'Pick the song Neon Skyline' }).click();
+
+  await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
+
+  const heading = guest.getByRole('heading', { name: 'You are signed up' });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(said).toContainText('You are signed up for “Neon Skyline”.');
+
+  // Taking it back says so too, with the keyboard on those words
+  await guest.getByRole('button', { name: 'Take back: Neon Skyline' }).click();
+  await guest.getByRole('button', { name: 'Yes, take it back' }).click();
+  const tookBack = guest.getByTestId('join-took-back');
+  await expect(tookBack).toBeFocused();
+  await expect(tookBack).toBeInViewport({ ratio: 1 });
+  await expect(said).toContainText('You took “Neon Skyline” back.');
+
+  await guest.context().close();
+});
