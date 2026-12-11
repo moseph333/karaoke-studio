@@ -121,6 +121,9 @@ export interface UseHouseMusic {
   /** A playlist's songs in one go. */
   addAll: (songs: Pick<HouseSong, 'title' | 'artist' | 'duration'>[]) => Promise<HouseAddAllResult>;
   remove: (id: string) => Promise<HouseMusicResult>;
+  /** Takes a song of either list off this screen (and out of the player) without telling
+   *  the server yet, or puts it back: a removal that can still be undone. */
+  setAside: (id: string, on: boolean) => void;
   fetchAgain: (id: string) => Promise<HouseMusicResult>;
   /** The song has the wrong recording: the server looks for another. */
   another: (id: string) => Promise<HouseMusicResult>;
@@ -145,6 +148,19 @@ export interface UseHouseMusic {
   removeWalkUp: (id: string) => Promise<HouseMusicResult>;
   /** For the host screen's second `<audio>` element; null while no walk-up song is up. */
   walkAudioProps: AudioProps | null;
+}
+
+const NOTHING_ASIDE: ReadonlySet<string> = new Set();
+
+/** The lists without the songs set aside. */
+function withoutAside(music: HouseMusic, aside: ReadonlySet<string>): HouseMusic {
+  if (aside.size === 0) return music;
+  return {
+    ...music,
+    tracks: music.tracks.filter((track) => !aside.has(track.id)),
+    walkUps: music.walkUps.filter((track) => !aside.has(track.id)),
+    closing: music.closing !== null && aside.has(music.closing) ? null : music.closing,
+  };
 }
 
 /**
@@ -228,7 +244,21 @@ export function useHouseMusic({
   next = null,
 }: UseHouseMusicOptions): UseHouseMusic {
   // --- The list ---------------------------------------------------------------------------
-  const [music, setMusic] = useState<HouseMusic>(NO_HOUSE_MUSIC);
+  const [kept, setMusic] = useState<HouseMusic>(NO_HOUSE_MUSIC);
+  // Songs the host removed a moment ago, while the notice that offers Undo is up: to this
+  // screen and its player they are off the list already, and the server is told when the
+  // notice leaves (`remove`, `removeWalkUp`)
+  const [aside, setAsideIds] = useState<ReadonlySet<string>>(NOTHING_ASIDE);
+  const music = useMemo(() => withoutAside(kept, aside), [kept, aside]);
+  const setAside = useCallback((id: string, on: boolean) => {
+    setAsideIds((current) => {
+      if (current.has(id) === on) return current;
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const [loaded, setLoaded] = useState(false);
   const [look, setLook] = useState(0);
   const readAt = useRef(0);
@@ -292,7 +322,20 @@ export function useHouseMusic({
       }),
     [room, keep]
   );
-  const remove = useCallback((id: string) => removeHouseMusic(room, id).then(keep), [room, keep]);
+  // Removed for good: the list the server answers with has it no more, or still has it
+  // (the server refused) and it is shown again
+  const gone = useCallback(
+    (id: string) => (result: HouseMusicResult) => {
+      keep(result);
+      if (mounted.current) setAside(id, false);
+      return result;
+    },
+    [keep, setAside]
+  );
+  const remove = useCallback(
+    (id: string) => removeHouseMusic(room, id).then(gone(id)),
+    [room, gone]
+  );
   const another = useCallback(
     (id: string) => findAnotherHouseTrack(room, id).then(keep),
     [room, keep]
@@ -311,8 +354,8 @@ export function useHouseMusic({
     [room, keep]
   );
   const removeWalkUp = useCallback(
-    (id: string) => removeWalkUpSong(room, id).then(keep),
-    [room, keep]
+    (id: string) => removeWalkUpSong(room, id).then(gone(id)),
+    [room, gone]
   );
 
   // A fetch the server did not finish (it restarted) is asked for again, once a song
@@ -631,6 +674,7 @@ export function useHouseMusic({
     add,
     addAll,
     remove,
+    setAside,
     fetchAgain,
     another,
     setClosing,

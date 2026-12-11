@@ -303,9 +303,83 @@ describe('the queue and the room, from the phone', () => {
     await press.click(screen.getByRole('button', { name: /^Add Gus/ }));
     await press.click(screen.getByRole('button', { name: /^Turn away Dee/ }));
 
+    // Hidden at once under a notice that offers Undo; the host screen is asked when the
+    // notice has left
+    const notice = screen.getByText('Dee’s sign-up was turned away').closest('[data-toast-type]');
+    await waitFor(() => expect(sentNames()).toEqual(['signup-add']));
+    expect(screen.queryByRole('button', { name: /^Turn away Dee/ })).toBeNull();
+    await press.click(
+      within(notice as HTMLElement).getByRole('button', { name: 'Dismiss notification' })
+    );
+
     await waitFor(() => expect(sentNames()).toEqual(['signup-add', 'signup-turn-away']));
     expect(waitingNames()).toEqual(['Ana', 'Bo', 'Cy', 'Gus']);
     expect(screen.getByRole('tab', { name: 'Queue' })).toBeVisible();
+  });
+
+  it('turns the house music down and off from the room tab', async () => {
+    server.hostScreenSays({ house: { on: true, volume: 0.5, playing: 'Africa by Toto' } });
+    openRemote();
+    const press = user();
+    await press.click(await screen.findByRole('tab', { name: 'The room' }));
+
+    const house = within(screen.getByTestId('remote-house'));
+    expect(house.getByTestId('remote-house-state')).toHaveTextContent('Playing Africa by Toto.');
+    fireEvent.change(house.getByRole('slider', { name: 'House music volume' }), {
+      target: { value: '0.2' },
+    });
+    fireEvent.pointerUp(house.getByRole('slider', { name: 'House music volume' }));
+    await press.click(house.getByRole('switch', { name: 'Play house music' }));
+
+    await waitFor(() => expect(sentNames()).toContain('house'));
+    expect(server.remote.sent.find((c) => c.name === 'house')).toMatchObject({ on: false });
+    // Shown at once, before the host screen has answered
+    expect(house.getByRole('switch', { name: 'Play house music' })).not.toBeChecked();
+    expect(house.getByTestId('remote-house-state')).toHaveTextContent('The music is off.');
+  });
+
+  it('has no house music to steer when the host screen says nothing of it', async () => {
+    server.hostScreenSays();
+    openRemote();
+    await user().click(await screen.findByRole('tab', { name: 'The room' }));
+
+    expect(screen.queryByTestId('remote-house')).toBeNull();
+  });
+
+  it('calls last call as a length of time, and counts down at once', async () => {
+    server.night.signup = { open: true, auto: false, on_stage: true, code: 'ABCD2345' };
+    openRemote();
+    const press = user();
+    await press.click(await screen.findByRole('tab', { name: 'The room' }));
+
+    await press.click(screen.getByRole('button', { name: 'Last call in 5 minutes' }));
+
+    await waitFor(() => expect(sentNames()).toEqual(['last-call']));
+    expect(server.remote.sent[0]).toMatchObject({ name: 'last-call', seconds: 300 });
+    expect(screen.getByTestId('show-last-call-left')).toHaveTextContent(/4:5\d|5:00/);
+
+    await press.click(screen.getByRole('button', { name: 'Cancel last call' }));
+    await waitFor(() => expect(sentNames()).toEqual(['last-call', 'last-call']));
+    expect(server.remote.sent[1]).toMatchObject({ off: true });
+  });
+
+  it('calls the next singer up to their walk-up song, and stops it', async () => {
+    server.hostScreenSays({
+      walkUp: { entry: 'a', song: 'Eye of the Tiger by Survivor', ready: true, playing: false },
+    });
+    openRemote();
+    const press = user();
+
+    expect(await screen.findByTestId('remote-walk-up')).toHaveTextContent(
+      'Walks up to Eye of the Tiger by Survivor.'
+    );
+    await press.click(screen.getByRole('button', { name: 'Call up Ana' }));
+
+    await waitFor(() => expect(sentNames()).toEqual(['call-up']));
+    expect(server.remote.sent[0]).toMatchObject({ entry: 'a' });
+    expect(screen.getByTestId('remote-walk-up')).toHaveTextContent('Ana is walking up to');
+    await press.click(screen.getByRole('button', { name: 'Stop the walk-up' }));
+    await waitFor(() => expect(sentNames()).toEqual(['call-up', 'call-up-stop']));
   });
 
   it('opens sign-up by phone and shows the code to hold up', async () => {

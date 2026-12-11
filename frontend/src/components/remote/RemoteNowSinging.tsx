@@ -7,13 +7,20 @@
  * phone's clock while it plays; a press is sent to the host screen (`onCommand`) and shown
  * at once. What only the karaoke computer can put right (a stage window that is not open,
  * a browser holding the sound back) is said as that.
+ *
+ * While a song is on, Play or Pause and "Song is over" stay at the top of the screen as the
+ * queue under them is scrolled: they are the two presses that cannot wait. The section is
+ * `contents` for that, so the row is pinned for the whole page and not only for as long as
+ * this panel is in sight. A press that swaps the panel (Start the song, Song is over, Skip)
+ * hands the focus to its heading (`hooks/useFocusKept`).
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
+import { Check, Megaphone, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { formatTime } from '../../utils/format';
 import { billedName, type ShowEntry } from '../../utils/showQueue';
-import type { HostStatus, HostTrouble, RemoteCommand } from '../../utils/showRemote';
+import type { HostStatus, HostTrouble, HostWalkUp, RemoteCommand } from '../../utils/showRemote';
 import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, ProgressBar, Slider } from '../ui';
 
@@ -29,12 +36,15 @@ export interface RemoteNowSingingProps {
   /** When it said so, by this phone's clock (milliseconds). */
   statusAt: number;
   onCommand: (command: RemoteCommand) => void;
+  /** The walk-up song of the singer who is up, as the host screen has it. */
+  walkUp?: HostWalkUp | null;
   /** "Song is over" and "Skip": the screen wraps them to offer an undo. */
   onFinish: (entry: ShowEntry) => void;
   onSkip: (entry: ShowEntry) => void;
 }
 
-const label = 'text-sm font-semibold uppercase tracking-wide';
+const HEADING_ID = 'remote-now-heading';
+const label = 'text-sm font-semibold uppercase tracking-wide focus:outline-none';
 const name = 'ks-display break-words text-[44px] font-black leading-[0.95] text-theme-text';
 
 function songOf(entry: ShowEntry): string {
@@ -135,19 +145,29 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
   status,
   statusAt,
   onCommand,
+  walkUp = null,
   onFinish,
   onSkip,
 }) => {
   // What the host screen says of the song on stage; of another one it says nothing yet
   const mine = status && current && status.entry === current.id ? status : null;
   const time = useSongTime(mine, statusAt);
+  const keepFocus = useFocusKept();
+  // The button pressed is about to go: the heading of what replaces it takes the focus
+  const toHeading = () => keepFocus(() => document.getElementById(HEADING_ID));
+  const start = (command: RemoteCommand) => {
+    toHeading();
+    onCommand(command);
+  };
 
   if (!current) {
     const place = next && status?.resume?.entry === next.id ? status.resume.at : null;
     const hidden = next ? isRouletteHidden(next) : false;
+    // The walk-up song is for the singer who is up, and for nobody else
+    const called = next && walkUp?.entry === next.id ? walkUp : null;
     return (
       <section aria-labelledby="remote-now-heading" className="flex flex-col gap-3">
-        <h2 id="remote-now-heading" className={`${label} text-theme-text-muted`}>
+        <h2 id={HEADING_ID} tabIndex={-1} className={`${label} text-theme-text-muted`}>
           {next ? 'Up next' : 'Nobody is on'}
         </h2>
         {!next ? (
@@ -171,7 +191,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
-                    onClick={() => onCommand({ name: 'start', entry: next.id, resume: true })}
+                    onClick={() => start({ name: 'start', entry: next.id, resume: true })}
                   >
                     Resume at {formatTime(place)}
                   </Button>
@@ -180,7 +200,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<RotateCcw className="h-5 w-5" aria-hidden="true" />}
-                    onClick={() => onCommand({ name: 'start', entry: next.id })}
+                    onClick={() => start({ name: 'start', entry: next.id })}
                   >
                     Start from the top
                   </Button>
@@ -205,24 +225,57 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
-                    onClick={() => onCommand({ name: 'start', entry: next.id })}
+                    onClick={() => start({ name: 'start', entry: next.id })}
                   >
                     Start the song
                   </Button>
                 </div>
               </>
             ) : (
-              <div>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  className="min-h-[44px]"
-                  leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => onCommand({ name: 'start', entry: next.id })}
-                >
-                  Start the song
-                </Button>
-              </div>
+              <>
+                {called && (
+                  <p data-testid="remote-walk-up" className="break-words text-sm text-theme-text">
+                    {called.playing
+                      ? `${billedName(next)} is walking up to ${called.song}. It plays until you start the song.`
+                      : called.ready
+                        ? `Walks up to ${called.song}.`
+                        : `Walks up to ${called.song}, once the karaoke computer has it.`}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {called?.playing && (
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      className="min-h-[44px]"
+                      onClick={() => onCommand({ name: 'call-up-stop' })}
+                    >
+                      Stop the walk-up
+                    </Button>
+                  )}
+                  {called?.ready && !called.playing && (
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      className="min-h-[44px]"
+                      leftIcon={<Megaphone className="h-5 w-5" aria-hidden="true" />}
+                      aria-label={`Call up ${billedName(next)}`}
+                      onClick={() => onCommand({ name: 'call-up', entry: next.id })}
+                    >
+                      Call up
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="min-h-[44px]"
+                    leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
+                    onClick={() => start({ name: 'start', entry: next.id })}
+                  >
+                    Start the song
+                  </Button>
+                </div>
+              </>
             )}
           </>
         )}
@@ -235,23 +288,29 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
   const playing = mine?.playing === true;
   const duration = mine?.duration ?? 0;
   return (
-    <section aria-labelledby="remote-now-heading" className="flex flex-col gap-4">
-      <h2 id="remote-now-heading" className={`${label} text-theme-accent`}>
-        Now singing
-      </h2>
-      <div>
-        <p className={name}>{billedName(current)}</p>
-        <p className="text-lg text-theme-text">{songOf(current)}</p>
+    <section aria-labelledby={HEADING_ID} className="contents">
+      <div className="flex flex-col gap-4">
+        <h2 id={HEADING_ID} tabIndex={-1} className={`${label} text-theme-accent`}>
+          Now singing
+        </h2>
+        <div>
+          <p className={name}>{billedName(current)}</p>
+          <p className="text-lg text-theme-text">{songOf(current)}</p>
+        </div>
+
+        {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
+        {mine?.counting && (
+          <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
+            The stage window is counting {billedName(current)} in. The song starts with it.
+          </p>
+        )}
       </div>
 
-      {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
-      {mine?.counting && (
-        <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
-          The stage window is counting {billedName(current)} in. The song starts with it.
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Pinned: the page's gap above and below is taken back, so it rests where it was */}
+      <div
+        data-testid="remote-song-controls"
+        className="sticky top-[env(safe-area-inset-top,0px)] z-20 -my-4 flex items-center gap-2 border-b border-theme-border bg-theme-bg py-2"
+      >
         <Button
           variant="primary"
           size="lg"
@@ -272,55 +331,67 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
         </Button>
         <Button
           variant="secondary"
+          size="lg"
           className="min-h-[44px]"
-          leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-          disabled={!ready || mine?.counting === true}
-          onClick={() => onCommand({ name: 'restart' })}
-        >
-          From the top
-        </Button>
-        <Button
-          variant="secondary"
-          className="min-h-[44px]"
-          leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => onFinish(current)}
+          leftIcon={<Check className="h-5 w-5" aria-hidden="true" />}
+          onClick={() => {
+            toHeading();
+            onFinish(current);
+          }}
         >
           Song is over
         </Button>
-        <Button
-          variant="ghost"
-          className="min-h-[44px]"
-          leftIcon={<SkipForward className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => onSkip(current)}
-        >
-          Skip
-        </Button>
       </div>
 
-      {ready && duration > 0 && (
-        <div className="flex items-center gap-3">
-          <span
-            data-testid="remote-time"
-            className="w-12 text-right text-sm tabular-nums text-theme-text-muted"
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            className="min-h-[44px]"
+            leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+            disabled={!ready || mine?.counting === true}
+            onClick={() => onCommand({ name: 'restart' })}
           >
-            {formatTime(time)}
-          </span>
-          <ProgressBar
-            value={time}
-            max={duration}
-            label="Song position"
-            size="sm"
-            className="min-w-0 flex-1"
-          />
-          <span className="w-12 text-sm tabular-nums text-theme-text-muted">
-            {formatTime(duration)}
-          </span>
+            From the top
+          </Button>
+          <Button
+            variant="ghost"
+            className="min-h-[44px]"
+            leftIcon={<SkipForward className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => {
+              toHeading();
+              onSkip(current);
+            }}
+          >
+            Skip
+          </Button>
         </div>
-      )}
 
-      {mine && (
-        <Volume volume={mine.volume} onSet={(volume) => onCommand({ name: 'volume', volume })} />
-      )}
+        {ready && duration > 0 && (
+          <div className="flex items-center gap-3">
+            <span
+              data-testid="remote-time"
+              className="w-12 text-right text-sm tabular-nums text-theme-text-muted"
+            >
+              {formatTime(time)}
+            </span>
+            <ProgressBar
+              value={time}
+              max={duration}
+              label="Song position"
+              size="sm"
+              className="min-w-0 flex-1"
+            />
+            <span className="w-12 text-sm tabular-nums text-theme-text-muted">
+              {formatTime(duration)}
+            </span>
+          </div>
+        )}
+
+        {mine && (
+          <Volume volume={mine.volume} onSet={(volume) => onCommand({ name: 'volume', volume })} />
+        )}
+      </div>
     </section>
   );
 };

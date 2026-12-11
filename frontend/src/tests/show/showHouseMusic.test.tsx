@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ShowScreen } from '../../components/show/ShowScreen';
 import {
   HOUSE_RETRY_MS,
@@ -662,9 +662,32 @@ describe('House music on the host screen', () => {
 
     fireEvent.click(panel(host).getByRole('button', { name: 'Remove Dreams by Fleetwood Mac' }));
 
-    await waitFor(() => expect(rows(host)).toHaveLength(1));
+    // Off the list at once, under a notice that offers Undo; the server is told when the
+    // notice has left
+    expect(rows(host)).toHaveLength(1);
     expect(rows(host)[0]).toContain('Jolene');
-    expect(asked('DELETE', '/api/show/music/aaa1?room=main')).toHaveLength(1);
+    expect(screen.getByText('Dreams is off the house music')).toBeInTheDocument();
+    expect(asked('DELETE', '/api/show/music/aaa1?room=main')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+
+    await waitFor(() => expect(asked('DELETE', '/api/show/music/aaa1?room=main')).toHaveLength(1));
+    expect(rows(host)).toHaveLength(1);
+  });
+
+  it('puts a song taken off by mistake back with Undo, and asks the server nothing', async () => {
+    server.tracks = [DREAMS, JOLENE];
+    const host = openHost();
+    await waitFor(() => expect(rows(host)).toHaveLength(2));
+
+    fireEvent.click(panel(host).getByRole('button', { name: 'Remove Dreams by Fleetwood Mac' }));
+    expect(rows(host)).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(rows(host)).toHaveLength(2);
+    expect(rows(host)[0]).toContain('Dreams');
+    expect(asked('DELETE', '/api/show/music/aaa1?room=main')).toHaveLength(0);
   });
 
   it('makes one song the closing song, and none again', async () => {

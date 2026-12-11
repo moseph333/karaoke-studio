@@ -33,7 +33,13 @@ import { isRouletteWheel, type RouletteWheel, type ShowRoulette } from './showRo
 import { cleanShout, type ShowShout } from './showShout';
 
 export type RemoteCommand =
-  | { name: 'play' | 'pause' | 'restart' | 'retry' | 'clear-finished' | 'shout-down' }
+  /** `call-up-stop` takes a walk-up song down. */
+  | {
+      name:
+        'play' | 'pause' | 'restart' | 'retry' | 'clear-finished' | 'shout-down' | 'call-up-stop';
+    }
+  /** Plays the walk-up song of the singer who is up, while nobody is on. */
+  | { name: 'call-up'; entry: string }
   /** `end` and `skip` name the entry they were pressed for: a press that arrives after the
    *  next singer has started does not take that singer off. `spin` turns the roulette's
    *  wheel for the singer who is up. */
@@ -60,10 +66,16 @@ export type RemoteCommand =
   | { name: 'move'; entry: string; anchor: string; after: boolean }
   /** Puts a waiting singer who is not there on hold (`on`), or ends that. */
   | { name: 'hold'; entry: string; on: boolean }
-  | { name: 'volume'; volume: number }
+  /** `volume` is the song's, `house-volume` the house music's. */
+  | { name: 'volume' | 'house-volume'; volume: number }
   /** `signup`: whether guests can sign up from their phones. `turns`: whether singers take
-   *  turns. */
-  | { name: 'signup' | 'turns'; on: boolean }
+   *  turns. `house`: whether the house music plays between singers. */
+  | { name: 'signup' | 'turns' | 'house'; on: boolean }
+  /** Last call: phones take no new songs once `seconds` have passed (0 is now), or with
+   *  `off` take them again. A length of time, never a moment: the phone's clock is not the
+   *  karaoke computer's. `at` is that moment on the clock of the phone that asked, for its
+   *  own screen until the host screen has answered; nobody else reads it. */
+  | { name: 'last-call'; seconds: number; off?: boolean; at?: number }
   /** What the roulette's wheel holds from now on. */
   | { name: 'wheel'; wheel: RouletteWheel }
   | { name: 'shout'; text: string; confetti?: boolean };
@@ -97,6 +109,31 @@ export interface HostStatus {
   resume: { entry: string; at: number } | null;
   /** The shout-out that is up. */
   shout: ShowShout | null;
+  /** The house music; null when the host screen says nothing of it (the server keeps no
+   *  copies of songs, or the screen is on a version from before the remote had it). */
+  house: HostHouse | null;
+  /** The walk-up song of the singer who is up, when the host picked one; null otherwise. */
+  walkUp: HostWalkUp | null;
+}
+
+/** The house music as the host screen has it. */
+export interface HostHouse {
+  on: boolean;
+  volume: number;
+  /** What the room hears of it now ("Song by Artist"), or '' while it is silent. */
+  playing: string;
+}
+
+/** The walk-up song of the singer who is called next. */
+export interface HostWalkUp {
+  /** The queue entry it would be played for. */
+  entry: string;
+  /** "Eye of the Tiger by Survivor". */
+  song: string;
+  /** Its copy is there to play. */
+  ready: boolean;
+  /** It has the room now. */
+  playing: boolean;
 }
 
 export const IDLE_STATUS: HostStatus = {
@@ -111,6 +148,8 @@ export const IDLE_STATUS: HostStatus = {
   trouble: null,
   resume: null,
   shout: null,
+  house: null,
+  walkUp: null,
 };
 
 /** A name for a command: the server and the host screen each take one name once. */
@@ -156,7 +195,29 @@ export function asHostStatus(raw: unknown): HostStatus | null {
         ? { entry: resume.entry, at: seconds(resume.at) }
         : null,
     shout: said ? { text: said, confetti: shout?.confetti === true } : null,
+    house: asHouse(value.house),
+    walkUp: asWalkUp(value.walkup),
   };
+}
+
+const level = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+
+function asHouse(raw: unknown): HostHouse | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { on, volume, playing } = raw as Record<string, unknown>;
+  return {
+    on: on === true,
+    volume: level(volume, 0),
+    playing: typeof playing === 'string' ? playing : '',
+  };
+}
+
+function asWalkUp(raw: unknown): HostWalkUp | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { entry, song, ready, playing } = raw as Record<string, unknown>;
+  if (typeof entry !== 'string' || !entry || typeof song !== 'string' || !song) return null;
+  return { entry, song, ready: ready === true, playing: playing === true };
 }
 
 const OF_ENTRY = new Set([
@@ -169,8 +230,19 @@ const OF_ENTRY = new Set([
   'signup-turn-away',
   'start',
   'recall',
+  'call-up',
 ]);
-const PLAIN = new Set(['play', 'pause', 'restart', 'retry', 'clear-finished', 'shout-down']);
+const PLAIN = new Set([
+  'play',
+  'pause',
+  'restart',
+  'retry',
+  'clear-finished',
+  'shout-down',
+  'call-up-stop',
+]);
+/** The longest last call a remote may ask for, in seconds. */
+const LAST_CALL_MAX_SEC = 6 * 60 * 60;
 
 /** One command as the server handed it over, or null for something that is none. */
 function asCommand(raw: unknown): SentCommand | null {
@@ -179,13 +251,19 @@ function asCommand(raw: unknown): SentCommand | null {
   const { id, name, entry } = value;
   if (typeof id !== 'string' || !id || typeof name !== 'string') return null;
   if (PLAIN.has(name)) return { id, name } as SentCommand;
-  if (name === 'volume') {
+  if (name === 'volume' || name === 'house-volume') {
     return typeof value.volume === 'number' && Number.isFinite(value.volume)
       ? { id, name, volume: Math.min(1, Math.max(0, value.volume)) }
       : null;
   }
-  if (name === 'signup' || name === 'turns') {
+  if (name === 'signup' || name === 'turns' || name === 'house') {
     return typeof value.on === 'boolean' ? { id, name, on: value.on } : null;
+  }
+  if (name === 'last-call') {
+    if (value.off === true) return { id, name, seconds: 0, off: true };
+    return typeof value.seconds === 'number' && Number.isFinite(value.seconds)
+      ? { id, name, seconds: Math.min(LAST_CALL_MAX_SEC, Math.max(0, value.seconds)) }
+      : null;
   }
   if (name === 'wheel') {
     return isRouletteWheel(value.wheel) ? { id, name, wheel: value.wheel } : null;
@@ -327,6 +405,32 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
     case 'retry':
     case 'spin':
       return view;
+    case 'call-up': {
+      const walkUp = status?.walkUp;
+      return !onStage && walkUp?.entry === command.entry && walkUp.ready && !walkUp.playing
+        ? withStatus({ walkUp: { ...walkUp, playing: true } })
+        : view;
+    }
+    case 'call-up-stop':
+      return status?.walkUp?.playing
+        ? withStatus({ walkUp: { ...status.walkUp, playing: false } })
+        : view;
+    case 'house':
+      return status?.house && status.house.on !== command.on
+        ? withStatus({
+            house: { ...status.house, on: command.on, ...(command.on ? {} : { playing: '' }) },
+          })
+        : view;
+    case 'house-volume':
+      return status?.house
+        ? withStatus({ house: { ...status.house, volume: level(command.volume, 0) } })
+        : view;
+    case 'last-call': {
+      const lastCall = command.off ? null : (command.at ?? Date.now() + command.seconds * 1000);
+      return view.signup.lastCall === lastCall
+        ? view
+        : { ...view, signup: { ...view.signup, lastCall } };
+    }
     case 'clear-finished':
       return withQueue(showQueueReducer(queue, { type: 'clear-finished' }));
     case 'end':

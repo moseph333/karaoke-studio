@@ -14,7 +14,7 @@
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { SONG } from './support/servers';
-import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, openFold, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const DREAMS = { id: 'aaa111', title: 'Dreams', artist: 'Fleetwood Mac', duration: 62 };
 const JOLENE = { id: 'bbb222', title: 'Jolene', artist: 'Dolly Parton', duration: 162 };
@@ -194,6 +194,8 @@ test('the host switches the house music off, and it stays off', async ({ page })
 test('the house music list passes the accessibility checks', async ({ page }) => {
   await withHouseMusic(page);
   await page.goto(showAt());
+  await openFold(page, /^The list/);
+  await openFold(page, /^Walk-up songs/);
   const list = page.getByRole('list', { name: 'House music' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByRole('listitem').nth(1)).toContainText('Getting it, 40%');
@@ -208,6 +210,8 @@ test('the house music list passes the accessibility checks', async ({ page }) =>
 test('the house music list fits a phone @phone', async ({ page }) => {
   await withHouseMusic(page);
   await page.goto(showAt());
+  await openFold(page, /^The list/);
+  await openFold(page, /^Walk-up songs/);
   await expect(page.getByRole('list', { name: 'House music' }).getByRole('listitem')).toHaveCount(
     2
   );

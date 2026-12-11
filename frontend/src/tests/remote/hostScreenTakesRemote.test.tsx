@@ -279,6 +279,44 @@ describe('a host screen with a phone steering it', () => {
     expect(lastStatus()).toMatchObject({ shout: null });
   });
 
+  it('tells the phone of the house music, and switches and sets it as the phone asks', async () => {
+    await openHostScreen([entry('a', 'Ana')]);
+    server.remote.watching = true;
+    await settle();
+    expect(lastStatus()).toMatchObject({ house: { on: true, playing: '' }, walkUp: null });
+
+    server.remoteAsks({ name: 'house', on: false });
+    server.remoteAsks({ name: 'house-volume', volume: 0.2 });
+    await settle();
+
+    expect(screen.getByRole('switch', { name: 'Play house music' })).not.toBeChecked();
+    expect(screen.getByRole('slider', { name: 'House music volume' })).toHaveValue('0.2');
+    await waitFor(() => expect(lastStatus()).toMatchObject({ house: { on: false, volume: 0.2 } }));
+  });
+
+  it('calls last call for as long as the phone asked, by this computer’s clock', async () => {
+    await openHostScreen([entry('a', 'Ana')]);
+    server.remoteAsks({ name: 'signup', on: true });
+    await settle();
+
+    server.remoteAsks({ name: 'last-call', seconds: 300 });
+    await settle();
+
+    expect(screen.getByTestId('show-last-call-left')).toHaveTextContent(
+      /Phones can sign up for 4:5\d/
+    );
+    const left = (server.saves[server.saves.length - 1].signup as { last_call: number }).last_call;
+    expect(left).toBeGreaterThan(280);
+    expect(left).toBeLessThanOrEqual(300);
+
+    server.remoteAsks({ name: 'last-call', seconds: 0, off: true });
+    await settle();
+    expect(screen.queryByTestId('show-last-call-left')).toBeNull();
+    expect((server.saves[server.saves.length - 1].signup as { last_call: number }).last_call).toBe(
+      -1
+    );
+  });
+
   it('holds in the roulette’s wheel what the phone says it holds', async () => {
     await openHostScreen([entry('a', 'Ana')]);
     server.remoteAsks({ name: 'wheel', wheel: 'library' });

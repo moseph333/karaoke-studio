@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES } from './support/servers';
-import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, openFold, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 // A guest without the code, and a second host, are refused on purpose
 test.use({ baseURL: LOCKED.url, expectedProblems: /\b401\b|\b403\b|\b409\b/ });
@@ -72,7 +72,9 @@ test('a guest signs up from a phone and the host adds them @everywhere', async (
   await expect(host.getByTestId('show-queue')).toBeHidden();
   await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
   await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
-  await expect(waiting).toBeHidden();
+  // The list keeps its place while sign-up is open, and says nobody is waiting
+  await expect(waiting.getByTestId('show-signup')).toHaveCount(0);
+  await expect(waiting).toContainText('Nobody is waiting.');
 
   // The phone finds its place by itself
   await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
@@ -137,7 +139,7 @@ test('a guest takes back a sign-up the host has not added yet', async ({ browser
   // Gone from the phone at once, and from the host's list with its next heartbeat
   await expect(guest.getByTestId('join-took-back')).toContainText('Harbor Lights');
   await expect(guest.getByTestId('join-yours')).toBeHidden();
-  await expect(waiting).toBeHidden({ timeout: 15_000 });
+  await expect(waiting.getByTestId('show-signup')).toHaveCount(0, { timeout: 15_000 });
   await expect(host.getByTestId('show-queue')).toBeHidden();
 
   await pocket.close();
@@ -194,7 +196,7 @@ test('a guest asks for a song no search finds, and the owner sees it', async ({ 
   expect(await sidewaysOverflow(guest)).toBe(0);
   // Nobody joined the line by it
   await expect(guest.getByTestId('join-yours')).toBeHidden();
-  await expect(host.getByTestId('show-signups')).toBeHidden();
+  await expect(host.getByTestId('show-signup')).toHaveCount(0);
 
   // The owner finds it among the songs asked for, with who asked and at which night
   const asStudio = { headers: { 'X-App-Password': PASSPHRASES.studio } };
@@ -226,6 +228,7 @@ test('an artist the venue does not take is kept from the phone and marked for th
   await expect(offered).toBeVisible();
 
   const doNotPlay = host.getByTestId('show-do-not-play');
+  await openFold(host, 'Do not play');
   await doNotPlay.getByRole('radio', { name: 'Artist' }).click();
   await doNotPlay.getByRole('textbox', { name: 'Artist not to play' }).fill('coastline echo');
   await doNotPlay.getByRole('button', { name: 'Block' }).click();
@@ -238,7 +241,7 @@ test('an artist the venue does not take is kept from the phone and marked for th
   await expect(guest.getByRole('alert')).toHaveText(
     'This venue does not take songs by coastline echo. Pick another song.'
   );
-  await expect(host.getByTestId('show-signups')).toBeHidden();
+  await expect(host.getByTestId('show-signup')).toHaveCount(0);
   expect(await sidewaysOverflow(guest)).toBe(0);
 
   // Read again, the venue's songs leave it out
@@ -420,6 +423,7 @@ test('a singer takes home a setlist of what they sang tonight @everywhere', asyn
 
   // The host makes anybody's from the night's songs
   const past = host.getByRole('region', { name: /^Past nights/ });
+  await openFold(host, /^Past nights/);
   await past.getByRole('button', { expanded: false }).first().click();
   await past.getByRole('combobox', { name: 'A singer’s setlist' }).selectOption('Robin · 1 song');
   await expect(past.getByRole('img')).toHaveAccessibleName(/^Setlist of Robin, /);

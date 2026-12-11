@@ -12,7 +12,30 @@ import {
 // Node's own would deliver between tests and keep a worker alive
 installFakeBroadcastChannel();
 
+/**
+ * A show's host screen folds its set-up sections until the host opens them
+ * (`hooks/useShowFolds`). Every test starts as a host who has opened them all, so a test
+ * about walk-up songs or the do-not-play list reaches them as it did before they folded;
+ * `tests/show/showFolds.test.tsx` checks this list against the hook's and takes the key
+ * away to test the folds themselves. Written out here, not imported: a module loaded by
+ * this file escapes `vi.mock`.
+ */
+export const SHOW_FOLDS_OPEN_FOR_TESTS = {
+  'house-songs': true,
+  'walk-ups': true,
+  'do-not-play': true,
+  requests: true,
+  remote: true,
+  'past-nights': true,
+  'most-sung': true,
+};
+
 beforeEach(() => {
+  try {
+    localStorage.setItem('karaoke-show-folds', JSON.stringify(SHOW_FOLDS_OPEN_FOR_TESTS));
+  } catch {
+    // A test that replaced storage with one that refuses
+  }
   Object.defineProperty(window.navigator, 'clipboard', {
     configurable: true,
     writable: true,

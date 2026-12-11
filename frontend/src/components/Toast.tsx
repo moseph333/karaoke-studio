@@ -23,7 +23,8 @@ const TOAST_VARIANTS: Record<ToastType, { Icon: typeof Info; border: string; ico
 
 interface ToastItemProps {
   toast: Toast;
-  onDismiss: (id: string) => void;
+  /** `acted`: its button was pressed, so what its `onExpire` would do is not done. */
+  onDismiss: (id: string, acted?: boolean) => void;
 }
 
 export const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
@@ -71,7 +72,7 @@ export const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
           className="-my-1 shrink-0"
           onClick={() => {
             action.onClick();
-            onDismiss(toast.id);
+            onDismiss(toast.id, true);
           }}
         >
           {action.label}
@@ -98,7 +99,7 @@ export type ToastSide = 'end' | 'start';
 
 interface ToastContainerProps {
   toasts: Toast[];
-  onDismiss: (id: string) => void;
+  onDismiss: (id: string, acted?: boolean) => void;
   /** `start` on a screen whose right-hand column is worked in while notices come up (a
    *  show's host screen adds singers there): from the `lg` width up they take the left. */
   side?: ToastSide;

@@ -153,7 +153,7 @@ describe('the host screen lists the nights the room has sung', () => {
       '/api/show/history?room=main',
     ]);
     expect(within(host.getByTestId('show-past-nights')).getByRole('heading')).toHaveTextContent(
-      'Past nights2'
+      'Past nights 2'
     );
   });
 

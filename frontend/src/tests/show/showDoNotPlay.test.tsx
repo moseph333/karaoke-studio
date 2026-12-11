@@ -141,7 +141,7 @@ describe('the host keeps the venue’s do-not-play list', () => {
 
     await waitFor(() => expect(listed(host)).toEqual(['Kid Rock Artist', 'Wagon Wheel Song']));
     expect(sent('GET').map((call) => call.url)).toEqual(['/api/show/blocklist?room=main']);
-    expect(section(host).getByRole('heading')).toHaveTextContent('Do not play2');
+    expect(section(host).getByRole('heading')).toHaveTextContent('Do not play 2');
   });
 
   it('shows no list and no count while nothing is on it', async () => {

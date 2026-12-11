@@ -19,6 +19,7 @@ import {
   type BlocklistResult,
 } from '../../utils/showBlocklist';
 import { Button, Field, Input, SegmentedControl } from '../ui';
+import { FoldBody, FoldHeading } from './ShowFold';
 
 export interface ShowDoNotPlayProps {
   blocked: BlockEntry[];
@@ -68,115 +69,113 @@ export const ShowDoNotPlay: React.FC<ShowDoNotPlayProps> = ({ blocked, onAdd, on
   const shown = all ? blocked : blocked.slice(0, SHOWN_AT_FIRST);
   return (
     <section aria-labelledby="show-do-not-play-heading" data-testid="show-do-not-play">
-      <h2
+      <FoldHeading
         id="show-do-not-play-heading"
         className="ks-display text-[28px] font-black text-theme-text"
+        summary={blocked.length > 0 ? blocked.length : undefined}
       >
         Do not play
-        {blocked.length > 0 && (
-          <span className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-text-muted">
-            {blocked.length}
-          </span>
-        )}
-      </h2>
-      <p className="text-sm text-theme-text-muted">
-        Artists and songs this venue does not take. Guests cannot sign up for them from their
-        phones; here they are marked, and still yours to add.
-      </p>
-      <form
-        className="mt-3 space-y-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <SegmentedControl
-          value={kind}
-          onChange={setKind}
-          options={KINDS}
-          semantics="radio"
-          size="sm"
-          ariaLabel="What not to play"
-          // "Song" alone is narrower than a fingertip
-          optionClassName="min-w-[44px]"
-        />
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            <Field
-              label={kind === 'song' ? 'Song not to play' : 'Artist not to play'}
-              htmlFor={wordsId}
-            >
-              <Input
-                id={wordsId}
-                value={words}
-                maxLength={BLOCK_WORDS_MAX}
-                autoComplete="off"
-                placeholder={kind === 'song' ? 'Title of the song' : 'Name of the artist'}
-                onChange={(e) => {
-                  setWords(e.target.value);
-                  setProblem(null);
-                }}
-              />
-            </Field>
-          </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            className="min-h-[44px]"
-            leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
-            loading={adding}
-            loadingLabel="Blocking"
-            disabled={!typed}
-          >
-            Block
-          </Button>
-        </div>
-      </form>
-      {problem && (
-        <p role="alert" className="mt-2 text-sm text-theme-danger">
-          {problem}
+      </FoldHeading>
+      <FoldBody>
+        <p className="text-sm text-theme-text-muted">
+          Artists and songs this venue does not take. Guests cannot sign up for them from their
+          phones; here they are marked, and still yours to add.
         </p>
-      )}
-      {blocked.length > 0 && (
-        <ul
-          data-testid="show-do-not-play-list"
-          className="mt-3 border-t border-theme-border-subtle"
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
         >
-          {shown.map((entry) => (
-            <li
-              key={entry.id}
-              className="flex items-center gap-3 border-b border-theme-border-subtle py-1"
-            >
-              <p className="min-w-0 flex-1 break-words text-sm">
-                <span className="font-semibold text-theme-text">{entry.words}</span>{' '}
-                <span className="text-theme-text-muted">
-                  {entry.kind === 'artist' ? 'Artist' : 'Song'}
-                </span>
-              </p>
-              <Button
-                variant="ghost"
-                className="min-h-[44px] shrink-0"
-                loading={removing === entry.id}
-                loadingLabel="Removing"
-                aria-label={`Remove the ${entry.kind} ${entry.words}`}
-                onClick={() => void remove(entry)}
+          <SegmentedControl
+            value={kind}
+            onChange={setKind}
+            options={KINDS}
+            semantics="radio"
+            size="sm"
+            ariaLabel="What not to play"
+            // "Song" alone is narrower than a fingertip
+            optionClassName="min-w-[44px]"
+          />
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Field
+                label={kind === 'song' ? 'Song not to play' : 'Artist not to play'}
+                htmlFor={wordsId}
               >
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {blocked.length > SHOWN_AT_FIRST && (
-        <Button
-          variant="ghost"
-          className="mt-2 min-h-[44px]"
-          aria-expanded={all}
-          onClick={() => setAll((showing) => !showing)}
-        >
-          {all ? 'Show fewer' : `Show all ${blocked.length}`}
-        </Button>
-      )}
+                <Input
+                  id={wordsId}
+                  value={words}
+                  maxLength={BLOCK_WORDS_MAX}
+                  autoComplete="off"
+                  placeholder={kind === 'song' ? 'Title of the song' : 'Name of the artist'}
+                  onChange={(e) => {
+                    setWords(e.target.value);
+                    setProblem(null);
+                  }}
+                />
+              </Field>
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="min-h-[44px]"
+              leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
+              loading={adding}
+              loadingLabel="Blocking"
+              disabled={!typed}
+            >
+              Block
+            </Button>
+          </div>
+        </form>
+        {problem && (
+          <p role="alert" className="mt-2 text-sm text-theme-danger">
+            {problem}
+          </p>
+        )}
+        {blocked.length > 0 && (
+          <ul
+            data-testid="show-do-not-play-list"
+            className="mt-3 border-t border-theme-border-subtle"
+          >
+            {shown.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-center gap-3 border-b border-theme-border-subtle py-1"
+              >
+                <p className="min-w-0 flex-1 break-words text-sm">
+                  <span className="font-semibold text-theme-text">{entry.words}</span>{' '}
+                  <span className="text-theme-text-muted">
+                    {entry.kind === 'artist' ? 'Artist' : 'Song'}
+                  </span>
+                </p>
+                <Button
+                  variant="ghost"
+                  className="min-h-[44px] shrink-0"
+                  loading={removing === entry.id}
+                  loadingLabel="Removing"
+                  aria-label={`Remove the ${entry.kind} ${entry.words}`}
+                  onClick={() => void remove(entry)}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {blocked.length > SHOWN_AT_FIRST && (
+          <Button
+            variant="ghost"
+            className="mt-2 min-h-[44px]"
+            aria-expanded={all}
+            onClick={() => setAll((showing) => !showing)}
+          >
+            {all ? 'Show fewer' : `Show all ${blocked.length}`}
+          </Button>
+        )}
+      </FoldBody>
     </section>
   );
 };

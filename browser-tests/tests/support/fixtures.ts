@@ -84,6 +84,18 @@ export const ownRoom = (): string => `t${Math.random().toString(36).slice(2, 10)
 /** The address of the host screen of a room (a new room of this test's own by default). */
 export const showAt = (room: string = ownRoom()): string => `/?show=1&room=${room}`;
 
+/**
+ * Opens one of the host screen's folded sections, by the words of its heading. What a venue
+ * sets up once (the house music's list, walk-up songs, do not play, requested songs, the
+ * remote, past nights, most sung) starts closed in a browser that has not opened it.
+ */
+export async function openFold(page: Page, heading: string | RegExp): Promise<void> {
+  const fold = page.locator('h2, h3').getByRole('button', { name: heading });
+  await expect(fold).toBeVisible();
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+}
+
 /** Opens the demo song in the studio and waits for its stage and timeline. */
 export async function openSong(page: Page, id: string = SONG.id): Promise<void> {
   await page.goto(`/?project=${id}`);

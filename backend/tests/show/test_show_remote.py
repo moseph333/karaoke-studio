@@ -115,6 +115,36 @@ def test_what_stands_in_the_songs_way_is_told(client):
     assert told["trouble"] == {"kind": "fetching", "message": "", "progress": 40}
 
 
+def test_the_phone_is_told_of_the_house_music_and_the_next_singers_walk_up_song(client):
+    """The host screen writes the walk-up song as `walkUp`; a phone reads `walkup`."""
+    status = {
+        "entry": None,
+        "house": {"on": True, "volume": 0.4, "playing": "Africa by Toto"},
+        "walkUp": {"entry": "b", "song": "Eye of the Tiger by Survivor", "ready": True},
+    }
+    _beat(client, status=status)
+
+    told = client.get("/api/show/remote").json()["status"]
+
+    assert told["house"] == {"on": True, "volume": 0.4, "playing": "Africa by Toto"}
+    assert told["walkup"] == {
+        "entry": "b",
+        "song": "Eye of the Tiger by Survivor",
+        "ready": True,
+        "playing": False,
+    }
+
+
+def test_a_host_screen_that_says_nothing_of_the_house_music_has_none_for_the_phone(client):
+    """A host screen on a version from before the remote had it, or a server without copies."""
+    _beat(client, status={"entry": "a", "playing": True})
+
+    told = client.get("/api/show/remote").json()["status"]
+
+    assert told["house"] is None
+    assert told["walkup"] is None
+
+
 def test_a_status_that_is_not_one_does_not_fail_the_heartbeat(client):
     """The heartbeat is how the screen stays the host and collects its sign-ups."""
     beat = _beat(client, status={"entry": "a", "time": "soon", "volume": 9})
@@ -294,6 +324,12 @@ def test_each_command_is_handed_over_with_what_its_name_reads_and_no_more(client
     _send(client, "cmd-0003", "signup", on=True)
     _send(client, "cmd-0004", "shout", text="  Last orders!  ", confetti=True)
     _send(client, "cmd-0005", "pause", entry="a", on=True)
+    _send(client, "cmd-0006", "house", on=False, volume=0.3)
+    _send(client, "cmd-0007", "house-volume", volume=0.3, on=True)
+    _send(client, "cmd-0008", "last-call", seconds=300, entry="a")
+    _send(client, "cmd-0009", "last-call", off=True, seconds=300)
+    _send(client, "cmd-0010", "call-up", entry="b", on=True)
+    _send(client, "cmd-0011", "call-up-stop", entry="b")
 
     commands = _beat(client)["commands"]
 
@@ -303,6 +339,12 @@ def test_each_command_is_handed_over_with_what_its_name_reads_and_no_more(client
         {"id": "cmd-0003", "name": "signup", "on": True},
         {"id": "cmd-0004", "name": "shout", "text": "Last orders!", "confetti": True},
         {"id": "cmd-0005", "name": "pause"},
+        {"id": "cmd-0006", "name": "house", "on": False},
+        {"id": "cmd-0007", "name": "house-volume", "volume": 0.3},
+        {"id": "cmd-0008", "name": "last-call", "seconds": 300},
+        {"id": "cmd-0009", "name": "last-call", "off": True},
+        {"id": "cmd-0010", "name": "call-up", "entry": "b"},
+        {"id": "cmd-0011", "name": "call-up-stop"},
     ]
 
 
@@ -318,6 +360,13 @@ def test_each_command_is_handed_over_with_what_its_name_reads_and_no_more(client
         {"name": "volume"},
         {"name": "volume", "volume": 4},
         {"name": "turns"},
+        {"name": "house"},
+        {"name": "house-volume"},
+        {"name": "house-volume", "volume": -1},
+        {"name": "last-call"},
+        {"name": "last-call", "seconds": -5},
+        {"name": "last-call", "seconds": 7 * 60 * 60},
+        {"name": "call-up"},
         {"name": "wheel"},
         {"name": "wheel", "wheel": "vinyl"},
         {"name": "shout", "text": "   "},

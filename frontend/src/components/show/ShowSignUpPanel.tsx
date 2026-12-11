@@ -128,6 +128,8 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
               semantics="radio"
               ariaLabel="Songs one phone can have waiting"
               size="sm"
+              // One digit is too narrow to press: each option is as wide as it is tall
+              optionClassName="min-w-[44px] mouse:min-w-[32px]"
               testId="show-phone-songs"
             />
             <p className="text-sm text-theme-text-muted">

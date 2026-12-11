@@ -596,6 +596,10 @@ export type ToastType = 'success' | 'error' | 'warning' | 'info';
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** Runs when the toast leaves with its button not pressed: its time ran out, it was
+   *  closed, or the code took it down. What an Undo holds back is done here, so the Undo
+   *  is good for exactly as long as it is offered. */
+  onExpire?: () => void;
 }
 
 export interface Toast {

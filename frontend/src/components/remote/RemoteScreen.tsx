@@ -7,10 +7,11 @@
  * out as if its own button had been pressed (`utils/showRemote`). What was asked for is
  * shown at once, and the night the server holds a moment later.
  *
- * It is laid out for one hand at a bar. Who is on, with Play and Pause, stays at the top;
+ * It is laid out for one hand at a bar. Who is on is at the top, and Play or Pause and
+ * "Song is over" stay in sight as the page is scrolled (`RemoteNowSinging`);
  * under it are three tabs: the queue (with the sign-ups guests left), Add a singer (the
  * host screen's own, so a song is searched for and picked the same way), and the things
- * for the room (sign-up by phone, a shout-out). The lists are the host screen's components:
+ * for the room (sign-up by phone with its last call, a shout-out, the house music). The lists are the host screen's components:
  * a song the roulette drew is "Karaoke roulette" here too, and a song the venue does not
  * take is marked.
  *
@@ -24,8 +25,10 @@ import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowRemote } from '../../hooks/useShowRemote';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { useShowVideos } from '../../hooks/useShowVideos';
+import { useSignUpNotice } from '../../hooks/useSignUpNotice';
 import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
+import { useTurnAway } from '../../hooks/useTurnAway';
 import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown } from '../../utils/joinLink';
 import type { ShowSignup } from '../../utils/showNight';
@@ -49,12 +52,14 @@ import { DEFAULT_WHEEL, rouletteTaken, type ShowRoulette } from '../../utils/sho
 import { showTheme } from '../../utils/showThemes';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { ShowAddSinger } from '../show/ShowAddSinger';
+import { ShowLastCall } from '../show/ShowLastCall';
 import { ShowQueueList } from '../show/ShowQueueList';
 import { ShowShoutOut } from '../show/ShowShoutOut';
 import { ShowSignUps } from '../show/ShowSignUps';
 import { Switch, Tabs } from '../ui';
 import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
+import { RemoteHouseMusic } from './RemoteHouseMusic';
 import { RemoteNowSinging } from './RemoteNowSinging';
 
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -175,13 +180,16 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
     },
     [queue, turns, send, toast]
   );
-  const turnAway = useCallback(
-    (signup: ShowSignup) => {
-      if (send({ name: 'signup-turn-away', entry: signup.id })) {
-        toast.info(`${billedName(signup)}’s sign-up was turned away`);
-      }
-    },
-    [send, toast]
+  // Hidden under a notice with Undo; the host screen is asked when that notice leaves
+  const { hidden: turnedAway, turnAway } = useTurnAway(
+    useCallback(
+      (signup: ShowSignup) => void send({ name: 'signup-turn-away', entry: signup.id }),
+      [send]
+    )
+  );
+  const signUps = useMemo(
+    () => (turnedAway.size === 0 ? inbox : inbox.filter((e) => !turnedAway.has(e.id))),
+    [inbox, turnedAway]
   );
 
   // A song nobody could find goes on the server's request list, with who asked and where
@@ -204,7 +212,9 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   );
 
   const signup = night?.signup;
-  const waitingSignups = signup && !signup.auto ? inbox.length : 0;
+  const waitingSignups = signup && !signup.auto ? signUps.length : 0;
+  // A sign-up that waits for the host is said as it arrives, whichever tab is up
+  useSignUpNotice(inbox, signup ? !signup.auto : false);
   const tabs = [
     {
       id: 'queue' as const,
@@ -293,6 +303,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               status={night.hostOn ? night.status : null}
               statusAt={night.statusAt}
               onCommand={send}
+              walkUp={night.hostOn ? (night.status?.walkUp ?? null) : null}
               onFinish={(entry) => offStage(entry, 'end')}
               onSkip={(entry) => offStage(entry, 'skip')}
             />
@@ -310,10 +321,11 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
             <div {...panel('queue')}>
               {!night.signup.auto && (
                 <ShowSignUps
-                  signups={inbox}
+                  signups={signUps}
                   onAdd={addSignup}
                   onTurnAway={turnAway}
                   blocked={blocked}
+                  taking={night.signup.open}
                 />
               )}
               <ShowQueueList
@@ -322,6 +334,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 videos={videos}
                 blocked={blocked}
                 busy={current !== null}
+                nowHeadingId="remote-now-heading"
                 onStart={(entry) => send({ name: 'start', entry: entry.id })}
                 onMove={(id, by) => move(id, besideByStep(waitingIds, id, by))}
                 onPlace={(id, at) => move(id, besideByPlace(waitingIds, id, at))}
@@ -365,6 +378,25 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                   label="Take sign-ups by phone"
                   testId="remote-signup-open"
                 />
+                {night.signup.open && (
+                  // A length of time goes to the host screen, whose clock is not this phone's
+                  <div className="mt-3">
+                    <ShowLastCall
+                      lastCall={night.signup.lastCall}
+                      onChange={(lastCall) =>
+                        send(
+                          lastCall === null
+                            ? { name: 'last-call', seconds: 0, off: true }
+                            : {
+                                name: 'last-call',
+                                seconds: Math.max(0, Math.round((lastCall - Date.now()) / 1000)),
+                                at: lastCall,
+                              }
+                        )
+                      }
+                    />
+                  </div>
+                )}
                 {guestUrl && (
                   // A guest at the bar scans it off the host's phone
                   <div className="mt-3 flex flex-wrap items-start gap-4">
@@ -392,6 +424,9 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 }
                 onTakeDown={() => send({ name: 'shout-down' })}
               />
+              {night.hostOn && night.status?.house && (
+                <RemoteHouseMusic house={night.status.house} onCommand={send} />
+              )}
             </div>
           </>
         )}

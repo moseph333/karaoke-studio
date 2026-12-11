@@ -29,7 +29,9 @@ import {
   applyCommand,
   canStart,
   placeBeside,
+  type HostHouse,
   type HostStatus,
+  type HostWalkUp,
   type RemoteView,
   type SentCommand,
 } from '../utils/showRemote';
@@ -49,6 +51,10 @@ export interface ShowRemoteHostOptions {
   player: UseShowPlayer;
   /** The shout-out that is up. */
   shout: ShowShout | null;
+  /** The house music, as the remote is told of it; null where the server keeps no copies. */
+  house: HostHouse | null;
+  /** The walk-up song of the singer who is up; null when they have none. */
+  walkUp: HostWalkUp | null;
   /** The screen's own handlers: what its buttons do. */
   addSinger: (
     singer: string,
@@ -70,7 +76,14 @@ export interface ShowRemoteHostOptions {
   setTurns: (turns: boolean) => void;
   setWheel: (wheel: RouletteWheel) => void;
   setSignupOpen: (open: boolean) => void;
+  /** Last call ends at this moment of this computer's clock; null takes it off. */
+  setLastCall: (lastCall: number | null) => void;
   setShout: (shout: ShowShout | null) => void;
+  setHouseOn: (on: boolean) => void;
+  setHouseVolume: (volume: number) => void;
+  /** Plays the walk-up song of the singer who is up. */
+  callUp: (id: string) => void;
+  stopWalkUp: () => void;
 }
 
 export interface ShowRemoteHost {
@@ -112,6 +125,8 @@ function statusOf(now: ShowRemoteHostOptions): HostStatus {
         : null,
     resume: next && place !== null ? { entry: next.id, at: place } : null,
     shout: now.shout,
+    house: now.house,
+    walkUp: now.walkUp,
   };
 }
 
@@ -193,6 +208,25 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
       else now.turnAway(signup);
       return;
     }
+    case 'call-up':
+      // For the singer who is up, while nobody is on: a press that arrives late calls nobody
+      if (!onStage && now.walkUp?.entry === command.entry && now.walkUp.ready) {
+        now.callUp(command.entry);
+      }
+      return;
+    case 'call-up-stop':
+      now.stopWalkUp();
+      return;
+    case 'house':
+      now.setHouseOn(command.on);
+      return;
+    case 'house-volume':
+      now.setHouseVolume(command.volume);
+      return;
+    case 'last-call':
+      // A length of time from the phone, a moment on this computer's clock from here on
+      now.setLastCall(command.off ? null : Date.now() + command.seconds * 1000);
+      return;
     case 'volume':
       player.setVolume(command.volume);
       return;

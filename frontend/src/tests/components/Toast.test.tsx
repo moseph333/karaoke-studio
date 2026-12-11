@@ -160,7 +160,8 @@ describe('Toast Component & ToastProvider', () => {
     await user.click(actionBtn);
 
     expect(onClick).toHaveBeenCalledTimes(1);
-    expect(onDismiss).toHaveBeenCalledWith('toast-action');
+    // Said to have been pressed: what its `onExpire` would do is not done
+    expect(onDismiss).toHaveBeenCalledWith('toast-action', true);
   });
 
   it('shows no action button on plain toasts', () => {
@@ -336,6 +337,80 @@ describe('Toast Component & ToastProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('New version ready')).not.toBeInTheDocument();
+  });
+
+  it('runs an action’s onExpire when the toast leaves unpressed, and never after a press', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const onExpire = vi.fn();
+
+    const TestConsumer = () => {
+      const { toast } = useToast();
+      return (
+        <button
+          onClick={() =>
+            toast.show('Dana’s sign-up was turned away', 'info', 0, {
+              label: 'Undo',
+              onClick,
+              onExpire,
+            })
+          }
+        >
+          Turn away
+        </button>
+      );
+    };
+    render(
+      <ToastProvider>
+        <TestConsumer />
+      </ToastProvider>
+    );
+
+    // Closed without the button: what the Undo held back is done, once
+    await user.click(screen.getByRole('button', { name: 'Turn away' }));
+    await user.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+
+    // Undone: it is never done
+    await user.click(screen.getByRole('button', { name: 'Turn away' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs onExpire when the toast’s time is up', () => {
+    vi.useFakeTimers();
+    const onExpire = vi.fn();
+    const TestConsumer = () => {
+      const { toast } = useToast();
+      return (
+        <button
+          onClick={() =>
+            toast.show('Removed', 'info', 5000, { label: 'Undo', onClick: () => {}, onExpire })
+          }
+        >
+          Remove
+        </button>
+      );
+    };
+    render(
+      <ToastProvider>
+        <TestConsumer />
+      </ToastProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    act(() => {
+      vi.advanceTimersByTime(4900);
+    });
+    expect(onExpire).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Removed')).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it('provides safe fallback when useToast is invoked outside ToastProvider', () => {

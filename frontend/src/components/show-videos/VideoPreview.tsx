@@ -2,10 +2,13 @@
  * A karaoke video played where it was found, before it is picked: under its row in a show's
  * search, on the host screen and on a guest's phone.
  *
- * It is the video itself in YouTube's player, with the player's own controls, so it can be
- * moved to the first verse to see how the lyrics are shown and which recording it follows.
- * On a host screen it starts without sound (`sound` off): that computer's sound is the
- * room's, and a singer may be on stage. Nothing here reaches the stage window.
+ * It is the video itself in YouTube's player, so it can be moved to the first verse to see
+ * how the lyrics are shown and which recording it follows. On a host screen it has no sound
+ * (`sound` off): that computer's sound is the room's, and a singer may be on stage. YouTube's
+ * own controls would let a click turn the sound on, so there the player is a picture that
+ * takes no press, moved with a slider and a pause button of this page's, and the server's
+ * copy is muted again whenever its own controls unmute it. A guest's phone keeps the
+ * player's controls and its sound. Nothing here reaches the stage window.
  *
  * Some uploaders do not let their videos play outside youtube.com. A host screen (`copies`)
  * then plays the server's copy, fetching one first if there is none: the same copy the stage
@@ -17,9 +20,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { COPY_POLL_MS, fetchShowVideo, fetchShowVideoCopy } from '../../hooks/useShowVideos';
 import type { ShowVideoInfo } from '../../hooks/useShowVideos';
 import { youtubeWatchUrl } from '../../utils/showVideos';
-import { loadYouTubeApi, type YouTubePlayer } from '../../utils/youtube';
+import { formatTime } from '../../utils/format';
+import { YT_STATE, loadYouTubeApi, type YouTubePlayer } from '../../utils/youtube';
 import { cn } from '../../utils/cn';
-import { Spinner } from '../ui';
+import { Button, Slider, Spinner } from '../ui';
 import { focusRing } from '../ui/variants';
 
 export interface VideoPreviewProps {
@@ -52,7 +56,33 @@ const link = cn(
   focusRing
 );
 
-/** YouTube's own player, with its controls. Calls `onFailed` when it will not play. */
+/** How often a silent preview is asked where it is, for the slider under it. */
+const PLACE_POLL_MS = 500;
+
+/** Where a silent preview is, as its own controls show it. */
+interface PreviewPlace {
+  time: number;
+  duration: number;
+  playing: boolean;
+}
+
+/** Where the player says it is; nothing when its frame is already gone. */
+function placeOf(player: YouTubePlayer, last: PreviewPlace | null): PreviewPlace | null {
+  try {
+    return {
+      time: player.getCurrentTime() || 0,
+      duration: player.getDuration() || last?.duration || 0,
+      playing: player.getPlayerState() === YT_STATE.playing,
+    };
+  } catch {
+    return last;
+  }
+}
+
+/**
+ * YouTube's player. With sound it has YouTube's controls; without, it has none and takes no
+ * press, and is moved from the controls under it. Calls `onFailed` when it will not play.
+ */
 const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () => void }> = ({
   videoId,
   sound,
@@ -61,10 +91,14 @@ const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () =
   const mountRef = useRef<HTMLDivElement>(null);
   const failed = useRef(onFailed);
   failed.current = onFailed;
+  const playerRef = useRef<YouTubePlayer | null>(null);
+  const [place, setPlace] = useState<PreviewPlace | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     let player: YouTubePlayer | null = null;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    const read = (from: YouTubePlayer) => setPlace((last) => placeOf(from, last));
     // The API replaces the element it is given, so it gets one React does not manage
     const slot = document.createElement('div');
     mountRef.current?.appendChild(slot);
@@ -79,16 +113,25 @@ const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () =
           host: 'https://www.youtube.com',
           playerVars: {
             autoplay: 1,
-            controls: 1,
             rel: 0,
             iv_load_policy: 3,
             playsinline: 1,
             origin: window.location.origin,
             // Silent from its first frame, and by the player variable alone: YouTube keeps
-            // a mute asked for through the API for the next player it makes
-            ...(sound ? {} : { mute: 1 }),
+            // a mute asked for through the API for the next player it makes. Its controls
+            // and its keys (M) would turn the sound on, into the room: it has neither
+            ...(sound ? { controls: 1 } : { controls: 0, disablekb: 1, mute: 1 }),
           },
           events: {
+            onReady: ({ target }) => {
+              if (cancelled || sound) return;
+              playerRef.current = target;
+              read(target);
+              poll = setInterval(() => read(target), PLACE_POLL_MS);
+            },
+            onStateChange: ({ target }) => {
+              if (!cancelled && !sound) read(target);
+            },
             onError: () => {
               if (!cancelled) failed.current();
             },
@@ -102,6 +145,9 @@ const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () =
 
     return () => {
       cancelled = true;
+      if (poll) clearInterval(poll);
+      playerRef.current = null;
+      setPlace(null);
       try {
         player?.destroy();
       } catch {
@@ -111,13 +157,62 @@ const YouTubePreview: React.FC<{ videoId: string; sound: boolean; onFailed: () =
     };
   }, [videoId, sound]);
 
+  // Without sound it is a picture: no click or key reaches YouTube's player
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    if (sound) mount.removeAttribute('inert');
+    else mount.setAttribute('inert', '');
+  }, [sound]);
+
+  const act = (what: (player: YouTubePlayer) => void) => {
+    const player = playerRef.current;
+    if (!player) return;
+    try {
+      what(player);
+    } catch {
+      // The player's frame is already gone
+    }
+    setPlace((last) => placeOf(player, last));
+  };
+
   return (
-    <div
-      ref={mountRef}
-      data-testid="video-preview-youtube"
-      data-video={videoId}
-      className={cn(frame, '[&>iframe]:h-full [&>iframe]:w-full')}
-    />
+    <>
+      <div
+        ref={mountRef}
+        data-testid="video-preview-youtube"
+        data-video={videoId}
+        aria-hidden={sound ? undefined : true}
+        className={cn(frame, '[&>iframe]:h-full [&>iframe]:w-full')}
+      />
+      {!sound && place && place.duration > 0 && (
+        <div className="flex items-center gap-3" data-testid="video-preview-controls">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="min-h-[44px] shrink-0"
+            onClick={() =>
+              act((player) => (place.playing ? player.pauseVideo() : player.playVideo()))
+            }
+          >
+            {place.playing ? 'Pause the preview' : 'Play the preview'}
+          </Button>
+          <Slider
+            label="Preview position"
+            className="min-w-0 flex-1"
+            min={0}
+            max={Math.max(1, Math.floor(place.duration))}
+            step={1}
+            value={Math.min(Math.floor(place.time), Math.floor(place.duration))}
+            valueText={formatTime}
+            onChange={(time) => {
+              setPlace({ ...place, time });
+              act((player) => player.seekTo(time, true));
+            }}
+          />
+        </div>
+      )}
+    </>
   );
 };
 
@@ -216,6 +311,10 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
           autoPlay
           playsInline
           muted={!sound}
+          // The file's own controls can unmute it: on a host screen it is muted again
+          onVolumeChange={(event) => {
+            if (!sound && !event.currentTarget.muted) event.currentTarget.muted = true;
+          }}
           onError={() => setSource({ kind: 'failed', error: null })}
           className={cn(frame, 'object-contain')}
         />
@@ -233,7 +332,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
 
       {(source.kind === 'youtube' || source.kind === 'file') && !sound && (
         <p className="text-sm text-theme-text-muted">
-          It starts without sound, so the room hears nothing.
+          It plays without sound, so the room hears nothing.
         </p>
       )}
       {source.kind === 'fetching' && (

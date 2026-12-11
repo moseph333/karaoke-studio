@@ -16,6 +16,8 @@
 import React, { useId, useState } from 'react';
 import { Search, SkipForward, Volume2 } from 'lucide-react';
 import type { UseHouseMusic } from '../../hooks/useHouseMusic';
+import { useSongRemoval } from '../../hooks/useSongRemoval';
+import { FoldBody, FoldHeading, ShowFold, type FoldState } from './ShowFold';
 import {
   houseLength,
   type HouseAddAllResult,
@@ -27,6 +29,9 @@ import { Button, Checkbox, Field, Input, Slider, Switch } from '../ui';
 
 export interface ShowHouseMusicProps {
   house: UseHouseMusic;
+  /** The host screen folds the list and what adds to it (`ShowFold`): the switch, the
+   *  volume and what is playing stay in sight, the songs open when asked for. */
+  songsFold?: FoldState;
 }
 
 /** A list longer than this shows this many songs until the rest is asked for. */
@@ -60,7 +65,7 @@ function addedNote(result: Extract<HouseAddAllResult, { ok: true }>): string {
   return `${songs} added. The server gets them one after another, so a long playlist takes a while.${left}`;
 }
 
-export const ShowHouseMusic: React.FC<ShowHouseMusicProps> = ({ house }) => {
+export const ShowHouseMusic: React.FC<ShowHouseMusicProps> = ({ house, songsFold }) => {
   const { music, track, sounding, held } = house;
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -128,6 +133,9 @@ export const ShowHouseMusic: React.FC<ShowHouseMusicProps> = ({ house }) => {
     setFound((songs) => songs?.map((s) => (listed(s) ? { ...s, listed: true } : s)) ?? null);
     setNote(addedNote(result));
   };
+
+  // Taken off the list at once, and for good when the notice that offers Undo has left
+  const removeSoon = useSongRemoval(house, setProblem);
 
   const full = music.tracks.length >= music.limit;
   const shown = all ? music.tracks : music.tracks.slice(0, SHOWN_AT_FIRST);
@@ -213,265 +221,283 @@ export const ShowHouseMusic: React.FC<ShowHouseMusicProps> = ({ house }) => {
               </Button>
             )}
           </div>
-
-          <form
-            className="mt-3 flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void find();
-            }}
-          >
-            <div className="min-w-0 flex-1">
-              <Field label="Song for the house music" htmlFor={queryId}>
-                <Input
-                  id={queryId}
-                  value={query}
-                  maxLength={QUERY_MAX}
-                  autoComplete="off"
-                  placeholder="Title, artist, or a Spotify playlist link"
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setProblem(null);
-                  }}
-                />
-              </Field>
-            </div>
-            <Button
-              type="submit"
-              variant="secondary"
-              className="min-h-[44px]"
-              leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-              loading={searching}
-              loadingLabel="Looking"
-              disabled={!typed}
-            >
-              Look up
-            </Button>
-          </form>
-          {note && (
-            <p role="status" className="mt-2 text-sm text-theme-text-muted">
-              {note}
-            </p>
-          )}
-          {found && found.length > 0 && playlist && (
-            <div
-              data-testid="show-house-music-playlist"
-              className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1"
-            >
-              <p className="min-w-0 flex-1 basis-40 break-words text-sm">
-                <span className="font-semibold text-theme-text">{playlist.name}</span>{' '}
-                <span className="tabular-nums text-theme-text-muted">
-                  {found.length === 1 ? '1 song' : `${found.length} songs`}
-                </span>
-                {playlist.more && (
-                  <span className="block text-theme-text-muted">
-                    Spotify shows only the first {found.length} songs of a playlist.
-                  </span>
-                )}
-              </p>
-              <Button
-                variant="secondary"
-                className="min-h-[44px] shrink-0"
-                loading={busy === 'all'}
-                loadingLabel="Adding"
-                disabled={toAdd.length === 0 || full}
-                onClick={() => void addAll()}
-              >
-                {toAdd.length === 0
-                  ? 'All on the list'
-                  : toAdd.length === 1
-                    ? 'Add the 1 song'
-                    : `Add all ${toAdd.length} songs`}
-              </Button>
-            </div>
-          )}
-          {found && found.length > 0 && (
-            <ul
-              data-testid="show-house-music-found"
-              aria-label="Songs found"
-              className="mt-2 border-t border-theme-border-subtle"
-            >
-              {foundShown.map((song) => (
-                <li
-                  key={`${song.title}|${song.artist}|${song.album}`}
-                  className="flex items-center gap-3 border-b border-theme-border-subtle py-1"
-                >
-                  <p className="min-w-0 flex-1 break-words text-sm">
-                    <span className="font-semibold text-theme-text">{song.title}</span>{' '}
-                    <span className="text-theme-text-muted">
-                      {[song.artist, song.year, houseLength(song.duration)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      {song.explicit ? ' · Explicit' : ''}
-                    </span>
-                  </p>
-                  {song.listed ? (
-                    <p className="shrink-0 py-3 text-sm text-theme-text-muted">On the list</p>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      className="min-h-[44px] shrink-0"
-                      loading={busy === `add:${named(song)}`}
-                      loadingLabel="Adding"
-                      disabled={full}
-                      aria-label={`Add ${named(song)}`}
-                      onClick={() => void add(song)}
-                    >
-                      Add
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {found && found.length > SHOWN_AT_FIRST && (
-            <Button
-              variant="ghost"
-              className="mt-2 min-h-[44px]"
-              aria-expanded={allFound}
-              onClick={() => setAllFound((showing) => !showing)}
-            >
-              {allFound ? 'Show fewer songs found' : `Show all ${found.length} songs found`}
-            </Button>
-          )}
-          {full && (
-            <p className="mt-2 text-sm text-theme-text-muted">
-              The list holds {music.limit} songs, which is as many as it takes.
-            </p>
-          )}
         </>
       )}
-      {problem && (
-        <p role="alert" className="mt-2 text-sm text-theme-danger">
-          {problem}
-        </p>
-      )}
-      {music.tracks.length > 0 && (
-        <>
-          <h3 className="mt-4 text-sm font-semibold text-theme-text">The list</h3>
-          <p className="text-sm text-theme-text-muted">
-            The closing song waits for the credits and plays when they roll. Play lets you hear a
-            song now. Other version looks for another recording when the one found is not the one
-            you meant.
-          </p>
-          {getting && (
-            <p
-              data-testid="show-house-music-progress"
-              className="text-sm tabular-nums text-theme-text"
-            >
-              Getting the songs: {ready} of {music.tracks.length} are ready.
-            </p>
-          )}
-          <ul
-            data-testid="show-house-music-list"
-            aria-label="House music"
-            className="mt-2 border-t border-theme-border-subtle"
+      <ShowFold fold={songsFold}>
+        {(music.downloads || music.tracks.length > 0) && (
+          <FoldHeading
+            id="show-house-music-list-heading"
+            level={3}
+            className="mt-4 text-sm font-semibold text-theme-text"
+            summary={songsFold && music.tracks.length > 0 ? music.tracks.length : undefined}
           >
-            {shown.map((song) => {
-              const where = standing(song);
-              const closing = music.closing === song.id;
-              return (
-                <li
-                  key={song.id}
-                  className="flex flex-wrap items-center gap-x-3 border-b border-theme-border-subtle py-1"
+            The list
+          </FoldHeading>
+        )}
+        <FoldBody>
+          {music.downloads && (
+            <>
+              <form
+                className="mt-3 flex items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void find();
+                }}
+              >
+                <div className="min-w-0 flex-1">
+                  <Field label="Song for the house music" htmlFor={queryId}>
+                    <Input
+                      id={queryId}
+                      value={query}
+                      maxLength={QUERY_MAX}
+                      autoComplete="off"
+                      placeholder="Title, artist, or a Spotify playlist link"
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setProblem(null);
+                      }}
+                    />
+                  </Field>
+                </div>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  className="min-h-[44px]"
+                  leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+                  loading={searching}
+                  loadingLabel="Looking"
+                  disabled={!typed}
+                >
+                  Look up
+                </Button>
+              </form>
+              {note && (
+                <p role="status" className="mt-2 text-sm text-theme-text-muted">
+                  {note}
+                </p>
+              )}
+              {found && found.length > 0 && playlist && (
+                <div
+                  data-testid="show-house-music-playlist"
+                  className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1"
                 >
                   <p className="min-w-0 flex-1 basis-40 break-words text-sm">
-                    <span className="font-semibold text-theme-text">{song.title}</span>{' '}
-                    <span className="text-theme-text-muted">
-                      {[song.artist, houseLength(song.duration)].filter(Boolean).join(' · ')}
+                    <span className="font-semibold text-theme-text">{playlist.name}</span>{' '}
+                    <span className="tabular-nums text-theme-text-muted">
+                      {found.length === 1 ? '1 song' : `${found.length} songs`}
                     </span>
-                    {where && (
-                      <span
-                        className={`block ${song.status === 'failed' ? 'text-theme-danger' : 'text-theme-text-muted'}`}
-                      >
-                        {where}
+                    {playlist.more && (
+                      <span className="block text-theme-text-muted">
+                        Spotify shows only the first {found.length} songs of a playlist.
                       </span>
                     )}
                   </p>
-                  <div className="flex min-w-0 flex-wrap items-center">
-                    {song.status === 'failed' && music.downloads && (
-                      <Button
-                        variant="ghost"
-                        className="min-h-[44px]"
-                        loading={busy === `fetch:${song.id}`}
-                        loadingLabel="Asking"
-                        aria-label={`Try again: ${named(song)}`}
-                        onClick={() =>
-                          void change(`fetch:${song.id}`, () => house.fetchAgain(song.id))
-                        }
-                      >
-                        Try again
-                      </Button>
-                    )}
-                    {song.status === 'ready' && (
-                      <>
+                  <Button
+                    variant="secondary"
+                    className="min-h-[44px] shrink-0"
+                    loading={busy === 'all'}
+                    loadingLabel="Adding"
+                    disabled={toAdd.length === 0 || full}
+                    onClick={() => void addAll()}
+                  >
+                    {toAdd.length === 0
+                      ? 'All on the list'
+                      : toAdd.length === 1
+                        ? 'Add the 1 song'
+                        : `Add all ${toAdd.length} songs`}
+                  </Button>
+                </div>
+              )}
+              {found && found.length > 0 && (
+                <ul
+                  data-testid="show-house-music-found"
+                  aria-label="Songs found"
+                  className="mt-2 border-t border-theme-border-subtle"
+                >
+                  {foundShown.map((song) => (
+                    <li
+                      key={`${song.title}|${song.artist}|${song.album}`}
+                      className="flex items-center gap-3 border-b border-theme-border-subtle py-1"
+                    >
+                      <p className="min-w-0 flex-1 break-words text-sm">
+                        <span className="font-semibold text-theme-text">{song.title}</span>{' '}
+                        <span className="text-theme-text-muted">
+                          {[song.artist, song.year, houseLength(song.duration)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                          {song.explicit ? ' · Explicit' : ''}
+                        </span>
+                      </p>
+                      {song.listed ? (
+                        <p className="shrink-0 py-3 text-sm text-theme-text-muted">On the list</p>
+                      ) : (
                         <Button
                           variant="ghost"
-                          className="min-h-[44px]"
-                          disabled={!canPlay}
-                          aria-label={`Play ${named(song)}`}
-                          onClick={() => house.playNow(song.id)}
+                          className="min-h-[44px] shrink-0"
+                          loading={busy === `add:${named(song)}`}
+                          loadingLabel="Adding"
+                          disabled={full}
+                          aria-label={`Add ${named(song)}`}
+                          onClick={() => void add(song)}
                         >
-                          Play
+                          Add
                         </Button>
-                        {music.downloads && (
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {found && found.length > SHOWN_AT_FIRST && (
+                <Button
+                  variant="ghost"
+                  className="mt-2 min-h-[44px]"
+                  aria-expanded={allFound}
+                  onClick={() => setAllFound((showing) => !showing)}
+                >
+                  {allFound ? 'Show fewer songs found' : `Show all ${found.length} songs found`}
+                </Button>
+              )}
+              {full && (
+                <p className="mt-2 text-sm text-theme-text-muted">
+                  The list holds {music.limit} songs, which is as many as it takes.
+                </p>
+              )}
+            </>
+          )}
+          {problem && (
+            <p role="alert" className="mt-2 text-sm text-theme-danger">
+              {problem}
+            </p>
+          )}
+          {music.tracks.length > 0 && (
+            <>
+              <p className="mt-3 text-sm text-theme-text-muted">
+                The closing song waits for the credits and plays when they roll. Play lets you hear
+                a song now. Other version looks for another recording when the one found is not the
+                one you meant.
+              </p>
+              {getting && (
+                <p
+                  data-testid="show-house-music-progress"
+                  className="text-sm tabular-nums text-theme-text"
+                >
+                  Getting the songs: {ready} of {music.tracks.length} are ready.
+                </p>
+              )}
+              <ul
+                data-testid="show-house-music-list"
+                aria-label="House music"
+                className="mt-2 border-t border-theme-border-subtle"
+              >
+                {shown.map((song) => {
+                  const where = standing(song);
+                  const closing = music.closing === song.id;
+                  return (
+                    <li
+                      key={song.id}
+                      className="flex flex-wrap items-center gap-x-3 border-b border-theme-border-subtle py-1"
+                    >
+                      <p className="min-w-0 flex-1 basis-40 break-words text-sm">
+                        <span className="font-semibold text-theme-text">{song.title}</span>{' '}
+                        <span className="text-theme-text-muted">
+                          {[song.artist, houseLength(song.duration)].filter(Boolean).join(' · ')}
+                        </span>
+                        {where && (
+                          <span
+                            className={`block ${song.status === 'failed' ? 'text-theme-danger' : 'text-theme-text-muted'}`}
+                          >
+                            {where}
+                          </span>
+                        )}
+                      </p>
+                      <div className="flex min-w-0 flex-wrap items-center">
+                        {song.status === 'failed' && music.downloads && (
                           <Button
                             variant="ghost"
                             className="min-h-[44px]"
-                            loading={busy === `another:${song.id}`}
+                            loading={busy === `fetch:${song.id}`}
                             loadingLabel="Asking"
-                            aria-label={`Other version of ${named(song)}`}
+                            aria-label={`Try again: ${named(song)}`}
                             onClick={() =>
-                              void change(`another:${song.id}`, () => house.another(song.id))
+                              void change(`fetch:${song.id}`, () => house.fetchAgain(song.id))
                             }
                           >
-                            Other version
+                            Try again
                           </Button>
                         )}
-                      </>
-                    )}
-                    <Checkbox
-                      checked={closing}
-                      disabled={busy !== null}
-                      wrapperClassName="mr-2 items-center"
-                      label={
-                        <>
-                          Closing song <span className="sr-only">is {named(song)}</span>
-                        </>
-                      }
-                      onChange={(checked) =>
-                        void change(`closing:${song.id}`, () =>
-                          house.setClosing(checked ? song.id : null)
-                        )
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      className="min-h-[44px]"
-                      loading={busy === `remove:${song.id}`}
-                      loadingLabel="Removing"
-                      aria-label={`Remove ${named(song)}`}
-                      onClick={() => void change(`remove:${song.id}`, () => house.remove(song.id))}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {music.tracks.length > SHOWN_AT_FIRST && (
-            <Button
-              variant="ghost"
-              className="mt-2 min-h-[44px]"
-              aria-expanded={all}
-              onClick={() => setAll((showing) => !showing)}
-            >
-              {all ? 'Show fewer songs' : `Show all ${music.tracks.length} songs`}
-            </Button>
+                        {song.status === 'ready' && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              className="min-h-[44px]"
+                              disabled={!canPlay}
+                              aria-label={`Play ${named(song)}`}
+                              onClick={() => house.playNow(song.id)}
+                            >
+                              Play
+                            </Button>
+                            {music.downloads && (
+                              <Button
+                                variant="ghost"
+                                className="min-h-[44px]"
+                                loading={busy === `another:${song.id}`}
+                                loadingLabel="Asking"
+                                aria-label={`Other version of ${named(song)}`}
+                                onClick={() =>
+                                  void change(`another:${song.id}`, () => house.another(song.id))
+                                }
+                              >
+                                Other version
+                              </Button>
+                            )}
+                          </>
+                        )}
+                        <Checkbox
+                          checked={closing}
+                          disabled={busy !== null}
+                          wrapperClassName="mr-2 items-center"
+                          label={
+                            <>
+                              Closing song <span className="sr-only">is {named(song)}</span>
+                            </>
+                          }
+                          onChange={(checked) =>
+                            void change(`closing:${song.id}`, () =>
+                              house.setClosing(checked ? song.id : null)
+                            )
+                          }
+                        />
+                        <Button
+                          variant="ghost"
+                          className="min-h-[44px]"
+                          aria-label={`Remove ${named(song)}`}
+                          onClick={() =>
+                            removeSoon(song.id, `${song.title} is off the house music`, () =>
+                              house.remove(song.id)
+                            )
+                          }
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {music.tracks.length > SHOWN_AT_FIRST && (
+                <Button
+                  variant="ghost"
+                  className="mt-2 min-h-[44px]"
+                  aria-expanded={all}
+                  onClick={() => setAll((showing) => !showing)}
+                >
+                  {all ? 'Show fewer songs' : `Show all ${music.tracks.length} songs`}
+                </Button>
+              )}
+            </>
           )}
-        </>
-      )}
+        </FoldBody>
+      </ShowFold>
     </section>
   );
 };

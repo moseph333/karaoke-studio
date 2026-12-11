@@ -228,6 +228,52 @@ describe('moving a singer beside another', () => {
   });
 });
 
+describe('the house music, last call and a walk-up song, asked for from the phone', () => {
+  const house = { on: true, volume: 0.5, playing: 'Africa by Toto' };
+  const walkUp = { entry: 'a', song: 'Eye of the Tiger by Survivor', ready: true, playing: false };
+  const withStatus = (queue: ShowQueue, status: Partial<RemoteView['status'] & object>) =>
+    view(queue, { status: { ...IDLE_STATUS, ...status } });
+
+  it('switches the music and sets its volume, the same however often it is applied', () => {
+    const night = withStatus([], { house });
+    const off = applyCommand(night, { name: 'house', on: false });
+    const quiet = applyCommand(off, { name: 'house-volume', volume: 0.2 });
+
+    expect(off.status?.house).toEqual({ on: false, volume: 0.5, playing: '' });
+    expect(applyCommand(off, { name: 'house', on: false })).toBe(off);
+    expect(quiet.status?.house).toMatchObject({ on: false, volume: 0.2 });
+    // A host screen that says nothing of its music has none to switch
+    expect(applyCommand(view([]), { name: 'house', on: true })).toEqual(view([]));
+  });
+
+  it('calls last call for the moment the phone asked at, and takes it off again', () => {
+    const night = view([]);
+    const called = applyCommand(night, { name: 'last-call', seconds: 300, at: 1_000_300 });
+
+    expect(called.signup.lastCall).toBe(1_000_300);
+    expect(applyCommand(called, { name: 'last-call', seconds: 300, at: 1_000_300 })).toBe(called);
+    expect(applyCommand(called, { name: 'last-call', seconds: 0, off: true }).signup.lastCall).toBe(
+      null
+    );
+  });
+
+  it('calls up only the singer who is up, while nobody is on and the song is there', () => {
+    const queue = [entry('a', 'Ana'), entry('b', 'Bo')];
+    const night = withStatus(queue, { walkUp });
+    const called = applyCommand(night, { name: 'call-up', entry: 'a' });
+
+    expect(called.status?.walkUp?.playing).toBe(true);
+    expect(applyCommand(called, { name: 'call-up', entry: 'a' })).toBe(called);
+    expect(applyCommand(called, { name: 'call-up-stop' }).status?.walkUp?.playing).toBe(false);
+    // Somebody else, a song that is not here yet, or a song on stage: nobody is called
+    expect(applyCommand(night, { name: 'call-up', entry: 'b' })).toBe(night);
+    const fetching = withStatus(queue, { walkUp: { ...walkUp, ready: false } });
+    expect(applyCommand(fetching, { name: 'call-up', entry: 'a' })).toBe(fetching);
+    const singing = withStatus([entry('a', 'Ana', 'playing'), entry('b', 'Bo')], { walkUp });
+    expect(applyCommand(singing, { name: 'call-up', entry: 'a' })).toBe(singing);
+  });
+});
+
 describe('what the server hands over', () => {
   it('reads the commands this screen knows and leaves the rest out', () => {
     const read = asCommands([
@@ -246,9 +292,35 @@ describe('what the server hands over', () => {
       { id: 'c11', name: 'wheel', wheel: 'vinyl' },
       'pause',
       { id: 'c12', name: 'wheel', wheel: 'library' },
+      { id: 'c13', name: 'house', on: false },
+      { id: 'c14', name: 'house' },
+      { id: 'c15', name: 'house-volume', volume: 0.3 },
+      { id: 'c16', name: 'last-call', seconds: 300, at: 99 },
+      { id: 'c17', name: 'last-call', off: true },
+      { id: 'c18', name: 'last-call' },
+      { id: 'c19', name: 'call-up', entry: 'a' },
+      { id: 'c20', name: 'call-up' },
+      { id: 'c21', name: 'call-up-stop' },
     ]);
 
-    expect(read.map((command) => command.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c12']);
+    expect(read.map((command) => command.id)).toEqual([
+      'c1',
+      'c2',
+      'c3',
+      'c4',
+      'c5',
+      'c6',
+      'c12',
+      'c13',
+      'c15',
+      'c16',
+      'c17',
+      'c19',
+      'c21',
+    ]);
+    // A length of time, and nothing of the phone's own clock
+    expect(read[9]).toEqual({ id: 'c16', name: 'last-call', seconds: 300 });
+    expect(read[10]).toEqual({ id: 'c17', name: 'last-call', seconds: 0, off: true });
     expect(read[6]).toEqual({ id: 'c12', name: 'wheel', wheel: 'library' });
     expect(read[1]).toEqual({ id: 'c2', name: 'start', entry: 'a', resume: true });
     expect(read[3]).toMatchObject({ singer: 'New', source: SONG });
@@ -284,6 +356,24 @@ describe('what the server hands over', () => {
       shout: { text: 'Last call', confetti: true },
     });
     expect(asHostStatus({ trouble: { kind: 'on-fire' }, time: -4 })).toEqual(IDLE_STATUS);
+  });
+
+  it('reads the house music and the walk-up song, and none from a screen that says none', () => {
+    const told = asHostStatus({
+      house: { on: true, volume: 0.4, playing: 'Africa by Toto' },
+      walkup: { entry: 'b', song: 'Eye of the Tiger by Survivor', ready: true },
+    });
+
+    expect(told?.house).toEqual({ on: true, volume: 0.4, playing: 'Africa by Toto' });
+    expect(told?.walkUp).toEqual({
+      entry: 'b',
+      song: 'Eye of the Tiger by Survivor',
+      ready: true,
+      playing: false,
+    });
+    // A host screen from before the remote had them says neither
+    expect(asHostStatus({ entry: 'a' })).toMatchObject({ house: null, walkUp: null });
+    expect(asHostStatus({ walkup: { entry: 'b' } })?.walkUp).toBeNull();
   });
 
   it('names every command differently', () => {

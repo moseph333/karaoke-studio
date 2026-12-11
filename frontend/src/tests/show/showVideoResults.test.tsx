@@ -9,6 +9,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { YT_STATE } from '../../utils/youtube';
 import { VideoResults, type VideoResultsProps } from '../../components/show-videos/VideoResults';
 import { COPY_POLL_MS, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import {
@@ -640,17 +641,38 @@ describe('a preview on a guest’s phone', () => {
 });
 
 describe('a preview on the host screen', () => {
-  it('starts without sound, by the player’s own setting', async () => {
+  it('plays without sound, by the player’s own setting, and has no way to turn it up', async () => {
     list();
 
     fireEvent.click(pictureOf(SING_KING));
 
     await waitFor(() => expect(player()).toBeDefined());
-    expect(player()?.options.playerVars).toMatchObject({ mute: 1, controls: 1 });
+    // YouTube's own controls include its volume, which would play into the room: the
+    // player is made without them and without its keys
+    expect(player()?.options.playerVars).toMatchObject({ mute: 1, controls: 0, disablekb: 1 });
     // Never through the API: YouTube keeps that for the next player, the stage window's
     act(() => player()?.ready());
     expect(player()?.calls).toEqual([]);
-    expect(screen.getByText('It starts without sound, so the room hears nothing.')).toBeVisible();
+    expect(screen.getByText('It plays without sound, so the room hears nothing.')).toBeVisible();
+  });
+
+  it('is paused and moved with controls of its own, which have no volume', async () => {
+    list();
+    fireEvent.click(pictureOf(SING_KING));
+    await waitFor(() => expect(player()).toBeDefined());
+    const preview = player()!;
+    act(() => preview.ready());
+    act(() => preview.setState(YT_STATE.playing, 12));
+
+    const controls = within(await screen.findByTestId('video-preview-controls'));
+    fireEvent.click(controls.getByRole('button', { name: 'Pause the preview' }));
+    expect(preview.calls).toContain('pause');
+    act(() => preview.setState(YT_STATE.paused, 12));
+    expect(controls.getByRole('button', { name: 'Play the preview' })).toBeVisible();
+    expect(controls.getByRole('slider', { name: 'Preview position' })).toBeVisible();
+    // Nothing here, and nothing sent to the player, is about its sound
+    expect(controls.queryByRole('slider', { name: /volume/i })).toBeNull();
+    expect(preview.calls.filter((call) => /mute|volume/i.test(String(call)))).toEqual([]);
   });
 
   it('asks the server itself, whatever the search said of the video', async () => {
