@@ -582,139 +582,148 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             }
           />
         ) : (
-          <div className="border-t border-theme-border-subtle">
+          <>
             {/* Keeps heading levels in order: Setlist (h2) › this tab › songs (h4) */}
-            <h3 className="sr-only">{TAB_HEADINGS[activeTab]}</h3>
-            {filteredProjects.map((p) => {
-              const state = songState(p);
-              const title = p.title || `Track ${p.id}`;
-              const opening = openingProjectId === p.id;
-              return (
-                <div
-                  key={p.id}
-                  aria-busy={opening || undefined}
-                  onClick={() => onOpenProject && onOpenProject(p)}
-                  // On a phone a song's state drops to a line of its own under the title
-                  className="group flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2 transition-colors hover:bg-theme-surface-subtle sm:flex-nowrap sm:gap-x-5"
-                >
-                  {/* The order the song was made in, so sorting and filtering never renumber */}
-                  <span
-                    aria-hidden="true"
-                    className="ks-display hidden w-10 shrink-0 text-[30px] tabular-nums text-theme-text-muted sm:block"
+            <h3 id="library-list-heading" className="sr-only">
+              {TAB_HEADINGS[activeTab]}
+            </h3>
+            {/* A list, so a screen reader says how many songs there are and where it is */}
+            <ul
+              aria-labelledby="library-list-heading"
+              data-testid="library-list"
+              className="border-t border-theme-border-subtle"
+            >
+              {filteredProjects.map((p) => {
+                const state = songState(p);
+                const title = p.title || `Track ${p.id}`;
+                const opening = openingProjectId === p.id;
+                return (
+                  <li
+                    key={p.id}
+                    aria-busy={opening || undefined}
+                    onClick={() => onOpenProject && onOpenProject(p)}
+                    // On a phone a song's state drops to a line of its own under the title
+                    className="group flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2 transition-colors hover:bg-theme-surface-subtle sm:flex-nowrap sm:gap-x-5"
                   >
-                    {opening ? (
-                      <Spinner className="h-5 w-5" />
-                    ) : (
-                      String(songNumbers.get(p.id) ?? 0).padStart(2, '0')
-                    )}
-                  </span>
-                  <span className="relative block aspect-square h-12 w-12 shrink-0 overflow-hidden bg-theme-surface-raised">
-                    {p.thumbnail_url ? (
-                      <img
-                        {...coverArt(p)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center">
-                        <Music className="h-5 w-5 text-theme-text-muted" aria-hidden="true" />
-                      </span>
-                    )}
-                  </span>
-
-                  <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-5">
-                    <h4 className="ks-display min-w-0 truncate text-[26px] text-theme-text sm:flex-[1.2] sm:text-[36px]">
-                      <button
-                        type="button"
-                        className={cn('max-w-full truncate text-left uppercase', focusRing)}
-                      >
-                        {title}
-                      </button>
-                    </h4>
-                    <p className="min-w-0 truncate text-sm text-theme-text-muted sm:flex-1 sm:text-base">
-                      {p.artist || 'Karaoke'}
-                      {activeTab !== 'my' && p.created_by && <span> by {p.created_by}</span>}
-                    </p>
-                  </div>
-
-                  <span
-                    data-status={p.status}
-                    className={cn(
-                      'shrink-0 flex-col gap-1 text-sm tabular-nums sm:w-44 sm:items-end sm:text-right',
-                      state
-                        ? cn(
-                            'order-last flex w-full items-start pl-[3.75rem] sm:order-none sm:pl-0',
-                            state.tone
-                          )
-                        : 'hidden text-theme-text sm:flex'
-                    )}
-                  >
-                    {state ? (
-                      <>
-                        <span className="ks-display flex items-center gap-1.5 text-[20px]">
-                          <state.Icon className="h-4 w-4" aria-hidden="true" />
-                          {state.label}
+                    {/* The order the song was made in, so sorting and filtering never renumber */}
+                    <span
+                      aria-hidden="true"
+                      className="ks-display hidden w-10 shrink-0 text-[30px] tabular-nums text-theme-text-muted sm:block"
+                    >
+                      {opening ? (
+                        <Spinner className="h-5 w-5" />
+                      ) : (
+                        String(songNumbers.get(p.id) ?? 0).padStart(2, '0')
+                      )}
+                    </span>
+                    <span className="relative block aspect-square h-12 w-12 shrink-0 overflow-hidden bg-theme-surface-raised">
+                      {p.thumbnail_url ? (
+                        <img
+                          {...coverArt(p)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center">
+                          <Music className="h-5 w-5 text-theme-text-muted" aria-hidden="true" />
                         </span>
-                        {state.progress !== null && (
-                          <span
-                            aria-hidden="true"
-                            className="block h-1 w-24 bg-theme-surface-raised"
-                          >
-                            <span
-                              className="block h-1 bg-theme-accent"
-                              style={{ width: `${state.progress}%` }}
-                            />
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span className="sr-only">Ready</span>
-                        {p.duration ? formatTime(p.duration) : null}
-                      </>
-                    )}
-                  </span>
+                      )}
+                    </span>
 
-                  {/* The heart is always there (lit on a favourite); the pencil and the bin
+                    <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-5">
+                      <h4 className="ks-display min-w-0 truncate text-[26px] text-theme-text sm:flex-[1.2] sm:text-[36px]">
+                        <button
+                          type="button"
+                          className={cn('max-w-full truncate text-left uppercase', focusRing)}
+                        >
+                          {title}
+                        </button>
+                      </h4>
+                      <p className="min-w-0 truncate text-sm text-theme-text-muted sm:flex-1 sm:text-base">
+                        {p.artist || 'Karaoke'}
+                        {activeTab !== 'my' && p.created_by && <span> by {p.created_by}</span>}
+                      </p>
+                    </div>
+
+                    <span
+                      data-status={p.status}
+                      className={cn(
+                        'shrink-0 flex-col gap-1 text-sm tabular-nums sm:w-44 sm:items-end sm:text-right',
+                        state
+                          ? cn(
+                              'order-last flex w-full items-start pl-[3.75rem] sm:order-none sm:pl-0',
+                              state.tone
+                            )
+                          : 'hidden text-theme-text sm:flex'
+                      )}
+                    >
+                      {state ? (
+                        <>
+                          <span className="ks-display flex items-center gap-1.5 text-[20px]">
+                            <state.Icon className="h-4 w-4" aria-hidden="true" />
+                            {state.label}
+                          </span>
+                          {state.progress !== null && (
+                            <span
+                              aria-hidden="true"
+                              className="block h-1 w-24 bg-theme-surface-raised"
+                            >
+                              <span
+                                className="block h-1 bg-theme-accent"
+                                style={{ width: `${state.progress}%` }}
+                              />
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span className="sr-only">Ready</span>
+                          {p.duration ? formatTime(p.duration) : null}
+                        </>
+                      )}
+                    </span>
+
+                    {/* The heart is always there (lit on a favourite); the pencil and the bin
                       wait for the pointer */}
-                  <FavoriteButton
-                    title={p.title || p.id}
-                    favorite={isFavorite(p, currentUser)}
-                    onToggle={() => toggleFavorite(p)}
-                    size="sm"
-                    className="shrink-0"
-                  />
-                  <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                    <IconButton
-                      variant="ghost"
+                    <FavoriteButton
+                      title={p.title || p.id}
+                      favorite={isFavorite(p, currentUser)}
+                      onToggle={() => toggleFavorite(p)}
                       size="sm"
-                      label={`Edit metadata for ${p.title || p.id}`}
-                      tooltip="Edit song title and artist"
-                      icon={<Pencil className="h-4 w-4" />}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingProject(p);
-                      }}
+                      className="shrink-0"
                     />
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={`Delete project ${p.title || p.id}`}
-                      tooltip="Delete project and media files"
-                      icon={<Trash2 className="h-4 w-4" />}
-                      className="hover:text-theme-danger"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeletingProject(p);
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                    <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        label={`Edit metadata for ${p.title || p.id}`}
+                        tooltip="Edit song title and artist"
+                        icon={<Pencil className="h-4 w-4" />}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingProject(p);
+                        }}
+                      />
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        label={`Delete project ${p.title || p.id}`}
+                        tooltip="Delete project and media files"
+                        icon={<Trash2 className="h-4 w-4" />}
+                        className="hover:text-theme-danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeletingProject(p);
+                        }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
 
