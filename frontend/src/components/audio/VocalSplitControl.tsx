@@ -18,6 +18,7 @@ import type {
 import { isJobActive } from '../../utils/jobs';
 import { formatTimeLeft } from '../../utils/quality';
 import { cn } from '../../utils/cn';
+import { plainReason } from '../../utils/serverReason';
 import { Button } from '../ui/Button';
 import { ProgressBar } from '../ui/Progress';
 
@@ -92,9 +93,10 @@ export const VocalSplitControl: React.FC<VocalSplitControlProps> = ({
   const active = isJobActive(job);
   const failed = job?.status === 'error';
   const timeLeft = formatTimeLeft(job?.eta_seconds);
-  const unavailable =
-    capability && !capability.available ? capability.reason || 'unavailable' : null;
-  const cannot = unavailable ? `This server cannot split vocals: ${unavailable}` : null;
+  const cannot =
+    capability && !capability.available
+      ? `This server cannot split vocals${capability.reason ? `: ${plainReason(capability.reason)}` : ''}`
+      : null;
   const blocked = busyReason ?? cannot;
   const headingId = `${words.testId}-heading`;
   const Heading = nested ? 'h4' : 'h3';
@@ -135,7 +137,11 @@ export const VocalSplitControl: React.FC<VocalSplitControlProps> = ({
       </div>
 
       {!split && !active && cannot && (
-        <p className="text-xs text-theme-text-muted" data-testid={`${words.testId}-unavailable`}>
+        <p
+          className="text-xs text-theme-text-muted"
+          data-testid={`${words.testId}-unavailable`}
+          title={capability?.reason ?? undefined}
+        >
           {cannot}
         </p>
       )}

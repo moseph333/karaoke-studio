@@ -99,8 +99,15 @@ describe('Backing vocals row in the Mix panel', () => {
       />
     );
     expect(screen.getByRole('button', { name: 'Split lead and backing vocals' })).toBeDisabled();
-    expect(screen.getByTestId('vocal-split-unavailable')).toHaveTextContent(
-      'This server cannot split vocals: audio-separator is not installed (see requirements-ml.txt)'
+    // In plain words; what the server wrote stays on the sentence for its owner
+    const why = screen.getByTestId('vocal-split-unavailable');
+    expect(why).toHaveTextContent(
+      'This server cannot split vocals: the software it needs is not installed'
+    );
+    expect(why).not.toHaveTextContent('requirements-ml');
+    expect(why).toHaveAttribute(
+      'title',
+      'audio-separator is not installed (see requirements-ml.txt)'
     );
 
     // Not known yet (capabilities still loading): the server answers when asked
@@ -412,7 +419,7 @@ describe('Splitting vocals from the studio', () => {
 
     await waitFor(() =>
       expect(within(panel).getByTestId('vocal-split-unavailable')).toHaveTextContent(
-        'This server cannot split vocals: PyTorch is not installed'
+        'This server cannot split vocals: the software it needs is not installed'
       )
     );
     expect(
