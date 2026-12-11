@@ -443,6 +443,22 @@ describe('Look panel controls', () => {
     expect(screen.getByLabelText('Both singers sung color')).toBeInTheDocument();
   });
 
+  it('names each colour by the words shown beside its swatch', () => {
+    render(<VisualThemePicker {...baseProps} showDuetColors />);
+    for (const id of [
+      'sung-color-picker',
+      'unsung-color-picker',
+      'singer2-color-picker',
+      'both-color-picker',
+    ]) {
+      const input = screen.getByTestId(id);
+      const shown = input.closest('label')?.querySelector('span > span')?.textContent ?? '';
+      expect(shown).not.toBe('');
+      // Somebody who presses controls by voice says the words they see (WCAG 2.5.3)
+      expect(input.getAttribute('aria-label')?.startsWith(shown)).toBe(true);
+    }
+  });
+
   it('says that colours are kept for the look, and where a part colour shows in Prompter', () => {
     const { rerender } = render(<VisualThemePicker {...baseProps} />);
     expect(screen.getByText('Sung words')).toBeInTheDocument();
