@@ -39,6 +39,7 @@ export {
   SLIPS_PARAM,
   joinCode,
   joinUrl,
+  joinUrlParts,
   joinUrlShown,
   slipsCode,
   slipsUrl,

@@ -24,7 +24,7 @@ import React, { useEffect, useState } from 'react';
 import type { StageBilling, StageShout } from '../../utils/stageLink';
 import { QrCode } from '../ui/QrCode';
 import { useLastCallLeft, useLastCallPassed } from '../../hooks/useLastCall';
-import { joinUrlShown } from '../../utils/showJoin';
+import { joinUrlParts } from '../../utils/showJoin';
 import { clockLeft } from '../../utils/showNight';
 import { countAt } from '../../utils/showWalkOn';
 import { showTheme, themeVariables } from '../../utils/showThemes';
@@ -37,6 +37,7 @@ import {
   cardName,
   cardUnit,
   cardWords,
+  CODE_COLUMN,
   fitted,
   nameFit,
   wordsRoom,
@@ -109,15 +110,62 @@ const ComingUp: React.FC<{ heading: string; next: StageBilling[] }> = ({ heading
     </div>
   );
 
+/** How wide the code's column is inside its margin, in u: what its lines are fitted to. */
+const CODE_ROOM = CODE_COLUMN - 4;
+/** A letter of the address is this wide on average, as a share of its size. */
+const ADDRESS_LETTER = 0.5;
+/** The largest and the smallest the place is set, in u. */
+const PLACE_MOST = 3;
+const PLACE_LEAST = 1.8;
+
+/**
+ * The address to type, for a phone whose camera reads no code: the place on one line, as
+ * large as its length allows, and the venue's code under it in the largest type of the
+ * column. Both are read from across the room. Only a place too long for one line at the
+ * smallest size is broken, and the code never is.
+ */
+const TypedAddress: React.FC<{ join: string }> = ({ join }) => {
+  const { place, code } = joinUrlParts(join);
+  const fits = CODE_ROOM / (Math.max(1, place.length) * ADDRESS_LETTER);
+  const placeSize = Math.round(Math.min(PLACE_MOST, Math.max(PLACE_LEAST, fits)) * 10) / 10;
+  return (
+    <p data-testid="stage-sign-up-address" className="flex max-w-full flex-col items-center">
+      <span className="text-[length:calc(2.6*var(--u))] leading-tight text-theme-text-muted">
+        or type this address
+      </span>{' '}
+      <span
+        data-testid="stage-sign-up-place"
+        className={cn(
+          'max-w-full font-semibold leading-tight text-theme-text',
+          fits >= PLACE_LEAST ? 'whitespace-nowrap' : 'break-all'
+        )}
+        style={{ fontSize: `calc(${placeSize} * var(--u))` }}
+      >
+        {place}
+      </span>
+      {code && (
+        <span
+          data-testid="stage-sign-up-code"
+          className="ks-display max-w-full whitespace-nowrap font-black tabular-nums leading-none tracking-[0.06em] text-theme-text"
+          style={fitted(code, { most: 7.5, least: 3.5, room: CODE_ROOM * 0.9 })}
+        >
+          {code}
+        </span>
+      )}
+    </p>
+  );
+};
+
 /** How the room signs up: the venue's code to scan, in a column of its own at the lower
- *  right of the card. With last call called (`lastCall`, the host's clock), it counts down
- *  to it, and is gone once the time is up: the code takes no new songs then. */
+ *  right of the card, with the address to type under it. With last call called (`lastCall`,
+ *  the host's clock), it counts down to it, and is gone once the time is up: the code takes
+ *  no new songs then. */
 const SignUpCode: React.FC<{ join?: string; lastCall?: number }> = ({ join, lastCall }) => {
   const left = useLastCallLeft(lastCall ?? null);
   return join && left !== 0 ? (
     <div
       data-testid="stage-sign-up"
-      className="flex shrink-0 flex-col items-center justify-end gap-[calc(1.6*var(--u))] pb-[calc(4*var(--u))] pr-[calc(4*var(--u))] text-center portrait:pr-0"
+      className="flex w-[calc(44*var(--u))] shrink-0 flex-col items-center justify-end gap-[calc(1.4*var(--u))] pb-[calc(4*var(--u))] pr-[calc(4*var(--u))] text-center portrait:w-full portrait:pr-0"
     >
       {left !== null && (
         <p
@@ -127,17 +175,15 @@ const SignUpCode: React.FC<{ join?: string; lastCall?: number }> = ({ join, last
           Last call <span className="tabular-nums">{clockLeft(left)}</span>
         </p>
       )}
-      <p className="max-w-[calc(34*var(--u))] text-[length:calc(3*var(--u))] font-semibold leading-tight text-theme-text">
+      <p className="text-[length:calc(3*var(--u))] font-semibold leading-tight text-theme-text">
         Scan to sign up from your phone
-        <span className="mt-[calc(0.6*var(--u))] block break-all text-[length:calc(1.6*var(--u))] font-normal text-theme-text-muted">
-          {joinUrlShown(join)}
-        </span>
       </p>
       <QrCode
         value={join}
         label="Scan to sign up from your phone"
         className="h-[calc(30*var(--u))] w-[calc(30*var(--u))] shrink-0"
       />
+      <TypedAddress join={join} />
     </div>
   ) : null;
 };

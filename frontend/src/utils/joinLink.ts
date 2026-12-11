@@ -34,6 +34,20 @@ export function joinUrlShown(url: string): string {
   return url.replace(/^https?:\/\//, '');
 }
 
+/**
+ * The address in the two parts it is typed in: the place, which ends where the code begins
+ * (`karaoke.example.com/?join=`), and the venue's code. Shown apart, the place fits one line
+ * and the code can be large: it is the part nobody can guess. An address that carries no
+ * code is all place.
+ */
+export function joinUrlParts(url: string): { place: string; code: string } {
+  const shown = joinUrlShown(url);
+  const key = `${JOIN_PARAM}=`;
+  const at = shown.lastIndexOf(key);
+  if (at < 0) return { place: shown, code: '' };
+  return { place: shown.slice(0, at + key.length), code: shown.slice(at + key.length) };
+}
+
 export function slipsUrl(code: string, location: Place): string {
   return `${location.origin}${location.pathname}?${SLIPS_PARAM}=${encodeURIComponent(code)}`;
 }

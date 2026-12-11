@@ -135,3 +135,41 @@ test('a card is the same card on a larger screen: its type grows with it', async
   // A short name is as large as a card sets one: 18 hundredths of the screen's height
   expect(small.sizes.Ana).toBeCloseTo(129.6, 0);
 });
+
+test('the address to type is read from across the room: the place on one line, the code large @everywhere', async ({
+  page,
+}) => {
+  await openTv(page, { width: 1280, height: 720 });
+  await showOnTv(page, { kind: 'idle', title: 'Friday', next: [], join: JOIN });
+
+  const measured = (testId: string) =>
+    page.getByTestId(testId).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        size: parseFloat(getComputedStyle(element).fontSize),
+        lines: Math.round(box.height / parseFloat(getComputedStyle(element).lineHeight)),
+        left: box.left,
+        right: box.right,
+        bottom: box.bottom,
+      };
+    });
+  const place = await measured('stage-sign-up-place');
+  const code = await measured('stage-sign-up-code');
+
+  await expect(page.getByTestId('stage-sign-up-place')).toHaveText('karaoke.example.com/?join=');
+  await expect(page.getByTestId('stage-sign-up-code')).toHaveText('K7Q2M9XD');
+  // On a 720p screen the whole address was 11.5 px and broken over two lines
+  expect(place.size).toBeGreaterThanOrEqual(18);
+  expect(place.lines).toBe(1);
+  expect(code.size).toBeGreaterThanOrEqual(50);
+  expect(code.lines).toBe(1);
+  for (const line of [place, code]) {
+    expect(line.left).toBeGreaterThanOrEqual(0);
+    expect(line.right).toBeLessThanOrEqual(1280);
+    expect(line.bottom).toBeLessThanOrEqual(720);
+  }
+  // The code is under the QR it stands in for, in the same column
+  const qr = await page.getByTestId('stage-sign-up').locator('svg').boundingBox();
+  expect(code.left).toBeGreaterThanOrEqual(qr!.x - 40);
+  expect(code.right).toBeLessThanOrEqual(qr!.x + qr!.width + 40);
+});

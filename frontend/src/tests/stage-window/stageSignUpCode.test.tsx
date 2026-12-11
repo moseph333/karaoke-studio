@@ -1,6 +1,7 @@
 /**
  * The sign-up code on the TV: while the host shows it, the stage's cards carry the venue's
  * address as a QR in a corner, and the QR is a real one (dark on white, with its margin).
+ * Under it is the same address to type: the place on one line and the code large.
  */
 
 import React from 'react';
@@ -9,7 +10,7 @@ import { render, screen } from '@testing-library/react';
 import { ShowIdleCard, UpNextCard } from '../../components/stage-window/StageCards';
 import { QrCode } from '../../components/ui/QrCode';
 import { QR_QUIET, qrModules, qrPath } from '../../utils/qr';
-import { joinCode, joinUrl, joinUrlShown, slipsCode } from '../../utils/showJoin';
+import { joinCode, joinUrl, joinUrlParts, joinUrlShown, slipsCode } from '../../utils/showJoin';
 
 const ADDRESS = 'https://karaoke.example.com/?join=K7Q2M9XD';
 
@@ -64,6 +65,81 @@ describe('the address in the code', () => {
     expect(joinCode('?join=../../etc')).toBeNull();
     expect(joinCode('?show=1')).toBeNull();
     expect(slipsCode('?slips=K7Q2M9XD')).toBe('K7Q2M9XD');
+  });
+});
+
+describe('the address as it is typed', () => {
+  it('is the place, which ends where the code begins, and the code', () => {
+    expect(joinUrlParts(ADDRESS)).toEqual({
+      place: 'karaoke.example.com/?join=',
+      code: 'K7Q2M9XD',
+    });
+    expect(joinUrlParts('http://192.168.1.20:8000/karaoke/?join=AB12')).toEqual({
+      place: '192.168.1.20:8000/karaoke/?join=',
+      code: 'AB12',
+    });
+  });
+
+  it('is all place when it carries no code', () => {
+    expect(joinUrlParts('https://karaoke.example.com/')).toEqual({
+      place: 'karaoke.example.com/',
+      code: '',
+    });
+  });
+
+  it('puts back together into the address the QR says', () => {
+    const { place, code } = joinUrlParts(ADDRESS);
+    expect(`https://${place}${code}`).toBe(ADDRESS);
+  });
+});
+
+/** The size a card gave an element, in u (hundredths of the screen's height). */
+const sizeOf = (element: HTMLElement): number =>
+  Number(/^calc\(([\d.]+) \* var\(--u\)\)$/.exec(element.style.fontSize)?.[1]);
+
+describe('the address to type, under the code on the TV', () => {
+  it('has the place on one line and the code by itself, the largest thing in the column', () => {
+    render(<ShowIdleCard title="Friday" next={[]} join={ADDRESS} />);
+
+    const place = screen.getByTestId('stage-sign-up-place');
+    const code = screen.getByTestId('stage-sign-up-code');
+    expect(place).toHaveTextContent(/^karaoke\.example\.com\/\?join=$/);
+    expect(place).toHaveClass('whitespace-nowrap');
+    expect(code).toHaveTextContent(/^K7Q2M9XD$/);
+    expect(code).toHaveClass('whitespace-nowrap');
+
+    // From across a room: the code at 7.5% of the screen's height, the place over a
+    // quarter of that, where the whole address used to be 1.6%
+    expect(sizeOf(code)).toBe(7.5);
+    expect(sizeOf(place)).toBeGreaterThanOrEqual(2.5);
+    // Read out, it is still the one address
+    expect(screen.getByTestId('stage-sign-up-address')).toHaveTextContent(
+      'or type this address karaoke.example.com/?join=K7Q2M9XD'
+    );
+  });
+
+  it('sets a longer place smaller, and keeps it on its line', () => {
+    const long = 'https://karaoke.the-rusty-anchor.example.org/?join=K7Q2M9XD';
+    render(<ShowIdleCard title="Friday" next={[]} join={long} />);
+
+    const place = screen.getByTestId('stage-sign-up-place');
+    expect(sizeOf(place)).toBeLessThan(2.5);
+    expect(sizeOf(place)).toBeGreaterThanOrEqual(1.8);
+    expect(place).toHaveClass('whitespace-nowrap');
+  });
+
+  it('breaks only a place too long for a line at the smallest size, and never the code', () => {
+    const endless = `https://karaoke.${'the-rusty-anchor-bar-and-grill.'.repeat(2)}example.org/?join=K7Q2M9XDK7Q2M9XD`;
+    render(<ShowIdleCard title="Friday" next={[]} join={endless} />);
+
+    const place = screen.getByTestId('stage-sign-up-place');
+    expect(sizeOf(place)).toBe(1.8);
+    expect(place).toHaveClass('break-all');
+    const code = screen.getByTestId('stage-sign-up-code');
+    expect(code).toHaveClass('whitespace-nowrap');
+    // Sixteen characters, the longest a code may be, still fit the column on one line
+    expect(sizeOf(code)).toBeLessThan(7.5);
+    expect(sizeOf(code)).toBeGreaterThanOrEqual(3.5);
   });
 });
 
