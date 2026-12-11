@@ -5,6 +5,7 @@ import re
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -246,7 +247,10 @@ SHOW_REMOTE_OF_ENTRY = (
     "again",
     "signup-add",
     "signup-turn-away",
+    "call-up",
 )
+# The longest last call a remote may ask for (utils/showRemote's LAST_CALL_MAX_SEC)
+SHOW_REMOTE_LAST_CALL_MAX = 6 * 60 * 60
 SHOW_REMOTE_ID = r"^[A-Za-z0-9_-]{6,40}$"
 
 
@@ -273,6 +277,27 @@ class ShowHostShout(BaseModel):
     confetti: bool = False
 
 
+class ShowHostHouse(BaseModel):
+    """The house music as the host screen has it."""
+
+    model_config = ConfigDict(extra="ignore")
+    on: bool = False
+    volume: float = Field(default=0, ge=0, le=1)
+    playing: str = Field(
+        default="", max_length=300, description="What the room hears of it now, or nothing"
+    )
+
+
+class ShowHostWalkUp(BaseModel):
+    """The walk-up song of the singer who is called next."""
+
+    model_config = ConfigDict(extra="ignore")
+    entry: str = Field(..., min_length=1, max_length=64)
+    song: str = Field(..., min_length=1, max_length=300)
+    ready: bool = Field(default=False, description="Its copy is there to play")
+    playing: bool = Field(default=False, description="It has the room now")
+
+
 class ShowHostStatus(BaseModel):
     """What the host screen's player is doing, for a remote to show: who is on, whether
     their song plays, where it is, and what stands in its way. Kept in memory only."""
@@ -289,6 +314,15 @@ class ShowHostStatus(BaseModel):
     trouble: ShowHostTrouble | None = None
     resume: ShowHostResume | None = None
     shout: ShowHostShout | None = None
+    house: ShowHostHouse | None = Field(
+        default=None, description="The house music; nothing where the screen has none"
+    )
+    # The host screen writes it `walkUp`; a remote reads `walkup`
+    walkup: ShowHostWalkUp | None = Field(
+        default=None,
+        validation_alias=AliasChoices("walkup", "walkUp"),
+        description="The walk-up song of the singer who is up",
+    )
 
 
 class ShowHostBeat(BaseModel):
@@ -348,6 +382,11 @@ class ShowRemoteCommand(BaseModel):
         "turns",
         "wheel",
         "shout",
+        "call-up",
+        "call-up-stop",
+        "house",
+        "house-volume",
+        "last-call",
     ]
     entry: str | None = Field(
         default=None, min_length=1, max_length=64, description="The queue entry or the sign-up"
@@ -362,10 +401,20 @@ class ShowRemoteCommand(BaseModel):
         default=None, min_length=1, max_length=64, description="`move`: the entry to stand beside"
     )
     after: bool = Field(default=False, description="`move`: behind the anchor, not ahead of it")
-    volume: float | None = Field(default=None, ge=0, le=1)
-    on: bool | None = Field(
-        default=None, description="`signup` and `turns`: the switch. `hold`: on hold, or back"
+    volume: float | None = Field(
+        default=None, ge=0, le=1, description="`volume`: the song's. `house-volume`: the music's"
     )
+    on: bool | None = Field(
+        default=None,
+        description="`signup`, `turns` and `house`: the switch. `hold`: on hold, or back",
+    )
+    seconds: float | None = Field(
+        default=None,
+        ge=0,
+        le=SHOW_REMOTE_LAST_CALL_MAX,
+        description="`last-call`: phones take no new songs once this long has passed",
+    )
+    off: bool = Field(default=False, description="`last-call`: no last call any more")
     wheel: ShowWheel | None = Field(
         default=None, description="`wheel`: what the roulette's wheel holds from now on"
     )
@@ -381,10 +430,12 @@ class ShowRemoteCommand(BaseModel):
             raise ValueError("`add` needs the entry's id, the singer and the song")
         if name == "move" and not (self.entry and self.anchor):
             raise ValueError("`move` names an entry and the one it goes beside")
-        if name == "volume" and self.volume is None:
-            raise ValueError("`volume` needs the volume")
-        if name in ("signup", "turns") and self.on is None:
+        if name in ("volume", "house-volume") and self.volume is None:
+            raise ValueError(f"`{name}` needs the volume")
+        if name in ("signup", "turns", "house") and self.on is None:
             raise ValueError(f"`{name}` needs `on`")
+        if name == "last-call" and not self.off and self.seconds is None:
+            raise ValueError("`last-call` says how long is left, or that it is off")
         if name == "hold" and not (self.entry and self.on is not None):
             raise ValueError("`hold` names an entry and says `on`")
         if name == "wheel" and self.wheel is None:
@@ -412,10 +463,12 @@ class ShowRemoteCommand(BaseModel):
         if name == "move":
             told["anchor"] = self.anchor
             told["after"] = self.after
-        if name == "volume":
+        if name in ("volume", "house-volume"):
             told["volume"] = self.volume
-        if name in ("signup", "turns", "hold"):
+        if name in ("signup", "turns", "hold", "house"):
             told["on"] = self.on
+        if name == "last-call":
+            told.update({"off": True} if self.off else {"seconds": self.seconds})
         if name == "wheel":
             told["wheel"] = self.wheel
         if name == "shout":

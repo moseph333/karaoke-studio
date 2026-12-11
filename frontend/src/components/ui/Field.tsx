@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { cloneElement, isValidElement, useId } from 'react';
 import { cn } from '../../utils/cn';
 
 export const inputBase =
@@ -20,6 +20,12 @@ export const Textarea = React.forwardRef<
 ));
 Textarea.displayName = 'Textarea';
 
+interface ControlProps {
+  id?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
+}
+
 export interface FieldProps {
   label: React.ReactNode;
   htmlFor?: string;
@@ -29,6 +35,12 @@ export interface FieldProps {
   children: React.ReactNode;
 }
 
+/**
+ * A label over a control, with a hint or an error under it. The note is tied to the control
+ * it is about (`aria-describedby`, and `aria-invalid` for an error) when that control is the
+ * field's one child and carries the id the label points at; an error is also an alert, so it
+ * is read out when it appears and not only found by whoever looks under the field.
+ */
 export const Field: React.FC<FieldProps> = ({
   label,
   htmlFor,
@@ -36,16 +48,32 @@ export const Field: React.FC<FieldProps> = ({
   error,
   className,
   children,
-}) => (
-  <div className={cn('space-y-1.5', className)}>
-    <label htmlFor={htmlFor} className="block text-sm font-semibold text-theme-text">
-      {label}
-    </label>
-    {children}
-    {error ? (
-      <p className="text-sm text-theme-danger">{error}</p>
-    ) : hint ? (
-      <p className="text-sm text-theme-text-muted">{hint}</p>
-    ) : null}
-  </div>
-);
+}) => {
+  const noteId = `field-note-${useId().replace(/:/g, '')}`;
+  const note = error || hint ? noteId : undefined;
+  let control = children;
+  if (note && htmlFor && isValidElement<ControlProps>(children) && children.props.id === htmlFor) {
+    const described = [children.props['aria-describedby'], note].filter(Boolean).join(' ');
+    control = cloneElement(children, {
+      'aria-describedby': described,
+      ...(error ? { 'aria-invalid': true } : {}),
+    });
+  }
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <label htmlFor={htmlFor} className="block text-sm font-semibold text-theme-text">
+        {label}
+      </label>
+      {control}
+      {error ? (
+        <p id={noteId} role="alert" className="text-sm text-theme-danger">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={noteId} className="text-sm text-theme-text-muted">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+};

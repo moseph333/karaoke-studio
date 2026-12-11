@@ -365,7 +365,11 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
 
   return (
     <section aria-labelledby="show-add-heading" className="flex flex-col gap-4">
-      <h2 id="show-add-heading" className="ks-display text-[32px] font-black text-theme-text">
+      <h2
+        id="show-add-heading"
+        tabIndex={-1}
+        className="ks-display text-[32px] font-black text-theme-text focus:outline-none"
+      >
         Add a singer
       </h2>
 

@@ -42,6 +42,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
@@ -87,11 +88,17 @@ export interface ShowQueueListProps {
   onFirstTimer?: (id: string, on: boolean) => void;
   /** The song a waiting singer walks up to, when the host picked one: said on their row. */
   walkUpOf?: (entry: ShowEntry) => string | null;
+  /** The heading of the panel that says who is on: where the focus goes once a row's
+   *  Start has put its singer there. */
+  nowHeadingId?: string;
 }
 
 const row =
   'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2 sm:flex-nowrap';
-const heading = 'ks-display text-[28px] font-black text-theme-text';
+const heading = 'ks-display text-[28px] font-black text-theme-text focus:outline-none';
+/** A row takes the focus only when the row that had it has left: it is no tab stop. */
+const rowFocus =
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-focus';
 
 const SongLine: React.FC<{
   entry: ShowEntry;
@@ -169,7 +176,27 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   isFirstTimer,
   onFirstTimer,
   walkUpOf,
+  nowHeadingId = 'show-now-heading',
 }) => {
+  // A row that leaves the list (its singer taken off, started, or going again) takes the
+  // pressed button with it: the focus goes to the row now in its place, or to the heading
+  const keepFocus = useFocusKept();
+  const queueHeading = useRef<HTMLHeadingElement>(null);
+  const sungList = useRef<HTMLUListElement>(null);
+  const rowAt = (list: HTMLElement | null, at: number) =>
+    list ? ((list.children[Math.min(at, list.children.length - 1)] ?? null) as HTMLElement) : null;
+  const takeOff = (id: string, at: number) => {
+    keepFocus(() => rowAt(listRef.current, at) ?? queueHeading.current);
+    onRemove(id);
+  };
+  const start = (entry: ShowEntry) => {
+    keepFocus(() => document.getElementById(nowHeadingId) ?? queueHeading.current);
+    onStart(entry);
+  };
+  const again = (id: string, at: number) => {
+    keepFocus(() => rowAt(sungList.current, at) ?? queueHeading.current);
+    onAgain(id);
+  };
   // The move just asked for: once the list has it, the new place is said and the arrow
   // that was pressed gets the focus back if the move took it
   const moved = useRef<{ id: string; by: -1 | 0 | 1 } | null>(null);
@@ -231,7 +258,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
     <div className="flex flex-col gap-8">
       <section aria-labelledby="show-queue-heading">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
-          <h2 id="show-queue-heading" className={heading}>
+          <h2 id="show-queue-heading" ref={queueHeading} tabIndex={-1} className={heading}>
             Queue
             <span className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-text-muted">
               {waiting.length}
@@ -284,6 +311,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                 className={cn(
                   row,
                   'cursor-grab select-none',
+                  rowFocus,
                   draggingId === entry.id
                     ? 'relative z-10 cursor-grabbing border-theme-border bg-theme-surface-raised outline outline-2 outline-theme-border'
                     : draggingId &&
@@ -291,6 +319,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                 )}
                 data-testid="show-queue-row"
                 data-dragging={draggingId === entry.id || undefined}
+                tabIndex={-1}
               >
                 <span
                   data-drag-handle
@@ -315,7 +344,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                       className="min-h-[44px]"
                       leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
                       aria-label={`Start ${billedName(entry)}`}
-                      onClick={() => onStart(entry)}
+                      onClick={() => start(entry)}
                     >
                       Start
                     </Button>
@@ -369,7 +398,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                     icon={<X className="h-4 w-4" aria-hidden="true" />}
                     label={`Take ${billedName(entry)} off the queue`}
                     className="min-h-[44px] min-w-[44px]"
-                    onClick={() => onRemove(entry.id)}
+                    onClick={() => takeOff(entry.id, index)}
                   />
                 </div>
               </li>
@@ -396,16 +425,16 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
               )}
             />
           </div>
-          <ul data-testid="show-sung">
-            {finished.map((entry) => (
-              <li key={entry.id} className={row}>
+          <ul ref={sungList} data-testid="show-sung">
+            {finished.map((entry, index) => (
+              <li key={entry.id} tabIndex={-1} className={cn(row, rowFocus)}>
                 <SongLine entry={entry} note={entry.status === 'skipped' ? 'Skipped' : null} />
                 <Button
                   variant="ghost"
                   className="min-h-[44px] shrink-0"
                   leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
                   aria-label={`Again: put ${billedName(entry)} back in the queue`}
-                  onClick={() => onAgain(entry.id)}
+                  onClick={() => again(entry.id, index)}
                 >
                   Again
                 </Button>

@@ -57,6 +57,9 @@ import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowCheers } from '../../hooks/useShowCheers';
+import { useShowFolds } from '../../hooks/useShowFolds';
+import { useSignUpNotice } from '../../hooks/useSignUpNotice';
+import { useTurnAway } from '../../hooks/useTurnAway';
 import { useHouseMusic } from '../../hooks/useHouseMusic';
 import { walkUpOf } from '../../utils/houseMusic';
 import { useShowHistory } from '../../hooks/useShowHistory';
@@ -136,8 +139,10 @@ import { ShowCrowd } from './ShowCrowd';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowHouseMusic } from './ShowHouseMusic';
 import { ShowWalkUps } from './ShowWalkUps';
-import { ShowNowSinging } from './ShowNowSinging';
+import { NOW_HEADING_ID, ShowNowSinging } from './ShowNowSinging';
 import { ShowUndo, type ShowUndoStep } from './ShowUndo';
+import { ShowFold } from './ShowFold';
+import { ShowJump, type ShowJumpTarget } from './ShowJump';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
@@ -193,6 +198,17 @@ export interface ShowScreenProps {
   signedOut?: boolean;
 }
 
+/** A song of the house music or a walk-up song, as it is said: "Song by Artist". */
+const houseSongName = (song: { title: string; artist: string }): string =>
+  song.artist ? `${song.title} by ${song.artist}` : song.title;
+
+/** Where the row at the top of a narrow screen goes (`ShowJump`). */
+const JUMP_TARGETS: readonly ShowJumpTarget[] = [
+  { label: 'On stage', headingId: NOW_HEADING_ID },
+  { label: 'The queue', headingId: 'show-queue-heading' },
+  { label: 'Add singer', headingId: 'show-add-heading' },
+];
+
 export const ShowScreen: React.FC<ShowScreenProps> = ({
   canLeave = true,
   session = 0,
@@ -225,6 +241,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Singers are added in the right-hand column: notices come up clear of it
   useToastsAtStart();
   const [statsOpen, setStatsOpen] = useState(false);
+  const folds = useShowFolds();
 
   useEffect(() => saveShowQueue(queue), [queue]);
   useEffect(() => saveShowTitle(title), [title]);
@@ -471,9 +488,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const waiting = useMemo(() => waitingEntries(queue), [queue]);
   const finished = useMemo(() => finishedEntries(queue), [queue]);
 
-  const openStage = useCallback(() => {
-    if (!stage.open()) toast.warning(POPUP_BLOCKED);
-  }, [stage, toast]);
+  // A window the browser would not open is said beside the button until one opens: the
+  // host is told what to allow for as long as it takes them to find where
+  const [stageBlocked, setStageBlocked] = useState(false);
+  const openStage = useCallback(() => setStageBlocked(!stage.open()), [stage]);
+  useEffect(() => {
+    if (stage.isOpen) setStageBlocked(false);
+  }, [stage.isOpen]);
 
   // An updated server: this screen offers its reload between songs. The stage window was
   // loaded apart and says its own build; when the two differ, the build the server serves
@@ -487,9 +508,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const stageBehind = stageIsBehind(thisBuild, builds.served, stageBuild);
   // Loading the stage window again would cut off the song it shows: only between songs
   const offerStageReload = stageBehind && current === null;
-  const reloadStage = useCallback(() => {
-    if (!stage.reload()) toast.warning(POPUP_BLOCKED);
-  }, [stage, toast]);
+  const reloadStage = useCallback(() => setStageBlocked(!stage.reload()), [stage]);
 
   // A song that did not join the end of the line says where it went. A singer added from
   // the phone comes with the id the phone gave the entry
@@ -546,16 +565,28 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [queue, turns, settle, sayJoined]
   );
-  const turnAway = useCallback(
+  // Turned away from the phone: there is nothing to press Undo on, so it is gone at once
+  const turnAwayNow = useCallback(
     (entry: ShowSignup) => {
       settle([entry.id]);
       toast.info(`${billedName(entry)}’s sign-up was turned away`);
     },
     [settle, toast]
   );
+  // Turned away here: hidden under a notice with Undo, and the server is told when that
+  // notice leaves (`useTurnAway`)
+  const { hidden: turnedAway, turnAway } = useTurnAway(
+    useCallback((entry: ShowSignup) => settle([entry.id]), [settle])
+  );
+  const signUps = useMemo(
+    () => (turnedAway.size === 0 ? sync.inbox : sync.inbox.filter((e) => !turnedAway.has(e.id))),
+    [sync.inbox, turnedAway]
+  );
+  // A sign-up that waits for the host is said as it arrives
+  useSignUpNotice(sync.inbox, !signup.auto);
   // Where the venue wants no ticket, sign-ups join as they arrive, one at a time so each
   // is placed after the one before it
-  const firstSignup = sync.inbox[0];
+  const firstSignup = signUps[0];
   useEffect(() => {
     if (signup.auto && firstSignup) addSignup(firstSignup);
   }, [signup.auto, firstSignup, addSignup]);
@@ -743,7 +774,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const nextWalkUp =
     nextUp && nextSong && house.music.downloads
       ? {
-          song: nextSong.artist ? `${nextSong.title} by ${nextSong.artist}` : nextSong.title,
+          song: houseSongName(nextSong),
           ready: nextSong.status === 'ready',
           standing:
             nextSong.status === 'failed'
@@ -778,6 +809,22 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     signup,
     player,
     shout,
+    house: house.music.downloads
+      ? {
+          on: house.on,
+          volume: house.volume,
+          playing: house.sounding && house.track ? houseSongName(house.track) : '',
+        }
+      : null,
+    walkUp:
+      nextUp && nextWalkUp
+        ? {
+            entry: nextUp.id,
+            song: nextWalkUp.song,
+            ready: nextWalkUp.ready,
+            playing: nextWalkUp.playing,
+          }
+        : null,
     addSinger,
     takeOff,
     hold,
@@ -785,7 +832,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     skipSong,
     again: goAgain,
     addSignup,
-    turnAway,
+    turnAway: turnAwayNow,
     spin: (id) => {
       const entry = queueNow.current.find((e) => e.id === id);
       if (entry) roulette.spinFor(entry);
@@ -793,7 +840,15 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     setTurns,
     setWheel,
     setSignupOpen: (open) => sync.setSignup({ open }),
+    setLastCall: (lastCall) => sync.setSignup({ lastCall }),
     setShout,
+    setHouseOn: house.setOn,
+    setHouseVolume: house.setVolume,
+    callUp: (id) => {
+      const entry = queueNow.current.find((e) => e.id === id);
+      if (entry) house.callUp(entry);
+    },
+    stopWalkUp: house.stopWalkUp,
   });
 
   // Space plays and pauses the song on stage
@@ -895,13 +950,23 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             )}
             {stage.canOpen && (
               <>
-                <p role="status" className="text-sm text-theme-text-muted">
-                  {stageBehind
-                    ? 'The stage window is on an older version'
-                    : stage.isOpen
-                      ? 'The stage window is open'
-                      : 'No stage window yet'}
-                </p>
+                {stageBlocked && !stage.isOpen ? (
+                  <p
+                    role="alert"
+                    data-testid="show-stage-blocked"
+                    className="max-w-xs text-sm font-semibold text-theme-warning"
+                  >
+                    {POPUP_BLOCKED}
+                  </p>
+                ) : (
+                  <p role="status" className="text-sm text-theme-text-muted">
+                    {stageBehind
+                      ? 'The stage window is on an older version'
+                      : stage.isOpen
+                        ? 'The stage window is open'
+                        : 'No stage window yet'}
+                  </p>
+                )}
                 <Button
                   variant="secondary"
                   className="min-h-[44px]"
@@ -919,6 +984,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           </div>
         </div>
       </header>
+
+      <ShowJump targets={JUMP_TARGETS} />
 
       <main className="mx-auto grid w-full max-w-screen-2xl flex-1 gap-x-10 gap-y-10 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <h1 className="sr-only">{title}: host screen</h1>
@@ -979,10 +1046,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           </div>
           {!signup.auto && (
             <ShowSignUps
-              signups={sync.inbox}
+              signups={signUps}
               onAdd={addSignup}
               onTurnAway={turnAway}
               blocked={blocked}
+              taking={signup.open}
             />
           )}
           <ShowQueueList
@@ -1032,7 +1100,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               behind={sync.behind}
             />
           )}
-          {sync.enabled && <ShowRemotePanel room={room} connected={sync.remoteOn} />}
+          {stage.canOpen && (
+            <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
+          )}
+          <ShowHouseMusic house={house} songsFold={folds['house-songs']} />
           {stage.canOpen && (
             <>
               <ShowCrowd
@@ -1056,7 +1127,6 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
                   stageOpen: stage.isOpen,
                 }}
               />
-              <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
               <ShowCredits
                 up={credits !== null}
                 sung={sung > 0 || lastNight !== null}
@@ -1066,17 +1136,32 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               />
             </>
           )}
-          <ShowHouseMusic house={house} />
-          <ShowWalkUps house={house} singers={singersTonight} />
-          <ShowRequests requests={requests} />
-          <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
-          <ShowPastNights
-            nights={history.nights}
-            readNight={history.readNight}
-            // A venue's show sign-in reads the history and removes nothing from it
-            onRemove={canLeave ? history.remove : undefined}
-          />
-          <ShowMostSung songs={history.mostSung} />
+          {/* What a venue sets up once, and what it only reads: folded until asked for */}
+          <ShowFold fold={folds['walk-ups']}>
+            <ShowWalkUps house={house} singers={singersTonight} />
+          </ShowFold>
+          <ShowFold fold={folds['do-not-play']}>
+            <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
+          </ShowFold>
+          <ShowFold fold={folds.requests}>
+            <ShowRequests requests={requests} />
+          </ShowFold>
+          {sync.enabled && (
+            <ShowFold fold={folds.remote}>
+              <ShowRemotePanel room={room} connected={sync.remoteOn} />
+            </ShowFold>
+          )}
+          <ShowFold fold={folds['past-nights']}>
+            <ShowPastNights
+              nights={history.nights}
+              readNight={history.readNight}
+              // A venue's show sign-in reads the history and removes nothing from it
+              onRemove={canLeave ? history.remove : undefined}
+            />
+          </ShowFold>
+          <ShowFold fold={folds['most-sung']}>
+            <ShowMostSung songs={history.mostSung} />
+          </ShowFold>
         </div>
       </main>
 

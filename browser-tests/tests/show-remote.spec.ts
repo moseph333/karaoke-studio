@@ -11,7 +11,7 @@
 import type { Browser, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { LOCKED, OPEN, PASSPHRASES } from './support/servers';
-import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, openFold, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const remoteAt = (room: string): string => `/?remote=1&room=${room}`;
 const PHONE = { width: 390, height: 780 };
@@ -49,6 +49,7 @@ test('a phone starts, pauses and ends the songs the karaoke computer plays', asy
   await expect(queueOf(host)).toContainText('Dana');
 
   // The host screen hands the remote's address over as a code for the host's own phone
+  await openFold(host, 'Run it from your phone');
   await host.getByRole('button', { name: 'Show the code for your phone' }).click();
   const address = (await host.getByTestId('show-remote-qr').getAttribute('data-qr-value')) ?? '';
   expect(address).toContain(`/?remote=1&room=${room}`);
@@ -102,6 +103,35 @@ test('a phone starts, pauses and ends the songs the karaoke computer plays', asy
   await phone.reload();
   await expect(nowSinging(phone)).toContainText('Sam');
   await expect(phone.getByRole('button', { name: 'Pause' })).toBeEnabled();
+
+  // Pause and Song is over stay at the top of the phone however far down the queue is read
+  await phone.getByRole('tab', { name: 'Add a singer' }).click();
+  await phone.setViewportSize({ width: PHONE.width, height: 560 });
+  await phone.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await phone.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await expect(phone.getByRole('button', { name: 'Pause' })).toBeInViewport({ ratio: 1 });
+  await expect(phone.getByRole('button', { name: 'Song is over' })).toBeInViewport({ ratio: 1 });
+  expect((await phone.getByTestId('remote-song-controls').boundingBox())!.y).toBeLessThan(1);
+  await phone.getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(async () => (await hostAudio(host)).paused).toBe(true);
+  await phone.setViewportSize(PHONE);
+  await phone.evaluate(() => window.scrollTo(0, 0));
+
+  // The room, from the phone: the house music's switch and last call, which the computer counts
+  await phone.getByRole('tab', { name: 'The room' }).click();
+  await phone.getByRole('switch', { name: 'Play house music' }).click();
+  await expect(host.getByRole('switch', { name: 'Play house music' })).not.toBeChecked();
+  await expect(phone.getByTestId('remote-house-state')).toHaveText('The music is off.');
+  await phone.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(host.getByRole('switch', { name: 'Take sign-ups by phone' })).toBeChecked();
+  await phone.getByRole('button', { name: 'Last call in 10 minutes' }).click();
+  await expect(host.getByTestId('show-last-call-left')).toBeVisible();
+  // It stays on the phone once the server's night has it, and comes off from there too
+  await expect(phone.getByRole('button', { name: 'Cancel last call' })).toBeVisible();
+  await phone.waitForTimeout(3000);
+  await phone.getByRole('button', { name: 'Cancel last call' }).click();
+  await expect(host.getByTestId('show-last-call-left')).toBeHidden();
+  expect(await violations(phone)).toEqual([]);
 
   await phone.context().close();
 });

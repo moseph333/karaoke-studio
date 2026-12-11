@@ -38,7 +38,8 @@ export const ShowRouletteCall: React.FC<ShowRouletteCallProps> = ({ next, roulet
     >
       <h2
         id="show-now-heading"
-        className="text-sm font-semibold uppercase tracking-wide text-theme-text-muted"
+        tabIndex={-1}
+        className="text-sm font-semibold uppercase tracking-wide text-theme-text-muted focus:outline-none"
       >
         Up next
       </h2>

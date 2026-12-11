@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { SONG } from './support/servers';
-import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, openFold, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const showTime = (page: Page): Promise<number> =>
   page.getByTestId('show-audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
@@ -177,6 +177,7 @@ test('what was sung outlasts the night, and a regular’s song is one press away
   // The night joins the list once its first song has ended, and opens on who sang what
   const past = page.getByRole('region', { name: /^Past nights/ });
   const night = past.getByRole('button', { name: /1 song, 1 singer$/ });
+  await openFold(page, /^Past nights/);
   await expect(night).toBeVisible();
   await night.click();
   const songs = page.getByTestId('show-past-night-songs');
@@ -231,6 +232,7 @@ test('the songs a room sings again and again are counted as its most sung', asyn
   await expect(mostSung).toBeHidden();
 
   await sing('Lee');
+  await openFold(page, 'Most sung');
   await expect(mostSung.getByRole('listitem')).toHaveCount(1);
   await expect(mostSung.getByRole('listitem')).toContainText('Harbor Lights');
   await expect(mostSung.getByRole('listitem')).toContainText('Sung twice by 2 singers');
@@ -302,5 +304,67 @@ test('a slip of the hand does not reach the room’s song, and a wrong press is 
   await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Dana');
   await expect(undo.getByRole('status')).toHaveText('Dana is back, and is called next.');
 
+  expect(await violations(page)).toEqual([]);
+});
+
+test('on a laptop the queue stays in sight while a song plays, and what is set up once is folded', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', SONG.title);
+  await addSinger(page, 'Lee', 'Harbor Lights');
+  await addSinger(page, 'Sam', 'Ember Hour');
+
+  // Set up once, opened when wanted, and kept as it was left
+  const doNotPlay = page.getByTestId('show-do-not-play');
+  const fold = doNotPlay.getByRole('button', { name: 'Do not play' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(doNotPlay.getByRole('radio', { name: 'Artist' })).toBeHidden();
+  await openFold(page, 'Do not play');
+  await expect(doNotPlay.getByRole('radio', { name: 'Artist' })).toBeVisible();
+  await page.reload();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await fold.click();
+  await expect(doNotPlay.getByRole('radio', { name: 'Artist' })).toBeHidden();
+
+  // With sign-up open its list keeps a place above the queue, and each count is a full target
+  await page.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(page.getByTestId('show-signups')).toContainText('Nobody is waiting.');
+  const counts = page
+    .getByRole('radiogroup', { name: 'Songs one phone can have waiting' })
+    .getByRole('radio');
+  await expect(counts.first()).toBeVisible();
+  expect(await counts.count()).toBeGreaterThan(2);
+  for (const box of await counts.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect().width)
+  )) {
+    expect(box).toBeGreaterThanOrEqual(32);
+  }
+
+  const opening = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Open stage window' }).click();
+  await opening;
+  await page.getByRole('switch', { name: 'Count singers in' }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // Started from the keyboard: the focus stays on what the press was about
+  await page.getByRole('button', { name: 'Start the song' }).focus();
+  await page.keyboard.press('Enter');
+  const nowSinging = page.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging.getByRole('button', { name: 'Song is over' })).toBeVisible();
+  await expect.poll(() => showTime(page), { timeout: 15_000 }).toBeGreaterThan(0.2);
+  await expect(page.getByRole('heading', { name: 'Now singing' })).toBeFocused();
+
+  // The host's picture of the song is beside the controls, and the next singers under them
+  await expect(nowSinging.getByTestId('show-song-stage')).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const next = page.getByTestId('show-queue').getByRole('listitem').first();
+  await expect(next).toContainText('Lee');
+  await expect(next).toBeInViewport({ ratio: 1 });
+
+  await nowSinging.getByRole('button', { name: 'Song is over' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Up next' })).toBeFocused();
   expect(await violations(page)).toEqual([]);
 });

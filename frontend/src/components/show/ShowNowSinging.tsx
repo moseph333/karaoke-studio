@@ -14,11 +14,19 @@
  * A singer the host picked a walk-up song for (`show/ShowWalkUps`) is called up before
  * their song is started: "Call up" plays that song while they come to the microphone, and
  * "Start the song" takes it down under the count-in (`hooks/useHouseMusic`).
+ *
+ * A press that swaps this panel for the other (Start the song, Song is over, Skip) takes its
+ * own button away: the focus then goes to the panel's heading (`hooks/useFocusKept`), so
+ * the keyboard stays here and a screen reader says who is on now. With a stage window open
+ * the picture of the stage is a monitor and sits small beside the controls on a wide
+ * screen, which keeps the queue in sight under them; without one it is the only stage
+ * there is and stays large.
  */
 
 import React, { useEffect, useState } from 'react';
 import { Check, Megaphone, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
 import { LyricDisplay } from '../LyricDisplay';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { PlaybackClockContext, usePlaybackValue } from '../../hooks/usePlaybackClock';
 import { useProjectStageInputs } from '../../hooks/useProjectStageInputs';
 import { StageLeaderIdContext } from '../../hooks/useStageLeader';
@@ -26,6 +34,7 @@ import type { ShowTrouble, UseShowPlayer } from '../../hooks/useShowPlayer';
 import type { UseShowRoulette } from '../../hooks/useShowRoulette';
 import type { UseVisualThemeReturn } from '../../hooks/useVisualTheme';
 import type { ProjectState } from '../../types';
+import { cn } from '../../utils/cn';
 import { formatTime } from '../../utils/format';
 import { billedName, type ShowEntry } from '../../utils/showQueue';
 import { Button, ProgressBar, Slider, Switch } from '../ui';
@@ -70,7 +79,12 @@ export interface ShowWalkUpCall {
   onStop: () => void;
 }
 
-const label = 'text-sm font-semibold uppercase tracking-wide';
+/** The id of the panel's heading, whichever of its three views is up. */
+export const NOW_HEADING_ID = 'show-now-heading';
+
+const label = 'text-sm font-semibold uppercase tracking-wide focus:outline-none';
+/** The panel beside its picture, from the width where both fit. */
+const beside = 'xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:items-start xl:gap-x-6';
 
 function songOf(entry: ShowEntry): string {
   const { source } = entry;
@@ -230,18 +244,30 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   walkUp = null,
 }) => {
   const { current, project, trouble } = player;
+  const keepFocus = useFocusKept();
+  // The button pressed is about to go: the heading of what replaces it takes the focus
+  const here = <Args extends unknown[]>(act: (...args: Args) => void) => {
+    return (...args: Args) => {
+      keepFocus(() => document.getElementById(NOW_HEADING_ID));
+      act(...args);
+    };
+  };
 
   if (!current) {
     // The singer called was on when the song was cut off: it can go on from there
     const place = next ? player.resumeFor(next) : null;
     if (next?.roulette && roulette && place === null) {
       return (
-        <ShowRouletteCall next={next} roulette={roulette} onStart={() => player.start(next)} />
+        <ShowRouletteCall
+          next={next}
+          roulette={roulette}
+          onStart={here(() => player.start(next))}
+        />
       );
     }
     return (
       <section aria-labelledby="show-now-heading" className="flex flex-col gap-3">
-        <h2 id="show-now-heading" className={`${label} text-theme-text-muted`}>
+        <h2 id={NOW_HEADING_ID} tabIndex={-1} className={`${label} text-theme-text-muted`}>
           {next ? 'Up next' : 'Nobody is on'}
         </h2>
         {next ? (
@@ -293,7 +319,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                   size="lg"
                   className="min-h-[44px]"
                   leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => player.start(next)}
+                  onClick={here(() => player.start(next))}
                 >
                   Start the song
                 </Button>
@@ -309,7 +335,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<Play className="h-5 w-5" aria-hidden="true" />}
-                    onClick={() => player.start(next, place)}
+                    onClick={here(() => player.start(next, place))}
                   >
                     Resume at {formatTime(place)}
                   </Button>
@@ -318,7 +344,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                     size="lg"
                     className="min-h-[44px]"
                     leftIcon={<RotateCcw className="h-5 w-5" aria-hidden="true" />}
-                    onClick={() => player.start(next)}
+                    onClick={here(() => player.start(next))}
                   >
                     Start from the top
                   </Button>
@@ -350,125 +376,148 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
   const ready = !trouble || trouble.kind === 'blocked';
   const { scene } = player;
   const videoScene = scene.kind === 'youtube' || scene.kind === 'file' ? scene : null;
+  const video = !project && player.isVideo && ready;
+  // With a stage window open this picture is a monitor; without one, a library song's
+  // stage here is the one the room reads
+  const monitor = video || player.stage.isOpen;
   return (
-    <section aria-labelledby="show-now-heading" className="flex flex-col gap-4">
-      <h2 id="show-now-heading" className={`${label} text-theme-accent`}>
-        Now singing
-      </h2>
-      <div>
-        <p className="ks-display break-words text-[48px] font-black text-theme-text sm:text-[72px]">
-          {billedName(current)}
-        </p>
-        <p className="text-lg text-theme-text">{songOf(current)}</p>
-      </div>
+    <PlaybackClockContext.Provider value={player.audio.clock}>
+      <section
+        aria-labelledby={NOW_HEADING_ID}
+        className={cn('flex flex-col gap-4', (project || video) && monitor && beside)}
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          <h2 id={NOW_HEADING_ID} tabIndex={-1} className={`${label} text-theme-accent`}>
+            Now singing
+          </h2>
+          <div>
+            <p className="ks-display break-words text-[48px] font-black text-theme-text sm:text-[72px]">
+              {billedName(current)}
+            </p>
+            <p className="text-lg text-theme-text">{songOf(current)}</p>
+          </div>
 
-      {current.source.kind === 'youtube' && (
-        <ShowVideoVerdict
-          key={current.source.videoId}
-          videoId={current.source.videoId}
-          title={current.source.title}
-          channel={current.source.artist ?? ''}
-        />
-      )}
+          {current.source.kind === 'youtube' && (
+            <ShowVideoVerdict
+              key={current.source.videoId}
+              videoId={current.source.videoId}
+              title={current.source.title}
+              channel={current.source.artist ?? ''}
+            />
+          )}
 
-      {trouble && <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />}
-      {player.countingIn && (
-        <p role="status" data-testid="show-counting-in" className="text-sm text-theme-text">
-          The stage window is counting {billedName(current)} in. The song starts with it.
-        </p>
-      )}
+          {trouble && (
+            <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />
+          )}
+          {player.countingIn && (
+            <p role="status" data-testid="show-counting-in" className="text-sm text-theme-text">
+              The stage window is counting {billedName(current)} in. The song starts with it.
+            </p>
+          )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          className="min-h-[44px] min-w-[7rem]"
-          leftIcon={
-            player.isPlaying ? (
-              <Pause className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Play className="h-4 w-4" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              className="min-h-[44px] min-w-[7rem]"
+              leftIcon={
+                player.isPlaying ? (
+                  <Pause className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                )
+              }
+              disabled={!ready}
+              loading={player.isLoading}
+              loadingLabel="Starting"
+              onClick={player.toggle}
+            >
+              {player.isPlaying ? 'Pause' : 'Play'}
+            </Button>
+            <Button
+              variant="secondary"
+              className="min-h-[44px]"
+              leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+              disabled={!ready || player.countingIn}
+              onClick={player.restart}
+            >
+              From the top
+            </Button>
+            <Button
+              variant="secondary"
+              className="min-h-[44px]"
+              leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
+              onClick={here(onFinish)}
+            >
+              Song is over
+            </Button>
+            <Button
+              variant="ghost"
+              className="min-h-[44px]"
+              leftIcon={<SkipForward className="h-4 w-4" aria-hidden="true" />}
+              onClick={here(onSkip)}
+            >
+              Skip
+            </Button>
+            {/* In the buttons' row, so the sliders take one line of the screen, not two */}
+            <div className="flex min-w-[10rem] max-w-sm flex-1 items-center gap-3">
+              <Volume2 className="h-4 w-4 shrink-0 text-theme-text-muted" aria-hidden="true" />
+              <Slider
+                label="Volume"
+                testId="show-volume"
+                className="min-w-0 flex-1"
+                min={0}
+                max={1}
+                step={0.05}
+                value={player.volume}
+                valueText={(value) => `${Math.round(value * 100)}%`}
+                onChange={player.setVolume}
+              />
+            </div>
+          </div>
+
+          {project ? (
+            <SongSecond>
+              {(second) => (
+                <Position time={second} duration={player.duration} onSeek={player.seek} />
+              )}
+            </SongSecond>
+          ) : (
+            video && (
+              <Position time={player.videoTime} duration={player.duration} onSeek={player.seek} />
             )
-          }
-          disabled={!ready}
-          loading={player.isLoading}
-          loadingLabel="Starting"
-          onClick={player.toggle}
-        >
-          {player.isPlaying ? 'Pause' : 'Play'}
-        </Button>
-        <Button
-          variant="secondary"
-          className="min-h-[44px]"
-          leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-          disabled={!ready || player.countingIn}
-          onClick={player.restart}
-        >
-          From the top
-        </Button>
-        <Button
-          variant="secondary"
-          className="min-h-[44px]"
-          leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
-          onClick={onFinish}
-        >
-          Song is over
-        </Button>
-        <Button
-          variant="ghost"
-          className="min-h-[44px]"
-          leftIcon={<SkipForward className="h-4 w-4" aria-hidden="true" />}
-          onClick={onSkip}
-        >
-          Skip
-        </Button>
-      </div>
+          )}
+        </div>
 
-      {project ? (
-        <PlaybackClockContext.Provider value={player.audio.clock}>
-          <SongSecond>
-            {(second) => <Position time={second} duration={player.duration} onSeek={player.seek} />}
-          </SongSecond>
-          <div className="max-w-3xl" data-testid="show-song-stage">
+        {project ? (
+          <div
+            className={monitor ? 'max-w-md xl:max-w-none' : 'max-w-3xl'}
+            data-testid="show-song-stage"
+          >
             {/* Signed as the host's, so the stage window draws it and no studio tab's */}
             <StageLeaderIdContext.Provider value={player.stage.hostId}>
               <SongStage project={project} player={player} theme={theme} />
             </StageLeaderIdContext.Provider>
           </div>
-        </PlaybackClockContext.Provider>
-      ) : (
-        player.isVideo &&
-        ready && (
-          <>
-            <Position time={player.videoTime} duration={player.duration} onSeek={player.seek} />
-            {videoScene ? (
-              // A new playing is a new monitor, as it is a new player on the stage window
-              <ShowStageMonitor
-                key={`${videoScene.kind === 'youtube' ? videoScene.videoId : videoScene.url}:${videoScene.play}`}
-                scene={videoScene}
-                playing={player.isPlaying}
-                time={player.videoTime}
-              />
-            ) : (
-              <p className="text-sm text-theme-text-muted">The video plays on the stage window.</p>
-            )}
-          </>
-        )
-      )}
-
-      <div className="flex max-w-sm items-center gap-3">
-        <Volume2 className="h-4 w-4 shrink-0 text-theme-text-muted" aria-hidden="true" />
-        <Slider
-          label="Volume"
-          testId="show-volume"
-          className="min-w-0 flex-1"
-          min={0}
-          max={1}
-          step={0.05}
-          value={player.volume}
-          valueText={(value) => `${Math.round(value * 100)}%`}
-          onChange={player.setVolume}
-        />
-      </div>
-    </section>
+        ) : (
+          video && (
+            <div className="max-w-md xl:max-w-none">
+              {videoScene ? (
+                // A new playing is a new monitor, as it is a new player on the stage window
+                <ShowStageMonitor
+                  key={`${videoScene.kind === 'youtube' ? videoScene.videoId : videoScene.url}:${videoScene.play}`}
+                  scene={videoScene}
+                  playing={player.isPlaying}
+                  time={player.videoTime}
+                />
+              ) : (
+                <p className="text-sm text-theme-text-muted">
+                  The video plays on the stage window.
+                </p>
+              )}
+            </div>
+          )
+        )}
+      </section>
+    </PlaybackClockContext.Provider>
   );
 };

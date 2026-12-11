@@ -118,6 +118,13 @@ export const VIDEO: ShowSource = {
   duration: 200,
 };
 
+/** A host screen's status as the server tells a phone: with its age, and the walk-up song,
+ *  which the host screen writes `walkUp`, as `walkup`. */
+function toldStatus(status: Record<string, unknown>, age: number): Record<string, unknown> {
+  const { walkUp, ...rest } = status;
+  return { ...rest, walkup: walkUp ?? null, age };
+}
+
 /** Installs the server as `fetch`. `other` answers every address the night does not use. */
 export function installFakeShowServer(
   other: (url: string, init?: RequestInit) => Response | undefined = () => undefined
@@ -326,7 +333,7 @@ export function installFakeShowServer(
           ...night,
           night: 'n1',
           host_on: server.host !== null,
-          status: server.remote.status ? { ...server.remote.status, age: server.remote.age } : null,
+          status: server.remote.status ? toldStatus(server.remote.status, server.remote.age) : null,
           waiting: server.remote.waiting.map((c) => c.id),
         });
       }

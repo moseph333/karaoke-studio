@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ShowScreen } from '../../components/show/ShowScreen';
 import {
   useHouseMusic,
@@ -605,8 +605,30 @@ describe('Walk-up songs on the host screen', () => {
 
     fireEvent.click(panel(host).getByRole('button', { name: 'Remove Sam’s walk-up song' }));
 
-    await waitFor(() => expect(rows(host)).toHaveLength(1));
-    expect(asked('DELETE', '/api/show/music/walkups/w2?room=main')).toHaveLength(1);
+    // Gone from the list at once; the server is told when the notice with Undo has left
+    expect(rows(host)).toHaveLength(1);
+    expect(screen.getByText('Sam’s walk-up song was removed')).toBeInTheDocument();
+    expect(asked('DELETE', '/api/show/music/walkups/w2?room=main')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+
+    await waitFor(() =>
+      expect(asked('DELETE', '/api/show/music/walkups/w2?room=main')).toHaveLength(1)
+    );
+    expect(rows(host)).toHaveLength(1);
+  });
+
+  it('gives a singer their walk-up song back with Undo', async () => {
+    server.walkups = [TIGER, THUNDER];
+    const host = openHost();
+    await waitFor(() => expect(rows(host)).toHaveLength(2));
+
+    fireEvent.click(panel(host).getByRole('button', { name: 'Remove Sam’s walk-up song' }));
+    expect(rows(host)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(rows(host)).toHaveLength(2);
+    expect(asked('DELETE', '/api/show/music/walkups/w2?room=main')).toHaveLength(0);
   });
 
   it('shows why the server refused a walk-up song', async () => {

@@ -25,13 +25,18 @@ export const Switch: React.FC<SwitchProps> = ({
   className,
 }) => {
   const labelId = `switch-label-${useId().replace(/:/g, '')}`;
+  const descriptionId = `${labelId}-about`;
   return (
     <div className={cn('flex min-h-[44px] items-center justify-between gap-3', className)}>
       <div className="min-w-0">
         <span id={labelId} className="block text-sm font-medium text-theme-text">
           {label}
         </span>
-        {description && <span className="block text-xs text-theme-text-muted">{description}</span>}
+        {description && (
+          <span id={descriptionId} className="block text-xs text-theme-text-muted">
+            {description}
+          </span>
+        )}
       </div>
       {/* The button is the 44 px a finger needs; the track it draws stays 24 px tall. With
           a mouse the button is the track's own size */}
@@ -40,6 +45,8 @@ export const Switch: React.FC<SwitchProps> = ({
         role="switch"
         aria-checked={checked}
         aria-labelledby={labelId}
+        // What the switch does is read with its name, not left for whoever looks beside it
+        aria-describedby={description ? descriptionId : undefined}
         disabled={disabled}
         data-testid={testId}
         onClick={() => onChange(!checked)}

@@ -5,7 +5,7 @@
  * and renders the fixed ToastContainer overlay for reactive alerts.
  */
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
 import { Toast, ToastAction, ToastType } from '../types';
 import { ToastContainer, type ToastSide } from '../components/Toast';
 import { ToastSideContext } from './useToastSide';
@@ -39,12 +39,21 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [side, setSide] = useState<ToastSide>('end');
 
-  const dismissToast = useCallback((id: string) => {
+  // What each toast with an `onExpire` does when it leaves unpressed, once
+  const expiring = useRef(new Map<string, () => void>());
+
+  const dismissToast = useCallback((id: string, acted = false) => {
+    const expire = expiring.current.get(id);
+    expiring.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
+    if (expire && !acted) expire();
   }, []);
 
   const clearToasts = useCallback(() => {
+    const left = [...expiring.current.values()];
+    expiring.current.clear();
     setToasts([]);
+    left.forEach((expire) => expire());
   }, []);
 
   const showToast = useCallback(
@@ -58,6 +67,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdAt: Date.now(),
         ...(action ? { action } : {}),
       };
+      if (action?.onExpire) expiring.current.set(id, action.onExpire);
       setToasts((prev) => [...prev, newToast]);
       return id;
     },

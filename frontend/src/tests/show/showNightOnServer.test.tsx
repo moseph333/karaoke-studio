@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { ShowApp } from '../../components/show/ShowApp';
 import { ToastProvider } from '../../hooks/useToast';
 import { HOST_BEAT_MS, SAVE_DELAY_MS } from '../../hooks/useShowSync';
+import { TURN_AWAY_UNDO_MS } from '../../hooks/useTurnAway';
 import { ELSEWHERE_POLL_MS } from '../../hooks/useShowNight';
 import { setAuthToken, setShowToken } from '../../api';
 import {
@@ -509,6 +510,28 @@ describe('sign-ups from phones', () => {
     expect((last(server.saves).queue as ShowQueue).map((e) => e.id)).toEqual([dana.id]);
   });
 
+  it('keep the keyboard in the list when one is added: the next sign-up takes the focus', async () => {
+    await openSignUp();
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
+    await pass(HOST_BEAT_MS + 50);
+    const add = await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' });
+
+    add.focus();
+    await user().click(add);
+
+    const left = screen.getAllByTestId('show-signup');
+    expect(left).toHaveLength(1);
+    expect(left[0]).toHaveTextContent('Eli');
+    expect(document.activeElement).toBe(left[0]);
+
+    // With nobody left the list's heading has it
+    const last = screen.getByRole('button', { name: 'Add Eli to the queue: Jolene' });
+    last.focus();
+    await user().click(last);
+    expect(document.activeElement).toBe(document.getElementById('show-signups-heading'));
+  });
+
   it('can be turned away, which adds nobody', async () => {
     await openSignUp();
     const dana = server.guestSignsUp('Dana', VIDEO);
@@ -519,8 +542,55 @@ describe('sign-ups from phones', () => {
     );
 
     expect(waitingNames()).toHaveLength(0);
-    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
+    // The server hears of it when the notice that offers Undo has left, not before
+    await pass(HOST_BEAT_MS + 50);
+    expect(server.taken).toEqual([]);
+    await pass(TURN_AWAY_UNDO_MS);
     await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+    expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
+  });
+
+  it('a sign-up turned away by mistake is put back with Undo, and the server never hears', async () => {
+    await openSignUp();
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
+    await pass(HOST_BEAT_MS + 50);
+
+    await user().click(
+      await screen.findByRole('button', { name: 'Turn away Dana: Dancing Queen' })
+    );
+    expect(screen.getAllByTestId('show-signup')).toHaveLength(1);
+    expect(screen.getByText('Dana’s sign-up was turned away')).toBeInTheDocument();
+
+    await user().click(screen.getByRole('button', { name: 'Undo' }));
+
+    // Back where she was, ahead of Eli
+    expect(screen.getAllByTestId('show-signup').map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Dana'),
+      expect.stringContaining('Eli'),
+    ]);
+    await pass(TURN_AWAY_UNDO_MS + HOST_BEAT_MS);
+    expect(server.taken).toEqual([]);
+    expect(server.night.inbox).toHaveLength(2);
+  });
+
+  it('are said as they arrive, and the list keeps its place while it is empty', async () => {
+    await openSignUp();
+    // Sign-up is open and nobody has signed up: the section is there already, so the
+    // queue under it does not jump when somebody does
+    expect(screen.getByTestId('show-signups')).toHaveTextContent('Nobody is waiting');
+
+    server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+    expect(await screen.findByText('Dana signed up by phone')).toBeInTheDocument();
+
+    server.guestSignsUp('Eli', VIDEO);
+    server.guestSignsUp('Fay', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+    // One notice at a time: the newer one replaces the one before
+    expect(await screen.findByText('2 singers signed up by phone')).toBeInTheDocument();
+    expect(screen.queryByText('Dana signed up by phone')).not.toBeInTheDocument();
   });
 
   it('join by themselves where the venue wants no ticket, by turns', async () => {
@@ -553,7 +623,7 @@ describe('sign-ups from phones', () => {
 
     await pass(HOST_BEAT_MS + 50);
 
-    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
     expect(waitingNames()).toHaveLength(1);
     // And the server is told again
     await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
@@ -579,7 +649,7 @@ describe('sign-ups from phones', () => {
     await openSignUp();
     server.guestSignsUp('Dana', VIDEO);
     await pass(HOST_BEAT_MS + 50);
-    await screen.findByTestId('show-signups');
+    await screen.findByTestId('show-signup');
 
     const code = server.night.signup.code;
     await user().click(screen.getByRole('button', { name: 'Start a new night' }));
@@ -587,7 +657,7 @@ describe('sign-ups from phones', () => {
     await pass(SAVE_DELAY_MS + 50);
 
     await waitFor(() => expect(server.night.inbox).toHaveLength(0));
-    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
     expect(server.saves.some((save) => save.new_night === true)).toBe(true);
     // The venue's code is the same: it is on the slips
     expect(server.night.signup.code).toBe(code);
@@ -697,7 +767,7 @@ describe('a song its singer took back from their phone', () => {
     server.guestTakesBack(dana.id);
     await pass(HOST_BEAT_MS + 50);
 
-    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
     expect(waitingNames()).toHaveLength(0);
     expect(screen.queryByText(/took their song back/)).not.toBeInTheDocument();
   });
