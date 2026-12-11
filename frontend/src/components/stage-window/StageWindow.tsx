@@ -28,6 +28,10 @@
  * It saves nothing: the look, colours and lines are the studio's, sent over, so two windows
  * never write the same stage settings.
  *
+ * A TV has no pointer: one that has been still for a few seconds (`PROMPT_IDLE_MS`) is put
+ * away over the cards and the videos, as the lyrics stage puts its own away, and is back the
+ * moment it is moved.
+ *
  * The link is a channel of one browser on one computer. A stage window that hears nothing
  * over it (it was opened by its address, with no studio or show open, or on another device,
  * where none ever will be heard) says so on its waiting card after a moment
@@ -43,6 +47,7 @@ import { isInputElement } from '../../hooks/useKeyboardShortcuts';
 import { getStageLook } from '../../theme/stageLooks';
 import { characterShortcutsEnabled } from '../../utils/shortcutPrefs';
 import { entryScript } from '../../utils/build';
+import { cn } from '../../utils/cn';
 import {
   PAUSED_AT_START,
   STAGE_HOLD_MS,
@@ -107,6 +112,8 @@ export const StageWindow: React.FC = () => {
     () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
   );
   const [promptVisible, setPromptVisible] = useState(true);
+  /** The pointer has been still for a while and is put away. */
+  const [pointerResting, setPointerResting] = useState(false);
   /** Nothing has been heard from a studio or a show since this window opened. */
   const [alone, setAlone] = useState(false);
 
@@ -273,6 +280,32 @@ export const StageWindow: React.FC = () => {
     };
   }, []);
 
+  // A pointer left over the stage is put away once it has been still, and is back when it
+  // goes somewhere. A browser also sends a move when what lies under a still pointer changes
+  // (the next card): that is not the pointer moving, and its place tells the two apart
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let last: { x: number; y: number } | null = null;
+    const stir = () => {
+      setPointerResting(false);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setPointerResting(true), PROMPT_IDLE_MS);
+    };
+    const moved = (event: MouseEvent) => {
+      if (last && last.x === event.screenX && last.y === event.screenY) return;
+      last = { x: event.screenX, y: event.screenY };
+      stir();
+    };
+    stir();
+    window.addEventListener('mousemove', moved);
+    window.addEventListener('mousedown', stir);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('mousemove', moved);
+      window.removeEventListener('mousedown', stir);
+    };
+  }, []);
+
   // --- Keys -----------------------------------------------------------------------------
   const scene = hosted?.scene ?? null;
   const showsVideo = scene?.kind === 'youtube' || scene?.kind === 'file';
@@ -315,6 +348,7 @@ export const StageWindow: React.FC = () => {
         play={scene.play}
         at={scene.at}
         onReport={report}
+        resting={pointerResting}
       />
     );
   } else if (scene?.kind === 'file') {
@@ -426,7 +460,12 @@ export const StageWindow: React.FC = () => {
         data-testid="stage-window"
         data-scene={scene?.kind ?? (held ? 'held' : state ? 'lyrics' : 'none')}
         aria-label="Stage"
-        className="fixed inset-0 overflow-hidden bg-theme-bg text-theme-text"
+        data-pointer={pointerResting ? 'resting' : 'awake'}
+        className={cn(
+          'fixed inset-0 overflow-hidden bg-theme-bg text-theme-text',
+          // Over everything inside as well: a card's own elements, and a video file
+          pointerResting && 'cursor-none [&_*]:!cursor-none'
+        )}
       >
         {content}
         <StageCheers ref={cheersRef} />
