@@ -93,12 +93,16 @@ test('a phone is told its turn and its cheers float up the TV', async ({ page, b
   // They rise up the TV's two edges, out of the way of the lyrics
   const pieces = tv.getByTestId('stage-cheer');
   await expect(pieces.first()).toBeVisible();
-  for (const box of await pieces.evaluateAll((all) =>
-    all.map((piece) => piece.getBoundingClientRect().toJSON() as DOMRect)
+  // A piece begins its rise at half size and grows as it goes, so the box it is drawn in
+  // says how big it is only once it is under way: its size is the one it is laid out at
+  for (const piece of await pieces.evaluateAll((all) =>
+    all.map((piece) => {
+      const box = piece.getBoundingClientRect();
+      return { middle: box.x + box.width / 2, width: (piece as HTMLElement).offsetWidth };
+    })
   )) {
-    const middle = box.x + box.width / 2;
-    expect(middle < TV.width * 0.1 || middle > TV.width * 0.9).toBe(true);
-    expect(box.width).toBeGreaterThan(20);
+    expect(piece.middle < TV.width * 0.1 || piece.middle > TV.width * 0.9).toBe(true);
+    expect(piece.width).toBeGreaterThan(20);
   }
   await expect(tv.getByTestId('stage-frame')).toBeVisible();
   await expect(cheer.getByTestId('join-cheer-sent')).toHaveText('4 on the big screen');
