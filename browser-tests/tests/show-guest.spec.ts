@@ -11,19 +11,31 @@ import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtu
 
 const PHONE = { width: 390, height: 780 };
 
-/** A host screen with sign-up open, and a phone of its own on the venue's sign-up page. */
-async function hostAndGuest(browser: Browser, host: Page): Promise<Page> {
+/** A host screen with sign-up open, and a phone that has scanned the venue's code but has
+ *  not opened the page yet. */
+async function hostAndPhone(
+  browser: Browser,
+  host: Page
+): Promise<{ guest: Page; address: string }> {
   await host.goto(showAt(ownRoom()));
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = host.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
   const address = (await code.getAttribute('data-qr-value')) as string;
   const pocket = await browser.newContext({ baseURL: OPEN.url, viewport: PHONE });
-  const guest = await pocket.newPage();
+  return { guest: await pocket.newPage(), address };
+}
+
+/** A host screen with sign-up open, and a phone of its own on the venue's sign-up page. */
+async function hostAndGuest(browser: Browser, host: Page): Promise<Page> {
+  const { guest, address } = await hostAndPhone(browser, host);
   await guest.goto(address);
   await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
   return guest;
 }
+
+/** The sign-up page's own script, which the entry script fetches after it. */
+const PAGE_SCRIPT = '**/assets/JoinApp-*.js';
 
 /** The venue has made a long list of songs: the last of them is far down the page. */
 async function withManySongs(guest: Page): Promise<void> {
@@ -146,6 +158,60 @@ test('a guest whose own song is on is told so, and is not asked to cheer for the
   await expect(guest.getByTestId('join-cheer')).toHaveCount(0);
   expect(await sidewaysOverflow(guest)).toBe(0);
   expect(await violations(guest)).toEqual([]);
+
+  await guest.context().close();
+});
+
+test('a phone on slow wifi is told the page is opening, not shown a black screen', async ({
+  page: host,
+  browser,
+}) => {
+  const { guest, address } = await hostAndPhone(browser, host);
+  let arrive = (): void => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await guest.route(PAGE_SCRIPT, async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await guest.goto(address);
+
+  const opening = guest.getByTestId('join-opening');
+  await expect(opening.getByRole('heading', { level: 1, name: 'Karaoke night' })).toBeVisible();
+  await expect(opening.getByRole('status')).toHaveText('Opening the sign-up page…');
+  expect(await violations(guest)).toEqual([]);
+
+  arrive();
+
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
+  await expect(opening).toHaveCount(0);
+
+  await guest.context().close();
+});
+
+test('a page that never arrives says so in plain words and opens on a second try', async ({
+  page: host,
+  browser,
+}) => {
+  const { guest, address } = await hostAndPhone(browser, host);
+  // The venue's wifi drops the page's script, the first time and the try after it
+  await guest.route(PAGE_SCRIPT, (route) => route.abort());
+
+  await guest.goto(address);
+
+  const notOpen = guest.getByTestId('join-did-not-open');
+  await expect(notOpen.getByRole('alert')).toContainText('This page did not open');
+  await expect(notOpen.getByRole('alert')).toContainText('The connection may have dropped');
+  // None of the studio's error screen, and none of the error's own text
+  await expect(guest.getByText('Karaoke Studio Error')).toHaveCount(0);
+  await expect(guest.getByText(/dynamically imported module/)).toHaveCount(0);
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  expect(await violations(guest)).toEqual([]);
+
+  await guest.unroute(PAGE_SCRIPT);
+  await guest.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
 
   await guest.context().close();
 });
