@@ -17,6 +17,7 @@ import {
   separationEstimate,
 } from '../../utils/quality';
 import { cn } from '../../utils/cn';
+import { plainReason } from '../../utils/serverReason';
 import { Badge } from '../ui/Badge';
 
 export interface SeparationQualityPickerProps {
@@ -103,8 +104,8 @@ export const SeparationQualityPicker: React.FC<SeparationQualityPickerProps> = (
                   {info.gpu_recommended ? ' · GPU recommended' : ''}
                 </span>
                 {unavailable ? (
-                  <span className="block text-theme-warning">
-                    Not available here{info.reason ? `: ${info.reason}` : ''}
+                  <span className="block text-theme-warning" title={info.reason ?? undefined}>
+                    Not available here{info.reason ? `: ${plainReason(info.reason)}` : ''}
                   </span>
                 ) : needsDownload ? (
                   <span className="block">Downloads its model on first use</span>

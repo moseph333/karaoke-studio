@@ -13,6 +13,7 @@ import React, { useState } from 'react';
 import { Film, X } from 'lucide-react';
 import type { SongLoop, SongLoopCapability, SongLoopJob } from '../../types';
 import { isJobActive } from '../../utils/jobs';
+import { plainReason } from '../../utils/serverReason';
 import { Button } from '../ui/Button';
 import { Textarea } from '../ui/Field';
 import { ProgressBar } from '../ui/Progress';
@@ -52,9 +53,10 @@ export const SongLoopControl: React.FC<SongLoopControlProps> = ({
 
   const active = isJobActive(job);
   const failed = job?.status === 'error';
-  const unavailable =
-    capability && !capability.available ? capability.reason || 'unavailable' : null;
-  const cannot = unavailable ? `This server cannot make song loops: ${unavailable}` : null;
+  const cannot =
+    capability && !capability.available
+      ? `This server cannot make song loops${capability.reason ? `: ${plainReason(capability.reason)}` : ''}`
+      : null;
   const maxChars = capability?.max_prompt_chars ?? DEFAULT_MAX_CHARS;
   // The choice is kept while the song stays open; until one is made it is the server's
   const models = capability?.models ?? [];
@@ -158,7 +160,11 @@ export const SongLoopControl: React.FC<SongLoopControlProps> = ({
       )}
 
       {!active && cannot && (
-        <p className="text-xs text-theme-text-muted" data-testid="song-loop-unavailable">
+        <p
+          className="text-xs text-theme-text-muted"
+          data-testid="song-loop-unavailable"
+          title={capability?.reason ?? undefined}
+        >
           {cannot}
         </p>
       )}

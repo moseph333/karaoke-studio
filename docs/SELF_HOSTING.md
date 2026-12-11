@@ -88,7 +88,7 @@ Nothing is downloaded until it is first needed. Downloads go to persistent model
   ```
 
   Then set `SEPARATION_ALLOW_DOWNLOAD=0` and `ALIGNMENT_ALLOW_DOWNLOAD=0` so the server never downloads at run time.
-- `GET /api/capabilities` reports what the server can run right now and why not; the intake picker, the vocal split buttons and the re-align dialogs use it.
+- `GET /api/capabilities` reports what the server can run right now and why not; the intake picker, the vocal split buttons and the re-align dialogs use it. The studio says the reason in plain words ("the software it needs is not installed"); the route gives it as the server wrote it, with the package or setting that is missing, and so does the sentence's tooltip.
 
 ## Configuration
 

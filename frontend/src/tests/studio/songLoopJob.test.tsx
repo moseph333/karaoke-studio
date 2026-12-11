@@ -261,9 +261,12 @@ describe('Song loop control', () => {
       />
     );
     expect(screen.getByRole('button', { name: 'Make a loop' })).toBeDisabled();
-    expect(screen.getByTestId('song-loop-unavailable')).toHaveTextContent(
-      'This server cannot make song loops: Modal credentials are missing'
+    // In plain words; what the server wrote stays on the sentence for its owner
+    const why = screen.getByTestId('song-loop-unavailable');
+    expect(why).toHaveTextContent(
+      'This server cannot make song loops: the cloud GPU is not set up'
     );
+    expect(why).toHaveAttribute('title', 'Modal credentials are missing');
   });
 
   it('belongs on screen only where there is something to show', () => {

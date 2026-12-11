@@ -366,7 +366,7 @@ describe('Replace / re-align dialog', () => {
     renderModal({ onStartBackground: vi.fn() });
     expect(
       await screen.findByText(
-        /neural aligner is not available on this server \(PyTorch is not installed\)/
+        /neural aligner is not available on this server \(the software it needs is not installed\)/
       )
     ).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /Use the neural aligner/ })).toBeNull();

@@ -33,6 +33,7 @@ import { Button } from '../ui/Button';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { EmptyState } from '../ui/EmptyState';
 import { cn } from '../../utils/cn';
+import { plainReason } from '../../utils/serverReason';
 import { formatTime } from '../../utils/format';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import { LyricsLimitNote } from '../LyricsLimitNote';
@@ -364,9 +365,9 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
                 testId="lyric-replacement-neural"
               />
             ) : neural && onStartBackground ? (
-              <p className="py-2 text-xs text-theme-text-muted">
+              <p className="py-2 text-xs text-theme-text-muted" title={neural.reason ?? undefined}>
                 Aligned by the fast aligner: the neural aligner is not available on this server
-                {neural.reason ? ` (${neural.reason})` : ''}.
+                {neural.reason ? ` (${plainReason(neural.reason)})` : ''}.
               </p>
             ) : null}
             {(currentLines?.length ?? 0) > 0 && (
