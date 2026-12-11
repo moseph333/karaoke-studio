@@ -570,6 +570,47 @@ test('the sheet of slips carries the code on every slip', async ({ browser }) =>
   for (const slip of await sheet.getByTestId('slip').all()) {
     await expect(slip.locator('svg')).toHaveAttribute('data-qr-value', address);
   }
+  // The address to type runs along the foot of the slip: the place on one line, the code
+  // beside it in large letters, and all of it inside the slip
+  await sheet.evaluate(() => document.fonts.ready);
+  const typed = await sheet
+    .getByTestId('slip')
+    .first()
+    .evaluate((slip) => {
+      const part = (testId: string) => {
+        const element = slip.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          text: element.textContent,
+          size: parseFloat(style.fontSize),
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+          height: box.height,
+        };
+      };
+      const within = slip.getBoundingClientRect();
+      return {
+        place: part('slip-place'),
+        code: part('slip-code'),
+        slip: { right: within.right, bottom: within.bottom },
+        spills: slip.scrollHeight > slip.clientHeight + 1,
+      };
+    });
+  expect(`http://${typed.place.text}${typed.code.text}`).toBe(address);
+  // 15 pt and at least 9 pt on paper, where the whole address was 6 pt
+  expect(typed.code.size).toBeGreaterThanOrEqual(19.9);
+  expect(typed.place.size).toBeGreaterThanOrEqual(12);
+  // One line each, side by side
+  expect(typed.place.height).toBeLessThan(typed.place.size * 1.6);
+  expect(typed.place.right).toBeLessThanOrEqual(typed.code.left);
+  expect(typed.code.top).toBeLessThan(typed.place.bottom);
+  expect(typed.code.right).toBeLessThanOrEqual(typed.slip.right);
+  expect(typed.code.bottom).toBeLessThanOrEqual(typed.slip.bottom);
+  expect(typed.spills).toBe(false);
+
   // Black on white, whatever the app's colours: it is paper
   const paper = await sheet
     .getByTestId('slips-sheet')
