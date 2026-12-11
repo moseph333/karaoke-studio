@@ -5,10 +5,11 @@
  */
 
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import App from '../../App';
 import { ProjectState } from '../../types';
+import { loadDeferredScreens } from '../../deferredScreens';
 
 const renders = vi.hoisted(() => ({ themePicker: 0, audioControls: 0 }));
 
@@ -68,6 +69,8 @@ const json = (body: unknown) =>
   });
 
 describe('App render isolation during playback', () => {
+  beforeAll(() => loadDeferredScreens());
+
   beforeEach(() => {
     renders.themePicker = 0;
     renders.audioControls = 0;
