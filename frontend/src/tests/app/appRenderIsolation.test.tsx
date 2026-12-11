@@ -145,7 +145,7 @@ describe('App render isolation during playback', () => {
     timeUpdate(audio, 42);
     expect(screen.getByTestId('transport-time')).toHaveTextContent('0:42');
 
-    fireEvent.click(screen.getByRole('button', { name: /new song/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     fireEvent.click(await screen.findByRole('tab', { name: /community library/i }));
     fireEvent.click(await screen.findByRole('button', { name: secondSong.title }));
 

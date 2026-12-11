@@ -44,7 +44,7 @@ test('the studio opens a stage window that follows the song', async ({ page }) =
 
   // The studio leaves the song: the TV goes back to waiting
   await page.getByRole('button', { name: 'Pause playback' }).click();
-  await page.getByRole('button', { name: 'New Song' }).click();
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
   await expect(tv.getByTestId('stage-idle')).toBeVisible();
   // A window the studio has spoken to is not by itself, and does not say it is
   await expect(tv.getByTestId('stage-alone')).toHaveCount(0);

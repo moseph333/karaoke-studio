@@ -189,8 +189,8 @@ describe('Milestone M1: Mobile Studio Navigation & Transport Dock', () => {
       expect(mixTab).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('studio-panel-audio').className).toContain('block');
 
-      // Click "New Song" in header to reset project
-      const newSongBtn = screen.getByRole('button', { name: /new song/i });
+      // Click Library in the header to reset project
+      const newSongBtn = screen.getByRole('button', { name: 'Library' });
       await user.click(newSongBtn);
 
       // Verify workspace tablist unmounts on TrackSearch

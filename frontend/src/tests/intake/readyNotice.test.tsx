@@ -199,7 +199,7 @@ describe('a song that ends while the studio is somewhere else', () => {
     await user.click(await screen.findByRole('button', { name: 'Paper Lanterns' }));
     await screen.findByRole('heading', { level: 1, name: 'Removing the vocals' });
     expect(watchedSongs()).toEqual(['new1']);
-    await user.click(screen.getByRole('button', { name: 'New Song' }));
+    await user.click(screen.getByRole('button', { name: 'Library' }));
     await user.click(await screen.findByRole('button', { name: 'Harbor Lights' }));
     await screen.findByRole('heading', { level: 1, name: 'Harbor Lights' });
 

@@ -514,10 +514,10 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
   if (project) {
     add({
       id: 'new-song',
-      title: 'New Song',
+      title: 'Back to the library',
       group: 'Song',
       icon: <Music />,
-      keywords: ['library', 'search', 'home', 'back'],
+      keywords: ['new song', 'add', 'search', 'home', 'songs'],
       run: () => {
         if (confirmDiscard('You have unsaved lyric edits. Discard them and start a new song?')) {
           opts.onNewSong();

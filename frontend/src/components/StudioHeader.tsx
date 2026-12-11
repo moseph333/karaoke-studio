@@ -62,7 +62,7 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
   const handleNewSongClick = () => {
     if (isLyricsDirty) {
       if (
-        window.confirm('You have unsaved lyric timing edits. Discard and return to song search?')
+        window.confirm('You have unsaved lyric timing edits. Discard and return to the library?')
       ) {
         onNewSong();
       }
@@ -87,15 +87,17 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
           </span>
 
           {project && (
-            <Tooltip content="Return to song search" position="bottom">
+            // Named for where it goes: the arrow leads back to the songs, and a new song is
+            // started from there
+            <Tooltip content="Back to your songs and song search" position="bottom">
               <button
                 type="button"
                 onClick={handleNewSongClick}
                 className={cn(headerButton, 'min-w-[44px] justify-center sm:justify-start')}
-                aria-label="New Song"
+                aria-label="Library"
               >
                 <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">New Song</span>
+                <span className="hidden sm:inline">Library</span>
               </button>
             </Tooltip>
           )}

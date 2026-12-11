@@ -443,8 +443,8 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
       expect(userNameSpan?.className).toMatch(/sm:inline/);
       expect(userNameSpan?.className).toMatch(/truncate/);
 
-      // No "New Song" or "Export" button when project is null
-      expect(screen.queryByRole('button', { name: 'New Song' })).not.toBeInTheDocument();
+      // No "Library" or "Export" button when project is null
+      expect(screen.queryByRole('button', { name: 'Library' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Open export dialog' })).not.toBeInTheDocument();
 
       // State 2: Select ready project
@@ -455,7 +455,7 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
       await user.click(card!);
 
       // In ready state:
-      const newSongBtn = await screen.findByRole('button', { name: 'New Song' });
+      const newSongBtn = await screen.findByRole('button', { name: 'Library' });
       expect(newSongBtn).toBeInTheDocument();
       expectTouchTarget(newSongBtn);
       const newSongLabel = newSongBtn.querySelector('span');

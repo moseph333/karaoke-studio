@@ -194,7 +194,7 @@ describe('the open song', () => {
     await waitFor(() => expect(heart('Neon Skyline')).toHaveAttribute('aria-pressed', 'true'));
     expect(saves).toEqual([{ id: 'a', user: 'Alex', favorite: true }]);
 
-    await user.click(screen.getByRole('button', { name: 'New Song' }));
+    await user.click(screen.getByRole('button', { name: 'Library' }));
     expect(await screen.findByRole('tab', { name: 'Favorites 1 song' })).toBeInTheDocument();
   });
 });

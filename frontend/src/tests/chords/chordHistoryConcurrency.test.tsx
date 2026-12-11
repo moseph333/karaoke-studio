@@ -356,7 +356,7 @@ describe('Empirical Challenger 2: History Bounds, Deep Immutability & Concurrenc
 
       render(<StudioIntegrationHarness />);
 
-      const newSongBtn = screen.getByRole('button', { name: /new song/i });
+      const newSongBtn = screen.getByRole('button', { name: 'Library' });
       const editBtn = screen.getByTestId('edit-btn');
       const saveBtn = screen.getByTestId('save-btn');
       const undoBtn = screen.getByTestId('undo-btn');
@@ -373,13 +373,13 @@ describe('Empirical Challenger 2: History Bounds, Deep Immutability & Concurrenc
       fireEvent.click(editBtn);
       expect(dirtyStatus).toHaveTextContent('DIRTY');
 
-      // Attempting New Song when dirty MUST trigger confirm dialog
+      // Going back to the library when dirty MUST trigger confirm dialog
       confirmSpy.mockClear();
       onNewSongSpy.mockClear();
       fireEvent.click(newSongBtn);
       expect(confirmSpy).toHaveBeenCalledTimes(1);
       expect(confirmSpy).toHaveBeenCalledWith(
-        'You have unsaved lyric timing edits. Discard and return to song search?'
+        'You have unsaved lyric timing edits. Discard and return to the library?'
       );
       expect(onNewSongSpy).toHaveBeenCalledTimes(1);
 
@@ -387,7 +387,7 @@ describe('Empirical Challenger 2: History Bounds, Deep Immutability & Concurrenc
       fireEvent.click(undoBtn);
       expect(dirtyStatus).toHaveTextContent('CLEAN');
 
-      // New Song now proceeds cleanly without confirm dialog
+      // Going back now proceeds cleanly without confirm dialog
       confirmSpy.mockClear();
       onNewSongSpy.mockClear();
       fireEvent.click(newSongBtn);
@@ -402,7 +402,7 @@ describe('Empirical Challenger 2: History Bounds, Deep Immutability & Concurrenc
       fireEvent.click(saveBtn);
       expect(dirtyStatus).toHaveTextContent('CLEAN');
 
-      // New Song proceeds cleanly without confirm dialog
+      // Going back proceeds cleanly without confirm dialog
       confirmSpy.mockClear();
       onNewSongSpy.mockClear();
       fireEvent.click(newSongBtn);

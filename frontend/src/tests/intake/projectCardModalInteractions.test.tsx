@@ -372,8 +372,8 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
         expect(screen.getByRole('button', { name: /Discard Changes/i })).toBeInTheDocument();
       });
 
-      // Verify that if user clicks navbar "New Song", window.confirm WOULD be triggered
-      const newSongBtn = screen.getByRole('button', { name: /New Song/i });
+      // Verify that if user clicks navbar "Library", window.confirm WOULD be triggered
+      const newSongBtn = screen.getByRole('button', { name: 'Library' });
       confirmSpy.mockReturnValueOnce(false); // User cancels navigation prompt
       await user.click(newSongBtn);
       expect(confirmSpy).toHaveBeenCalledTimes(1);

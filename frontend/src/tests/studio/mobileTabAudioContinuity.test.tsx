@@ -607,8 +607,8 @@ describe('M1 Iteration 2 Challenger 1: Empirical Stress Suite', () => {
       await user.click(timelineTab);
       expect(timelineTab).toHaveAttribute('aria-selected', 'true');
 
-      // Trigger "New Song" action in header to reset project
-      const newSongBtn = screen.getByRole('button', { name: /new song/i });
+      // Trigger the header's Library button to reset project
+      const newSongBtn = screen.getByRole('button', { name: 'Library' });
       await user.click(newSongBtn);
 
       // Verify workspace tablist unmounts on TrackSearch
