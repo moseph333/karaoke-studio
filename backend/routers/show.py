@@ -1222,7 +1222,8 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     """Leaves a guest's name and song for the host screen to collect; the host adds it to
     the queue. On a first-timers night `first: true` says it is their first time singing
     here. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
-    it stands for this phone. 403 while sign-up is closed, 409 when this phone has its share
+    it stands for this phone. `request` is the phone's own name for the sign-up: sent again
+    while that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is closed, 409 when this phone has its share
     of songs waiting, too many sign-ups wait for the host, or the song is one the venue does
     not take (its do-not-play list; the detail names the artist or the song), 404 for a song
     that is gone."""
@@ -1243,6 +1244,7 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
             address=get_client_ip(request),
             partners=req.partners,
             first=req.first is True,
+            request=req.request or "",
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e

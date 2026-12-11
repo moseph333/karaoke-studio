@@ -69,6 +69,13 @@ export function joinDevice(): string {
   return memoryDevice;
 }
 
+/** A name for one sign-up, made when its song is picked and sent with every try at it. A
+ *  phone on a venue's wifi can lose the answer to a sign-up that went through: asked for
+ *  again under the same name, the venue answers the sign-up it already has. */
+export function signUpRequest(): string {
+  return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function loadJoinName(): string {
   try {
     return localStorage.getItem(JOIN_NAME_STORAGE_KEY) ?? '';
@@ -300,14 +307,16 @@ export async function readSongs(code: string): Promise<GuestSong[]> {
 
 /** Leaves a sign-up for the host and answers the line as it now stands for this phone.
  *  `partners` are who sings it with them, for a duet or a group; `first` says it is the
- *  guest's first time singing here, on a first-timers night. */
+ *  guest's first time singing here, on a first-timers night. `request` names this sign-up
+ *  (`signUpRequest`): the same name on a second try signs the phone up once. */
 export async function signUp(
   code: string,
   device: string,
   singer: string,
   source: ShowSource,
   partners: readonly string[] = [],
-  first = false
+  first = false,
+  request = ''
 ): Promise<ShowLine> {
   const data = await ask<{ line?: unknown }>(code, '/api/show/signups', {
     method: 'POST',
@@ -317,6 +326,7 @@ export async function signUp(
       source,
       ...(partners.length > 0 ? { partners } : {}),
       ...(first ? { first: true } : {}),
+      ...(request ? { request } : {}),
     }),
   });
   return asLine(data?.line);

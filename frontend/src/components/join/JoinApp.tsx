@@ -54,6 +54,7 @@ import {
   searchVideos,
   sendCheers,
   signUp,
+  signUpRequest,
   takeBack,
   type GuestSong,
   type GuestVideo,
@@ -119,6 +120,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<ShowSource | null>(null);
+  // The picked song's sign-up, named once: every try at it is the same sign-up to the venue
+  const request = useRef('');
   const [sending, setSending] = useState(false);
   // Shown until another song is looked for: the sign-up went through
   const [signedUp, setSignedUp] = useState<string | null>(null);
@@ -281,6 +284,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       nameRef.current?.focus();
       return;
     }
+    request.current = signUpRequest();
     setPicked(source);
   };
 
@@ -302,7 +306,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             cleanName,
             picked,
             typedPartners(withThem, cleanName),
-            Boolean(line?.firstTimers) && firstTime
+            Boolean(line?.firstTimers) && firstTime,
+            request.current
           )
         );
         setSignedUp(picked.title);
