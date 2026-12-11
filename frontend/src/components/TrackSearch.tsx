@@ -29,7 +29,7 @@ import { SongPicks } from './track-search/SongPicks';
 import { SeparationQualityPicker } from './quality/SeparationQualityPicker';
 import { Button } from './ui/Button';
 import { SegmentedControl } from './ui/SegmentedControl';
-import { focusRing } from './ui/variants';
+import { fieldBoxFocus, fieldFocus, focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { SUPPORTED_SITES_SENTENCE, linkSite, looksLikeLink } from '../utils/mediaLinks';
 import { PRESET_NAMES, defaultPreset } from '../utils/quality';
@@ -312,12 +312,12 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
           {intakeMode === 'youtube' ? (
             <div id="panel-youtube">
               {/* One outlined field with the yellow block joined to it: the outline lights up
-                  while the field has focus */}
+                  and the app's focus ring goes round it while the field has focus */}
               <form
                 onSubmit={handleSearch}
                 role="search"
                 data-guide="home-search"
-                className="flex items-stretch border-2 border-theme-border focus-within:border-theme-accent"
+                className={cn('flex items-stretch border-2 border-theme-border', fieldBoxFocus)}
               >
                 <input
                   ref={searchInputRef}
@@ -482,7 +482,10 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   placeholder="Paste line-by-line lyrics here. If left blank, synchronized lyrics are queried automatically from LRCLIB."
                   rows={4}
                   maxLength={TEXT_LIMITS.lyrics}
-                  className="w-full border-2 border-theme-border bg-transparent p-3 font-mono text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none mouse:text-sm"
+                  className={cn(
+                    'w-full border-2 border-theme-border bg-transparent p-3 font-mono text-base text-theme-text placeholder:text-theme-text-muted mouse:text-sm',
+                    fieldFocus
+                  )}
                 />
                 <p className="text-sm text-theme-text-muted">
                   One lyric line per row. Words are timed automatically against the vocals.

@@ -13,7 +13,7 @@ import { ProjectState } from '../../types';
 import { apiFetch, readApiError } from '../../api';
 import { cn } from '../../utils/cn';
 import { TEXT_LIMITS } from '../../utils/textLimits';
-import { focusRing } from '../ui/variants';
+import { fieldFocus, focusRing } from '../ui/variants';
 
 export interface UploadTrackParams {
   file: File;
@@ -205,8 +205,7 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
     }
   };
 
-  const inputCls =
-    'min-h-[44px] w-full border-2 border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none disabled:opacity-60';
+  const inputCls = `min-h-[44px] w-full border-2 border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted disabled:opacity-60 ${fieldFocus}`;
   const labelCls = 'mb-1 block text-sm text-theme-text-muted';
 
   return (

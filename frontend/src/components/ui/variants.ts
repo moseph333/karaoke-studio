@@ -11,6 +11,16 @@
 export const focusRing =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-focus focus-visible:ring-offset-2 focus-visible:ring-offset-theme-bg';
 
+/**
+ * The same ring for a field that is outlined: its border lights up too. A border that only
+ * turns from off-white to yellow is too small a change to find the focus by.
+ */
+export const fieldFocus = `focus:border-theme-accent ${focusRing}`;
+
+/** For a box that holds a text field and its buttons: the ring goes round the whole box. */
+export const fieldBoxFocus =
+  'focus-within:border-theme-accent has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-theme-focus has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-theme-bg';
+
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'destructive';
 
 export type ButtonSize = 'sm' | 'md' | 'lg';
