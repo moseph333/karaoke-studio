@@ -6,10 +6,19 @@
 import { SONG } from './support/servers';
 import { expect, openSong, songTime, test } from './support/fixtures';
 
-test('a stage window opened by itself waits for a song @everywhere', async ({ page }) => {
+test('a stage window opened by itself waits for a song, and says where it must be opened @everywhere', async ({
+  page,
+}) => {
   await page.goto('/?stage=1');
 
   await expect(page.getByTestId('stage-idle')).toContainText(/open a song in the studio/i);
+  // Nothing answers it: after a moment it says so, in words to be read off a TV
+  const alone = page.getByTestId('stage-alone');
+  await expect(alone).toContainText('open in this same browser on this computer', {
+    timeout: 10_000,
+  });
+  await expect(alone).toContainText('opened on another device, this page stays empty');
+  await expect(alone).toBeInViewport({ ratio: 1 });
 });
 
 test('the studio opens a stage window that follows the song', async ({ page }) => {
@@ -37,4 +46,6 @@ test('the studio opens a stage window that follows the song', async ({ page }) =
   await page.getByRole('button', { name: 'Pause playback' }).click();
   await page.getByRole('button', { name: 'New Song' }).click();
   await expect(tv.getByTestId('stage-idle')).toBeVisible();
+  // A window the studio has spoken to is not by itself, and does not say it is
+  await expect(tv.getByTestId('stage-alone')).toHaveCount(0);
 });

@@ -27,6 +27,11 @@
  *
  * It saves nothing: the look, colours and lines are the studio's, sent over, so two windows
  * never write the same stage settings.
+ *
+ * The link is a channel of one browser on one computer. A stage window that hears nothing
+ * over it (it was opened by its address, with no studio or show open, or on another device,
+ * where none ever will be heard) says so on its waiting card after a moment
+ * (`ALONE_AFTER_MS`), and what to do about it, instead of waiting without a word.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -61,6 +66,21 @@ const SEEK_STEP_SEC = 5;
 /** The fill-the-screen prompt leaves this long after the pointer or a key was last used. */
 const PROMPT_IDLE_MS = 4000;
 
+/** A studio or a show that is open answers a new stage window at once: one that has heard
+ *  nothing this long after opening is told it is by itself. */
+export const ALONE_AFTER_MS = 4000;
+/** What a studio or a show's host sends. Another stage window's messages are not theirs. */
+const FROM_A_SENDER = new Set([
+  'state',
+  'transport',
+  'who',
+  'scene',
+  'player',
+  'cheers',
+  'level',
+  'ping',
+]);
+
 const kbdCls =
   'inline-flex min-w-[24px] items-center justify-center border border-current px-1.5 py-0.5 font-mono text-xs font-semibold';
 
@@ -87,6 +107,8 @@ export const StageWindow: React.FC = () => {
     () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
   );
   const [promptVisible, setPromptVisible] = useState(true);
+  /** Nothing has been heard from a studio or a show since this window opened. */
+  const [alone, setAlone] = useState(false);
 
   const [clock] = useState(createPlaybackClock);
   const transportRef = useRef<StageTransport>(PAUSED_AT_START);
@@ -143,7 +165,14 @@ export const StageWindow: React.FC = () => {
       holdTimer = title ? setTimeout(() => setHeld(null), STAGE_HOLD_MS) : null;
       setHeld(title ? { title, theme } : null);
     };
+    // Whether a studio or a show has spoken: until one has, this window may be where none can
+    let heard = false;
+    const aloneTimer = setTimeout(() => setAlone(!heard), ALONE_AFTER_MS);
     const link = openStageLink((message) => {
+      if (!heard && FROM_A_SENDER.has(message.type)) {
+        heard = true;
+        setAlone(false);
+      }
       if (message.type === 'state') {
         // Set again, a sender goes to the end: it is the one that spoke last
         stagesRef.current.delete(message.from);
@@ -189,6 +218,7 @@ export const StageWindow: React.FC = () => {
     window.addEventListener('pagehide', leave);
     return () => {
       if (holdTimer) clearTimeout(holdTimer);
+      clearTimeout(aloneTimer);
       window.removeEventListener('pagehide', leave);
       clock.setLiveReader(null);
       link?.close();
@@ -387,7 +417,7 @@ export const StageWindow: React.FC = () => {
     );
   } else {
     // A show's song whose stage has not arrived yet stays dark for that moment
-    content = scene ? null : <StudioIdleCard />;
+    content = scene ? null : <StudioIdleCard alone={alone} />;
   }
 
   return (

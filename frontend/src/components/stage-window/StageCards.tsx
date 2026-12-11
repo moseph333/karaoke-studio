@@ -269,12 +269,27 @@ const Shout: React.FC<{ shout?: StageShout; coded: boolean }> = ({ shout, coded 
     </>
   ) : null;
 
-export const StudioIdleCard: React.FC = () => (
+/**
+ * The card a stage window waits on. `alone` says nothing has reached the window since it
+ * opened: it then says where it must be for anything to reach it, since a window opened on
+ * another device, or in another browser, would otherwise wait for ever without a word.
+ */
+export const StudioIdleCard: React.FC<{ alone?: boolean }> = ({ alone = false }) => (
   <div className={card} data-testid="stage-idle">
     <h1 className={cn(cardName, 'text-[length:calc(15*var(--u))]')}>Karaoke Studio</h1>
-    <p className={cn(cardLabel, 'max-w-[calc(90*var(--u))] font-normal')}>
+    <p className={cn(cardLabel, 'max-w-[calc(110*var(--u))] font-normal')}>
       Open a song in the studio and its stage shows here.
     </p>
+    {alone && (
+      <p
+        data-testid="stage-alone"
+        className="max-w-[calc(120*var(--u))] text-balance border-t-2 border-theme-border pt-[calc(2.4*var(--u))] text-[length:calc(3.2*var(--u))] leading-snug text-theme-text"
+      >
+        Nothing is sending to this window yet. It follows the studio, or a show’s host screen, open
+        in this same browser on this computer. For a TV, connect it to that computer as a second
+        screen and move this window onto it: opened on another device, this page stays empty.
+      </p>
+    )}
   </div>
 );
 
