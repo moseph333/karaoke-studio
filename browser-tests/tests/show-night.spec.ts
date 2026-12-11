@@ -459,6 +459,45 @@ test('closing sign-up shuts the phone out until it opens again', async ({ browse
   await bar.close();
 });
 
+test('a guest in the line keeps their songs on the phone when sign-up closes @everywhere', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host);
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+
+  // The host takes no more songs. The code opens nothing now, so the page cannot follow
+  // the line, but it does not forget what it knew
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(guest.getByTestId('join-ended')).toContainText('The host has closed sign-up', {
+    timeout: 15_000,
+  });
+  await expect(guest.getByTestId('join-own-songs')).toContainText('Harbor Lights');
+  await expect(guest.getByTestId('join-place')).toHaveText('You were next when sign-up closed.');
+  await expect(guest.getByRole('heading', { name: 'The line when sign-up closed' })).toBeVisible();
+  // Nothing to press that would be refused, and no new song
+  await expect(
+    guest.getByRole('button', { name: /^(Take back|Change song|Go later)/ })
+  ).toHaveCount(0);
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toHaveCount(0);
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  if (test.info().project.name === 'chromium') expect(await violations(guest)).toEqual([]);
+
+  // Opened again, the page follows the line as before
+  await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+  await expect(guest.getByRole('button', { name: 'Take back: Harbor Lights' })).toBeVisible();
+
+  await pocket.close();
+  await bar.close();
+});
+
 test('the TV carries the sign-up code between singers', async ({ browser }) => {
   const bar = await device(browser);
   const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);

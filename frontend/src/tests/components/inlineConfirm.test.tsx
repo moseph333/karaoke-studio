@@ -43,6 +43,33 @@ describe('InlineConfirm', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('is answered once: confirming closes the question and returns focus to the trigger', () => {
+    const onConfirm = renderConfirm();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Render' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Cancel Render' }));
+
+    // Left open, a second press would do it again to whatever the first one made
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel Render' })).toHaveFocus();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps on Escape, and does not let the key close a dialog around it', () => {
+    const onConfirm = renderConfirm();
+    const outer = vi.fn();
+    window.addEventListener('keydown', outer);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Render' }));
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Keep Rendering' }), { key: 'Escape' });
+    window.removeEventListener('keydown', outer);
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel Render' })).toHaveFocus();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it('draws the confirm button like the destructive button, inverse text on danger', () => {
     renderConfirm();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Render' }));

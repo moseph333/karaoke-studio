@@ -3,7 +3,9 @@
  *
  * A button that turns into a small confirmation in its place ("Cancel the render? ...
  * [Confirm] [Keep]"), for destructive actions that do not deserve a dialog. Focus moves to
- * the safe choice when it opens, and back to the trigger when the user keeps going.
+ * the safe choice when it opens, and back to the trigger when the user keeps going (the
+ * safe button, or Escape). Confirming closes the question too: where the trigger stays on
+ * screen afterwards (a new sign-up code), a second press must not do the thing again.
  */
 
 import React, { useEffect, useId, useRef, useState } from 'react';
@@ -55,6 +57,12 @@ export const InlineConfirm: React.FC<InlineConfirmProps> = ({
     <div
       role="alertdialog"
       aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        // Answered here: a dialog around the question does not close for it
+        event.stopPropagation();
+        setAsking(false);
+      }}
       className={cn('max-w-sm space-y-3 border-2 border-theme-border p-4', className)}
     >
       <p id={titleId} className="text-sm font-semibold text-theme-text">
@@ -64,7 +72,10 @@ export const InlineConfirm: React.FC<InlineConfirmProps> = ({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={onConfirm}
+          onClick={() => {
+            setAsking(false);
+            onConfirm();
+          }}
           className={cn(
             'ks-display min-h-[44px] border border-theme-danger bg-theme-danger px-3.5 text-[20px] text-theme-text-inverse transition-[filter] hover:brightness-110 mouse:min-h-[36px]',
             focusRing

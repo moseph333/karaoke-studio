@@ -589,6 +589,84 @@ describe('a show beside its stage window', () => {
   });
 });
 
+describe('a library song’s lyrics on the host screen', () => {
+  /** The host screen alone: a stage window in the same document would hear its keys too. */
+  async function playing() {
+    const host = openHost();
+    await addLibrarySong(host, 'Cy');
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+    const audio = (await host.findByTestId('show-audio')) as HTMLAudioElement;
+    fireEvent.canPlay(audio);
+    fireEvent.play(audio);
+    return { host, audio };
+  }
+
+  it('are to watch, not to press: a click on a word moves nobody’s song', async () => {
+    const { host, audio } = await playing();
+    audio.currentTime = 1;
+
+    const screenOfStage = host.getByTestId('stage-screen');
+    expect(screenOfStage).toHaveAttribute('inert');
+    // jsdom does not know `inert`, so the press itself is tried too
+    screenOfStage.querySelectorAll('button').forEach((button) => fireEvent.click(button));
+
+    expect(audio.currentTime).toBe(1);
+  });
+
+  it('leave the song to be moved from the slider', async () => {
+    const { host } = await playing();
+
+    expect(host.getByRole('slider', { name: 'Song position' })).toBeEnabled();
+  });
+
+  it('are paused by Space, but not from under a dialog', async () => {
+    const { audio } = await playing();
+    const pause = vi.spyOn(audio, 'pause');
+
+    // The stats, or signing in again, over the night: the key is the dialog's
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(pause).not.toHaveBeenCalled();
+
+    dialog.remove();
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the host screen’s notices', () => {
+  it('say who joined last, one notice at a time', async () => {
+    render(
+      <ToastProvider>
+        <ShowScreen />
+      </ToastProvider>
+    );
+    const host = within(document.body) as unknown as Screen;
+
+    await addVideo(host, 'Alex', results[0].title);
+    expect(await host.findByText('Alex is in the queue')).toBeInTheDocument();
+    await addVideo(host, 'Bo', results[0].title);
+
+    expect(await host.findByText('Bo is in the queue')).toBeInTheDocument();
+    // Not a pile of them over the lists the host is adding from
+    expect(host.queryByText('Alex is in the queue')).toBeNull();
+  });
+
+  it('come up at the lower left of a wide window, clear of Add a singer', () => {
+    render(
+      <ToastProvider>
+        <ShowScreen />
+      </ToastProvider>
+    );
+
+    expect(document.querySelector('[aria-label="Notifications"]')).toHaveAttribute(
+      'data-side',
+      'start'
+    );
+  });
+});
+
 describe('the stage’s video on the host screen', () => {
   /** A video started with a stage window open, and both players made. */
   async function playing() {

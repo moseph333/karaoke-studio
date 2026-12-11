@@ -484,8 +484,8 @@ describe('the credits', () => {
     );
     const { host } = await openShow([entry('a', 'Ana', 'Halo', 'done')]);
 
-    // The queue is an earlier night's, so nothing is asked before it is cleared
     fireEvent.click(host.getByRole('button', { name: 'Start a new night' }));
+    fireEvent.click(host.getByRole('button', { name: 'Clear the queue' }));
     await pass(100);
 
     expect(localStorage.getItem(SHOW_CROWD_STORAGE_KEY)).toBeNull();

@@ -7,7 +7,8 @@
 
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import { Toast, ToastAction, ToastType } from '../types';
-import { ToastContainer } from '../components/Toast';
+import { ToastContainer, type ToastSide } from '../components/Toast';
+import { ToastSideContext } from './useToastSide';
 
 // Errors stay twice as long as other toasts: they usually need reading, not a glance
 const ERROR_TOAST_DURATION_MS = 8000;
@@ -36,6 +37,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [side, setSide] = useState<ToastSide>('end');
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -112,8 +114,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <ToastSideContext.Provider value={setSide}>{children}</ToastSideContext.Provider>
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} side={side} />
     </ToastContext.Provider>
   );
 };

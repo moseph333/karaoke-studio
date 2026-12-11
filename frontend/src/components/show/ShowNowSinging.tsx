@@ -2,10 +2,10 @@
  * A show's "Now singing": who is on stage, the controls for their song, and what stands in
  * the way when it is not playing. With nobody on, it calls the next singer in the queue;
  * one whose song the roulette drew is called by spinning the wheel (`ShowRouletteCall`).
- * A library song's stage is shown here as well (it is the one the stage window follows). A
- * video plays on the stage window, and here once more without sound, following that one
- * (`ShowStageMonitor`); the host likes or dislikes it here, while it is being sung to
- * (`ShowVideoVerdict`).
+ * A library song's stage is shown here as well (it is the one the stage window follows),
+ * to watch and not to press: its words take no click. A video plays on the stage window,
+ * and here once more without sound, following that one (`ShowStageMonitor`); the host
+ * likes or dislikes it here, while it is being sung to (`ShowVideoVerdict`).
  *
  * The singer called is shown with what the stage window says of them (`nextNote`: "First
  * time here"), so the host knows what the room is reading. Under the start button is the
@@ -185,6 +185,9 @@ const SongStage: React.FC<{
       audioRef={audio.audioRef}
       onSeek={audio.handleSeek}
       onTogglePlay={player.toggle}
+      // A picture of what the room sees, as the video's monitor is: a click on a word here
+      // would move the singer's song. The song is moved with "Song position" above it
+      watchOnly
       albumArtUrl={project.thumbnail_url}
       artworkUrl={stage.artworkUrl}
       backgroundMedia={stage.backgroundMedia}

@@ -1,7 +1,9 @@
 /**
  * Taking back what the host did by hand: a singer taken off the queue, a song skipped, a
  * song ended. Each says what happened in a toast with Undo; an undone song is called again
- * and can be resumed where it was. While a song is on, the queue's rows start nobody.
+ * and can be resumed where it was. The last of them also stays under Now singing after its
+ * toast has left, with a button and Ctrl+Z, until the next song starts. While a song is on,
+ * the queue's rows start nobody.
  */
 
 import React from 'react';
@@ -226,5 +228,156 @@ describe('the queue while a song is on', () => {
     fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
 
     expect(host.getByRole('button', { name: 'Start Cy' })).toBeInTheDocument();
+  });
+});
+
+describe('the last thing done to a singer, under Now singing', () => {
+  const line = (host: Host) => host.getByTestId('show-undo');
+  const order = (host: Host) => waiting(host).map((row) => row.match(/Alex|Bo|Cy/)?.[0]);
+  const undoKeys = (target: Element | Window = window, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(target, { key: 'z', ctrlKey: true, ...init });
+
+  it('stays after its toast has left, and puts the singer back', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    expect(line(host)).toHaveTextContent('Bo is off the queue.');
+    fireEvent.click(host.getByRole('button', { name: 'Put Bo back' }));
+
+    expect(order(host)).toEqual(['Alex', 'Bo', 'Cy']);
+    expect(host.queryByRole('button', { name: 'Put Bo back' })).toBeNull();
+  });
+
+  it('says what it took back, where the focus of its button goes', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+
+    const button = host.getByRole('button', { name: 'Put Bo back' });
+    button.focus();
+    fireEvent.click(button);
+
+    const said = within(line(host)).getByRole('status');
+    expect(said).toHaveTextContent('Bo is back in the queue.');
+    expect(said).toHaveFocus();
+  });
+
+  it('takes the toast that offered the same down with it', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+
+    fireEvent.click(host.getByRole('button', { name: 'Put Bo back' }));
+
+    expect(screen.queryByText('Bo is off the queue')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('goes when the toast’s own Undo is used', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+
+    fireEvent.click(undo()[0]);
+
+    expect(host.queryByRole('button', { name: 'Put Bo back' })).toBeNull();
+    expect(order(host)).toEqual(['Alex', 'Bo', 'Cy']);
+  });
+
+  it('calls a singer whose song was ended next again, to resume where it was', async () => {
+    const host = openShow();
+    await startFirst(host, 83);
+    fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
+    expect(line(host)).toHaveTextContent('Alex’s song is over.');
+
+    fireEvent.click(host.getByRole('button', { name: 'Put Alex back' }));
+
+    expect(host.getByRole('button', { name: 'Resume at 1:23' })).toBeInTheDocument();
+    expect(line(host)).toHaveTextContent('Alex is back, and is called next.');
+  });
+
+  it('is taken back with Ctrl+Z, and with ⌘Z', async () => {
+    const host = openShow();
+    await startFirst(host, 40);
+    fireEvent.click(host.getByRole('button', { name: 'Skip' }));
+
+    undoKeys();
+
+    expect(host.getByRole('button', { name: 'Resume at 0:40' })).toBeInTheDocument();
+
+    fireEvent.click(host.getByRole('button', { name: 'Take Cy off the queue' }));
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+
+    expect(order(host)).toEqual(['Alex', 'Bo', 'Cy']);
+  });
+
+  it('leaves the keys to a field that is being typed in, and to a dialog', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+
+    undoKeys(host.getByLabelText('Singer'));
+    expect(order(host)).toEqual(['Alex', 'Cy']);
+
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    undoKeys();
+    dialog.remove();
+    expect(order(host)).toEqual(['Alex', 'Cy']);
+
+    // Redo's keys are not undo's
+    undoKeys(window, { shiftKey: true });
+    expect(order(host)).toEqual(['Alex', 'Cy']);
+  });
+
+  it('is the last one only: an earlier one keeps its toast and the Sung tonight list', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Alex off the queue' }));
+    fireEvent.click(host.getByRole('button', { name: 'Take Cy off the queue' }));
+
+    expect(host.queryByRole('button', { name: 'Put Alex back' })).toBeNull();
+    undoKeys();
+
+    expect(order(host)).toEqual(['Bo', 'Cy']);
+    // Nothing more to take back with the keys
+    undoKeys();
+    expect(order(host)).toEqual(['Bo', 'Cy']);
+    expect(
+      host.getByRole('button', { name: 'Again: put Alex back in the queue' })
+    ).toBeInTheDocument();
+  });
+
+  it('goes when the next song starts', async () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Cy off the queue' }));
+
+    await startFirst(host, 10);
+
+    expect(host.queryByRole('button', { name: 'Put Cy back' })).toBeNull();
+    undoKeys();
+    expect(sung(host)).toContain('Cy');
+  });
+
+  it('goes when the singer went again from the Sung tonight list', () => {
+    const host = openShow();
+    fireEvent.click(host.getByRole('button', { name: 'Take Bo off the queue' }));
+
+    fireEvent.click(host.getByRole('button', { name: 'Again: put Bo back in the queue' }));
+
+    expect(host.queryByRole('button', { name: 'Put Bo back' })).toBeNull();
+  });
+
+  it('is there for a singer taken off while a song is on', async () => {
+    const host = openShow();
+    await startFirst(host, 10);
+
+    fireEvent.click(host.getByRole('button', { name: 'Take Cy off the queue' }));
+
+    expect(host.getByRole('button', { name: 'Put Cy back' })).toBeInTheDocument();
+  });
+
+  it('takes no room and says nothing while there is nothing to take back', () => {
+    const host = openShow();
+
+    expect(line(host)).toHaveClass('sr-only');
+    expect(within(line(host)).getByRole('status')).toBeEmptyDOMElement();
   });
 });

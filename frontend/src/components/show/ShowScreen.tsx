@@ -52,7 +52,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
-import { isInputElement } from '../../hooks/useKeyboardShortcuts';
+import { isInputElement, isModalActive } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
@@ -71,6 +71,7 @@ import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
+import { useToastsAtStart } from '../../hooks/useToastSide';
 import { useVisualTheme } from '../../hooks/useVisualTheme';
 import {
   billedName,
@@ -128,7 +129,7 @@ import {
   withCheers,
 } from '../../utils/showCrowd';
 import type { UseShowStage } from '../../hooks/useShowStage';
-import { Button, Input } from '../ui';
+import { Button, InlineConfirm, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowCredits } from './ShowCredits';
 import { ShowCrowd } from './ShowCrowd';
@@ -136,6 +137,7 @@ import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowHouseMusic } from './ShowHouseMusic';
 import { ShowWalkUps } from './ShowWalkUps';
 import { ShowNowSinging } from './ShowNowSinging';
+import { ShowUndo, type ShowUndoStep } from './ShowUndo';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
 import { ShowQueueList } from './ShowQueueList';
@@ -220,6 +222,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [room] = useState(() => showRoom());
   const titleId = useId();
   const { toast } = useToast();
+  // Singers are added in the right-hand column: notices come up clear of it
+  useToastsAtStart();
   const [statsOpen, setStatsOpen] = useState(false);
 
   useEffect(() => saveShowQueue(queue), [queue]);
@@ -489,6 +493,16 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
 
   // A song that did not join the end of the line says where it went. A singer added from
   // the phone comes with the id the phone gave the entry
+  // One notice for the last singer who joined, not a pile of them over the lists the host
+  // is adding from
+  const joinedToast = useRef<string | null>(null);
+  const sayJoined = useCallback(
+    (said: string) => {
+      if (joinedToast.current) toast.dismiss(joinedToast.current);
+      joinedToast.current = toast.success(said);
+    },
+    [toast]
+  );
   const addSinger = useCallback(
     (
       singer: string,
@@ -507,9 +521,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         ...(others.length > 0 ? { partners: others } : {}),
         ...(drawn ? { roulette: drawn } : {}),
       });
-      toast.success(joinedNote(queue, singer, turns, others));
+      sayJoined(joinedNote(queue, singer, turns, others));
     },
-    [queue, turns, toast]
+    [queue, turns, sayJoined]
   );
 
   // A guest's sign-up joins the queue like a singer the host typed in, under the id the
@@ -528,9 +542,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         ...(entry.first ? { first: true } : {}),
       });
       settle([entry.id]);
-      toast.success(joinedNote(queue, entry.singer, turns, entry.partners));
+      sayJoined(joinedNote(queue, entry.singer, turns, entry.partners));
     },
-    [queue, turns, settle, toast]
+    [queue, turns, settle, sayJoined]
   );
   const turnAway = useCallback(
     (entry: ShowSignup) => {
@@ -547,19 +561,71 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   }, [signup.auto, firstSignup, addSignup]);
 
   // What the host does by hand to a singer can be taken back from the toast that says it.
-  // Each Undo is that one action's opposite, so two of them up at once do not collide
+  // Each Undo is that one action's opposite, so two of them up at once do not collide. The
+  // last one also stays under Now singing after its toast has left, and takes Ctrl+Z
   const { current: onNow, finish, skip } = player;
+  const [undo, setUndo] = useState<ShowUndoStep | null>(null);
+  const [undone, setUndone] = useState<string | null>(null);
+  const takeBack = useCallback(
+    (step: ShowUndoStep) => {
+      dispatch(
+        step.head ? { type: 'recall', id: step.id, head: true } : { type: 'recall', id: step.id }
+      );
+      toast.dismiss(step.toast);
+      setUndo((last) => (last === step ? null : last));
+      setUndone(
+        step.head
+          ? `${step.singer} is back, and is called next.`
+          : `${step.singer} is back in the queue.`
+      );
+    },
+    [toast]
+  );
+  const canTakeBack = useCallback(
+    (entry: ShowEntry, said: string, head: boolean) => {
+      const step: ShowUndoStep = { id: entry.id, singer: billedName(entry), said, head, toast: '' };
+      step.toast = toast.show(said, 'info', UNDO_MS, {
+        label: 'Undo',
+        onClick: () => takeBack(step),
+      });
+      setUndo(step);
+      setUndone(null);
+    },
+    [toast, takeBack]
+  );
+  // Offered while the singer is still where the action left them, and until the next song
+  const undoNow = useMemo(() => {
+    if (!undo) return null;
+    const entry = queue.find((e) => e.id === undo.id);
+    return entry?.status === 'done' || entry?.status === 'skipped' ? undo : null;
+  }, [undo, queue]);
+  const onNowId = onNow?.id ?? null;
+  useEffect(() => {
+    if (!onNowId) return;
+    setUndo(null);
+    setUndone(null);
+  }, [onNowId]);
+  useEffect(() => {
+    if (!undoNow) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) {
+        return;
+      }
+      // In a field the keys undo typing, and under a dialog they are the dialog's
+      if (e.repeat || e.defaultPrevented || isInputElement(e.target) || isModalActive()) return;
+      e.preventDefault();
+      takeBack(undoNow);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undoNow, takeBack]);
   const takeOff = useCallback(
     (id: string) => {
       const entry = queue.find((e) => e.id === id);
       dispatch({ type: 'set-aside', id });
-      if (!entry) return;
-      toast.show(`${billedName(entry)} is off the queue`, 'info', UNDO_MS, {
-        label: 'Undo',
-        onClick: () => dispatch({ type: 'recall', id }),
-      });
+      if (entry) canTakeBack(entry, `${billedName(entry)} is off the queue`, false);
     },
-    [queue, toast]
+    [queue, canTakeBack]
   );
   // A singer who is called and is not there keeps their place: the line goes on behind
   // them until the host says they are back. The row says so, and is its own way back
@@ -579,12 +645,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       const said =
         how === 'finish' ? `${billedName(entry)}’s song is over` : `${billedName(entry)} skipped`;
       // Called next again; the place the song was at is kept, so it can be resumed
-      toast.show(said, 'info', UNDO_MS, {
-        label: 'Undo',
-        onClick: () => dispatch({ type: 'recall', id: entry.id, head: true }),
-      });
+      canTakeBack(entry, said, true);
     },
-    [onNow, finish, skip, toast]
+    [onNow, finish, skip, canTakeBack]
   );
   const endSong = useCallback(() => offStage('finish'), [offStage]);
   const skipSong = useCallback(() => offStage('skip'), [offStage]);
@@ -611,6 +674,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
+    setUndo(null);
+    setUndone(null);
     // A shout-out, the credits and the crowd's count were the night's that is over
     setShout(null);
     setCredits(null);
@@ -762,6 +827,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== ' ' || e.repeat || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey || isInputElement(e.target)) return;
+      // Under a dialog (the stats, signing in again) the key is the dialog's, not the song's
+      if (isModalActive()) return;
       // On a button, Space presses the button
       if (e.target instanceof HTMLElement && e.target.closest('button, a, [role="tab"]')) return;
       e.preventDefault();
@@ -870,30 +937,46 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
                   {waiting.length} waiting, {finished.length} sung.
                 </span>
               </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" className="min-h-[44px]" onClick={newNight}>
-                  Start a new night
-                </Button>
-                <Button variant="ghost" className="min-h-[44px]" onClick={() => setOldQueue(null)}>
-                  Keep this queue
-                </Button>
-              </div>
+              {/* Asked once more, as under the queue: it clears everybody and has no undo */}
+              <InlineConfirm
+                message="Start a new night? Everybody waiting and everybody who has sung is cleared."
+                confirmLabel="Clear the queue"
+                keepLabel="Keep the queue"
+                onConfirm={newNight}
+                renderTrigger={({ ref, onClick }) => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button ref={ref} variant="primary" className="min-h-[44px]" onClick={onClick}>
+                      Start a new night
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="min-h-[44px]"
+                      onClick={() => setOldQueue(null)}
+                    >
+                      Keep this queue
+                    </Button>
+                  </div>
+                )}
+              />
             </div>
           )}
-          <ShowNowSinging
-            player={player}
-            next={nextUp}
-            held={waiting.length - calledEntries(waiting).length}
-            theme={theme}
-            onOpenStage={openStage}
-            onFinish={endSong}
-            onSkip={skipSong}
-            nextNote={nextUp ? noteFor(nextUp) : null}
-            walkOn={walkOn}
-            onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
-            roulette={roulette}
-            walkUp={nextWalkUp}
-          />
+          <div className="flex min-w-0 flex-col gap-3">
+            <ShowNowSinging
+              player={player}
+              next={nextUp}
+              held={waiting.length - calledEntries(waiting).length}
+              theme={theme}
+              onOpenStage={openStage}
+              onFinish={endSong}
+              onSkip={skipSong}
+              nextNote={nextUp ? noteFor(nextUp) : null}
+              walkOn={walkOn}
+              onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
+              roulette={roulette}
+              walkUp={nextWalkUp}
+            />
+            <ShowUndo step={undoNow} undone={undone} onUndo={takeBack} />
+          </div>
           {!signup.auto && (
             <ShowSignUps
               signups={sync.inbox}
