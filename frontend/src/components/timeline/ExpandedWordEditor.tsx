@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight, Crosshair, Scissors } from 'lucide-react';
 import { LyricLine, WordTiming } from '../../types';
 import { cn } from '../../utils/cn';
 import { focusRing } from '../ui/variants';
+import { wordNames } from '../../utils/wordNames';
 
 export interface ActiveWordLocation {
   lineId: number;
@@ -136,11 +137,14 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
   // The live clock is read on click; a `currentTime` prop is also shown in the tooltips
   const canSnap = hasTimeProp || getCurrentTime !== undefined;
   const shownPlayhead = hasTimeProp ? ` (${currentTime.toFixed(2)}s)` : '';
+  // A word sung twice in the line says which it is, so no two controls share a name
+  const names = wordNames(line.words);
 
   return (
     <div className="grid grid-cols-1 gap-x-8 pb-2 pl-0 @md:grid-cols-2 @[480px]:pl-9 @3xl:grid-cols-3">
       {line.words.map((w, wIdx) => {
         const isWordActive = activeWordLoc?.lineId === line.id && activeWordLoc?.wordIndex === wIdx;
+        const name = names[wIdx];
 
         return (
           <div
@@ -153,18 +157,24 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
             )}
           >
             <div className="flex items-center justify-between">
-              <span
+              {/* A button, so the keyboard and a screen reader can play from the word too */}
+              <button
+                type="button"
                 onClick={() => onWordClick(w)}
+                // Starts with the word the button shows
+                aria-label={`${name}: play from this word`}
+                data-testid={`word-timing-seek-${line.id}-${wIdx}`}
                 className={cn(
-                  'ks-display mr-2 min-w-0 cursor-pointer truncate px-1 text-[22px]',
+                  'ks-display mr-2 min-h-[44px] min-w-0 cursor-pointer truncate px-1 text-left text-[22px] mouse:min-h-[30px]',
                   isWordActive
                     ? 'bg-theme-accent text-theme-accent-text'
-                    : 'text-theme-text hover:text-theme-accent'
+                    : 'text-theme-text hover:text-theme-accent',
+                  focusRing
                 )}
-                title={`Click to seek to word: ${w.word}`}
+                title={`Play from "${w.word}"`}
               >
                 {w.word}
-              </span>
+              </button>
               {/* Whole-word shift, and splitting the line after this word */}
               <div className="flex items-center gap-1">
                 {onSplitAfterWord && wIdx < line.words.length - 1 && (
@@ -182,7 +192,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => onNudgeWord(line.id, wIdx, -0.05)}
-                  aria-label={`Nudge word ${w.word} 0.05s earlier`}
+                  aria-label={`Nudge word ${name} 0.05s earlier`}
                   className={shiftButton}
                   title="Shift word 0.05s earlier"
                 >
@@ -191,7 +201,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => onNudgeWord(line.id, wIdx, 0.05)}
-                  aria-label={`Nudge word ${w.word} 0.05s later`}
+                  aria-label={`Nudge word ${name} 0.05s later`}
                   className={shiftButton}
                   title="Shift word 0.05s later"
                 >
@@ -209,7 +219,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                     const delta = e.shiftKey ? -0.2 : -0.05;
                     onNudgeWordBoundary(line.id, wIdx, 'start_time', delta);
                   }}
-                  aria-label={`Nudge start of word ${w.word} 0.05s earlier`}
+                  aria-label={`Nudge start of word ${name} 0.05s earlier`}
                   title="Nudge earlier (-0.05s, Shift+Click for -0.20s)"
                   className={stepButton('l')}
                 >
@@ -217,7 +227,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                 </button>
                 <WordTimeInput
                   value={w.start_time}
-                  label={`Start time for word ${w.word}`}
+                  label={`Start time for word ${name}`}
                   clamp={(seconds) => {
                     const prevEnd = wIdx > 0 ? line.words[wIdx - 1].end_time : 0;
                     const nextStart =
@@ -232,7 +242,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                     const delta = e.shiftKey ? 0.2 : 0.05;
                     onNudgeWordBoundary(line.id, wIdx, 'start_time', delta);
                   }}
-                  aria-label={`Nudge start of word ${w.word} 0.05s later`}
+                  aria-label={`Nudge start of word ${name} 0.05s later`}
                   title="Nudge later (+0.05s, Shift+Click for +0.20s)"
                   className={stepButton('r')}
                 >
@@ -250,7 +260,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                     const delta = e.shiftKey ? -0.2 : -0.05;
                     onNudgeWordBoundary(line.id, wIdx, 'end_time', delta);
                   }}
-                  aria-label={`Nudge end of word ${w.word} 0.05s earlier`}
+                  aria-label={`Nudge end of word ${name} 0.05s earlier`}
                   title="Nudge earlier (-0.05s, Shift+Click for -0.20s)"
                   className={stepButton('l')}
                 >
@@ -258,7 +268,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                 </button>
                 <WordTimeInput
                   value={w.end_time}
-                  label={`End time for word ${w.word}`}
+                  label={`End time for word ${name}`}
                   clamp={(seconds) => {
                     return Math.min(endLimit(wIdx), Math.max(w.start_time, seconds));
                   }}
@@ -270,7 +280,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                     const delta = e.shiftKey ? 0.2 : 0.05;
                     onNudgeWordBoundary(line.id, wIdx, 'end_time', delta);
                   }}
-                  aria-label={`Nudge end of word ${w.word} 0.05s later`}
+                  aria-label={`Nudge end of word ${name} 0.05s later`}
                   title="Nudge later (+0.05s, Shift+Click for +0.20s)"
                   className={stepButton('r')}
                 >
@@ -301,7 +311,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                     );
                   }}
                   // Starts with the words on the button
-                  aria-label={`Start to Playhead: snap the start of word ${w.word}`}
+                  aria-label={`Start to Playhead: snap the start of word ${name}`}
                   title={`Snap start to playhead${shownPlayhead}`}
                   className={snapButton}
                 >
@@ -319,7 +329,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                       parseFloat(snappedEnd.toFixed(2))
                     );
                   }}
-                  aria-label={`End to Playhead: snap the end of word ${w.word}`}
+                  aria-label={`End to Playhead: snap the end of word ${name}`}
                   title={`Snap end to playhead${shownPlayhead}`}
                   className={snapButton}
                 >
