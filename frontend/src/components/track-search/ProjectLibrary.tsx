@@ -309,6 +309,20 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     return result;
   }, [baseProjects, statusFilter, searchQuery, sortBy]);
 
+  // What a search or a filter left, said aloud as it changes and shown while one is on
+  const filtering = Boolean(searchQuery.trim()) || statusFilter !== 'all';
+  const [hasFiltered, setHasFiltered] = useState(false);
+  useEffect(() => {
+    if (filtering) setHasFiltered(true);
+  }, [filtering]);
+  const shown = (() => {
+    const total = baseProjects.length;
+    if (loadingLibrary || libraryError || total === 0) return '';
+    const songs = total === 1 ? 'song' : 'songs';
+    if (filtering) return `Showing ${filteredProjects.length} of ${total} ${songs}`;
+    return hasFiltered ? `Showing all ${total} ${songs}` : '';
+  })();
+
   const clearFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
@@ -495,6 +509,17 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
       </div>
 
       <div id="library-panel" role="tabpanel" aria-labelledby={TAB_IDS[activeTab]}>
+        {/* A live region without the status role: the song search above has the page's status */}
+        <p
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="library-shown"
+          className={
+            filtering && shown ? 'pb-2 text-sm tabular-nums text-theme-text-muted' : 'sr-only'
+          }
+        >
+          {shown}
+        </p>
         {loadingLibrary ? (
           <>
             <p className="sr-only">Loading library tracks...</p>
