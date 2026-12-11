@@ -38,7 +38,7 @@ import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { Spinner } from '../ui/Spinner';
-import { focusRing } from '../ui/variants';
+import { fieldFocus, focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { coverArt } from '../../utils/coverArt';
 import { isFavorite, saveFavorite } from '../../utils/favorites';
@@ -88,8 +88,7 @@ const TAB_HEADINGS: Record<LibraryTab, string> = {
 /** How often the library is read again while one of its songs is being made. */
 export const LIBRARY_REFRESH_MS = 5000;
 
-const controlCls =
-  'min-h-[44px] border border-theme-border bg-theme-bg text-base mouse:min-h-[36px] mouse:text-sm text-theme-text focus:border-theme-accent focus:outline-none';
+const controlCls = `min-h-[44px] border border-theme-border bg-theme-bg text-base mouse:min-h-[36px] mouse:text-sm text-theme-text ${fieldFocus}`;
 
 const statusLabel = (status: string) => status.replace(/_/g, ' ');
 
