@@ -92,6 +92,18 @@ describe('the pointer over a stage window’s cards', () => {
     expect(stage()).toHaveAttribute('data-pointer', 'resting');
   });
 
+  it('is back when it moves in a browser that reports no place on the screen', () => {
+    render(<StageWindow />);
+    openHost().show(called);
+    fireEvent.mouseMove(window, { screenX: 0, screenY: 0, clientX: 640, clientY: 300 });
+    wait(STILL_MS);
+    expect(stage()).toHaveAttribute('data-pointer', 'resting');
+
+    fireEvent.mouseMove(window, { screenX: 0, screenY: 0, clientX: 660, clientY: 320 });
+
+    expect(stage()).toHaveAttribute('data-pointer', 'awake');
+  });
+
   it('is back when it is pressed without moving', () => {
     render(<StageWindow />);
     openHost().show(called);
