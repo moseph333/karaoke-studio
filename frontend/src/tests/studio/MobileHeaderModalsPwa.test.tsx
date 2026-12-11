@@ -493,7 +493,7 @@ describe('R3: Mobile Header, Bottom-Sheet Dialogs & PWA Readiness', () => {
         assertZeroHorizontalOverflow(container, 320);
       });
 
-      it('F9-B4: return to song search "New Song" button operates cleanly on mobile', () => {
+      it('F9-B4: the Library button in the header operates cleanly on mobile', () => {
         const onNewSongMock = vi.fn();
         render(
           <StudioHeader
@@ -507,7 +507,9 @@ describe('R3: Mobile Header, Bottom-Sheet Dialogs & PWA Readiness', () => {
           />
         );
 
-        const newSongBtn = screen.getByRole('button', { name: /new song/i });
+        // Named for where the arrow leads, in the words it shows where there is room
+        const newSongBtn = screen.getByRole('button', { name: 'Library' });
+        expect(newSongBtn.querySelector('span')).toHaveTextContent('Library');
         fireEvent.click(newSongBtn);
         expect(onNewSongMock).toHaveBeenCalled();
       });

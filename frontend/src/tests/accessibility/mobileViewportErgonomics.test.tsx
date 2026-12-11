@@ -289,7 +289,7 @@ describe('Milestone 1 Empirical Challenger Suite (Responsive Layout & Mobile Usa
       render(<App />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /New Song/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument();
       });
 
       // A single Export entry point that stays available (icon-only) on phones
@@ -299,8 +299,8 @@ describe('Milestone 1 Empirical Challenger Suite (Responsive Layout & Mobile Usa
       expect(exportBtn.className).not.toMatch(/(^|\s)hidden(\s|$)/);
       expect(exportBtn.querySelector('span')?.className).toMatch(/hidden sm:inline/);
 
-      // Verify "New Song" button has a responsive label and a compliant touch target
-      const newSongBtn = within(navbar).getByRole('button', { name: /New Song/i });
+      // Verify the Library button has a responsive label and a compliant touch target
+      const newSongBtn = within(navbar).getByRole('button', { name: 'Library' });
       expectTouchTarget(newSongBtn);
       expect(newSongBtn.className).toMatch(/mouse:min-h-\[36px\]/);
       const newSongSpan = newSongBtn.querySelector('span');

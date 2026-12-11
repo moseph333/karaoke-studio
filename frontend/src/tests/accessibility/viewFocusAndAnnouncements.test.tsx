@@ -174,7 +174,7 @@ describe('switching screens in the app', () => {
     expect(new URLSearchParams(window.location.search).get('project')).toBe('title-test');
     expect(screen.getByRole('heading', { name: 'Title Song' })).toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: 'New Song' }));
+    await user.click(screen.getByRole('button', { name: 'Library' }));
 
     await waitFor(() => expect(document.title).toBe('Karaoke Studio'));
     expect(window.location.search).toBe('');

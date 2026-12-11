@@ -439,7 +439,7 @@ describe('Tier 5 White-Box Adversarial Hardening Suite (M6 Challenger Frontend)'
       });
     });
 
-    it('guards against discarding unsaved lyric edits when clicking New Song', async () => {
+    it('guards against discarding unsaved lyric edits when going back to the library', async () => {
       const user = userEvent.setup();
       window.history.pushState({}, '', '/?project=proj-unsaved-guard');
 
@@ -487,15 +487,15 @@ describe('Tier 5 White-Box Adversarial Hardening Suite (M6 Challenger Frontend)'
       const nudgeBtn = screen.getByRole('button', { name: /Nudge line 1 0\.05s later/i });
       await user.click(nudgeBtn);
 
-      // Now click "New Song" in navbar
+      // Now click Library in the navbar
       const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const newSongBtn = within(screen.getByRole('banner')).getByRole('button', {
-        name: /New Song/i,
+        name: 'Library',
       });
       await user.click(newSongBtn);
 
       expect(confirmSpy).toHaveBeenCalledWith(
-        'You have unsaved lyric timing edits. Discard and return to song search?'
+        'You have unsaved lyric timing edits. Discard and return to the library?'
       );
       // If user cancels confirmation, project stays intact
       expect(screen.getByText('Guard Me')).toBeInTheDocument();

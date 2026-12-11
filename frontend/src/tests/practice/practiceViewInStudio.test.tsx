@@ -132,7 +132,7 @@ describe('practice in the studio', () => {
   it('takes practice out of the address with the song', async () => {
     await openSong(`?project=${PRACTICE_SONG.id}&practice=1`);
     await waitFor(() => expect(panel()).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /new song/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     await waitFor(() => expect(window.location.search).toBe(''));
   });
 

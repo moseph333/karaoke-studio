@@ -7,7 +7,7 @@
  *   song replaces it, so Back always leads to the library.
  * - Back while a song is open closes it, asking first when there are unsaved edits; if the
  *   user stays, the song's entry is pushed again.
- * - Closing the song in the app (New Song, cancel, delete) steps back over the entry it
+ * - Closing the song in the app (Library, cancel, delete) steps back over the entry it
  *   pushed, so Forward doesn't lead to a closed song and Back doesn't revisit it.
  * - A song opened from a link (or a reload) has no library entry behind it, so closing it
  *   just removes ?project from the address.
