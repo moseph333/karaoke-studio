@@ -7,6 +7,8 @@
  * on the line being sung), and the arrow keys move inside it: Up and Down to the same
  * control of the row above or below, Left and Right through a row's controls and its
  * words, Home and End to the ends of a row, and with Ctrl or ⌘ to the first and last row.
+ * The words of an opened line are rows of their own under it, so their buttons are reached
+ * the same way; their two time fields stay stops for Tab, since the arrows work inside them.
  *
  * The arrows keep their meaning everywhere else (seek, scroll) on a control that was
  * clicked: only focus that arrived by keyboard is moved about.
@@ -18,7 +20,8 @@ import { lastInputWasKeyboard } from '../utils/inputModality';
 /** Names the sentence that says how the list is moved through. */
 export const TIMELINE_KEYS_HINT_ID = 'timeline-keys-hint';
 
-const ROW = '[data-line-row]';
+/** A lyric line (`data-roving-row="7"`) or a word of an opened line (`"7.2"`). */
+const ROW = '[data-roving-row]';
 const ITEM = '[data-row-item]';
 /** Controls that a narrow list hides, or that come and go: Tab's stop never waits on one. */
 const UNSTEADY = /^(word-\d+|insert-above|insert-below|delete)$/;
@@ -27,7 +30,15 @@ const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'E
 
 interface Stop {
   lineId: number;
+  /** A control of the line ("line", "edit") or of one of its words ("2.seek"). */
   item: string;
+}
+
+/** The stop a row's control stands for. */
+function stopOf(row: HTMLElement, control: HTMLElement): Stop {
+  const [lineId, word] = (row.dataset.rovingRow ?? '').split('.');
+  const name = control.dataset.rowItem ?? 'line';
+  return { lineId: Number(lineId), item: word === undefined ? name : `${word}.${name}` };
 }
 
 export interface UseTimelineRovingOptions {
@@ -64,10 +75,13 @@ function usable(el: HTMLElement, row: HTMLElement): boolean {
   return true;
 }
 
+/** A row's own controls: an opened line holds its words' rows, whose controls are theirs. */
 const itemsOf = (row: HTMLElement) =>
-  Array.from(row.querySelectorAll<HTMLElement>(ITEM)).filter((el) => usable(el, row));
+  Array.from(row.querySelectorAll<HTMLElement>(ITEM)).filter(
+    (el) => el.closest(ROW) === row && usable(el, row)
+  );
 
-/** The same control in another row, else that row's line. */
+/** The same control in another row, else that row's line, else its first control. */
 function inRow(row: HTMLElement | undefined, item: string): HTMLElement | null {
   if (!row) return null;
   const items = itemsOf(row);
@@ -123,8 +137,8 @@ export function useTimelineRoving({
   const current: Stop | null =
     stop && shown(stop.lineId) ? stop : home !== undefined ? { lineId: home, item: 'line' } : null;
 
-  // A stop on a control that is no longer there (a word of a line that stopped playing)
-  // would leave the list out of Tab's reach: it goes back to the row's line
+  // A stop on a control that is no longer there (a word of a line that stopped playing or
+  // was closed) would leave the list out of Tab's reach: it goes back to the row's line
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !stop || stop.item === 'line') return;
@@ -137,7 +151,7 @@ export function useTimelineRoving({
     const row = item?.closest<HTMLElement>(ROW);
     if (!container || !item || !row || !container.contains(row)) return;
     byKeyboard.current = lastInputWasKeyboard();
-    settle({ lineId: Number(row.dataset.lineRow), item: item.dataset.rowItem ?? 'line' });
+    settle(stopOf(row, item));
   };
 
   const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
