@@ -180,20 +180,20 @@ describe('Milestone 2 Empirical Challenger Suite (Studio Dashboard & Mobile Touc
 
       // Whole-word shift buttons keep a >=36px touch target
       const wordShiftEarlier = screen.getAllByRole('button', {
-        name: /nudge word Is 0\.05s earlier/i,
+        name: /nudge word Is \(1 of 2\) 0\.05s earlier/i,
       })[0];
       const wordShiftLater = screen.getAllByRole('button', {
-        name: /nudge word Is 0\.05s later/i,
+        name: /nudge word Is \(1 of 2\) 0\.05s later/i,
       })[0];
       expectTouchTarget(wordShiftEarlier, 36);
       expectTouchTarget(wordShiftLater, 36);
 
       // Boundary stepper +/- buttons must have w-8 h-8 on mobile
       const stepStartEarlier = screen.getAllByRole('button', {
-        name: /nudge start of word Is 0\.05s earlier/i,
+        name: /nudge start of word Is \(1 of 2\) 0\.05s earlier/i,
       })[0];
       const stepStartLater = screen.getAllByRole('button', {
-        name: /nudge start of word Is 0\.05s later/i,
+        name: /nudge start of word Is \(1 of 2\) 0\.05s later/i,
       })[0];
       expect(stepStartEarlier).toHaveClass('w-8', 'h-8');
       expect(stepStartLater).toHaveClass('w-8', 'h-8');
@@ -343,7 +343,7 @@ describe('Milestone 2 Empirical Challenger Suite (Studio Dashboard & Mobile Touc
       // Word 0 ('Is') has start 1.0, end 1.4. Next word ('this') has start 1.4.
       // Click nudge start of word 'Is' later (+0.05s) 20 times.
       const stepStartLater = screen.getAllByRole('button', {
-        name: /nudge start of word Is 0\.05s later/i,
+        name: /nudge start of word Is \(1 of 2\) 0\.05s later/i,
       })[0];
       for (let i = 0; i < 20; i++) {
         await user.click(stepStartLater);

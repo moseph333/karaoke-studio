@@ -450,7 +450,7 @@ describe('Adversarial Challenge: Milestone M2 Waveform Scrubbing & Touch Ergonom
       });
     });
 
-    it('EWE-FIX-2: Word span includes min-w-0 for flexbox text truncation', () => {
+    it('EWE-FIX-2: the word (a button) includes min-w-0 for flexbox text truncation', () => {
       const longWordLine: LyricLine = {
         id: 999,
         text: 'SupercalifragilisticexpialidociousLongUnbrokenWordStringThatCouldCauseOverflow',
@@ -469,7 +469,7 @@ describe('Adversarial Challenge: Milestone M2 Waveform Scrubbing & Touch Ergonom
         <ExpandedWordEditor {...createWordEditorProps({ line: longWordLine })} />
       );
 
-      const wordSpan = container.querySelector('span.truncate');
+      const wordSpan = container.querySelector('button.truncate');
       expect(wordSpan).toBeInTheDocument();
       expect(wordSpan?.className).toContain('min-w-0');
     });
