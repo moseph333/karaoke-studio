@@ -165,7 +165,7 @@ describe('a guest whose own song is on stage', () => {
     const typing = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await open();
     await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
-    await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
     await typing.click(await screen.findByRole('button', { name: 'Pick the song Neon Skyline' }));
     await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
     await screen.findByRole('heading', { name: 'You are signed up' });

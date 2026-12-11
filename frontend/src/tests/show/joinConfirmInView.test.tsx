@@ -63,7 +63,7 @@ async function openOnTheVenuesSongs(name: string) {
   render(<JoinApp code="K7Q2M9XD" />);
   await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
   if (name) await typing.type(screen.getByRole('textbox', { name: 'Your name' }), name);
-  await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+  await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
   await screen.findByRole('button', { name: 'Pick the song Song number 30' });
   return typing;
 }

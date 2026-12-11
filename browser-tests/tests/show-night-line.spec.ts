@@ -41,7 +41,7 @@ async function openSignUp(host: Page): Promise<string> {
 }
 
 async function pickVenueSong(guest: Page, song: string): Promise<void> {
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await guest.getByRole('textbox', { name: 'Find in the venue’s songs' }).fill(song);
   await guest.getByRole('button', { name: `Pick the song ${song}` }).click();
 }

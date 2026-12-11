@@ -353,7 +353,7 @@ describe('a guest’s page', () => {
     await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
     await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
 
-    await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
     await typing.type(
       await screen.findByRole('textbox', { name: 'Find in the venue’s songs' }),
       'harbor'

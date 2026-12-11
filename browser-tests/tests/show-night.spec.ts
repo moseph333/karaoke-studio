@@ -43,7 +43,7 @@ async function openSignUp(host: Page): Promise<string> {
 
 async function signUpFromPhone(guest: Page, name: string, song: string): Promise<void> {
   await guest.getByRole('textbox', { name: 'Your name' }).fill(name);
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await guest.getByRole('textbox', { name: 'Find in the venue’s songs' }).fill(song);
   await guest.getByRole('button', { name: `Pick the song ${song}` }).click();
   await guest.getByRole('button', { name: `Sign up as ${name}` }).click();
@@ -223,7 +223,7 @@ test('an artist the venue does not take is kept from the phone and marked for th
   const guest = await pocket.newPage();
   await guest.goto(address);
   await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   const offered = guest.getByRole('button', { name: 'Pick the song Harbor Lights' });
   await expect(offered).toBeVisible();
 
@@ -246,7 +246,7 @@ test('an artist the venue does not take is kept from the phone and marked for th
 
   // Read again, the venue's songs leave it out
   await guest.reload();
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await expect(guest.getByRole('button', { name: 'Pick the song Ember Hour' })).toBeVisible();
   await expect(offered).toBeHidden();
 
@@ -264,7 +264,7 @@ test('an artist the venue does not take is kept from the phone and marked for th
   await expect(host.getByTestId('show-do-not-play-list')).toBeHidden();
   await expect(song.getByTestId('library-warning')).toBeHidden();
   await guest.reload();
-  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
   await expect(offered).toBeVisible();
 
   await pocket.close();

@@ -89,7 +89,7 @@ async function open(typing: ReturnType<typeof user>) {
   render(<JoinApp code={CODE} />);
   await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
   await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
-  await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+  await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
 }
 
 describe('a sign-up whose answer was lost', () => {
@@ -145,7 +145,7 @@ describe('a sign-up whose answer was lost', () => {
     await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
     await screen.findByRole('heading', { name: 'You are signed up' });
 
-    await typing.click(screen.getByRole('tab', { name: 'Songs made here' }));
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
     await pick(typing, 'Neon Skyline');
     await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
 

@@ -81,7 +81,8 @@ const NAME_MAX = 40;
 type SongTab = 'videos' | 'songs';
 const TABS: Array<{ id: SongTab; label: string }> = [
   { id: 'videos', label: 'Karaoke videos' },
-  { id: 'songs', label: 'Songs made here' },
+  // Not "made here": a guest has no way to know that a venue makes songs
+  { id: 'songs', label: 'The venue’s songs' },
 ];
 
 const NOT_IN_USE =
@@ -640,6 +641,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                 </Button>
               </div>
             )}
+            {line && !changing && !lastCallOver && mine === 0 && (
+              // Said before anything is typed: what signing up leads to at this venue
+              <p className="text-base text-theme-text-muted" data-testid="join-how">
+                {line.held
+                  ? 'Type your name, pick a song and sign up. Then tell the host, who adds you to the line. This page shows your place in it.'
+                  : 'Type your name, pick a song and sign up. You are in the line straight away, and this page shows your place in it.'}
+              </p>
+            )}
             {lastCallOver && !changing ? (
               <p className="text-base text-theme-text" data-testid="join-last-call-over">
                 Last call has passed: the host is not taking more songs tonight. The songs already
@@ -666,14 +675,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                   <Field
                     label="Singing with"
                     htmlFor={withId}
-                    hint={`For a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them.`}
+                    hint={`Only for a duet or a group: up to ${PARTNERS_MAX} more names, with commas between them. Leave it empty to sing alone.`}
                   >
                     <Input
                       id={withId}
                       value={withThem}
                       maxLength={140}
                       autoComplete="off"
-                      placeholder="Nobody: a song sung alone"
+                      placeholder="Sam, Lee"
                       data-testid="join-partners"
                       onChange={(e) => setWithThem(e.target.value)}
                     />
@@ -839,43 +848,52 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                             : 'None of the venue’s songs matches that. Look under Karaoke videos.'}
                         </p>
                       ) : (
-                        <ul
-                          className="border-t border-theme-border-subtle"
-                          data-testid="join-songs"
-                        >
-                          {shownSongs.map((song) => (
-                            <li
-                              key={song.id}
-                              className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
-                            >
-                              <p className="min-w-0 flex-1">
-                                <span className="block text-base leading-snug text-theme-text">
-                                  {song.title}
-                                </span>
-                                <span className="block truncate text-sm text-theme-text-muted">
-                                  {song.artist}
-                                  {song.duration ? ` · ${formatTime(song.duration)}` : ''}
-                                </span>
-                              </p>
-                              <Button
-                                variant="secondary"
-                                className="min-h-[44px] shrink-0"
-                                aria-label={`Pick the song ${song.title}`}
-                                onClick={() =>
-                                  pick({
-                                    kind: 'library',
-                                    projectId: song.id,
-                                    title: song.title,
-                                    artist: song.artist,
-                                    duration: song.duration ?? null,
-                                  })
-                                }
+                        <>
+                          <p
+                            className="text-sm text-theme-text-muted"
+                            data-testid="join-songs-what"
+                          >
+                            Karaoke this venue made itself: the words light up one by one on the big
+                            screen.
+                          </p>
+                          <ul
+                            className="border-t border-theme-border-subtle"
+                            data-testid="join-songs"
+                          >
+                            {shownSongs.map((song) => (
+                              <li
+                                key={song.id}
+                                className="flex items-center gap-3 border-b border-theme-border-subtle py-2"
                               >
-                                Pick
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
+                                <p className="min-w-0 flex-1">
+                                  <span className="block text-base leading-snug text-theme-text">
+                                    {song.title}
+                                  </span>
+                                  <span className="block truncate text-sm text-theme-text-muted">
+                                    {song.artist}
+                                    {song.duration ? ` · ${formatTime(song.duration)}` : ''}
+                                  </span>
+                                </p>
+                                <Button
+                                  variant="secondary"
+                                  className="min-h-[44px] shrink-0"
+                                  aria-label={`Pick the song ${song.title}`}
+                                  onClick={() =>
+                                    pick({
+                                      kind: 'library',
+                                      projectId: song.id,
+                                      title: song.title,
+                                      artist: song.artist,
+                                      duration: song.duration ?? null,
+                                    })
+                                  }
+                                >
+                                  Pick
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
                       )}
                     </div>
                   </>
