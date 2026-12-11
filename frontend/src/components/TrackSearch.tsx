@@ -126,6 +126,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [intakeMode, setIntakeMode] = useState<IntakeMode>(initialMode);
   const linkHintId = useId();
+  const errorId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -266,6 +267,19 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
     .filter(Boolean)
     .join(' · ');
 
+  // What went wrong, said next to what was just used: under the search box, or under an
+  // upload's own button. Below Advanced options it was a screen away on a phone.
+  const errorNote = error && (
+    <div
+      id={errorId}
+      role="alert"
+      data-testid="intake-error"
+      className="mt-2 border-2 border-theme-danger p-3.5 text-sm text-theme-danger"
+    >
+      {error}
+    </div>
+  );
+
   return (
     <div className="mx-auto w-full font-theme-body text-theme-text">
       <section className="pb-5 sm:pb-8">
@@ -329,7 +343,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   }}
                   onKeyDown={handleSearchKeyDown}
                   aria-label="Search for a song or artist, or paste a song link"
-                  aria-describedby={linkHintId}
+                  aria-describedby={error ? `${errorId} ${linkHintId}` : linkHintId}
                   aria-controls={showResults ? resultsId : showPicks ? picksId : undefined}
                   placeholder="Song, artist or link"
                   autoComplete="off"
@@ -374,6 +388,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   {isLink ? 'Go' : 'Search'}
                 </button>
               </form>
+              {errorNote}
               {/* The sites are named where there is room; a phone gets to the library sooner */}
               <p id={linkHintId} className="mt-2 text-pretty text-sm text-theme-text-muted">
                 Type a title, an artist or both; small typos are fine. Or paste a song link
@@ -420,14 +435,17 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
               )}
             </div>
           ) : (
-            <LocalAudioUploader
-              isLoading={isLoading}
-              currentUser={currentUser}
-              customLyrics={customLyrics}
-              onUploadTrack={onUploadTrack}
-              onOpenProject={onOpenProject}
-              onError={setError}
-            />
+            <div>
+              <LocalAudioUploader
+                isLoading={isLoading}
+                currentUser={currentUser}
+                customLyrics={customLyrics}
+                onUploadTrack={onUploadTrack}
+                onOpenProject={onOpenProject}
+                onError={setError}
+              />
+              {errorNote}
+            </div>
           )}
 
           <div>
@@ -494,15 +512,6 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
               </div>
             )}
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="border-2 border-theme-danger p-3.5 text-sm text-theme-danger"
-            >
-              {error}
-            </div>
-          )}
         </div>
       </section>
 
