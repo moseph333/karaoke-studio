@@ -7,6 +7,8 @@
 import React from 'react';
 import { rouletteSongLine, type RouletteSong } from '../../utils/showRoulette';
 import { RouletteReel } from '../show-roulette/RouletteReel';
+import { cn } from '../../utils/cn';
+import { card, cardLabel, cardName, nameFit } from './cardType';
 
 export interface StageRouletteProps {
   /** The night's name. */
@@ -26,21 +28,16 @@ export const StageRoulette: React.FC<StageRouletteProps> = ({
 }) => {
   const song = reel[reel.length - 1];
   return (
-    <div
-      className="flex h-full flex-col items-center justify-center gap-6 px-10 text-center"
-      data-testid="stage-roulette"
-    >
-      <p className="text-xl font-semibold text-theme-text-muted sm:text-2xl">
-        {title} · Karaoke roulette
-      </p>
-      <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
+    <div className={card} data-testid="stage-roulette">
+      <p className={cn(cardLabel, 'max-w-full truncate')}>{title} · Karaoke roulette</p>
+      <h1 className={cardName} style={nameFit(singer)}>
         {singer}
       </h1>
       <RouletteReel
         rows={reel}
         spin={spin}
         landed={landed}
-        className="w-full max-w-5xl text-3xl sm:text-5xl"
+        className="w-full max-w-[calc(140*var(--u))] text-[length:calc(5*var(--u))]"
       />
       <p role="status" className="sr-only">
         {landed && song ? `${singer} sings ${rouletteSongLine(song)}` : 'The wheel is spinning'}

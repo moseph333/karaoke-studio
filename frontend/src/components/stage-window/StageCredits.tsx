@@ -13,6 +13,8 @@
 import React, { useState } from 'react';
 import type { StageCredits } from '../../utils/stageLink';
 import { ROLL, creditsCounts, rollSeconds } from '../../utils/showCredits';
+import { cn } from '../../utils/cn';
+import { card, cardLabel, cardLine, cardName } from './cardType';
 
 const tall = (hundredths: number): React.CSSProperties => ({ height: `${hundredths}vh` });
 const row = 'flex w-full shrink-0 flex-col items-center justify-end';
@@ -25,15 +27,10 @@ export const CreditsCard: React.FC<{ credits: StageCredits }> = ({ credits }) =>
 
   if (over) {
     return (
-      <div
-        data-testid="stage-credits-end"
-        className="flex h-full flex-col items-center justify-center gap-6 px-10 text-center"
-      >
-        <p className="text-xl font-semibold text-theme-text-muted sm:text-2xl">{credits.title}</p>
-        <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
-          Good night
-        </h1>
-        <p className="text-3xl text-theme-text sm:text-5xl">{counts}</p>
+      <div data-testid="stage-credits-end" className={card}>
+        <p className={cn(cardLabel, 'max-w-full truncate')}>{credits.title}</p>
+        <h1 className={cn(cardName, 'text-[length:calc(18*var(--u))]')}>Good night</h1>
+        <p className={cardLine}>{counts}</p>
       </div>
     );
   }
