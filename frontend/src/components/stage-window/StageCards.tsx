@@ -13,47 +13,76 @@
  * typed ("Happy birthday Sam!") heads the cards between songs, with confetti when asked:
  * flat pieces in the look's own colours that fall behind the words, never across them, and
  * none at all for somebody who asked their computer for less motion.
+ *
+ * Every size is in u, a share of the screen (`cardType`), and a name is set as large as its
+ * length allows, so a card reads the same on a 720p TV as on a large one and nothing on it
+ * runs off the screen. A card that carries the code keeps a column of its own for it on the
+ * right: the words are centred in what is left, and never run under the code.
  */
 
 import React, { useEffect, useState } from 'react';
 import type { StageBilling, StageShout } from '../../utils/stageLink';
 import { QrCode } from '../ui/QrCode';
-import { useLastCallLeft } from '../../hooks/useLastCall';
+import { useLastCallLeft, useLastCallPassed } from '../../hooks/useLastCall';
 import { joinUrlShown } from '../../utils/showJoin';
 import { clockLeft } from '../../utils/showNight';
 import { countAt } from '../../utils/showWalkOn';
 import { showTheme, themeVariables } from '../../utils/showThemes';
 import { CardDressing } from '../show-theme/CardDressing';
 import { cn } from '../../utils/cn';
+import {
+  card,
+  cardLabel,
+  cardLine,
+  cardName,
+  cardUnit,
+  cardWords,
+  fitted,
+  nameFit,
+  wordsRoom,
+} from './cardType';
 
-const card = 'flex h-full flex-col items-center justify-center gap-6 px-10 text-center';
-const label = 'text-xl font-semibold text-theme-text-muted sm:text-2xl';
 /** The line over a themed card's name is lit in the theme's colour. */
-const labelOf = (themed: boolean) => cn(label, themed && 'text-theme-accent');
+const labelOf = (themed: boolean) => cn(cardLabel, themed && 'text-theme-accent');
 
 /**
  * A show's card, in the night's theme when it has one: the theme's colours hold for
  * everything inside, and its dressing is drawn under the words. `isolate` keeps the dressing
- * above the card's ground and below what the card says.
+ * above the card's ground and below what the card says. What stands `beside` the words (the
+ * sign-up code) has the right of the card to itself, or the foot of it in a window that is
+ * taller than it is wide.
  */
-const ThemedCard: React.FC<{ theme?: string; testId: string; children: React.ReactNode }> = ({
-  theme,
-  testId,
-  children,
-}) => {
+const ThemedCard: React.FC<{
+  theme?: string;
+  testId: string;
+  beside?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ theme, testId, beside, children }) => {
   const worn = showTheme(theme);
   return (
     <div
-      className={cn(card, 'relative isolate bg-theme-bg text-theme-text')}
+      className={cn(
+        cardUnit,
+        'relative isolate flex h-full bg-theme-bg text-theme-text portrait:flex-col'
+      )}
       data-testid={testId}
       data-show-theme={worn?.id}
       style={themeVariables(worn) as React.CSSProperties}
     >
       {worn && <CardDressing theme={worn} />}
-      {children}
+      <div className={cardWords} data-testid="stage-card-words">
+        {children}
+      </div>
+      {beside}
     </div>
   );
 };
+
+/** Whether a card carries the sign-up code: the host shows it, and last call has not passed. */
+function useCoded(join?: string, lastCall?: number): boolean {
+  const passed = useLastCallPassed(lastCall ?? null);
+  return Boolean(join) && !passed;
+}
 
 const songOf = (billing: StageBilling) =>
   billing.artist ? `${billing.title} · ${billing.artist}` : billing.title;
@@ -61,11 +90,17 @@ const songOf = (billing: StageBilling) =>
 /** Who is coming up after the singer the card is about. */
 const ComingUp: React.FC<{ heading: string; next: StageBilling[] }> = ({ heading, next }) =>
   next.length === 0 ? null : (
-    <div data-testid="stage-coming-up" className="mt-4 flex max-w-4xl flex-col items-center gap-2">
-      <p className={label}>{heading}</p>
-      <ol className="flex flex-col gap-1">
+    <div
+      data-testid="stage-coming-up"
+      className="mt-[calc(1.2*var(--u))] flex max-w-full flex-col items-center gap-[calc(1*var(--u))]"
+    >
+      <p className={cardLabel}>{heading}</p>
+      <ol className="flex max-w-full flex-col gap-[calc(0.4*var(--u))]">
         {next.map((billing, index) => (
-          <li key={index} className="text-2xl text-theme-text sm:text-3xl">
+          <li
+            key={index}
+            className="truncate text-[length:calc(3.8*var(--u))] leading-snug text-theme-text"
+          >
             <span className="font-semibold">{billing.singer}</span>
             <span className="text-theme-text-muted"> · {billing.title}</span>
           </li>
@@ -74,34 +109,34 @@ const ComingUp: React.FC<{ heading: string; next: StageBilling[] }> = ({ heading
     </div>
   );
 
-/** How the room signs up: the venue's code to scan, in a corner of the card. With last
- *  call called (`lastCall`, the host's clock), it counts down to it, and is gone once the
- *  time is up: the code takes no new songs then. */
+/** How the room signs up: the venue's code to scan, in a column of its own at the lower
+ *  right of the card. With last call called (`lastCall`, the host's clock), it counts down
+ *  to it, and is gone once the time is up: the code takes no new songs then. */
 const SignUpCode: React.FC<{ join?: string; lastCall?: number }> = ({ join, lastCall }) => {
   const left = useLastCallLeft(lastCall ?? null);
   return join && left !== 0 ? (
     <div
       data-testid="stage-sign-up"
-      className="absolute bottom-[4vh] right-[4vh] flex items-end gap-[2vh] text-right"
+      className="flex shrink-0 flex-col items-center justify-end gap-[calc(1.6*var(--u))] pb-[calc(4*var(--u))] pr-[calc(4*var(--u))] text-center portrait:pr-0"
     >
-      <p className="max-w-[30vh] text-[2.8vh] font-semibold leading-tight text-theme-text">
-        {left !== null && (
-          <span
-            data-testid="stage-last-call"
-            className="ks-display mb-[1vh] block text-[4.4vh] font-black leading-none text-theme-accent"
-          >
-            Last call <span className="tabular-nums">{clockLeft(left)}</span>
-          </span>
-        )}
+      {left !== null && (
+        <p
+          data-testid="stage-last-call"
+          className="ks-display text-[length:calc(4.4*var(--u))] font-black leading-none text-theme-accent"
+        >
+          Last call <span className="tabular-nums">{clockLeft(left)}</span>
+        </p>
+      )}
+      <p className="max-w-[calc(34*var(--u))] text-[length:calc(3*var(--u))] font-semibold leading-tight text-theme-text">
         Scan to sign up from your phone
-        <span className="mt-[0.6vh] block break-all text-[1.6vh] font-normal text-theme-text-muted">
+        <span className="mt-[calc(0.6*var(--u))] block break-all text-[length:calc(1.6*var(--u))] font-normal text-theme-text-muted">
           {joinUrlShown(join)}
         </span>
       </p>
       <QrCode
         value={join}
         label="Scan to sign up from your phone"
-        className="h-[30vh] w-[30vh] shrink-0"
+        className="h-[calc(30*var(--u))] w-[calc(30*var(--u))] shrink-0"
       />
     </div>
   ) : null;
@@ -113,7 +148,7 @@ const SingerNote: React.FC<{ note?: string; first?: boolean }> = ({ note, first 
   note && !first ? (
     <p
       data-testid="stage-singer-note"
-      className="ks-display text-[32px] font-black text-theme-accent sm:text-[56px]"
+      className="ks-display max-w-full truncate text-[length:calc(6*var(--u))] font-black text-theme-accent"
     >
       {note}
     </p>
@@ -130,8 +165,8 @@ function confettiPiece(index: number): React.CSSProperties {
   const size = 1.2 + ((index * 5) % 4) * 0.5;
   return {
     left: `${(index * 37) % 100}%`,
-    width: `${size}vh`,
-    height: `${index % 3 === 0 ? size * 2 : size}vh`,
+    width: `calc(${size} * var(--u))`,
+    height: `calc(${index % 3 === 0 ? size * 2 : size} * var(--u))`,
     animationDuration: `${seconds}s`,
     // A negative delay starts a piece part-way down: the screen is full from the start
     animationDelay: `-${((index * 11) % 10) * 0.1 * seconds}s`,
@@ -165,21 +200,23 @@ const FirstTimer: React.FC<{ first?: boolean }> = ({ first }) =>
       <Confetti />
       <p
         data-testid="stage-first-timer"
-        className="ks-display max-w-[90vw] text-balance border-b-2 border-theme-accent pb-[2vh] text-[36px] font-black text-theme-accent sm:text-[8vh]"
+        className="ks-display max-w-full text-balance border-b-2 border-theme-accent pb-[calc(1.6*var(--u))] text-[length:calc(7*var(--u))] font-black text-theme-accent"
       >
         First time at the mic
       </p>
     </>
   ) : null;
 
-/** The host's shout-out, at the head of a card between songs. */
-const Shout: React.FC<{ shout?: StageShout }> = ({ shout }) =>
+/** The host's shout-out, at the head of a card between songs: on one line while it is
+ *  short, on two when it is as long as the host may make it. */
+const Shout: React.FC<{ shout?: StageShout; coded: boolean }> = ({ shout, coded }) =>
   shout ? (
     <>
       {shout.confetti && <Confetti />}
       <p
         data-testid="stage-shout"
-        className="ks-display max-w-[90vw] text-balance break-words border-b-2 border-theme-accent pb-[2vh] text-[40px] font-black text-theme-accent sm:text-[9vh]"
+        className="ks-display line-clamp-2 max-w-full text-balance border-b-2 border-theme-accent pb-[calc(1.6*var(--u))] font-black text-theme-accent [overflow-wrap:anywhere]"
+        style={fitted(shout.text, { most: 9, least: 5.5, room: wordsRoom(coded), lines: 1.7 })}
       >
         {shout.text}
       </p>
@@ -188,10 +225,8 @@ const Shout: React.FC<{ shout?: StageShout }> = ({ shout }) =>
 
 export const StudioIdleCard: React.FC = () => (
   <div className={card} data-testid="stage-idle">
-    <h1 className="ks-display text-[64px] font-black text-theme-text sm:text-[128px]">
-      Karaoke Studio
-    </h1>
-    <p className="max-w-xl text-lg text-theme-text-muted">
+    <h1 className={cn(cardName, 'text-[length:calc(15*var(--u))]')}>Karaoke Studio</h1>
+    <p className={cn(cardLabel, 'max-w-[calc(90*var(--u))] font-normal')}>
       Open a song in the studio and its stage shows here.
     </p>
   </div>
@@ -204,22 +239,31 @@ export const ShowIdleCard: React.FC<{
   lastCall?: number;
   shout?: StageShout;
   theme?: string;
-}> = ({ title, next, join, lastCall, shout, theme }) => (
-  <ThemedCard theme={theme} testId="stage-show-idle">
-    <Shout shout={shout} />
-    <h1 className="ks-display text-balance text-[64px] font-black text-theme-text sm:text-[128px]">
-      {title}
-    </h1>
-    {next.length === 0 ? (
-      <p className={labelOf(Boolean(showTheme(theme)))}>
-        {join ? 'Pick your song from your phone.' : 'Tell the host what you want to sing.'}
-      </p>
-    ) : (
-      <ComingUp heading="Coming up" next={next} />
-    )}
-    <SignUpCode join={join} lastCall={lastCall} />
-  </ThemedCard>
-);
+}> = ({ title, next, join, lastCall, shout, theme }) => {
+  const coded = useCoded(join, lastCall);
+  return (
+    <ThemedCard
+      theme={theme}
+      testId="stage-show-idle"
+      beside={<SignUpCode join={join} lastCall={lastCall} />}
+    >
+      <Shout shout={shout} coded={coded} />
+      <h1
+        className={cardName}
+        style={fitted(title, { most: 15, least: 8, room: wordsRoom(coded), lines: 1.7 })}
+      >
+        {title}
+      </h1>
+      {next.length === 0 ? (
+        <p className={labelOf(Boolean(showTheme(theme)))}>
+          {join ? 'Pick your song from your phone.' : 'Tell the host what you want to sing.'}
+        </p>
+      ) : (
+        <ComingUp heading="Coming up" next={next} />
+      )}
+    </ThemedCard>
+  );
+};
 
 export const UpNextCard: React.FC<{
   title: string;
@@ -229,21 +273,29 @@ export const UpNextCard: React.FC<{
   lastCall?: number;
   shout?: StageShout;
   theme?: string;
-}> = ({ title, now, next, join, lastCall, shout, theme }) => (
-  <ThemedCard theme={theme} testId="stage-up-next">
-    {/* One line heads a card: the host's own words go before the welcome */}
-    <Shout shout={shout} />
-    <FirstTimer first={now.first && !shout} />
-    <p className={labelOf(Boolean(showTheme(theme)))}>{title} · Up next</p>
-    <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
-      {now.singer}
-    </h1>
-    <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
-    <SingerNote note={now.note} first={now.first && !shout} />
-    <ComingUp heading="Then" next={next} />
-    <SignUpCode join={join} lastCall={lastCall} />
-  </ThemedCard>
-);
+}> = ({ title, now, next, join, lastCall, shout, theme }) => {
+  const coded = useCoded(join, lastCall);
+  return (
+    <ThemedCard
+      theme={theme}
+      testId="stage-up-next"
+      beside={<SignUpCode join={join} lastCall={lastCall} />}
+    >
+      {/* One line heads a card: the host's own words go before the welcome */}
+      <Shout shout={shout} coded={coded} />
+      <FirstTimer first={now.first && !shout} />
+      <p className={cn(labelOf(Boolean(showTheme(theme))), 'max-w-full truncate')}>
+        {title} · Up next
+      </p>
+      <h1 className={cardName} style={nameFit(now.singer, coded)}>
+        {now.singer}
+      </h1>
+      <p className={cardLine}>{songOf(now)}</p>
+      <SingerNote note={now.note} first={now.first && !shout} />
+      <ComingUp heading="Then" next={next} />
+    </ThemedCard>
+  );
+};
 
 /** How often the count looks at the clock: often enough that a number never comes late. */
 const COUNT_TICK_MS = 100;
@@ -264,17 +316,17 @@ export const WalkOnCard: React.FC<{ title: string; now: StageBilling; until: num
   return (
     <div className={cn(card, 'relative isolate')} data-testid="stage-walk-on">
       <FirstTimer first={now.first} />
-      <p className={label}>
+      <p className={cn(cardLabel, 'max-w-full truncate')}>
         {title} · {now.first ? 'A big welcome for' : 'Give it up for'}
       </p>
-      <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
+      <h1 className={cardName} style={nameFit(now.singer)}>
         {now.singer}
       </h1>
-      <p className="max-w-5xl text-balance text-3xl text-theme-text sm:text-5xl">{songOf(now)}</p>
+      <p className={cardLine}>{songOf(now)}</p>
       <SingerNote note={now.note} first={now.first} />
       <p
         data-testid="stage-count"
-        className="ks-display text-[120px] font-black tabular-nums text-theme-accent sm:text-[24vh]"
+        className="ks-display text-[length:calc(22*var(--u))] font-black tabular-nums leading-none text-theme-accent"
       >
         {count}
       </p>

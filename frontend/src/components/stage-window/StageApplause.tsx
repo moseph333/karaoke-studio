@@ -15,6 +15,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'rea
 import type { StageApplauseResult, StageBilling } from '../../utils/stageLink';
 import { METER_BLOCKS, litBlocks } from '../../utils/showApplause';
 import { cn } from '../../utils/cn';
+import { card, cardLabel, cardName, cardNote, nameFit } from './cardType';
 
 export interface StageApplauseHandle {
   /** What the meter shows now, 0 to 1. */
@@ -64,21 +65,18 @@ export const ApplauseCard = forwardRef<StageApplauseHandle, ApplauseCardProps>(
     const held = result ? -1 : litBlocks(peak) - 1;
 
     return (
-      <div
-        data-testid="stage-applause"
-        className="flex h-full flex-col items-center justify-center gap-[3vh] px-10 text-center"
-      >
-        <p className="text-xl font-semibold text-theme-text-muted sm:text-2xl">
+      <div data-testid="stage-applause" className={card}>
+        <p className={cn(cardLabel, 'max-w-full truncate')}>
           {title} · {result ? 'The room has spoken' : 'Make some noise for'}
         </p>
-        <h1 className="ks-display text-balance text-[72px] font-black text-theme-text sm:text-[144px]">
+        <h1 className={cardName} style={nameFit(now.singer)}>
           {now.singer}
         </h1>
 
         <div
           data-testid="stage-meter"
           data-lit={lit}
-          className="flex h-[12vh] w-[86vw] max-w-full items-stretch gap-[0.6vw]"
+          className="flex h-[calc(12*var(--u))] w-[86vw] max-w-full shrink-0 items-stretch gap-[0.6vw]"
         >
           {Array.from({ length: METER_BLOCKS }, (_, index) => (
             <span
@@ -99,25 +97,23 @@ export const ApplauseCard = forwardRef<StageApplauseHandle, ApplauseCardProps>(
           <>
             <p
               data-testid="stage-applause-score"
-              className="ks-display text-[120px] font-black tabular-nums leading-none text-theme-accent sm:text-[22vh]"
+              className="ks-display text-[length:calc(20*var(--u))] font-black tabular-nums leading-none text-theme-accent"
             >
               {result.score}
             </p>
             <p
               data-testid="stage-applause-verdict"
-              className="ks-display text-[40px] font-black text-theme-text sm:text-[8vh]"
+              className="ks-display max-w-full truncate text-[length:calc(8*var(--u))] font-black text-theme-text"
             >
               {result.verdict}
             </p>
             {result.record ? (
-              <p className="text-3xl font-semibold text-theme-accent sm:text-5xl">
+              <p className={cn(cardNote, 'font-semibold text-theme-accent')}>
                 Loudest of the night
               </p>
             ) : (
               best !== undefined && (
-                <p className="text-2xl text-theme-text-muted sm:text-4xl">
-                  Loudest tonight: {best}
-                </p>
+                <p className={cn(cardNote, 'text-theme-text-muted')}>Loudest tonight: {best}</p>
               )
             )}
           </>
@@ -125,12 +121,12 @@ export const ApplauseCard = forwardRef<StageApplauseHandle, ApplauseCardProps>(
           <>
             <p
               data-testid="stage-applause-left"
-              className="ks-display text-[96px] font-black tabular-nums leading-none text-theme-accent sm:text-[18vh]"
+              className="ks-display text-[length:calc(18*var(--u))] font-black tabular-nums leading-none text-theme-accent"
             >
               {left}
             </p>
             {best !== undefined && (
-              <p className="text-2xl text-theme-text-muted sm:text-4xl">To beat: {best}</p>
+              <p className={cn(cardNote, 'text-theme-text-muted')}>To beat: {best}</p>
             )}
           </>
         )}
