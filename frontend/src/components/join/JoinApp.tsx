@@ -339,9 +339,16 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
 
   // The name is asked for where the song was picked: in the confirm, with the keyboard up
   const confirmAsksName = picked !== null && nameInConfirm && !changing;
+  // The confirm takes the place of a list that may have been scrolled a long way down, so
+  // it can come up above the screen: it is brought into view, and the focus goes to what
+  // it says (or to the name it asks for), not back to the top of the page
+  const confirm = useRef<HTMLFormElement>(null);
+  const confirmSays = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (confirmAsksName) nameRef.current?.focus();
-  }, [confirmAsksName]);
+    if (!picked) return;
+    confirm.current?.scrollIntoView?.({ block: 'nearest' });
+    (confirmAsksName ? nameRef.current : confirmSays.current)?.focus({ preventScroll: true });
+  }, [picked, confirmAsksName]);
 
   const startChange = (song: { id: string; title: string }) => {
     setChanging(song);
@@ -616,16 +623,19 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                 {picked ? (
                   <form
                     noValidate
-                    className="space-y-3 border-y-2 border-theme-border py-4"
+                    ref={confirm}
+                    className="scroll-my-4 space-y-3 border-y-2 border-theme-border py-4"
                     data-testid="join-picked"
                     onSubmit={(e) => {
                       e.preventDefault();
                       void send();
                     }}
                   >
-                    <p className="text-sm text-theme-text-muted">You picked</p>
-                    <p className="ks-display text-[26px] leading-tight text-theme-text">
-                      {picked.title}
+                    <p ref={confirmSays} tabIndex={-1} className="outline-none">
+                      <span className="block text-sm text-theme-text-muted">You picked</span>{' '}
+                      <span className="ks-display block text-[26px] leading-tight text-theme-text">
+                        {picked.title}
+                      </span>
                     </p>
                     {confirmAsksName && nameField}
                     <div className="flex flex-wrap gap-2">
