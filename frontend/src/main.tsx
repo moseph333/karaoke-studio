@@ -12,7 +12,9 @@
  * save stage settings from a window that only shows what the studio's window sends it.
  * `/?show=1` is a show's host screen (the queue of a karaoke night): it mounts `ShowApp`,
  * which signs in and has no library to edit. `/?remote=1` is that screen's remote, the
- * host's phone at the bar: it mounts `RemoteApp`.
+ * host's phone at the bar: it mounts `RemoteApp`. `/?join=CODE` is a guest's phone: while
+ * its page loads it shows `JoinOpening`, and one that does not arrive says so in plain
+ * words (`JoinDidNotOpen`) instead of the studio's error screen.
  */
 
 import React, { Suspense } from 'react';
@@ -20,6 +22,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { getAuthToken, getShowToken } from './api';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { JoinDidNotOpen, JoinOpening } from './components/join/JoinOpening';
 import { ToastProvider } from './hooks/useToast';
 import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
@@ -61,14 +64,19 @@ if (!isGuestPage) registerServiceWorker();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ErrorBoundary>
+    {/* A guest's phone is told in plain words, not with the studio's error screen */}
+    <ErrorBoundary
+      fallback={
+        isGuestPage ? ({ reloadPage }) => <JoinDidNotOpen onRetry={reloadPage} /> : undefined
+      }
+    >
       <ToastProvider>
         {isStageWindow ? (
           <Suspense fallback={null}>
             <StageWindow />
           </Suspense>
         ) : guestCode ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<JoinOpening />}>
             <JoinApp code={guestCode} />
           </Suspense>
         ) : sheetCode ? (
