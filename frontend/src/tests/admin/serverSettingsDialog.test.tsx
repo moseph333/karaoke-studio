@@ -1,6 +1,7 @@
 /**
  * The Server settings page: locked until the admin passphrase is given, then every setting
- * with a switch, a choice or a number, saved together and applied at once.
+ * with a switch, a choice or a number, saved together and applied once saved; leaving with
+ * changes that are not saved asks first.
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -338,6 +339,114 @@ describe('saving', () => {
 
     expect(await screen.findByRole('switch', { name: 'Make song loops' })).toBeChecked();
     expect(screen.queryByText(/not saved yet/)).toBeNull();
+  });
+});
+
+describe('leaving with changes that are not saved', () => {
+  const question = () => screen.queryByTestId('server-settings-leave');
+
+  it('says that changes apply once they are saved', async () => {
+    await openUnlocked();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'What this server offers everyone who uses it. Changes apply as soon as you save them.'
+    );
+  });
+
+  it('closes at once when nothing was changed', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(question()).toBeNull();
+  });
+
+  it('asks before Close drops the changes, and keeps them for "Keep editing"', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+    await user.click(screen.getByRole('switch', { name: 'Make song loops' }));
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName(
+      '1 change is not saved. Close without saving?'
+    );
+    // The safe answer has the focus, and the page's own buttons make room for the question
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    expect(question()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('1 change not saved yet')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus());
+  });
+
+  it('closes without saving for "Discard changes"', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+    await user.click(screen.getByRole('switch', { name: 'Make song loops' }));
+
+    await user.click(screen.getByRole('button', { name: 'Close server settings' }));
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(server.saves).toEqual([]);
+  });
+
+  it('asks on Escape, and a second Escape goes back to the changes', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+    await user.click(screen.getByRole('switch', { name: 'Make song loops' }));
+    await user.click(screen.getByRole('switch', { name: 'Video models offered: Best' }));
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName(
+      '3 changes are not saved. Close without saving?'
+    );
+
+    await user.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('3 changes not saved yet')).toBeInTheDocument();
+  });
+
+  it('asks before going to Server stats too', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(ADMIN_TOKEN_KEY, ADMIN_TOKEN);
+    const onClose = vi.fn();
+    const onOpenStats = vi.fn();
+    render(
+      <ToastProvider>
+        <ServerSettingsDialog isOpen onClose={onClose} onOpenStats={onOpenStats} />
+      </ToastProvider>
+    );
+    await user.click(await screen.findByRole('switch', { name: 'Make song loops' }));
+
+    await user.click(screen.getByRole('button', { name: 'Server stats' }));
+    expect(onOpenStats).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName(
+      '1 change is not saved. Go to Server stats without saving?'
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(onOpenStats).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('does not ask once the changes are saved', async () => {
+    const user = userEvent.setup();
+    const onClose = await openUnlocked();
+    await user.click(screen.getByRole('switch', { name: 'Make song loops' }));
+    await user.click(saveButton());
+    expect(await screen.findByText('Server settings saved')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
