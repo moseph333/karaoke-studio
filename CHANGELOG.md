@@ -1,5 +1,45 @@
 # Changelog
 
+## [2.27.0](https://github.com/moseph333/karaoke-studio/compare/v2.26.0...v2.27.0) (2026-12-11)
+
+
+### Features
+
+* **show:** keep the host's place on the host screen and steer more of the night from the phone ([34eb760](https://github.com/moseph333/karaoke-studio/commit/34eb760a226bd55f2b6928bf7e483e90c13c4747))
+* **timeline:** make the line list one stop for Tab, moved through with the arrow keys ([3d4c343](https://github.com/moseph333/karaoke-studio/commit/3d4c343ef80d125b425ba79d04741d55942b70ea))
+* **timeline:** reach an opened line's word buttons with the arrow keys ([af55f89](https://github.com/moseph333/karaoke-studio/commit/af55f8980f24b6e086d742603f52eec7fa41b5a5))
+* **timeline:** save lyric edits with Ctrl/Cmd+S ([c6c40c9](https://github.com/moseph333/karaoke-studio/commit/c6c40c9d971250ae8d7ecf6f80a2b23b191a744b))
+
+
+### Bug Fixes
+
+* **admin:** ask before server settings are closed with changes not saved ([ea52a40](https://github.com/moseph333/karaoke-studio/commit/ea52a40fc18ddad7218868415596861141ec2e95))
+* **guide:** let a phone zoom in while a tour is up ([cabbaf1](https://github.com/moseph333/karaoke-studio/commit/cabbaf109cdff37d48fe65e6a9e7b4388e766789))
+* **home:** keep the keyboard in the library's search after its filters are cleared ([f93d8a3](https://github.com/moseph333/karaoke-studio/commit/f93d8a3943338663452c937d0d5e8c61f070d076))
+* **home:** make the library's songs a list ([a365fe9](https://github.com/moseph333/karaoke-studio/commit/a365fe997db405bcfd398dae82e7634365b61836))
+* **home:** say how many songs a library search or filter left ([53f6a88](https://github.com/moseph333/karaoke-studio/commit/53f6a885f7f9a3d1447d356be0d9352bb4274028))
+* **home:** say what went wrong with a link or an upload next to the field ([723821c](https://github.com/moseph333/karaoke-studio/commit/723821c04a274c78413de0c0aa192b7862bd640e))
+* **home:** show focus on the home screen's fields with the app's focus ring ([7a6cd1f](https://github.com/moseph333/karaoke-studio/commit/7a6cd1f21ec6cc14c849508719595742a1d8470a))
+* **look:** name the sung and unsung colours by the words beside their swatches ([54003a7](https://github.com/moseph333/karaoke-studio/commit/54003a74de0055dd0f02d39bb444decab742173d))
+* **show:** bring the sign-up confirm onto the guest's screen when a song is picked ([ee7fcee](https://github.com/moseph333/karaoke-studio/commit/ee7fcee18245f1ccd7e7f441bc7e73a35bbafa38))
+* **show:** keep stray keys, clicks and one-press wipes from breaking a night ([327904b](https://github.com/moseph333/karaoke-studio/commit/327904b8882ed4fccc49d45af46e1084548f39e0))
+* **show:** keep the song a guest picked before typing their name ([8010567](https://github.com/moseph333/karaoke-studio/commit/801056738b26c098470b28328a5d1b30651e16a6))
+* **show:** print the address to type on a slip with the place on one line and the code large ([3b5e1ad](https://github.com/moseph333/karaoke-studio/commit/3b5e1ad2f9d7a3e565148ce7e3ea3bd2d33224c1))
+* **show:** say aloud what a guest's press did and keep the keyboard where the page went on ([1197b4c](https://github.com/moseph333/karaoke-studio/commit/1197b4cdf93cffb2b6bf981c7678653962322b68))
+* **show:** show the address to type on the TV with the place on one line and the code large ([f213979](https://github.com/moseph333/karaoke-studio/commit/f2139798edf9d3ebcc69412f7e1406424ea580d7))
+* **show:** sign a guest up once when a lost answer makes them press again ([811bee2](https://github.com/moseph333/karaoke-studio/commit/811bee26f0ee7bfdcdd11bf96cbfc1893d5600f3))
+* **show:** size the TV's cards by the screen so a long name stays on it and clear of the code ([7388ed0](https://github.com/moseph333/karaoke-studio/commit/7388ed0221eb06907ffa265ef14d9392d437b7e5))
+* **show:** tell a guest the sign-up page is opening, and say plainly when it did not ([65c0503](https://github.com/moseph333/karaoke-studio/commit/65c05037ea19e62bec5c19dde75ff7eecf9a24da))
+* **show:** tell a guest their own song is on instead of asking them to cheer for themselves ([aa6df0f](https://github.com/moseph333/karaoke-studio/commit/aa6df0fd849370c5c9627717fa32555a380634c8))
+* **show:** word the guest's sign-up page for somebody who has never seen the studio ([8f56019](https://github.com/moseph333/karaoke-studio/commit/8f560196be709fbe1c42bf9fd7ef6d760e395e31))
+* **stage:** bring a put-away pointer back in a browser that reports no screen position ([b6a7ecc](https://github.com/moseph333/karaoke-studio/commit/b6a7ecc1ad8e9c9ac19e3dc2ee669531eb2f15e9))
+* **stage:** put the pointer away over the TV's cards and videos once it is still ([358af50](https://github.com/moseph333/karaoke-studio/commit/358af50b63a211558810972e277d04f78ebe3875))
+* **stage:** say on a stage window that nothing reaches where it has to be opened ([0ac0d20](https://github.com/moseph333/karaoke-studio/commit/0ac0d202dd2d3857eb47dcd466bf1c296479111d))
+* **studio:** name the header's way back to the library "Library", not "New Song" ([d3712ca](https://github.com/moseph333/karaoke-studio/commit/d3712caa40c6d4d067ab286e10173050d2694d95))
+* **studio:** say in plain words why this server cannot split vocals or run a model ([93604a1](https://github.com/moseph333/karaoke-studio/commit/93604a189681ad0762435c50d14460b6b952bfcb))
+* **timeline:** say in words on the row why a line needs review ([ff66e21](https://github.com/moseph333/karaoke-studio/commit/ff66e21c51a30eb4f93292c8a9f1bbf85fe05226))
+* **timeline:** tell a repeated word's controls apart and make the word a button ([f54b799](https://github.com/moseph333/karaoke-studio/commit/f54b7995df958090a0b32e73db3de7a970aa4310))
+
 ## [2.26.0](https://github.com/moseph333/karaoke-studio/compare/v2.25.0...v2.26.0) (2026-12-09)
 
 
