@@ -5,8 +5,9 @@
  */
 
 import type { Browser, Page } from '@playwright/test';
+import { violations } from './support/axe';
 import { OPEN } from './support/servers';
-import { expect, ownRoom, showAt, test } from './support/fixtures';
+import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const PHONE = { width: 390, height: 780 };
 
@@ -115,6 +116,36 @@ test('a sign-up is said aloud and the keyboard goes to “You are signed up”',
   await expect(tookBack).toBeFocused();
   await expect(tookBack).toBeInViewport({ ratio: 1 });
   await expect(said).toContainText('You took “Neon Skyline” back.');
+
+  await guest.context().close();
+});
+
+test('a guest whose own song is on is told so, and is not asked to cheer for themselves', async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await hostAndGuest(browser, host);
+  await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+  await guest.getByRole('tab', { name: 'Songs made here' }).click();
+  await guest.getByRole('button', { name: 'Pick the song Neon Skyline' }).click();
+  await guest.getByRole('button', { name: 'Sign up as Dana' }).click();
+  await expect(guest.getByRole('heading', { name: 'You are signed up' })).toBeVisible();
+
+  await host.getByRole('button', { name: /^Add Dana to the queue/ }).click();
+  await host.getByRole('button', { name: 'Start the song' }).click();
+
+  const turn = guest.getByTestId('join-your-turn');
+  await expect(turn).toContainText('You are on', { timeout: 20_000 });
+  await expect(turn).toContainText('Neon Skyline');
+  await expect(guest.getByTestId('join-said')).toContainText('You are on.');
+  await expect(guest.getByTestId('join-now')).toContainText('Dana · Neon Skyline · You');
+  // The sign-up is no longer news, and nothing stands over an empty list
+  await expect(guest.getByRole('heading', { name: 'You are signed up' })).toHaveCount(0);
+  await expect(guest.getByTestId('join-yours')).toHaveCount(0);
+  // The room cheers them on: their own phone has no bar for it
+  await expect(guest.getByTestId('join-cheer')).toHaveCount(0);
+  expect(await sidewaysOverflow(guest)).toBe(0);
+  expect(await violations(guest)).toEqual([]);
 
   await guest.context().close();
 });

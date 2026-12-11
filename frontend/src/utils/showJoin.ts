@@ -95,6 +95,8 @@ export function saveJoinName(name: string): void {
 export interface LineEntry {
   singer: string;
   title: string;
+  /** This phone signed up for it. Of the song on stage too: its singer is told they are
+   *  on, and is not asked to cheer for themselves. */
   yours?: boolean;
   /** What this phone's own song is taken back by; nobody else's has one. */
   id?: string;
@@ -142,10 +144,11 @@ export interface ShowLine {
   cheers: boolean;
 }
 
-/** This phone's turn, when its song is the next to be sung. */
+/** This phone's turn, when its song is the next to be sung or the one being sung. */
 export interface YourTurn {
-  /** `next`: after the singer who is on. `up`: nobody is on, and the stage is calling. */
-  kind: 'next' | 'up';
+  /** `next`: after the singer who is on. `up`: nobody is on, and the stage is calling.
+   *  `on`: this phone's song is the one on stage. */
+  kind: 'next' | 'up' | 'on';
   /** The song this phone signed up for. */
   song: string;
   /** Who is singing now, when somebody is. */
@@ -161,10 +164,12 @@ export function calledAhead(line: ShowLine, entry: LineEntry): number {
   return line.waiting.slice(0, Math.max(at, 0)).filter((ahead) => !ahead.hold).length;
 }
 
-/** Whether this phone's song is the next to be sung, and how near that is. A song being
+/** Whether this phone's song is on stage or the next to be sung, and how near that is. A song being
  *  taken back has no turn, and nor has one whose singer is on hold: the next is the first
  *  singer who is not. */
 export function yourTurn(line: ShowLine | null): YourTurn | null {
+  // On stage comes before anything waiting: a second song of theirs is not "next" yet
+  if (line?.now?.yours) return { kind: 'on', song: line.now.title, key: `on:${line.now.title}` };
   const first = line?.waiting.find((entry) => !entry.hold);
   if (!line || !first?.yours || first.leaving) return null;
   const key = first.id ?? first.title;
@@ -267,7 +272,11 @@ export function asLine(raw: unknown): ShowLine {
     hostOn: value.host_on === true,
     now:
       now && typeof now.singer === 'string'
-        ? { singer: now.singer, title: String(now.title ?? '') }
+        ? {
+            singer: now.singer,
+            title: String(now.title ?? ''),
+            ...(now.yours === true ? { yours: true } : {}),
+          }
         : null,
     waiting: entries(value.waiting),
     pending: entries(value.pending),
