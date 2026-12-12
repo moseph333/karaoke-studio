@@ -8,6 +8,7 @@ import { ChordSegment, ProjectState } from '../types';
 import { apiFetch, readApiError } from '../api';
 import { useChordHistory } from './useChordHistory';
 import { useToast } from './useToast';
+import type { RequestBody } from '../apiSchema';
 
 export interface UseProjectChordsOptions {
   project: ProjectState | null;
@@ -89,7 +90,10 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
         const res = await apiFetch(`/api/project/${project.id}/chords`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chords: chordsToSave }),
+          body: JSON.stringify({ chords: chordsToSave } satisfies RequestBody<
+            '/api/project/{project_id}/chords',
+            'post'
+          >),
         });
         if (res.ok) {
           const data = await res.json().catch(() => null);

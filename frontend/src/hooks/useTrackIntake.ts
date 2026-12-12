@@ -13,6 +13,7 @@ import { useToast } from './useToast';
 import { SEPARATION_PRESET_ORDER, offeredPresets } from '../utils/quality';
 import { loadCapabilities } from './useCapabilities';
 import { watchSong } from '../utils/readyNotice';
+import type { RequestBody } from '../apiSchema';
 
 export const SEPARATION_QUALITY_STORAGE_KEY = 'karaoke_separation_quality';
 
@@ -96,7 +97,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
           created_by: again?.created_by || currentUser || 'Friend',
           ...(quality ? { separation_quality: quality } : {}),
           ...(again ? { retry: true } : {}),
-        }),
+        } satisfies RequestBody<'/api/process', 'post'>),
       });
       if (!res.ok) {
         // The server's detail says why, such as a disk that is almost full (507)
@@ -189,7 +190,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
           ...(artist ? { artist } : {}),
           created_by: again?.created_by || currentUser || 'Friend',
           ...(quality ? { separation_quality: quality } : {}),
-        }),
+        } satisfies RequestBody<'/api/project/{project_id}/album/songs', 'post'>),
       });
       if (!res.ok) throw new Error(await readApiError(res, 'Could not start the songs'));
       const data: AlbumSongsStarted = await res.json();
@@ -224,7 +225,11 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       const res = await apiFetch(`/api/project/${encodeURIComponent(albumId)}/album/whole`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(quality ? { separation_quality: quality } : {}),
+        body: JSON.stringify(
+          quality
+            ? { separation_quality: quality }
+            : ({} satisfies RequestBody<'/api/project/{project_id}/album/whole', 'post'>)
+        ),
       });
       if (!res.ok) throw new Error(await readApiError(res, 'Could not start the song'));
       const data = await res.json();

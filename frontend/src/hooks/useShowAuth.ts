@@ -28,6 +28,7 @@ import {
   setAuthToken,
   setShowToken,
 } from '../api';
+import type { RequestBody } from '../apiSchema';
 
 /** `ended`: the screen was open and the server has since stopped taking its sign-in. */
 export type ShowAccess = 'checking' | 'open' | 'locked' | 'ended';
@@ -170,7 +171,9 @@ export function useShowAuth(): UseShowAuth {
       try {
         // The show passphrase first: it is the one a venue's host has
         if (hasShowPassphrase) {
-          const asShow = await post('/api/auth/show-login', { password });
+          const asShow = await post('/api/auth/show-login', {
+            password,
+          } satisfies RequestBody<'/api/auth/show-login', 'post'>);
           if (asShow.ok) {
             const data = (await asShow.json()) as { token?: string };
             setShowToken(data.token ?? null);

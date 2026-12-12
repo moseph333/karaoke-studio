@@ -12,6 +12,7 @@ import { asHostStatus, type RemoteView, type SentCommand } from './showRemote';
 import { showRoom } from './showRoom';
 import { cleanWheel } from './showRoulette';
 import { cleanShowTheme } from './showThemes';
+import type { RequestBody } from '../apiSchema';
 
 /** The night as a remote reads it. */
 export interface RemoteNight extends RemoteView {
@@ -69,7 +70,10 @@ export async function sendCommand(command: SentCommand): Promise<string | null> 
     const res = await apiFetch('/api/show/remote/commands', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...command, room: showRoom() }),
+      body: JSON.stringify({ ...command, room: showRoom() } satisfies RequestBody<
+        '/api/show/remote/commands',
+        'post'
+      >),
     });
     return res.ok ? null : await readApiError(res, SENT_FAILED);
   } catch (err) {

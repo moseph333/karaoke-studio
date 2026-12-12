@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import type { SearchResult, SongSearchResponse, SongSearchResult } from '../types';
 import { linkSite, looksLikeLink } from '../utils/mediaLinks';
+import type { RequestBody } from '../apiSchema';
 
 /** How long the typing must pause before the words are searched. */
 export const SEARCH_DEBOUNCE_MS = 350;
@@ -102,7 +103,7 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
     }));
     postJson<{ results?: SearchResult[] }>(
       '/api/search',
-      { query, limit: VIDEO_RESULT_LIMIT },
+      { query, limit: VIDEO_RESULT_LIMIT } satisfies RequestBody<'/api/search', 'post'>,
       controller.signal
     )
       .then((data) => {
@@ -145,7 +146,7 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
       }));
       postJson<SongSearchResponse>(
         '/api/search/songs',
-        { query, limit: SONG_RESULT_LIMIT },
+        { query, limit: SONG_RESULT_LIMIT } satisfies RequestBody<'/api/search/songs', 'post'>,
         controller.signal
       )
         .then((data) => {

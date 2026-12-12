@@ -20,6 +20,7 @@ import type {
 import { PRESET_NAMES } from '../utils/quality';
 import { useToast } from './useToast';
 import { isActiveJobStatus } from '../utils/jobs';
+import type { RequestBody } from '../apiSchema';
 
 export interface ReseparateOptions {
   quality: SeparationPreset;
@@ -148,7 +149,7 @@ export function useQualityJobs({
         redetect_chords: redetectChords,
         // Re-timing never undoes word timing someone set by hand
         keep_manual: true,
-      });
+      } satisfies RequestBody<'/api/project/{project_id}/reseparate', 'post'>);
       putJob('separation_job', data.job);
       toast.info(`Re-making the stems with ${PRESET_NAMES[quality]}. The song stays playable.`);
     },
@@ -171,7 +172,7 @@ export function useQualityJobs({
       const data = await postJson(`/api/project/${projectId}/realign-lyrics`, {
         ...request,
         background: true,
-      });
+      } satisfies RequestBody<'/api/project/{project_id}/realign-lyrics', 'post'>);
       putJob('sync_job', data.job);
       return data.job as SyncJob;
     },
@@ -192,7 +193,9 @@ export function useQualityJobs({
     async (kind: VocalSplitKind = 'lead_backing') => {
       if (!projectId) return;
       try {
-        const data = await postJson(`/api/project/${projectId}/vocal-split`, { kind });
+        const data = await postJson(`/api/project/${projectId}/vocal-split`, {
+          kind,
+        } satisfies RequestBody<'/api/project/{project_id}/vocal-split', 'post'>);
         putJob('vocal_split_job', data.job);
         toast.info(
           kind === 'male_female'
@@ -224,7 +227,7 @@ export function useQualityJobs({
         const data = await postJson(`/api/project/${projectId}/song-loop`, {
           ...(typed ? { prompt: typed } : {}),
           ...(model ? { model } : {}),
-        });
+        } satisfies RequestBody<'/api/project/{project_id}/song-loop', 'post'>);
         startedLoopId.current = data.job?.id ?? null;
         putJob('song_loop_job', data.job);
         toast.info('Making the song loop. This takes a few minutes; the song stays playable.');

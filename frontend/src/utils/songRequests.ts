@@ -10,6 +10,7 @@
  */
 
 import { apiFetch, readApiError } from '../api';
+import type { RequestBody } from '../apiSchema';
 
 export const SONG_REQUEST_MAX = 120;
 
@@ -109,7 +110,7 @@ export async function sendSongRequest(
         song: cleanSongRequest(song),
         ...(singer ? { singer } : {}),
         ...(show ? { show } : {}),
-      }),
+      } satisfies RequestBody<'/api/show/requests', 'post'>),
     });
     return await answer(response, 'The request could not be saved.');
   } catch {

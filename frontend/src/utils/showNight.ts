@@ -28,6 +28,7 @@ import {
   type ShowQueue,
   type ShowSource,
 } from './showQueue';
+import type { RequestBody } from '../apiSchema';
 
 export const SHOW_HOST_ID_STORAGE_KEY = 'karaoke_show_host_id';
 /** Which revision of the server's night this browser's queue is, and whether it has changes
@@ -325,7 +326,10 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
     res = await apiFetch('/api/show/night', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, room: showRoom() }),
+      body: JSON.stringify({ ...body, room: showRoom() } satisfies RequestBody<
+        '/api/show/night',
+        'put'
+      >),
     });
   } catch (err) {
     return { ok: false, reason: err instanceof ConnectionError ? 'offline' : 'error', night: null };
@@ -365,7 +369,7 @@ export async function hostBeat(
         take,
         ...(status ? { status } : {}),
         ...(ran && ran.length > 0 ? { ran } : {}),
-      }),
+      } satisfies RequestBody<'/api/show/host', 'post'>),
     });
     if (!res.ok) return null;
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -394,7 +398,10 @@ export async function collectCheers(hostId: string): Promise<Cheers | null> {
     const res = await apiFetch('/api/show/cheers/collect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: hostId, room: showRoom() }),
+      body: JSON.stringify({ host: hostId, room: showRoom() } satisfies RequestBody<
+        '/api/show/cheers/collect',
+        'post'
+      >),
     });
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as { cheers?: unknown } | null;
@@ -421,7 +428,7 @@ export async function takeSignups(
         room: showRoom(),
         ids,
         ...(heard.length > 0 ? { heard } : {}),
-      }),
+      } satisfies RequestBody<'/api/show/signups/taken', 'post'>),
     });
     return res.ok;
   } catch {

@@ -27,6 +27,7 @@ import { apiFetch, readApiError } from '../api';
 import { singerKey } from './showQueue';
 import { roomKey } from './showRoom';
 import { WALK_ON_MS } from './showWalkOn';
+import type { RequestBody } from '../apiSchema';
 
 export type HouseTrackStatus = 'ready' | 'fetching' | 'failed' | 'missing';
 
@@ -204,7 +205,7 @@ export async function searchHouseMusic(room: string, query: string): Promise<Hou
     const response = await apiFetch('/api/show/music/search', {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ room, query }),
+      body: JSON.stringify({ room, query } satisfies RequestBody<'/api/show/music/search', 'post'>),
     });
     if (!response.ok) return { ok: false, error: await readApiError(response, fallback) };
     const body = (await response.json()) as {
@@ -245,7 +246,7 @@ export async function addHouseMusic(
         title: song.title,
         artist: song.artist,
         ...(song.duration ? { duration: song.duration } : {}),
-      }),
+      } satisfies RequestBody<'/api/show/music', 'post'>),
     });
     return await answer(response, 'That song could not be added.');
   } catch {
@@ -270,7 +271,7 @@ export async function addAllHouseMusic(
           artist: song.artist,
           ...(song.duration ? { duration: song.duration } : {}),
         })),
-      }),
+      } satisfies RequestBody<'/api/show/music/all', 'post'>),
     });
     if (!response.ok) return { ok: false, error: await readApiError(response, fallback) };
     const body = (await response.json()) as Record<string, unknown> | null;
@@ -343,7 +344,7 @@ export async function setWalkUp(
         title: song.title,
         artist: song.artist,
         ...(song.duration ? { duration: song.duration } : {}),
-      }),
+      } satisfies RequestBody<'/api/show/music/walkups', 'put'>),
     });
     return await answer(response, 'That walk-up song could not be saved.');
   } catch {
@@ -370,7 +371,10 @@ export async function setHouseClosing(room: string, id: string | null): Promise<
     const response = await apiFetch('/api/show/music/closing', {
       method: 'PUT',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ room, track: id }),
+      body: JSON.stringify({ room, track: id } satisfies RequestBody<
+        '/api/show/music/closing',
+        'put'
+      >),
     });
     return await answer(response, 'That could not be saved.');
   } catch {

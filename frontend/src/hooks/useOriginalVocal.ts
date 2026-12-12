@@ -20,6 +20,7 @@ import { apiFetch, readApiError } from '../api';
 import type { PracticeVocalResponse } from '../types';
 import type { UseStudioAudioReturn } from './useStudioAudio';
 import { followMaster, newVocalFollowMemory, type VocalFollowMemory } from '../utils/vocalFollow';
+import type { RequestBody } from '../apiSchema';
 
 /** `idle`: not asked for yet. `ready`: loaded, following the master once switched on. */
 export type OriginalVocalStatus = 'idle' | 'loading' | 'ready' | 'failed';
@@ -226,7 +227,10 @@ export function useOriginalVocal({
         const res = await apiFetch(`/api/project/${projectId}/practice-vocal`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ semitones }),
+          body: JSON.stringify({ semitones } satisfies RequestBody<
+            '/api/project/{project_id}/practice-vocal',
+            'post'
+          >),
           signal: abort.signal,
         });
         if (!res.ok) throw new Error(await readApiError(res, 'Could not load the vocal track'));

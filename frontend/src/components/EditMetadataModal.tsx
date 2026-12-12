@@ -12,6 +12,7 @@ import type { PartNames } from '../types';
 import { Dialog, DialogFooter, DialogHeader } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
+import type { RequestBody } from '../apiSchema';
 
 export interface EditMetadataModalProps {
   isOpen: boolean;
@@ -112,7 +113,7 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               PART_FIELDS.map(({ role }) => [role, (partNames[role] ?? '').trim()])
             ),
           }),
-        }),
+        } satisfies RequestBody<'/api/project/{project_id}', 'patch'>),
       });
 
       if (!res.ok) {
