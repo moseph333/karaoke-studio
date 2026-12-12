@@ -3,6 +3,10 @@ import {
   collectLineIssues,
   getLineIssues,
   LOW_CONFIDENCE_THRESHOLD,
+  markLineReviewed,
+  reviewLines,
+  unmarkLineReviewed,
+  wordsToCheck,
 } from '../../utils/timelineReview';
 import { LyricLine } from '../../types';
 
@@ -71,5 +75,63 @@ describe('timeline review checks', () => {
     const issues = collectLineIssues(lines);
     expect([...issues.keys()]).toEqual([2, 3]);
     expect(issues.get(3)?.[0].kind).toBe('low_confidence');
+  });
+});
+
+describe('lines marked as looking right', () => {
+  const unsure = line({ confidence: 0.3, align_method: 'ctc' });
+  const next = line({ id: 2, start_time: 3.5, end_time: 5 });
+
+  it('are left out of the flagged lines while they match the mark', () => {
+    const marked = markLineReviewed(unsure, next);
+    const review = reviewLines([marked, next]);
+    expect(review.issues.size).toBe(0);
+    expect([...review.reviewed]).toEqual([1]);
+    expect(collectLineIssues([marked, next]).size).toBe(0);
+  });
+
+  it('are flagged again when their words or timing change', () => {
+    const marked = markLineReviewed(unsure, next);
+    const retyped = { ...marked, text: 'Hello there' };
+    const moved = {
+      ...marked,
+      start_time: 1.2,
+      words: marked.words.map((w) => ({ ...w, start_time: w.start_time + 0.2 })),
+    };
+    expect(collectLineIssues([retyped, next]).has(1)).toBe(true);
+    expect(collectLineIssues([moved, next]).has(1)).toBe(true);
+  });
+
+  it('are flagged again when a new problem appears, like the next line moving into them', () => {
+    const marked = markLineReviewed(unsure, next);
+    const overlapping = { ...next, start_time: 2 };
+    expect(
+      collectLineIssues([marked, overlapping])
+        .get(1)
+        ?.map((i) => i.kind)
+    ).toEqual(['low_confidence', 'overlap']);
+  });
+
+  it('can have the mark taken off', () => {
+    const marked = markLineReviewed(unsure, next);
+    const unmarked = unmarkLineReviewed(marked);
+    expect(unmarked).not.toHaveProperty('reviewed');
+    expect(collectLineIssues([unmarked, next]).has(1)).toBe(true);
+    expect(unmarkLineReviewed(unsure)).toBe(unsure);
+  });
+
+  it('cover a line written as heard until somebody changes it', () => {
+    const heard = line({ added: 'heard', align_method: 'ctc', confidence: 0.9 });
+    expect(wordsToCheck(heard)).toBe(true);
+    expect([...reviewLines([heard]).heard]).toEqual([1]);
+
+    const marked = markLineReviewed(heard);
+    expect(reviewLines([marked]).heard.size).toBe(0);
+    expect([...reviewLines([marked]).reviewed]).toEqual([1]);
+    expect(wordsToCheck({ ...heard, align_method: 'manual' })).toBe(false);
+  });
+
+  it('do not count a line that was never flagged as reviewed', () => {
+    expect(reviewLines([markLineReviewed(line(), next)]).reviewed.size).toBe(0);
   });
 });

@@ -654,6 +654,19 @@
             "description": "Optional line ID",
             "title": "Id"
           },
+          "reviewed": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when somebody marked a flagged line as looking right: the studio's signature of the line as it was then (utils/lineReview). Its review flags stay off while the line still matches; any change to its words or timing brings them back",
+            "title": "Reviewed"
+          },
           "romaji": {
             "anyOf": [
               {

@@ -11,7 +11,7 @@ import { formatTime } from './format';
 import { siteName } from './mediaLinks';
 import { PRESET_NAMES, stemsLabel } from './quality';
 import { getLyricSyncFidelity } from './syncStatus';
-import { LOW_CONFIDENCE_THRESHOLD, collectLineIssues } from './timelineReview';
+import { LOW_CONFIDENCE_THRESHOLD, reviewLines } from './timelineReview';
 import { lyricsMarkedRight } from './lyricsReview';
 import { uncoveredVocals } from './uncoveredVocals';
 import { isActiveJobStatus } from './jobs';
@@ -195,14 +195,15 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     });
   }
 
-  const flagged = collectLineIssues(lines).size;
+  const lineReview = reviewLines(lines);
+  const flagged = lineReview.issues.size;
   if (flagged > 0) {
     rows.push({
       id: 'review-lines',
       level: 'fix',
       title: `${plural(flagged, 'line', 'lines')} may be out of time`,
       detail:
-        'They are marked in the timeline. Open a line’s menu and choose “Re-align this line”, or nudge it by hand.',
+        'They are marked in the timeline. Open a line’s menu and choose “Re-align this line”, or nudge it by hand. If a line is fine as it is, choose “Looks right” under it.',
       action: 'review-lines',
     });
   }
@@ -230,16 +231,14 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       actionLabel: 'Search for the lyrics',
     });
   } else {
-    const heardLines = lines.filter(
-      (l) => l.added === 'heard' && l.align_method !== 'manual'
-    ).length;
+    const heardLines = lineReview.heard.size;
     if (heardLines > 0) {
       rows.push({
         id: 'heard-lines',
         level: 'tip',
         title: `${plural(heardLines, 'line was', 'lines were')} written as heard`,
         detail:
-          'They are sung but the lyrics left them out. The timeline marks them “Heard, check the words”: read them and correct what was misheard.',
+          'They are sung but the lyrics left them out. The timeline marks them “Heard, check the words”: read them and correct what was misheard, or choose “Looks right” under a line that is fine.',
       });
     }
   }

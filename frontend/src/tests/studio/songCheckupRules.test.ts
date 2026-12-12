@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { LyricLine, ProjectState } from '../../types';
 import { checkupFixCount, firstUncoveredVocalStart, songCheckup } from '../../utils/songCheckup';
 import { lyricsFingerprint } from '../../utils/lyricsReview';
+import { markLineReviewed } from '../../utils/timelineReview';
 
 const line = (id: number, start: number, extra: Partial<LyricLine> = {}): LyricLine => ({
   id,
@@ -300,6 +301,20 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     const one = songCheckup(song({ lines: lines.slice(0, 2) })).find((r) => r.id === 'heard-lines');
     expect(one?.title).toBe('1 line was written as heard');
     expect(songCheckup(song()).some((r) => r.id === 'heard-lines')).toBe(false);
+  });
+
+  it('leaves out lines somebody marked as looking right', () => {
+    const unsure = line(1, 5, { confidence: 0.3 });
+    const heardLine = line(2, 10, { added: 'heard' });
+    const flagged = song({ lines: [unsure, heardLine] });
+    expect(ids(flagged)).toContain('fix:review-lines');
+    expect(ids(flagged)).toContain('tip:heard-lines');
+
+    const marked = song({
+      lines: [markLineReviewed(unsure, heardLine), markLineReviewed(heardLine)],
+    });
+    expect(ids(marked)).not.toContain('fix:review-lines');
+    expect(ids(marked)).not.toContain('tip:heard-lines');
   });
 
   it('stops doubting lyrics somebody marked as right, until their words change', () => {

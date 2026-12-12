@@ -895,11 +895,20 @@ class LyricLineSchema(BaseModel):
             "held, written as they were heard"
         ),
     )
+    reviewed: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "Set when somebody marked a flagged line as looking right: the studio's signature "
+            "of the line as it was then (utils/lineReview). Its review flags stay off while "
+            "the line still matches; any change to its words or timing brings them back"
+        ),
+    )
 
     @model_serializer(mode="wrap")
     def _drop_unset_timing_metadata(self, handler):
         data = handler(self)
-        for key in ("confidence", "align_method", "added", "romaji"):
+        for key in ("confidence", "align_method", "added", "romaji", "reviewed"):
             if data.get(key) is None:
                 data.pop(key, None)
         return data
