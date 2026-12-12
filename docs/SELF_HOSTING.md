@@ -24,11 +24,11 @@ docker compose up -d
 
 The image includes the ML extras (build with `--build-arg INSTALL_ML_EXTRAS=0` for a smaller, Fast-only image). Model weights live in the `karaoke-models` volume, so they download once and survive rebuilds. To expose the app through a Cloudflare Tunnel, set `CLOUDFLARE_TUNNEL_TOKEN` in `.env` and run:
 
-**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (`YTDLP_UPGRADE=0` leaves it alone). The Server stats page says which yt-dlp is installed and whether YouTube still answers.
-
 ```bash
 docker compose --profile tunnel up -d
 ```
+
+**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (`YTDLP_UPGRADE=0` leaves it alone). The Server stats page says which yt-dlp is installed and whether YouTube still answers.
 
 ### Updating a shared server
 

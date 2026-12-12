@@ -36,8 +36,8 @@ services:
       - demucs-models:/root/.cache/torch
 
   # Cloudflare Tunnel Sidecar (Optional)
-  # Boots when running: docker compose --profile tunnel up -d
-  # Or automatically connects if CLOUDFLARE_TUNNEL_TOKEN is set in your .env
+  # Starts only with: docker compose --profile tunnel up -d
+  # (and needs CLOUDFLARE_TUNNEL_TOKEN in your .env)
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: cloudflared-karaoke
