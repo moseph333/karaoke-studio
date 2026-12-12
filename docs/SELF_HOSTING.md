@@ -65,7 +65,7 @@ npm run dev
 
 ## Models and licences
 
-Nothing is downloaded until it is first needed. Downloads go to persistent model folders (Docker: the `/models` volume).
+Models download the first time they are needed, into persistent model folders (Docker: the `/models` volume). The one exception is the Docker image, which already holds the Demucs weights, so Fast works offline from the first song.
 
 | Model | Used for | Size | Licence | Folder |
 | :--- | :--- | :--- | :--- | :--- |
