@@ -143,3 +143,12 @@ def test_weights_missing_with_downloads_off(tmp_path, monkeypatch):
 def test_no_cuda_libraries_to_open_is_not_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "path", [str(tmp_path)])
     assert worker.preload_cuda_libraries() == 0
+
+
+def test_a_server_gives_the_cpu_a_number_of_threads(tmp_path, library):
+    code, _ = run(tmp_path, "--device", "cpu", "--cpu-threads", "3")
+    assert code == worker.EXIT_OK
+    assert library.models[0][1]["cpu_threads"] == 3
+    # The cloud asks for none: the library's own default
+    run(tmp_path)
+    assert library.models[1][1]["cpu_threads"] == 0

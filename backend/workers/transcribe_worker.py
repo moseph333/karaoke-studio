@@ -6,11 +6,13 @@ transcript:
 
     python -u -m backend.workers.transcribe_worker --audio vocals.wav --out transcript.json \
         --model-dir /models/whisper [--model large-v3] [--allow-download 1] \
-        [--device auto|cpu|cuda] [--language en]
+        [--device auto|cpu|cuda] [--language en] [--cpu-threads N]
 
-The server never runs it (faster-whisper is installed in the cloud image only). What it hears
-lets the server check a song's lyrics against the recording (backend.services.lyric_check);
-the words' own timing is only a rough place, the neural aligner still times every line.
+The cloud image always has faster-whisper; a server has it with the ML extras, and runs this
+on its own CPU for stems the cloud did not listen to (backend.services.local_listening).
+What it hears lets the server check a song's lyrics against the recording
+(backend.services.lyric_check); the words' own timing is only a rough place, the neural
+aligner still times every line.
 
 Output (written atomically to --out), version 1:
     {"version": 1, "model": "large-v3", "language": "en", "language_probability": 0.98,
@@ -75,6 +77,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--allow-download", type=int, choices=(0, 1), default=1)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--language", default=None, help="skip language detection")
+    parser.add_argument(
+        "--cpu-threads", type=int, default=0, help="threads on the CPU (0: the library's default)"
+    )
     return parser.parse_args(argv)
 
 
@@ -120,7 +125,7 @@ def load_audio(path: Path):
     return np.ascontiguousarray(mono, dtype=np.float32)
 
 
-def load_model(name: str, model_dir: Path, allow_download: bool, device: str):
+def load_model(name: str, model_dir: Path, allow_download: bool, device: str, cpu_threads: int = 0):
     """The Whisper model on the GPU when there is one that works, else on the CPU; and the
     device it ended up on."""
     from faster_whisper import WhisperModel
@@ -130,6 +135,7 @@ def load_model(name: str, model_dir: Path, allow_download: bool, device: str):
             name,
             device=on,
             compute_type="float16" if on == "cuda" else "int8",
+            cpu_threads=max(0, cpu_threads),
             download_root=str(model_dir),
             local_files_only=not allow_download,
         )
@@ -175,11 +181,12 @@ def transcribe(
     allow_download: bool = True,
     device: str = "auto",
     language: str | None = None,
+    cpu_threads: int = 0,
 ) -> dict:
     """What is sung in ``audio``, as the output the module docstring describes."""
     started = time.monotonic()
     emit("stage", detail="Loading the listening model…")
-    model, on = load_model(model_name, model_dir, allow_download, device)
+    model, on = load_model(model_name, model_dir, allow_download, device, cpu_threads)
     samples = load_audio(audio)
     duration = len(samples) / SAMPLE_RATE
     segments, info = model.transcribe(
@@ -230,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             bool(args.allow_download),
             args.device,
             args.language,
+            args.cpu_threads,
         )
     except ImportError as exc:
         emit("error", code="import", detail=str(exc))
