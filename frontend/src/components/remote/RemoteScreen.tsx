@@ -8,7 +8,8 @@
  * shown at once, and the night the server holds a moment later.
  *
  * It is laid out for one hand at a bar. Who is on is at the top, and Play or Pause and
- * "Song is over" stay in sight as the page is scrolled (`RemoteNowSinging`);
+ * "Song is over" stay in sight as the page is scrolled (`RemoteNowSinging`); the last song
+ * ended or singer taken off can be put back from under it until the next song (`ShowUndo`);
  * under it are three tabs: the queue (with the sign-ups guests left), Add a singer (the
  * host screen's own, so a song is searched for and picked the same way), and the things
  * for the room (sign-up by phone with its last call, a shout-out, the house music). The lists are the host screen's components:
@@ -24,6 +25,7 @@ import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowHistory } from '../../hooks/useShowHistory';
 import { useShowRemote } from '../../hooks/useShowRemote';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
+import { useShowUndo } from '../../hooks/useShowUndo';
 import { useShowVideos } from '../../hooks/useShowVideos';
 import { useSignUpNotice } from '../../hooks/useSignUpNotice';
 import { useSongRequests } from '../../hooks/useSongRequests';
@@ -56,14 +58,13 @@ import { ShowLastCall } from '../show/ShowLastCall';
 import { ShowQueueList } from '../show/ShowQueueList';
 import { ShowShoutOut } from '../show/ShowShoutOut';
 import { ShowSignUps } from '../show/ShowSignUps';
+import { ShowUndo } from '../show/ShowUndo';
 import { Switch, Tabs } from '../ui';
 import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
 import { RemoteHouseMusic } from './RemoteHouseMusic';
 import { RemoteNowSinging } from './RemoteNowSinging';
 
-/** A toast with Undo stays this long: the host is usually looking at the room. */
-const UNDO_MS = 10_000;
 const NO_QUEUE: ShowQueue = [];
 const NO_SIGNUPS: ShowSignup[] = [];
 
@@ -121,18 +122,23 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
 
   // --- The song on stage -----------------------------------------------------------------
   // Ending or skipping a song with a thumb is easily done by mistake: the toast takes it
-  // back, as the host screen's does, and the singer is called next again
+  // back, as the host screen's does, and the singer is called next again. The last such
+  // action also stays under Now singing after its toast has left, until the next song
+  const recall = useCallback(
+    (id: string, head: boolean) =>
+      send(head ? { name: 'recall', entry: id, head: true } : { name: 'recall', entry: id }),
+    [send]
+  );
+  const undo = useShowUndo({ queue, onNowId: current?.id ?? null, recall });
+  const { offer } = undo;
   const offStage = useCallback(
     (entry: ShowEntry, how: 'end' | 'skip') => {
       if (!send({ name: how, entry: entry.id })) return;
       const said =
         how === 'end' ? `${billedName(entry)}’s song is over` : `${billedName(entry)} skipped`;
-      toast.show(said, 'info', UNDO_MS, {
-        label: 'Undo',
-        onClick: () => send({ name: 'recall', entry: entry.id, head: true }),
-      });
+      offer(entry, said, true);
     },
-    [send, toast]
+    [send, offer]
   );
 
   // --- The queue -------------------------------------------------------------------------
@@ -140,12 +146,9 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
     (id: string) => {
       const entry = queue.find((e) => e.id === id);
       if (!send({ name: 'take-off', entry: id }) || !entry) return;
-      toast.show(`${billedName(entry)} is off the queue`, 'info', UNDO_MS, {
-        label: 'Undo',
-        onClick: () => send({ name: 'recall', entry: id }),
-      });
+      offer(entry, `${billedName(entry)} is off the queue`, false);
     },
-    [queue, send, toast]
+    [queue, send, offer]
   );
   // A singer is moved beside another singer, not by a count of places: the host screen's
   // line may have changed by the time it hears
@@ -307,6 +310,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               onFinish={(entry) => offStage(entry, 'end')}
               onSkip={(entry) => offStage(entry, 'skip')}
             />
+            <ShowUndo step={undo.step} undone={undo.undone} onUndo={undo.takeBack} />
 
             <Tabs
               items={tabs}

@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { RemoteApp } from '../../components/remote/RemoteApp';
 import { ToastProvider } from '../../hooks/useToast';
 import { REMOTE_IDLE_LOOKS, REMOTE_LOOK_MS } from '../../hooks/useShowRemote';
+import { SHOW_UNDO_MS } from '../../hooks/useShowUndo';
 import { setAuthToken, setShowToken } from '../../api';
 import type { ShowQueue, ShowSource } from '../../utils/showQueue';
 import { installFakeShowServer, type FakeShowServer } from '../helpers/fakeShowServer';
@@ -189,6 +190,47 @@ describe('the song on stage, from the phone', () => {
     expect(within(nowSinging()).getByText('Ana')).toBeVisible();
   });
 
+  it('keeps that way back under Now singing after the notice has left', async () => {
+    server.night.queue = [entry('a', 'Ana', 'playing'), entry('b', 'Bo')];
+    server.hostScreenSays({ entry: 'a', playing: true, time: 10, duration: 62 });
+    openRemote();
+    const press = user();
+    await press.click(await screen.findByRole('button', { name: 'Song is over' }));
+
+    // The notice is gone after ten seconds; the host was looking at the room
+    await pass(SHOW_UNDO_MS + 500);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    const kept = screen.getByTestId('show-undo');
+    expect(kept).toHaveTextContent('Ana’s song is over.');
+    // No keys are named on a phone: the remote has none for it
+    expect(kept).not.toHaveTextContent(/press/);
+
+    await press.click(within(kept).getByRole('button', { name: 'Put Ana back' }));
+
+    await waitFor(() => expect(sentNames()).toEqual(['end', 'recall']));
+    expect(server.remote.sent[1]).toMatchObject({ entry: 'a', head: true });
+    expect(within(nowSinging()).getByText('Ana')).toBeVisible();
+    // Said where the button was, which is gone and gives its focus to the words
+    const said = within(kept).getByRole('status');
+    expect(said).toHaveTextContent('Ana is back, and is called next.');
+    expect(said).toHaveFocus();
+    expect(within(kept).queryByRole('button')).toBeNull();
+  });
+
+  it('stops offering it once the next song starts', async () => {
+    server.night.queue = [entry('a', 'Ana', 'playing'), entry('b', 'Bo')];
+    server.hostScreenSays({ entry: 'a', playing: true, time: 10, duration: 62 });
+    openRemote();
+    const press = user();
+    await press.click(await screen.findByRole('button', { name: 'Song is over' }));
+    expect(screen.getByRole('button', { name: 'Put Ana back' })).toBeVisible();
+
+    await press.click(screen.getByRole('button', { name: 'Start the song' }));
+
+    expect(nowSinging()).toHaveAccessibleName('Now singing');
+    expect(screen.queryByRole('button', { name: 'Put Ana back' })).toBeNull();
+  });
+
   it('offers to pick a cut-off song up where it stopped', async () => {
     server.hostScreenSays({ resume: { entry: 'a', at: 75 } });
     openRemote();
@@ -262,9 +304,16 @@ describe('the queue and the room, from the phone', () => {
     await waitFor(() => expect(sentNames()).toEqual(['move', 'take-off']));
     expect(server.remote.sent[0]).toMatchObject({ entry: 'c', anchor: 'b', after: false });
 
-    await press.click(screen.getByRole('button', { name: 'Undo' }));
+    // The same way back stays under Now singing, where a singer taken off goes back to
+    // their place and not to the head of the line
+    expect(screen.getByTestId('show-undo')).toHaveTextContent('Bo is off the queue.');
+    await press.click(screen.getByRole('button', { name: 'Put Bo back' }));
     await waitFor(() => expect(sentNames()).toEqual(['move', 'take-off', 'recall']));
+    expect(server.remote.sent[2]).not.toHaveProperty('head');
     expect(waitingNames()).toContain('Bo');
+    expect(screen.getByTestId('show-undo')).toHaveTextContent('Bo is back in the queue.');
+    // Its notice went with it: one way back was used, not two
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 
     // The host screen carries all three out: the phone shows the same line from the server
     server.hostScreenRuns();
