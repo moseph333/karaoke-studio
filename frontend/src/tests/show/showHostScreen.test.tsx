@@ -370,6 +370,23 @@ describe('singers taking turns', () => {
     expect(savedQueue().map((entry) => entry.singer)).toEqual(['Alex', 'Bo', 'Cy', 'Alex']);
   });
 
+  it('has its switch under the waiting singers, where the night’s other one goes too', async () => {
+    const host = openHost();
+    await addVideo(host, 'Alex', results[0].title);
+    await addVideo(host, 'Bo', results[0].title);
+
+    // Right under the heading are the singers: the switches are set once a night
+    const heading = host.getByRole('heading', { name: /^Queue/ });
+    const list = host.getByTestId('show-queue');
+    const after = (one: Element, other: Element) =>
+      Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(heading, list)).toBe(true);
+    const turns = host.getByRole('switch', { name: /Take turns/ });
+    expect(after(list, turns)).toBe(true);
+    expect(host.getByTestId('show-queue-rules')).toContainElement(turns);
+    expect(host.getByRole('region', { name: /^Queue/ })).toContainElement(turns);
+  });
+
   it('says so when a singer goes ahead of everyone waiting', async () => {
     const host = openHost();
     await addVideo(host, 'Alex', results[0].title);

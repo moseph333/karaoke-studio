@@ -3,8 +3,8 @@
  * and take one off; under it, the singers who have been on, who can go again.
  *
  * A waiting singer is moved by dragging their row (by its grip with a finger, anywhere on it
- * with a mouse) or, one place at a time, with the row's arrow buttons. The switch beside the
- * heading says whether singers take turns: where a song that joins the line is put
+ * with a mouse) or, one place at a time, with the row's arrow buttons. The first switch under
+ * the singers says whether they take turns: where a song that joins the line is put
  * (`showQueue.turnPlace`). It moves nobody who is already waiting.
  *
  * A row starts its singer only while nobody is on: with a song on stage the host ends or
@@ -17,7 +17,7 @@
  * place, the row says "On hold", and the singers behind them are called meanwhile. The same
  * button ends the hold when they are back; so does starting their song.
  *
- * On a first-timers night (the second switch beside the heading) each row says whether
+ * On a first-timers night (the second switch under the singers) each row says whether
  * its singer is here for the first time, and a button on the row is the host's word on it:
  * yes or no, whatever the guest's phone or the room's history said. The TV welcomes the
  * ones marked.
@@ -257,44 +257,20 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="show-queue-heading" data-guide="show-queue">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
-          <h2 id="show-queue-heading" ref={queueHeading} tabIndex={-1} className={heading}>
-            Queue
-            <span className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-text-muted">
-              {waiting.length}
+        <h2 id="show-queue-heading" ref={queueHeading} tabIndex={-1} className={heading}>
+          Queue
+          <span className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-text-muted">
+            {waiting.length}
+          </span>
+          {held > 0 && (
+            <span
+              data-testid="show-queue-held"
+              className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-warning"
+            >
+              {held} on hold
             </span>
-            {held > 0 && (
-              <span
-                data-testid="show-queue-held"
-                className="ml-2 font-theme-body text-base font-semibold normal-case tabular-nums text-theme-warning"
-              >
-                {held} on hold
-              </span>
-            )}
-          </h2>
-          <div className="flex w-full flex-col gap-x-8 gap-y-1 sm:w-auto sm:flex-row">
-            {onTurnsChange && (
-              <Switch
-                checked={turns}
-                onChange={onTurnsChange}
-                label="Take turns"
-                description="Everyone waiting sings before anyone sings again"
-                testId="show-turns"
-                className="w-full sm:w-auto"
-              />
-            )}
-            {onFirstTimersChange && (
-              <Switch
-                checked={firstTimers}
-                onChange={onFirstTimersChange}
-                label="First-timers night"
-                description="The TV welcomes anyone singing here for the first time"
-                testId="show-first-timers"
-                className="w-full sm:w-auto"
-              />
-            )}
-          </div>
-        </div>
+          )}
+        </h2>
         <p role="status" aria-live="polite" data-testid="show-queue-said" className="sr-only">
           {said}
         </p>
@@ -404,6 +380,35 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
               </li>
             ))}
           </ol>
+        )}
+        {/* Set once a night, so under the singers: between the heading and the first of them
+            they cost a row of every screen the queue is read from */}
+        {(onTurnsChange || onFirstTimersChange) && (
+          <div
+            className="mt-3 flex flex-col gap-x-8 gap-y-1 sm:flex-row"
+            data-testid="show-queue-rules"
+          >
+            {onTurnsChange && (
+              <Switch
+                checked={turns}
+                onChange={onTurnsChange}
+                label="Take turns"
+                description="Everyone waiting sings before anyone sings again"
+                testId="show-turns"
+                className="w-full sm:w-auto"
+              />
+            )}
+            {onFirstTimersChange && (
+              <Switch
+                checked={firstTimers}
+                onChange={onFirstTimersChange}
+                label="First-timers night"
+                description="The TV welcomes anyone singing here for the first time"
+                testId="show-first-timers"
+                className="w-full sm:w-auto"
+              />
+            )}
+          </div>
         )}
       </section>
 
