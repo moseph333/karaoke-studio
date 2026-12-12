@@ -28,7 +28,7 @@ This guide explains how Karaoke Studio is put together: the FastAPI backend and 
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Stack.** Python 3.10+ (3.12 recommended), FastAPI, Pydantic v2, numpy/scipy/soundfile, FFmpeg (libass, Rubber Band, alimiter), yt-dlp, syncedlyrics. PyTorch and torchaudio 2.10+ for Demucs and neural alignment; the optional extras in `backend/requirements-ml.txt` add RoFormer separation (`audio-separator`) and text normalisation (`uroman`, `num2words`). Frontend: React 18, TypeScript (strict), Vite, Tailwind CSS, lucide icons, Vitest and React Testing Library.
+**Stack.** Python 3.11+ (3.12 recommended, and what CI and the image use), FastAPI, Pydantic v2, numpy/scipy/soundfile, FFmpeg (libass, Rubber Band, alimiter), yt-dlp, syncedlyrics. PyTorch and torchaudio 2.10+ for Demucs and neural alignment; the optional extras in `backend/requirements-ml.txt` add RoFormer separation (`audio-separator`) and text normalisation (`uroman`, `num2words`). Frontend: React 18, TypeScript (strict), Vite, Tailwind CSS, lucide icons, Vitest and React Testing Library.
 
 ### Repository layout
 
