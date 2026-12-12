@@ -75,6 +75,7 @@ Models download the first time they are needed, into persistent model folders (D
 | Mel-Band RoFormer Karaoke | splitting lead and backing vocals, on request | see the model card | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
 | BS-RoFormer Male-Female | splitting a male and a female voice, on request | see the model card | third-party, see the model card | `AUDIO_SEPARATOR_MODEL_DIR` |
 | MMS forced aligner | neural lyric alignment | about 1.2 GB | **CC-BY-NC 4.0 (non-commercial)** | `ALIGNMENT_MODEL_DIR` |
+| Whisper small or base (faster-whisper) | listening to the vocals on the server's CPU, to check the lyrics (`LISTEN_ON_SERVER`) | about 480 MB or 150 MB | MIT | `LISTEN_MODEL_DIR` |
 | Qwen3 4B | writing a song loop's scene from the lyrics, on the cloud GPU only | about 8 GB | Apache 2.0 | Modal volume `karaoke-models` |
 | Wan 2.2 TI2V 5B | drawing a song loop, on the cloud GPU only | tens of GB | Apache 2.0 | Modal volume `karaoke-models` |
 | LTX-Video 0.9.7 distilled | drawing a song loop when `SONG_LOOP_MODEL=ltx`, on the cloud GPU only | tens of GB | **LTXV Open Weights License (free under $10M yearly revenue, not open source)** | Modal volume `karaoke-models` |
@@ -84,10 +85,10 @@ Models download the first time they are needed, into persistent model folders (D
 - To prefetch everything (for example while building an image, or for an offline server), run:
 
   ```bash
-  python -m backend.tools.fetch_models --separation all --vocal-parts all --alignment
+  python -m backend.tools.fetch_models --separation all --vocal-parts all --alignment --listening
   ```
 
-  Then set `SEPARATION_ALLOW_DOWNLOAD=0` and `ALIGNMENT_ALLOW_DOWNLOAD=0` so the server never downloads at run time.
+  Then set `SEPARATION_ALLOW_DOWNLOAD=0`, `ALIGNMENT_ALLOW_DOWNLOAD=0` and `LISTEN_ALLOW_DOWNLOAD=0` so the server never downloads at run time.
 - `GET /api/capabilities` reports what the server can run right now and why not; the intake picker, the vocal split buttons and the re-align dialogs use it. The studio says the reason in plain words ("the software it needs is not installed"); the route gives it as the server wrote it, with the package or setting that is missing, and so does the sentence's tooltip.
 
 ## Configuration
@@ -193,7 +194,11 @@ cp .env.example .env
 | `ALIGNMENT_TIMEOUT_SEC` / `ALIGNMENT_STALL_SEC` | `1800` / `600` | Stop a neural pass that runs too long or prints nothing |
 | `MAX_CONCURRENT_ALIGN_JOBS` | `1` | Neural passes at once (each loads the model) |
 | `ALIGN_REFINE_PLAIN` | `1` | Snap pasted, untimed lyrics to the sung phrases |
-| `LYRIC_CHECK` | `1` | Compare a song's lyrics with what the cloud GPU heard sung: a new song takes the listing that matches the recording, and the song's check-up says when the lyrics look like another song's. Does nothing without `SEPARATION_REMOTE=modal` and a cloud app deployed since it began to listen |
+| `LYRIC_CHECK` | `1` | Compare a song's lyrics with what was heard sung, by the cloud GPU or on this server (`LISTEN_ON_SERVER`): a new song takes the listing that matches the recording, and the song's check-up (and the host screen's library) says when the lyrics look like another song's, or another version's |
+| `LISTEN_ON_SERVER` | `small` | Where the cloud GPU did not write down what is sung, listen to the vocals on this server's CPU with Whisper `small` or `base` (faster, misses more words), or `off`. Needs the ML extras (faster-whisper). One song at a time, using all cores but one; a few minutes a song on an older CPU. Also a Server settings choice |
+| `LISTEN_ALLOW_DOWNLOAD` | `1` | Download the Whisper model on first use |
+| `LISTEN_MODEL_DIR` | `<data dir>/models/whisper` | Where the Whisper models live |
+| `LISTEN_TIMEOUT_SEC` / `LISTEN_STALL_SEC` | `1800` / `600` | Stop listening to a song that takes too long or prints nothing; the song is made without the check |
 | `ALIGNMENT_SONG_PASS` | `1` | Also place every line in the whole song with the neural model, so lines far from the first estimate (and lyrics timed for another version) are found |
 
 ### Server settings
@@ -205,7 +210,7 @@ Set `ADMIN_PASSWORD` and the studio gains a **Server settings** page for the ser
 | Song loops | Make song loops · the video models offered · the default video model | `SONG_LOOP_REMOTE` · `SONG_LOOP_MODELS` · `SONG_LOOP_MODEL` |
 | Stem quality | The presets offered · the default for new songs · Balanced and Best on the cloud GPU | `SEPARATION_PRESETS` · `SEPARATION_QUALITY` · `SEPARATION_REMOTE` |
 | Export and cloud | Cloud rendering · a cloud machine started when Export opens · a cloud GPU started when a song starts | `RENDER_REMOTE` · `RENDER_REMOTE_PREWARM` · `SEPARATION_REMOTE_PREWARM` |
-| Limits and search | The longest song · the longest album · the song search's catalogs · lyric timing | `MAX_SONG_MINUTES` · `MAX_ALBUM_MINUTES` · `SONG_SEARCH_SOURCES` · `ALIGNMENT_ENGINE` |
+| Limits and search | The longest song · the longest album · the song search's catalogs · lyric timing · listening to the words on this server | `MAX_SONG_MINUTES` · `MAX_ALBUM_MINUTES` · `SONG_SEARCH_SOURCES` · `ALIGNMENT_ENGINE` · `LISTEN_ON_SERVER` |
 
 For example, to stop offering the heavy video model for song loops and make the light one the default: switch **Best** off under "Video models offered" (the default moves to **Fast**) and save.
 
@@ -255,7 +260,7 @@ The server hosts an interactive API reference at [`/api/docs`](http://localhost:
 
 ```bash
 # Download model weights ahead of time
-python -m backend.tools.fetch_models --separation all --alignment
+python -m backend.tools.fetch_models --separation all --alignment --listening
 
 # Measure lyric sync accuracy against hand-timed words (enhanced LRC or studio JSON)
 # (--review adds the review a new song gets after timing; compare the numbers with and without)
