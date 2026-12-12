@@ -18,6 +18,7 @@ from typing import Any
 from backend import server_settings, shared_assets
 from backend.services import (
     alignment_config,
+    local_listening,
     remote_render,
     remote_separation,
     remote_song_loop,
@@ -41,6 +42,7 @@ READERS: dict[str, Callable[[], Any]] = {
     "limits.album_minutes": server_settings.max_album_minutes,
     "search.sources": lambda: list(server_settings.song_search_sources()),
     "alignment.engine": alignment_config.requested_engine,
+    "listening.model": local_listening.chosen_model,
 }
 
 _update_lock = threading.Lock()

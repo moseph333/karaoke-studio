@@ -149,6 +149,18 @@
           ],
           "title": "Lyric timing",
           "text": "How lyrics are timed to the singing."
+        },
+        {
+          "id": "listening.model",
+          "env": "LISTEN_ON_SERVER",
+          "kind": "choice",
+          "choices": [
+            { "id": "small", "label": "Small", "note": "Whisper small, about 480 MB: hears more of what is sung" },
+            { "id": "base", "label": "Base", "note": "Whisper base, about 150 MB: faster, misses more words" },
+            { "id": "off", "label": "Off", "note": "Only songs the cloud GPU separated are checked" }
+          ],
+          "title": "Listen to the words on this server",
+          "text": "Writes down what is sung in a new song's vocals on this server's CPU, where the cloud GPU did not, so its lyrics are checked against the singing (another song, another version). Needs the ML extras; the model downloads on first use, and each song takes a few minutes longer."
         }
       ]
     }

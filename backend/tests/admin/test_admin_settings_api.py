@@ -38,7 +38,7 @@ def test_every_setting_is_shown_with_its_value_and_what_the_environment_gives(ow
     settings = shown(owner)
 
     assert list(settings) == list(admin_settings.definitions())
-    assert len(settings) == 13
+    assert len(settings) == 14
     for entry in settings.values():
         assert entry["overridden"] is False
         assert entry["value"] == entry["default"]
@@ -51,6 +51,7 @@ def test_every_setting_is_shown_with_its_value_and_what_the_environment_gives(ow
     assert settings["limits.song_minutes"]["value"] == 60
     assert settings["search.sources"]["value"] == ["deezer", "itunes", "suggest"]
     assert settings["alignment.engine"]["value"] == "dsp"
+    assert settings["listening.model"]["value"] == "off"  # the test environment's
 
 
 def test_choices_and_sets_list_their_options(owner):
@@ -72,6 +73,7 @@ def test_choices_and_sets_list_their_options(owner):
         "Neural",
         "Signal only",
     ]
+    assert [o["id"] for o in settings["listening.model"]["options"]] == ["small", "base", "off"]
     assert "options" not in settings["render.cloud"]
     assert "options" not in settings["limits.song_minutes"]
 
@@ -382,6 +384,7 @@ def test_a_value_saved_through_the_page_reads_back_as_itself():
         "limits.album_minutes": 45,
         "search.sources": ["deezer"],
         "alignment.engine": "ctc",
+        "listening.model": "base",
     }
     assert set(samples) == set(admin_settings.definitions())
 
