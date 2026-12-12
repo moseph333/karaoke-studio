@@ -240,6 +240,12 @@ describe('the queue’s rows', () => {
 
     const turn = screen.getByRole('switch', { name: /First-timers night/ });
     expect(turn).toHaveAttribute('aria-checked', 'false');
+    // Under the singers, with the queue's other switch
+    expect(screen.getByTestId('show-queue-rules')).toContainElement(turn);
+    expect(
+      screen.getByTestId('show-queue').compareDocumentPosition(turn) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^First time here/ })).toBeNull();
     expect(screen.queryByTestId('queue-first-timer')).toBeNull();
 
