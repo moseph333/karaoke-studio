@@ -3,15 +3,18 @@
  *
  * Defines core data models for lyrics, word timings, project states,
  * visual themes, and toast notifications across the studio.
+ *
+ * A shape the backend defines as a model in backend/schemas.py is taken from the generated
+ * API types (see apiSchema.ts) rather than written out here, so the two cannot drift apart.
  */
 
-export interface WordTiming {
-  word: string;
-  start_time: number;
-  end_time: number;
-}
+import type { ApiSchema, Sent } from './apiSchema';
 
-export type SingerRole = 'singer1' | 'singer2' | 'both';
+export type WordTiming = ApiSchema<'WordTimingSchema'>;
+
+type ApiLyricLine = ApiSchema<'LyricLineSchema'>;
+
+export type SingerRole = NonNullable<ApiLyricLine['singer']>;
 
 export type SyncDisplayMode = 'word' | 'line';
 
@@ -39,25 +42,14 @@ export interface VoicePartsReport {
 }
 
 /** How a line's word timings were produced. */
-export type AlignMethod = 'ctc' | 'dsp' | 'lrc' | 'fallback' | 'manual';
+export type AlignMethod = NonNullable<ApiLyricLine['align_method']>;
 
-export interface LyricLine {
-  id: number;
-  text: string;
-  start_time: number;
-  end_time: number;
-  words: WordTiming[];
-  singer?: SingerRole;
-  /** Alignment confidence from 0 to 1, when the server measured one. */
-  confidence?: number;
-  align_method?: AlignMethod;
-  /** Set on a line the server added: 'repeat' is one of the song's own lines, sung again
-   *  where the lyric file left it out; 'heard' is words the lyrics never held, written as
-   *  they were heard, so they may be misheard. */
-  added?: 'repeat' | 'heard';
-  /** A CJK line's romanization, shown under it (and used by the server to time it). */
-  romaji?: string;
-}
+/** A lyric line as the server sends it: an id, text and words always, and no confidence,
+ *  timing method, `added` mark or romanization unless one was set (LyricLineSchema leaves an
+ *  unset one out rather than sending null). `added`: 'repeat' is one of the song's own lines,
+ *  sung again where the lyric file left it out; 'heard' is words the lyrics never held,
+ *  written as they were heard, so they may be misheard. */
+export type LyricLine = Sent<ApiLyricLine, 'id' | 'text' | 'words'>;
 
 export type LyricTiming = 'source_word' | 'source_line' | 'aligned' | 'none';
 
@@ -162,21 +154,8 @@ export interface AlignmentCapabilities {
 }
 
 /** Which of a song's vocals stay in the mix; a level that is not set follows the guide
- * vocal. See utils/vocalLevels. */
-export interface VocalLevels {
-  /** The backing vocals, once the vocals are split into lead and backing parts. */
-  backing?: number;
-  /** 'lines': the lead takes each singer's level during that singer's lyric lines.
-   * 'voices': the lead is the male and the female voice it was split into. */
-  by?: 'lines' | 'voices';
-  singer1?: number;
-  singer2?: number;
-  /** Lines sung together, and lines of two singers that overlap. */
-  both?: number;
-  /** The two voices, once the lead is split into them. */
-  male?: number;
-  female?: number;
-}
+ * vocal (the song keeps only the levels that are set). See utils/vocalLevels. */
+export type VocalLevels = Sent<ApiSchema<'VocalLevels'>>;
 
 /** A split of the vocal stem into parts: lead and backing vocals, or the male and the female
  * voice of the lead. */
@@ -644,52 +623,16 @@ export interface Toast {
 // ==========================================
 
 /** `GET /api/project/{id}/melody`: the pitch the song's singer holds over time. */
-export interface MelodyData {
-  project_id: string;
-  version: number;
-  /** What it was read from: the lead part of split vocals, or the whole vocal stem. */
-  source: 'lead' | 'vocals';
-  /** False when no sung pitch was found. */
-  detected: boolean;
-  /** Seconds from the start of the song to the first frame. */
-  start: number;
-  /** Seconds between frames. */
-  hop: number;
-  /** The sung range, as MIDI note numbers. */
-  low: number | null;
-  high: number | null;
-  /** One MIDI note number per frame, in the original key; null where nothing is sung. */
-  midi: (number | null)[];
-}
+export type MelodyData = ApiSchema<'MelodyResponse'>;
 
 /** `POST /api/project/{id}/practice-vocal`: where the song's vocals alone are served. */
-export interface PracticeVocalResponse {
-  status: string;
-  url: string;
-  /** The key of that file, in semitones from the original. */
-  semitones: number;
-}
+export type PracticeVocalResponse = ApiSchema<'PracticeVocalResponse'>;
 
 export type VoicePreset = 'Bass' | 'Baritone' | 'Tenor' | 'Alto' | 'Mezzo-Soprano' | 'Soprano';
 
-export interface VocalRangeData {
-  lowest_note: string | null; // e.g., "C#3"
-  highest_note: string | null; // e.g., "E4"
-  lowest_hz: number | null; // e.g., 140.6
-  highest_hz: number | null; // e.g., 332.7
-  tessitura_low_note: string | null; // e.g., "B3"
-  tessitura_high_note: string | null; // e.g., "D#4"
-  tessitura_low_hz: number | null; // e.g., 246.9
-  tessitura_high_hz: number | null; // e.g., 311.1
-  median_note: string | null; // e.g., "C#4"
-  median_hz: number | null; // e.g., 279.9
-  estimated_key: string; // e.g., "C# Minor" or "Unknown"
-  key_confidence: number; // 0.0 to 1.0
-  is_voiced: boolean; // False if silent, noise, or unvoiced
-  voiced_frames_count?: number;
-  total_frames_count?: number;
-}
+export type VocalRangeData = ApiSchema<'VocalRangeData'>;
 
+/** The studio's own key suggestion for a voice (utils/vocalRange), worked out in the browser. */
 export interface KeyRecommendation {
   recommended_semitones: number; // Integer in [-12, +12]
   projected_key: string; // e.g., "B Minor"
@@ -703,13 +646,7 @@ export interface KeyRecommendation {
 // Harmonic Chords & Live Chord Bar Types
 // ==========================================
 
-export interface ChordSegment {
-  id?: string;
-  start: number;
-  end: number;
-  chord: string;
-  confidence?: number;
-}
+export type ChordSegment = ApiSchema<'ChordSegmentSchema'>;
 
 // ==========================================
 // Studio Workspace Navigation Types

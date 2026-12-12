@@ -55,6 +55,8 @@ describe('Adversarial Vocal Range & Key Recommender Stress Suite', () => {
             tessitura_high_hz: midiToHz(highM),
             estimated_key: 'C Major',
             key_confidence: 0.9,
+            voiced_frames_count: 900,
+            total_frames_count: 1000,
           };
 
           for (const preset of presets) {
@@ -103,6 +105,8 @@ describe('Adversarial Vocal Range & Key Recommender Stress Suite', () => {
       tessitura_high_hz: 311.1,
       estimated_key: 'C# Minor',
       key_confidence: 0.85,
+      voiced_frames_count: 900,
+      total_frames_count: 1000,
     };
 
     it('handles inverted custom notes (low > high) gracefully', () => {
@@ -193,6 +197,8 @@ describe('Adversarial Vocal Range & Key Recommender Stress Suite', () => {
           tessitura_high_hz: 523.2,
           estimated_key: 'C Major',
           key_confidence: 1.0,
+          voiced_frames_count: 900,
+          total_frames_count: 1000,
         },
         targetPreset: 'NonExistentPreset' as VoicePreset,
       });
