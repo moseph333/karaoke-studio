@@ -38,6 +38,7 @@ import {
   type ShowRoulette,
 } from '../utils/showRoulette';
 import type { StageScene } from '../utils/stageLink';
+import type { RequestBody } from '../apiSchema';
 
 export const ROULETTE_AWAY = 'The wheel did not answer. Try again in a moment.';
 
@@ -60,7 +61,10 @@ export async function drawRoulette(
   const res = await apiFetch('/api/show/roulette', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ room: showRoom(), exclude: taken, wheel }),
+    body: JSON.stringify({ room: showRoom(), exclude: [...taken], wheel } satisfies RequestBody<
+      '/api/show/roulette',
+      'post'
+    >),
   });
   if (!res.ok) throw new Error(await readApiError(res, ROULETTE_AWAY));
   const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;

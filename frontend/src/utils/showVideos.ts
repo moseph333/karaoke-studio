@@ -22,6 +22,7 @@
 import { apiFetch } from '../api';
 import { formatTime } from './format';
 import type { ShowSource } from './showQueue';
+import type { RequestBody } from '../apiSchema';
 
 /**
  * How a video would reach the stage: YouTube's player plays it (`embed`); it does not, and
@@ -160,7 +161,7 @@ export async function searchShowVideos(query: string, more = false): Promise<Sho
   const response = await apiFetch('/api/show/videos/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, more }),
+    body: JSON.stringify({ query, more } satisfies RequestBody<'/api/show/videos/search', 'post'>),
   });
   if (!response.ok) throw new Error('search failed');
   return asVideoResults(await response.json());
@@ -177,7 +178,10 @@ export async function markShowVideo(
   const response = await apiFetch(`/api/show/videos/${encodeURIComponent(video.id)}/mark`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mark, title: video.title, channel: video.artist }),
+    body: JSON.stringify({ mark, title: video.title, channel: video.artist } satisfies RequestBody<
+      '/api/show/videos/{video_id}/mark',
+      'put'
+    >),
   });
   if (!response.ok) throw new Error('mark failed');
   return asHere(((await response.json()) as { here?: unknown } | null)?.here);

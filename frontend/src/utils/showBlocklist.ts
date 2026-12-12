@@ -18,6 +18,7 @@
 
 import rule from '@shared/show_blocklist_rule.json';
 import { apiFetch, readApiError } from '../api';
+import type { RequestBody } from '../apiSchema';
 
 export type BlockKind = 'artist' | 'song';
 
@@ -270,7 +271,10 @@ export async function addToBlocklist(
     const response = await apiFetch('/api/show/blocklist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ room, kind, words: cleanBlockWords(words) }),
+      body: JSON.stringify({ room, kind, words: cleanBlockWords(words) } satisfies RequestBody<
+        '/api/show/blocklist',
+        'post'
+      >),
     });
     return await answer(response, 'That could not be saved.');
   } catch {

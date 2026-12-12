@@ -33,6 +33,7 @@ import type { Cheers } from './showCheers';
 import { asSource } from './showHistory';
 import { cleanShowTheme } from './showThemes';
 import { asVideoResults, type ShowVideoResult } from './showVideos';
+import type { RequestBody } from '../apiSchema';
 
 export {
   JOIN_PARAM,
@@ -359,7 +360,7 @@ export async function searchVideos(
 ): Promise<GuestSearch> {
   const data = await ask<unknown>(code, '/api/show/search', {
     method: 'POST',
-    body: JSON.stringify({ query, device, more }),
+    body: JSON.stringify({ query, device, more } satisfies RequestBody<'/api/show/search', 'post'>),
   });
   return { videos: asVideoResults(data), blocked: parseBlockedNotes(data) };
 }
@@ -391,7 +392,7 @@ export async function signUp(
       ...(partners.length > 0 ? { partners } : {}),
       ...(first ? { first: true } : {}),
       ...(request ? { request } : {}),
-    }),
+    } satisfies RequestBody<'/api/show/signups', 'post'>),
   });
   return asLine(data?.line);
 }
@@ -416,7 +417,10 @@ export async function changeSong(
 ): Promise<ShowLine> {
   const data = await ask<{ line?: unknown }>(code, `/api/show/signups/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    body: JSON.stringify({ device, source }),
+    body: JSON.stringify({ device, source } satisfies RequestBody<
+      '/api/show/signups/{signup_id}',
+      'put'
+    >),
   });
   return asLine(data?.line);
 }
@@ -427,7 +431,13 @@ export async function goLater(code: string, device: string, id: string): Promise
   const data = await ask<{ line?: unknown }>(
     code,
     `/api/show/signups/${encodeURIComponent(id)}/later`,
-    { method: 'POST', body: JSON.stringify({ device }) }
+    {
+      method: 'POST',
+      body: JSON.stringify({ device } satisfies RequestBody<
+        '/api/show/signups/{signup_id}/later',
+        'post'
+      >),
+    }
   );
   return asLine(data?.line);
 }
@@ -482,7 +492,7 @@ export async function readSetlist(code: string, device: string, name = ''): Prom
 export async function sendCheers(code: string, device: string, cheers: Cheers): Promise<number> {
   const data = await ask<{ taken?: unknown }>(code, '/api/show/cheers', {
     method: 'POST',
-    body: JSON.stringify({ device, cheers }),
+    body: JSON.stringify({ device, cheers } satisfies RequestBody<'/api/show/cheers', 'post'>),
   });
   return typeof data?.taken === 'number' && data.taken > 0 ? data.taken : 0;
 }
@@ -502,7 +512,10 @@ export async function askForSong(
 ): Promise<AskedSong> {
   const data = await ask<{ song?: unknown; count?: unknown }>(code, '/api/show/guest-requests', {
     method: 'POST',
-    body: JSON.stringify({ song, singer, device }),
+    body: JSON.stringify({ song, singer, device } satisfies RequestBody<
+      '/api/show/guest-requests',
+      'post'
+    >),
   });
   return {
     song: typeof data?.song === 'string' && data.song ? data.song : song,

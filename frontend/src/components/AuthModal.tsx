@@ -17,6 +17,7 @@ import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
 import { ACHIEVEMENTS } from '../utils/achievements';
 import { readAchievements } from '../utils/achievementLog';
+import type { RequestBody } from '../apiSchema';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -110,7 +111,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({
           password: trimmedPassword,
           username: trimmedUsername,
-        }),
+        } satisfies RequestBody<'/api/auth/login', 'post'>),
       });
 
       if (!res.ok) {

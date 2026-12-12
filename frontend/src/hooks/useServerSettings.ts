@@ -13,6 +13,7 @@ import { adminHeaders } from '../utils/adminSession';
 import type { SettingDraft } from '../utils/serverSettings';
 import { useAdminPage, type AdminPagePhase, type AdminPageSource } from './useAdminPage';
 import { refreshCapabilities } from './useCapabilities';
+import type { RequestBody } from '../apiSchema';
 
 export type ServerSettingsPhase = AdminPagePhase;
 
@@ -48,7 +49,10 @@ export function useServerSettings(open: boolean) {
         const res = await apiFetch('/api/admin/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', ...adminHeaders() },
-          body: JSON.stringify({ values: draft }),
+          body: JSON.stringify({ values: draft } satisfies RequestBody<
+            '/api/admin/settings',
+            'put'
+          >),
         });
         if (res.status === 403) {
           lock('Enter the admin passphrase again to save your changes.');

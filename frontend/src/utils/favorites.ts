@@ -6,6 +6,7 @@
 
 import { apiFetch, readApiError } from '../api';
 import type { ProjectState } from '../types';
+import type { RequestBody } from '../apiSchema';
 
 type Favorited = Pick<ProjectState, 'favorited_by'>;
 
@@ -45,7 +46,10 @@ export async function saveFavorite(
     const res = await apiFetch(`/api/project/${project.id}/favorite`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user, favorite }),
+      body: JSON.stringify({ user, favorite } satisfies RequestBody<
+        '/api/project/{project_id}/favorite',
+        'put'
+      >),
     });
     if (!res.ok) throw new Error(await readApiError(res, 'Could not save your favorites'));
     const saved: { favorited_by?: unknown } | null = await res.json().catch(() => null);

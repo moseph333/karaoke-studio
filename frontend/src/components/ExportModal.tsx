@@ -35,6 +35,7 @@ import { ProgressBar } from './ui/Progress';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
+import type { RequestBody } from '../apiSchema';
 
 const RENDER_WARMUP_URL = '/api/render/warmup';
 // Each format keeps its own file, so the other format's latest video stays downloadable
@@ -134,7 +135,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
 
     try {
-      const renderPayload: Record<string, unknown> = {
+      const renderPayload: RequestBody<'/api/project/{project_id}/render', 'post'> = {
         semitones: semitones,
         guide_volume: project.guide_volume || 0,
         aspect_ratio: aspectRatio,

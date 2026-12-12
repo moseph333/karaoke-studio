@@ -37,6 +37,7 @@ import { plainReason } from '../../utils/serverReason';
 import { formatTime } from '../../utils/format';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import { LyricsLimitNote } from '../LyricsLimitNote';
+import type { RequestBody } from '../../apiSchema';
 
 /** What each of the server's quality flags means, for the list of LRCLIB versions. */
 const QUALITY_FLAG_LABELS: Record<LyricQualityFlag, string> = {
@@ -157,7 +158,9 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
     const res = await apiFetch(`/api/project/${projectId}/realign-lyrics`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(
+        body satisfies RequestBody<'/api/project/{project_id}/realign-lyrics', 'post'>
+      ),
     });
     if (!res.ok) {
       throw new Error(await readApiError(res, failed));

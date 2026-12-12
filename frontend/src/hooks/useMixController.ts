@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, readApiError } from '../api';
 import type { VocalLevels } from '../types';
 import { cleanVocalLevels, vocalLevelsKey } from '../utils/vocalLevels';
+import type { RequestBody } from '../apiSchema';
 
 export const MIX_SEMITONE_MIN = -12;
 export const MIX_SEMITONE_MAX = 12;
@@ -186,7 +187,7 @@ export function useMixController({
             semitones: targetS,
             guide_volume: targetG,
             ...(targetLevelsKey ? { vocal_levels: targetLevels } : {}),
-          }),
+          } satisfies RequestBody<'/api/project/{project_id}/mix', 'post'>),
           signal: controller.signal,
         });
         if (seq !== seqRef.current) return false;

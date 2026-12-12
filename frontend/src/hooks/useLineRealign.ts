@@ -8,6 +8,7 @@ import { apiFetch, readApiError } from '../api';
 import type { LyricLine, RealignLineResult } from '../types';
 import { realignBounds } from '../utils/lineRealign';
 import { useToast } from './useToast';
+import type { RequestBody } from '../apiSchema';
 
 export interface UseLineRealignOptions {
   projectId?: string;
@@ -40,7 +41,10 @@ export function useLineRealign({ projectId, lines, onApply }: UseLineRealignOpti
         const res = await apiFetch(`/api/project/${projectId}/realign-line`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ line, ...realignBounds(all, index) }),
+          body: JSON.stringify({ line, ...realignBounds(all, index) } satisfies RequestBody<
+            '/api/project/{project_id}/realign-line',
+            'post'
+          >),
         });
         if (!res.ok) {
           throw new Error(await readApiError(res, 'Could not re-align'));

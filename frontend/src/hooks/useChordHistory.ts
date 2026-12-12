@@ -16,6 +16,7 @@ import {
   registerUndoScope,
 } from '../utils/undoRouter';
 import { isModalActive, isTextEntryElement } from './useKeyboardShortcuts';
+import type { RequestBody } from '../apiSchema';
 
 const DEFAULT_EMPTY_CHORDS: ChordSegment[] = [];
 
@@ -208,7 +209,10 @@ export function useChordHistory({
         const res = await apiFetch(`/api/project/${projectId}/chords`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chords: target }),
+          body: JSON.stringify({ chords: target } satisfies RequestBody<
+            '/api/project/{project_id}/chords',
+            'post'
+          >),
         });
 
         if (!res.ok) {

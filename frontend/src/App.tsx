@@ -79,6 +79,7 @@ import {
   urlWithoutShortcut,
 } from './utils/appShortcut';
 import type { AudioPlaybackError } from './utils/audioErrors';
+import type { RequestBody } from './apiSchema';
 
 export const AppContent: React.FC = () => {
   const { toast } = useToast();
@@ -550,7 +551,10 @@ export const AppContent: React.FC = () => {
       const res = await apiFetch(`/api/project/${project.id}/lyrics`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines: updatedLines }),
+        body: JSON.stringify({ lines: updatedLines } satisfies RequestBody<
+          '/api/project/{project_id}/lyrics',
+          'post'
+        >),
       });
       if (res.ok) {
         // A mix whose vocals follow the lines was made for the lines as they were
@@ -610,7 +614,7 @@ export const AppContent: React.FC = () => {
             },
             { style, palette: theme.backgroundPalette }
           ),
-        }),
+        } satisfies RequestBody<'/api/project/{project_id}/render', 'post'>),
       });
       if (!res.ok) {
         // e.g. 409 while this song already renders, 400 before its stems are ready
