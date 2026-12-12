@@ -14,7 +14,9 @@ From that come the figures the intake decides by:
   write a repeated hook once, or leave a verse out);
 - ``score``: the two combined (their harmonic mean), which is what listings are ranked by;
 - ``line_spans``: where each line's words were heard, for the lines heard well enough;
-- ``matched``: which heard words the lyrics hold, so the rest can be looked at.
+- ``matched``: which heard words the lyrics hold, so the rest can be looked at;
+- ``pairs``: the words that matched, as positions in both, for lyric_version to read the
+  stretches between them.
 
 A transcript is a mishearing in places, and the model invents words over music with no
 voice: callers keep only the words that fall where the stem is loud (heard_units takes the
@@ -74,6 +76,8 @@ class LyricMatch:
     score: float
     line_spans: dict[int, HeardSpan] = field(default_factory=dict)
     matched: frozenset[int] = frozenset()  # indices into the heard units
+    # (index into lyric_units, index into the heard units) of each matched word, in order
+    pairs: tuple[tuple[int, int], ...] = ()
 
     def summary(self) -> dict[str, float]:
         """The figures as a sync report keeps them."""
@@ -237,4 +241,5 @@ def compare(heard: list[HeardUnit], lines: list[dict[str, Any]]) -> LyricMatch |
         score=2 * lyrics_heard * heard_in_lyrics / total if total else 0.0,
         line_spans=_line_spans(pairs, lyrics, heard),
         matched=frozenset(j for _, j in pairs),
+        pairs=tuple(pairs),
     )

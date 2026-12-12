@@ -14,7 +14,8 @@ acts on that report, so a new song arrives corrected rather than flagged:
   (repeat_fill.fill_repeats);
 - the lines the song ends up with are compared with what was heard sung, where a cloud
   separation wrote that down, and the report keeps the figures as ``lyrics_check``
-  (lyric_choice.heard_check), whichever aligner timed them.
+  (lyric_choice.check_of), whichever aligner timed them: with ``doubt`` for lyrics of
+  another song and ``other_version`` for lyrics of another version of it (lyric_version).
 
 Lines are only added to lyrics that are new to the song (an intake, replaced lyrics). When the
 song's own lines are timed again (``add_lines=False``), a line somebody deleted stays deleted.
@@ -139,8 +140,17 @@ def review(
             lines, report = add_heard(vocals_path, lines, report, found[0], cancel_event)
         if add_lines and report.get("uncovered_vocals"):
             lines, report = add_repeats(vocals_path, lines, report)
-    check = lyric_choice.check_of(found, lines)
+    check = lyric_choice.check_of(found, lines, _regions(vocals_path) if found else None)
     return lines, ({**report, "lyrics_check": check} if check else report)
+
+
+def _regions(vocals_path: str) -> list | None:
+    """Where the stem is loud (lyric_choice.heard_regions), or None. Never raises."""
+    try:
+        return lyric_choice.heard_regions(vocals_path)
+    except Exception as exc:
+        logger.warning(f"Where the vocals are loud is not known: {exc}")
+        return None
 
 
 def _heard(vocals_path: str) -> tuple[list, dict[str, Any]] | None:

@@ -13,7 +13,9 @@ heard sung (transcript_cache), the intake can:
   word by word like any listing. Only with enough words the model was sure of;
 - heard_check(): the figures a sync report keeps as ``lyrics_check`` for the lines a song
   ended up with, with ``doubt`` set when a transcript the model was sure of holds almost
-  none of them (lyrics of another song).
+  none of them (lyrics of another song), and ``other_version`` when the lyrics hold a long
+  passage this recording does not sing, or it sings one they do not hold (lyrics of another
+  version of the song: lyric_version).
 
 Everything here is best effort and does without when there is no transcript, too little was
 heard, or the two cannot be compared (lyric_check.compare answers None for different
@@ -30,7 +32,13 @@ import logging
 import statistics
 from typing import Any
 
-from backend.services import alignment_config, heard_fill, lyric_check, transcript_cache
+from backend.services import (
+    alignment_config,
+    heard_fill,
+    lyric_check,
+    lyric_version,
+    transcript_cache,
+)
 from backend.services.lyric_check import HeardUnit, LyricMatch
 from backend.services.lyric_cleanup import clean_fetched_lines
 from backend.services.lyrics import LyricsService
@@ -73,6 +81,14 @@ def was_heard(vocals_path: str) -> bool:
     )
 
 
+def heard_regions(vocals_path: str) -> list[tuple[float, float]] | None:
+    """Where a vocal stem is loud (the sync report's vocal_regions), or None when that is not
+    known (the stem cannot be read, or holds no clear voice)."""
+    evidence = load_evidence(vocals_path)
+    known = evidence is not None and evidence.strong is not None
+    return vocal_regions(evidence) if known else None
+
+
 def heard_words(vocals_path: str) -> tuple[list[HeardUnit], dict[str, Any]] | None:
     """What was heard sung in a vocal stem (the words that fall where the stem is loud) and
     the transcript they come from; None when the check is off or nothing was written down."""
@@ -81,10 +97,7 @@ def heard_words(vocals_path: str) -> tuple[list[HeardUnit], dict[str, Any]] | No
     transcript = transcript_cache.load(vocals_path)
     if transcript is None:
         return None
-    evidence = load_evidence(vocals_path)
-    known = evidence is not None and evidence.strong is not None
-    regions = vocal_regions(evidence) if known else None
-    return lyric_check.heard_units(transcript, regions), transcript
+    return lyric_check.heard_units(transcript, heard_regions(vocals_path)), transcript
 
 
 def in_doubt(match: LyricMatch, heard: list[HeardUnit]) -> bool:
@@ -107,22 +120,43 @@ def _check(match: LyricMatch, heard: list[HeardUnit], transcript: dict[str, Any]
 
 
 def check_of(
-    found: tuple[list[HeardUnit], dict[str, Any]] | None, lines: list[dict[str, Any]]
+    found: tuple[list[HeardUnit], dict[str, Any]] | None,
+    lines: list[dict[str, Any]],
+    regions: list | None = None,
 ) -> dict[str, Any] | None:
     """A sync report's ``lyrics_check`` for ``lines`` against what heard_words() found: how
     well they match what was heard sung (lyric_check's figures), the transcript's language,
-    and ``doubt``. None when nothing can be said (see the module docstring)."""
+    and ``doubt``; with ``regions`` (where the stem is loud, heard_regions) also what
+    lyric_version says of the version. None when nothing can be said (see the module
+    docstring)."""
     if found is None or len(found[0]) < MIN_HEARD_WORDS:
         return None
     heard, transcript = found
     match = lyric_check.compare(heard, lines)
-    return _check(match, heard, transcript) if match is not None else None
+    if match is None:
+        return None
+    figures = _check(match, heard, transcript)
+    version = _version(heard, lines, regions, transcript)
+    if version is not None:
+        figures.update(version.summary())
+        figures["other_version"] = version.other_version and not figures["doubt"]
+    return figures
+
+
+def _version(
+    heard: list[HeardUnit], lines: list[dict[str, Any]], regions: list | None, transcript: dict
+) -> lyric_version.VersionCheck | None:
+    try:
+        return lyric_version.check(heard, lines, regions, transcript.get("duration"))
+    except Exception as exc:
+        logger.warning(f"The lyrics' version was not checked: {exc}", exc_info=True)
+        return None
 
 
 def heard_check(vocals_path: str, lines: list[dict[str, Any]]) -> dict[str, Any] | None:
     """check_of() for a vocal stem's transcript. Never raises."""
     try:
-        return check_of(heard_words(vocals_path), lines)
+        return check_of(heard_words(vocals_path), lines, heard_regions(vocals_path))
     except Exception as exc:
         logger.warning(f"Lyrics were not compared with what was heard: {exc}", exc_info=True)
         return None
