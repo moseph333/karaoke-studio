@@ -100,7 +100,7 @@ cp .env.example .env
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `PORT` | `8000` | Port for the web UI and API |
+| `PORT` | `8000` | Docker only: the port on the host that reaches the studio. The server inside the container, and `./run.sh`, always listen on 8000. |
 | `APP_PASSWORD` | *(empty)* | Optional shared passphrase (`HttpOnly` cookie session). Leave blank for open local access. |
 | `ADMIN_PASSWORD` | *(empty)* | The owner's passphrase for the [Server settings](SELF_HOSTING.md#server-settings) page, asked for on top of `APP_PASSWORD`. Empty turns the page off: no server setting can be changed from the studio. |
 | `SHOW_PASSWORD` | *(empty)* | A passphrase that only runs [a karaoke night](FEATURES.md#a-karaoke-night): it opens the host screen, reads the songs and plays them, and can change or delete nothing. For a venue's host, in place of `APP_PASSWORD`. Empty: the host screen takes `APP_PASSWORD` only. |
