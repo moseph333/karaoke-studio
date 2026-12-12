@@ -141,3 +141,36 @@ def test_a_song_nobody_listened_to_is_timed_with_what_the_lookup_answered(song):
     assert song.timed == HOOK_ONCE["lines"] and proj["lyric_source"] == "lrclib"
     assert song.others_asked == []
     assert "lyrics_check" not in proj["sync_report"]
+
+
+NO_LYRICS = {"source": "none", "synced": False, "plain_lyrics": "", "lrc": "", "lines": []}
+
+
+def test_a_song_no_listing_was_found_for_gets_its_lyrics_as_they_were_heard(song, monkeypatch):
+    monkeypatch.setattr(main_mod.lyrics_service, "fetch_lyrics", lambda *a, **k: NO_LYRICS)
+    keep_heard(song.vocals, SUNG)
+    start("heard_written")
+
+    pipeline.run_pipeline("heard_written", "heard_vid")
+
+    proj = find_project("heard_written")
+    assert proj["status"] == "ready", proj.get("error")
+    assert proj["lyric_source"] == "heard" and proj["lyric_source_id"] is None
+    assert proj["is_synced"] is True
+    assert len(song.timed) > 40 and song.timed[0]["text"] == "Metaphysical style"
+    assert song.timed[0]["start_time"] == pytest.approx(1.34, abs=0.01)
+    assert song.others_asked == []
+    assert not any(entry.get("added") for entry in proj["lines"])
+
+
+def test_without_a_transcript_a_song_with_no_listing_stays_without_lyrics(song, monkeypatch):
+    monkeypatch.setattr(main_mod.lyrics_service, "fetch_lyrics", lambda *a, **k: NO_LYRICS)
+    with open(song.vocals, "wb") as handle:
+        handle.write(b"RIFF-a-local-separation")
+    start("heard_none")
+
+    pipeline.run_pipeline("heard_none", "heard_vid")
+
+    proj = find_project("heard_none")
+    assert proj["status"] == "ready", proj.get("error")
+    assert proj["lyric_source"] == "none" and song.timed == []

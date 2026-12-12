@@ -139,7 +139,7 @@ def _heard_line_at(
     return best[1:] if best else None
 
 
-def _tidy(words: list[str]) -> str:
+def tidy(words: list[str]) -> str:
     """Heard words as a lyric line: a capital first, no full stop or comma at its end."""
     text = " ".join(words).strip()
     ending = text[-1] if text and text[-1] in _KEPT_ENDINGS else ""
@@ -147,7 +147,7 @@ def _tidy(words: list[str]) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _phrases(words: list[HeardWord]) -> list[list[HeardWord]]:
+def phrases(words: list[HeardWord]) -> list[list[HeardWord]]:
     """Heard words split into lines: at the transcript's own phrase ends and at pauses, and
     a long run once more at its longest pause."""
     runs: list[list[HeardWord]] = []
@@ -177,12 +177,12 @@ def _phrases(words: list[HeardWord]) -> list[list[HeardWord]]:
 def _written(words: list[HeardWord]) -> list[Proposal]:
     """Lines of the heard words no line of the song holds, where the model was sure."""
     proposals = []
-    for phrase in _phrases(words):
+    for phrase in phrases(words):
         if len(phrase) < MIN_LINE_WORDS:
             continue
         if sum(word.probability for word in phrase) / len(phrase) < MIN_PROBABILITY:
             continue
-        text = _tidy([word.text for word in phrase])
+        text = tidy([word.text for word in phrase])
         tokens = tuple(tokenize_lyric_text(text))
         if len(tokens) >= MIN_LINE_WORDS:
             proposals.append(Proposal(tokens, text, phrase[0].start, phrase[-1].end, None))
