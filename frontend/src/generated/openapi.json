@@ -707,6 +707,18 @@
         "title": "LyricLineSchema",
         "type": "object"
       },
+      "LyricsReviewedRequest": {
+        "properties": {
+          "reviewed": {
+            "default": true,
+            "description": "True marks the song's lyrics as right as they are now, so the lyric check's warning stays off until the words change; false takes the mark off",
+            "title": "Reviewed",
+            "type": "boolean"
+          }
+        },
+        "title": "LyricsReviewedRequest",
+        "type": "object"
+      },
       "LyricsUpdateRequest": {
         "properties": {
           "lines": {
@@ -4899,6 +4911,57 @@
           }
         },
         "summary": "Update Lyrics",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/project/{project_id}/lyrics-reviewed": {
+      "put": {
+        "description": "When the lyric check doubts a song's lyrics (another song's, or another version's)\nand somebody has listened and found them right: keeps a fingerprint of the saved lines'\nwords as `lyrics_reviewed`, and the check's warning (the studio's check-up, the host\nscreen's note) stays off until the words change. Re-timing leaves the mark; other words,\na retyped, added or deleted line bring the warning back. `reviewed: false` takes the\nmark off.\n\nAnswers `{project_id, lyrics_reviewed}`: the fingerprint, or null.",
+        "operationId": "set_lyrics_reviewed_api_project__project_id__lyrics_reviewed_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsReviewedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark a song's lyrics as right, or take the mark off",
         "tags": [
           "projects"
         ]

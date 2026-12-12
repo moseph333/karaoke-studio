@@ -1,0 +1,93 @@
+{
+  "_about": "Lyric lines and the fingerprint of their words that both sides must give: services/lyrics_review.lyrics_fingerprint and utils/lyricsReview.ts lyricsFingerprint. Spacing is collapsed (spaces, tabs, line breaks, no-break and ideographic spaces), empty lines and lines the server added are left out, the rows are joined with a line break and hashed with 32-bit FNV-1a over UTF-8.",
+  "cases": [
+    {
+      "name": "two lines",
+      "lines": [
+        {
+          "text": "City lights are calling"
+        },
+        {
+          "text": "We run until the morning"
+        }
+      ],
+      "fingerprint": "feefc037"
+    },
+    {
+      "name": "spacing does not count",
+      "lines": [
+        {
+          "text": "  City\tlights  are calling "
+        },
+        {
+          "text": "We run　until the\nmorning"
+        }
+      ],
+      "fingerprint": "feefc037"
+    },
+    {
+      "name": "empty lines and added lines are left out",
+      "lines": [
+        {
+          "text": "City lights are calling"
+        },
+        {
+          "text": "   "
+        },
+        {
+          "text": "Oh oh oh",
+          "added": "heard"
+        },
+        {
+          "text": "We run until the morning"
+        },
+        {
+          "text": "City lights are calling",
+          "added": "repeat"
+        }
+      ],
+      "fingerprint": "feefc037"
+    },
+    {
+      "name": "capitals count",
+      "lines": [
+        {
+          "text": "city lights are calling"
+        },
+        {
+          "text": "We run until the morning"
+        }
+      ],
+      "fingerprint": "a9343917"
+    },
+    {
+      "name": "line breaks between lines count",
+      "lines": [
+        {
+          "text": "City lights are calling We run until the morning"
+        }
+      ],
+      "fingerprint": "928d6acd"
+    },
+    {
+      "name": "accents and CJK",
+      "lines": [
+        {
+          "text": "Déjà vu, café"
+        },
+        {
+          "text": "夜空の向こう"
+        },
+        {
+          "text": "사랑해"
+        }
+      ],
+      "fingerprint": "df864e9f"
+    },
+    {
+      "name": "no lines",
+      "lines": [],
+      "fingerprint": "811c9dc5"
+    }
+  ]
+}

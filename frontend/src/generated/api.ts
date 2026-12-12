@@ -674,6 +674,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/{project_id}/lyrics-reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a song's lyrics as right, or take the mark off
+         * @description When the lyric check doubts a song's lyrics (another song's, or another version's)
+         *     and somebody has listened and found them right: keeps a fingerprint of the saved lines'
+         *     words as `lyrics_reviewed`, and the check's warning (the studio's check-up, the host
+         *     screen's note) stays off until the words change. Re-timing leaves the mark; other words,
+         *     a retyped, added or deleted line bring the warning back. `reviewed: false` takes the
+         *     mark off.
+         *
+         *     Answers `{project_id, lyrics_reviewed}`: the fingerprint, or null.
+         */
+        put: operations["set_lyrics_reviewed_api_project__project_id__lyrics_reviewed_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/{project_id}/lyrics/candidates": {
         parameters: {
             query?: never;
@@ -2684,6 +2711,15 @@ export interface components {
              * @description Word-level timing tokens
              */
             words?: components["schemas"]["WordTimingSchema"][];
+        };
+        /** LyricsReviewedRequest */
+        LyricsReviewedRequest: {
+            /**
+             * Reviewed
+             * @description True marks the song's lyrics as right as they are now, so the lyric check's warning stays off until the words change; false takes the mark off
+             * @default true
+             */
+            reviewed?: boolean;
         };
         /** LyricsUpdateRequest */
         LyricsUpdateRequest: {
@@ -5064,6 +5100,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LyricsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_lyrics_reviewed_api_project__project_id__lyrics_reviewed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsReviewedRequest"];
             };
         };
         responses: {

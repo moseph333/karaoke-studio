@@ -1243,6 +1243,17 @@ class FavoriteRequest(BaseModel):
         return cleaned
 
 
+class LyricsReviewedRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    reviewed: bool = Field(
+        default=True,
+        description=(
+            "True marks the song's lyrics as right as they are now, so the lyric check's "
+            "warning stays off until the words change; false takes the mark off"
+        ),
+    )
+
+
 class RealignLyricsRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     custom_lyrics: str | None = Field(
@@ -1638,6 +1649,13 @@ class KaraokeProject(BaseModel):
     )
     lyric_source_id: int | str | None = Field(
         default=None, description="The LRCLIB listing the lyrics came from, when known"
+    )
+    lyrics_reviewed: str | None = Field(
+        default=None,
+        description=(
+            "Set when somebody marked the lyrics as right: a fingerprint of their words "
+            "(services/lyrics_review). The lyric check's warning stays off while it matches"
+        ),
     )
     part_names: dict[str, str] | None = Field(
         default=None, description="Names given to the singer parts, shown on the stage"

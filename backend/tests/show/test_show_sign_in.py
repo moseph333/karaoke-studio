@@ -209,6 +209,7 @@ def test_a_show_loads_media_with_the_cookie_alone(show_on, song):
         ("post", f"/api/project/{SONG}/lyrics", {"lines": []}),
         ("patch", f"/api/project/{SONG}", {"title": "Renamed"}),
         ("put", f"/api/project/{SONG}/favorite", {"user": "Venue"}),
+        ("put", f"/api/project/{SONG}/lyrics-reviewed", {"reviewed": True}),
         ("delete", f"/api/project/{SONG}", None),
         ("post", f"/api/project/{SONG}/render", {}),
         ("post", f"/api/project/{SONG}/mix", {"semitones": 2}),
