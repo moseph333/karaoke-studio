@@ -377,3 +377,45 @@ test('on a laptop the queue stays in sight while a song plays, and what is set u
   await expect(page.getByRole('heading', { name: 'Up next' })).toBeFocused();
   expect(await violations(page)).toEqual([]);
 });
+
+test('on a 1280 by 720 screen the host still reads who is next while a song plays', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', SONG.title);
+  await addSinger(page, 'Lee', 'Harbor Lights');
+  await addSinger(page, 'Sam', 'Ember Hour');
+
+  // Everything that stands above the queue: the sign-ups' place and the picture of the song
+  await page.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  await expect(page.getByTestId('show-signups')).toContainText('Nobody is waiting.');
+  const opening = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Open stage window' }).click();
+  await opening;
+  await page.getByRole('switch', { name: 'Count singers in' }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole('button', { name: 'Start the song' }).click();
+  const nowSinging = page.getByRole('region', { name: 'Now singing' });
+  await expect(nowSinging.getByTestId('show-song-stage')).toBeVisible();
+  await expect.poll(() => showTime(page), { timeout: 15_000 }).toBeGreaterThan(0.2);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // The slider that moves the song is under its picture, not one more row of the controls
+  const picture = await nowSinging.getByTestId('show-song-stage').boundingBox();
+  const slider = await nowSinging.getByRole('slider', { name: 'Song position' }).boundingBox();
+  const over = await nowSinging.getByRole('button', { name: 'Song is over' }).boundingBox();
+  expect(slider!.x).toBeGreaterThan(over!.x + over!.width);
+  expect(slider!.y + slider!.height).toBeLessThanOrEqual(picture!.y + picture!.height + 1);
+
+  // Right under the queue's heading is the next singer, and what is set once a night after them
+  const queue = page.getByTestId('show-queue');
+  const next = queue.getByRole('listitem').first();
+  await expect(next.getByText('Lee', { exact: true })).toBeInViewport({ ratio: 1 });
+  const heading = await page.getByRole('heading', { name: /^Queue/ }).boundingBox();
+  const first = await next.boundingBox();
+  expect(first!.y - (heading!.y + heading!.height)).toBeLessThan(12);
+  const list = await queue.boundingBox();
+  const turns = await page.getByRole('switch', { name: /Take turns/ }).boundingBox();
+  expect(turns!.y).toBeGreaterThanOrEqual(list!.y + list!.height);
+});
