@@ -74,6 +74,16 @@ export interface LyricsCheck {
   language?: string | null;
   /** The lyrics look like another song's: almost none of their words was heard. */
   doubt: boolean;
+  /** The lyrics look like another version's (live, radio edit, remix): they hold a long
+   *  passage this recording does not sing, or it sings one they do not hold. Absent where the
+   *  server could not tell (it did not know where the vocals are loud). */
+  other_version?: boolean;
+  /** The lines (indices into the song's lines when it was checked) nobody sings here. */
+  unsung_lines?: number[];
+  unsung_words?: number;
+  /** Long passages sung here that the lyrics do not hold, in seconds. */
+  extra_heard?: { start: number; end: number; words: number }[];
+  extra_words?: number;
   /** How many listings the intake compared (1: only the one it had). */
   tried?: number;
   /** The listing the lookup chose, when the intake took another that matched better. */

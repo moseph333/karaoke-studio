@@ -217,6 +217,59 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     expect(checkupFixCount(doubtful)).toBe(1);
   });
 
+  it('says which lines are not sung when the lyrics look like another version', () => {
+    const lines = [1, 2, 3, 4, 5, 6].map((n) => line(n, n * 5));
+    const check = {
+      ...heard,
+      doubt: false,
+      other_version: true,
+      unsung_lines: [3, 4, 5],
+      unsung_words: 9,
+      lyrics_heard: 0.6,
+    };
+    const rows = songCheckup(
+      song({ lines, sync_report: { ...report, mean_confidence: 0.3, lyrics_check: check } })
+    );
+    expect(rows[0]).toMatchObject({
+      id: 'lyrics-other-version',
+      level: 'fix',
+      action: 'find-lyrics',
+      actionLabel: 'Try other lyrics',
+      title: 'These lyrics may be from another version of the song',
+    });
+    expect(rows[0].detail).toMatch(/^3 lines from line 4 on are not sung in this recording\. /);
+    // The low confidence would say "try other lyrics" a second time
+    expect(rows.map((row) => row.id)).not.toContain('shaky-timing');
+  });
+
+  it('says where a passage the lyrics do not hold is sung', () => {
+    const rows = songCheckup(
+      checked({
+        other_version: true,
+        unsung_lines: [0],
+        extra_heard: [{ start: 125, end: 140, words: 30 }],
+        extra_words: 30,
+      })
+    );
+    expect(rows[0].id).toBe('lyrics-other-version');
+    expect(rows[0].detail).toMatch(
+      /^Line 1 is not sung in this recording, and a passage sung at 2:05 is not in them\. /
+    );
+    // Lines edited since the check are not pointed at
+    const edited = songCheckup(
+      checked({ other_version: true, unsung_lines: [7, 8], extra_heard: [] })
+    );
+    expect(edited[0].detail).toMatch(/^A live take, a radio edit and a remix/);
+  });
+
+  it('does not call lyrics of another song another version too', () => {
+    const both = songCheckup(checked({ doubt: true, other_version: true, lyrics_heard: 0.1 }));
+    expect(both.map((row) => row.id)).toContain('lyrics-in-doubt');
+    expect(both.map((row) => row.id)).not.toContain('lyrics-other-version');
+    const byEar = songCheckup(checked({ other_version: true }, { lyric_source: 'heard' }));
+    expect(byEar.map((row) => row.id)).not.toContain('lyrics-other-version');
+  });
+
   it('tips that lyrics written down from the singing want reading through', () => {
     const rows = songCheckup(checked({ match: 1, lyrics_heard: 1 }, { lyric_source: 'heard' }));
     expect(rows.map((row) => `${row.level}:${row.id}`)).toEqual([
