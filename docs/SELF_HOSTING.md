@@ -250,7 +250,12 @@ The server hosts an interactive API reference at [`/api/docs`](http://localhost:
 python -m backend.tools.fetch_models --separation all --alignment
 
 # Measure lyric sync accuracy against hand-timed words (enhanced LRC or studio JSON)
+# (--review adds the review a new song gets after timing; compare the numbers with and without)
 python -m backend.tools.benchmark_sync --vocals vocals.wav --truth truth.lrc --engine both
+
+# Run a new song's review over the songs already in the library and print what it would change
+# (nothing is saved without --apply, which needs the server stopped)
+python -m backend.tools.review_library
 
 # Measure stem quality (SI-SDR) per preset against reference stems
 python -m backend.tools.benchmark_separation --mix song.wav --vocals ref_vocals.wav

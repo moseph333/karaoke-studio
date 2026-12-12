@@ -128,3 +128,27 @@ def test_shifts_move_the_input_from_a_line_on(song):
     lines = benchmark_sync.aligner_input(truth, "line", [(20.0, 1), (-0.5, 0)])
     assert lines[0]["start_time"] == 0.5
     assert lines[1]["start_time"] == 23.5
+
+
+def test_the_review_a_new_song_gets_can_be_included(song, tmp_path, monkeypatch, capsys):
+    from backend.services import sync_review
+
+    vocals, truth_path, _ = song
+    seen = []
+
+    def spy(vocals_path, lines, report, **kwargs):
+        seen.append(kwargs)
+        return lines, {**report, "lines_retimed": 2}
+
+    monkeypatch.setattr(sync_review, "review", spy)
+    out = tmp_path / "results.json"
+    args = ["--vocals", str(vocals), "--truth", str(truth_path), "--engine", "dsp"]
+    assert benchmark_sync.main([*args, "--review", "--json", str(out)]) == 0
+    # Nothing is added: the truth is compared line by line
+    assert seen == [{"add_lines": False}]
+    assert json.loads(out.read_text())["dsp"]["lines_retimed"] == 2
+    assert "lines_retimed" in capsys.readouterr().out
+
+    assert benchmark_sync.main(args) == 0
+    assert len(seen) == 1
+    assert "lines_retimed" not in capsys.readouterr().out
