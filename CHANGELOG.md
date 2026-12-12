@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.29.0](https://github.com/moseph333/karaoke-studio/compare/v2.28.0...v2.29.0) (2026-12-12)
+
+
+### Features
+
+* **checkup:** mark doubted lyrics as right from the song check-up ([e6d3879](https://github.com/moseph333/karaoke-studio/commit/e6d3879a2a9043287f44145c85f8f7e906ef5a34))
+* **listening:** let the transcribe worker run with a set number of CPU threads ([eef9e8d](https://github.com/moseph333/karaoke-studio/commit/eef9e8d465d58261931b57e0cc91997093dc33ec))
+* **listening:** listen to the vocals on the server's CPU when the cloud did not ([ac4b8b6](https://github.com/moseph333/karaoke-studio/commit/ac4b8b6626c57feed3fc519f25c3c2eb2b91fa0e))
+* **lyrics:** flag lyrics of another version of the song by what was heard ([1df3a5a](https://github.com/moseph333/karaoke-studio/commit/1df3a5ad8112cbe995e6e33c1dc66cfcb2883ab5))
+* **lyrics:** let a song's lyrics be marked as right ([f2efe39](https://github.com/moseph333/karaoke-studio/commit/f2efe39c769f1472250d9f0f5a9565e51413bf7e))
+* **settings:** choose the listening model in Server settings ([0a01c7c](https://github.com/moseph333/karaoke-studio/commit/0a01c7c94d7285cb264d94bfcf6c10745bbd1c97))
+* **show:** note on the host screen when a library song's lyrics look wrong ([4760409](https://github.com/moseph333/karaoke-studio/commit/476040997326a9c3617eb9195381878245c9e76b))
+* **studio:** say in the check-up when the lyrics look like another version ([24171bc](https://github.com/moseph333/karaoke-studio/commit/24171bc470a9ddf2d324bec4bf8499fe0b51de64))
+* **timeline:** mark a flagged line as looking right ([edb2cef](https://github.com/moseph333/karaoke-studio/commit/edb2cef8e4683815a6424566205ddc73c31988e6))
+
+
+### Bug Fixes
+
+* **api:** mark every field of the analysis responses as required ([65f56ba](https://github.com/moseph333/karaoke-studio/commit/65f56bad91446f3d3cfda5e0720714c458a4606d))
+* **links:** refuse song links that would send the server to another address ([c768fbc](https://github.com/moseph333/karaoke-studio/commit/c768fbcf9c82aa3a6e51f8832fda9beb9eb7227c))
+* **lyrics:** name a line's three singer parts in the api schema ([67bf01a](https://github.com/moseph333/karaoke-studio/commit/67bf01a236b1f7ffe3754e18441689686338cf49))
+* **stage:** type the video shape as the two the renderer takes ([3251da9](https://github.com/moseph333/karaoke-studio/commit/3251da908d6576e36c399d96db18550cc17a395d))
+
 ## [2.28.0](https://github.com/moseph333/karaoke-studio/compare/v2.27.0...v2.28.0) (2026-12-12)
 
 
