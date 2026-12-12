@@ -68,6 +68,7 @@ backend/
     alignment_config.py     ALIGNMENT_* settings and neural availability
     sync_confidence.py      per-line confidence and vocal regions from the vocal stem
     transcript_cache.py     what the cloud GPU heard sung in a stem, kept by the vocals' content
+    lyric_check.py          compares lyrics with a transcript: how much of each the other holds, where lines were heard
     line_retime.py          looks again for the lines the first alignment was unsure of (neural aligner only)
     repeat_fill.py          adds a hook's repeats the lyrics left out (neural aligner only)
     sync_review.py          the review after timing: acts on the sync report (weak lines, repeats) for intakes and re-syncs

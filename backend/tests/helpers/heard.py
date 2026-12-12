@@ -92,3 +92,25 @@ def transcript(*phrases: dict[str, Any], language: str = "en") -> dict[str, Any]
         "device": "cuda",
         "segments": list(phrases),
     }
+
+
+def heard_from_lines(
+    lines: list[dict[str, Any]], mishear_every: int = 0, longest: float = 4.0
+) -> dict[str, Any]:
+    """A transcript of somebody singing ``lines`` (parsed LRC lines: text and start_time):
+    each line is heard from its start until the next line's (``longest`` seconds at most).
+    With ``mishear_every`` every that-many-th word is heard as another word."""
+    phrases, count = [], 0
+    for index, line in enumerate(lines):
+        words = str(line.get("text") or "").split()
+        if not words:
+            continue
+        start = float(line["start_time"])
+        later = [float(x["start_time"]) for x in lines[index + 1 :] if x.get("text")]
+        end = min(start + longest, later[0] if later else start + longest)
+        said = []
+        for word in words:
+            count += 1
+            said.append("zzz" if mishear_every and count % mishear_every == 0 else word)
+        phrases.append(heard_phrase(" ".join(said), start, max(end, start + 0.2)))
+    return transcript(*phrases)
