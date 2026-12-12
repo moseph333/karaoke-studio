@@ -6,27 +6,7 @@ from backend.services.line_retime import is_weak, retime_weak_lines, search_wind
 from backend.services.sync_review import review
 from backend.tests.helpers.audio_signals import write_test_wav
 from backend.tests.helpers.fake_ctc_worker import install_fake_ctc
-
-
-def line(idx: int, text: str, start: float, end: float, method="ctc", confidence=0.9, **extra):
-    words = text.split()
-    step = (end - start) / len(words)
-    out = {
-        "id": idx,
-        "text": text,
-        "start_time": start,
-        "end_time": end,
-        "words": [
-            {"word": w, "start_time": start + i * step, "end_time": start + (i + 1) * step}
-            for i, w in enumerate(words)
-        ],
-        "align_method": method,
-        **extra,
-    }
-    if confidence is not None:
-        out["confidence"] = confidence
-    return out
-
+from backend.tests.helpers.timed_lines import timed_line as line
 
 # The second line sits in silence at 9 s; its words are sung from 3.8 s, where the fake
 # aligner places the first word of any line searched from 3 s on

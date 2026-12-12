@@ -9,23 +9,7 @@ from backend.services.repeat_fill import MAX_ROUNDS
 from backend.services.sync_review import review
 from backend.tests.helpers.audio_signals import write_test_wav
 from backend.tests.helpers.fake_ctc_worker import install_fake_ctc
-
-
-def line(idx: int, text: str, start: float, end: float, **extra) -> dict:
-    words = text.split()
-    step = (end - start) / len(words)
-    return {
-        "id": idx,
-        "text": text,
-        "start_time": start,
-        "end_time": end,
-        "words": [
-            {"word": w, "start_time": start + i * step, "end_time": start + (i + 1) * step}
-            for i, w in enumerate(words)
-        ],
-        **extra,
-    }
-
+from backend.tests.helpers.timed_lines import timed_line as line
 
 HOOKS = [
     line(0, "I get metaphysical", 33.0, 37.0),
