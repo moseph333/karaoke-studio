@@ -59,3 +59,17 @@ def test_a_spotify_link_starts_a_project_named_by_its_spotify_id(client, monkeyp
     proj = main_mod.projects["spotify-4cOdK2wGLETKBW3PvgPWqT"]
     assert proj["url"] == "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
     assert started == [link]
+
+
+def test_a_link_that_points_the_server_elsewhere_starts_nothing(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(main_mod, "run_pipeline", lambda pid, url, lyrics=None: started.append(url))
+
+    res = client.post(
+        "/api/process",
+        json={"url_or_id": r"https://192.168.1.10\@soundcloud.com/forss/flickermood"},
+    )
+
+    assert res.status_code == 422
+    assert "besides the site's name" in str(res.json()["detail"])
+    assert started == []

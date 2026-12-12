@@ -228,3 +228,35 @@ def test_download_sites_are_not_looked_up():
 def test_streaming_links_that_are_not_one_song_say_how_to_copy_one(text, hint):
     with pytest.raises(UnusableLink, match=hint):
         parse_media_link(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # urlparse reads the host after the "@"; requests and yt-dlp end it at the backslash
+        r"https://127.0.0.1:8006\@soundcloud.com/forss/flickermood",
+        r"https://192.168.1.10\@music.apple.com/us/song/x/1440841404",
+        r"https://10.0.0.5\@www.youtube.com/watch?v=dQw4w9WgXcQ",
+        r"169.254.169.254\@artist.bandcamp.com/track/song",
+        r"https://vimeo.com\@vimeo.com/76979871",
+        r"https://soundcloud.com/forss\flickermood",
+        "https://someone@soundcloud.com/forss/flickermood",
+        "https://user:secret@vimeo.com/76979871",
+        "https://soundcloud.com:8080/forss/flickermood",
+        "https://www.youtube.com:443/watch?v=dQw4w9WgXcQ",
+        "https://archive.org:99999/details/some-item",
+    ],
+)
+def test_links_whose_server_could_be_read_two_ways_are_refused(text):
+    with pytest.raises(UnusableLink, match="besides the site's name"):
+        parse_media_link(text)
+
+
+def test_a_refused_link_is_one_that_requests_would_send_elsewhere():
+    """Why the backslash is refused: the host the link names is not where it would be sent."""
+    requests = pytest.importorskip("requests")
+    text = r"https://127.0.0.1:8006\@soundcloud.com/forss/flickermood"
+
+    assert link_site(text) == "soundcloud"
+    sent_to = requests.Request("GET", text).prepare().url
+    assert sent_to.startswith("https://127.0.0.1:8006/")
