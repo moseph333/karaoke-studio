@@ -28,7 +28,7 @@ The image includes the ML extras (build with `--build-arg INSTALL_ML_EXTRAS=0` f
 docker compose --profile tunnel up -d
 ```
 
-**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (`YTDLP_UPGRADE=0` leaves it alone). The Server stats page says which yt-dlp is installed and whether YouTube still answers.
+**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (set `YTDLP_UPGRADE=0` in its environment to leave it alone). The Server stats page says which yt-dlp is installed and whether YouTube still answers.
 
 ### Updating a shared server
 
@@ -92,7 +92,7 @@ Models download the first time they are needed, into persistent model folders (D
 
 ## Configuration
 
-Copy `.env.example` to `.env`; it documents every setting.
+Copy `.env.example` to `.env`; it documents the settings below with their defaults.
 
 ```bash
 cp .env.example .env
@@ -110,11 +110,14 @@ cp .env.example .env
 | `UPDATE_HEALTH_WAIT_SEC` | `180` | How long `scripts/update_when_idle.sh` waits for Docker to call the updated container healthy before it puts the old version back. `0` skips the check and never goes back. |
 | `UPDATE_REQUIRE_CI` | `1` | `scripts/update_when_idle.sh` moves to a new commit only once its CI run on GitHub has passed. `0` updates without asking. |
 | `UPDATE_CI_WAIT_SEC` | `900` | How long the script waits for a CI run that is still going before it leaves the update for its next call. |
+| `UPDATE_CI_REPO` | *(from the origin URL)* | The `owner/name` whose CI runs the script reads, for a checkout whose origin is not the GitHub repository. |
 | `UPDATE_CI_TOKEN` | *(empty)* | GitHub token the script reads the CI result with. Only a private repository needs one (read access to Actions); without it GitHub answers 404 and the update goes ahead unchecked. |
 | `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `5` / `60.0` | Wrong passphrases allowed per IP and window, at login or in a header or cookie on any route (each distinct value counts once per window), before HTTP `429`. A client over the limit gets `429` even with the right passphrase. A sign-in that is already made (a token that is still good) keeps working, so one person guessing does not sign out everybody else behind the same address, such as a bar's Wi-Fi. |
 | `FORWARDED_TRUSTED_HOPS` | `1` | Reverse proxies in front of the app that append to `X-Forwarded-For`; the rate limit keys on the entry this many places from the end. `2` for cloudflared in front of Nginx Proxy Manager, but only if Nginx Proxy Manager gets traffic from cloudflared alone: a client that reaches it directly (on the LAN, say) can pick its own rate-limit key with a forged header, so use `1` there. `0` to ignore the header and use the socket address. |
 | `MAX_JSON_BODY_MB` | `16` | Largest request body outside the upload routes (which keep their own limits plus 1 MB); larger bodies get HTTP `413` before they are read. |
 | `PAGE_CONTENT_SECURITY_POLICY` | *(built in)* | The `Content-Security-Policy` sent with the studio's pages. The built-in one runs script only from this server and YouTube's player (a show's karaoke videos), so text in a title or a lyric can never run as script. Set a policy of your own to replace it, or `off` to send none. |
+| `ALLOWED_ORIGINS` | *(local dev origins)* | Comma-separated origins allowed to call the API from another site's pages (CORS), such as a frontend dev server on another port. Empty allows `localhost` and `127.0.0.1` on ports 5173, 3000 and 8000. `*` is ignored. The studio's own pages never need this. |
+| `APP_VERSION` | *(from git)* | The version the studio reports. Empty uses `git describe --tags`, else the version the release wrote into `backend/config.py`. |
 | `ALLOWED_HOSTS` | *(empty)* | Comma-separated host names the server answers to (`*.example.com` matches subdomains); other `Host` headers get HTTP `400`. Empty answers any host. Set it on an install without a passphrase to stop DNS rebinding, where a website points its own name at the server. `localhost`, `127.0.0.1` and `::1` always work. |
 | `MAX_CONCURRENT_JOBS` | `2` | Separations, re-separations, re-alignments and renders running at once |
 | `PREVIEW_AUDIO_FORMAT` | `wav` | What the studio streams: the WAV master, or `aac` for a 160 kbps `.m4a` copy (about 5 MB instead of 40 MB for a 4-minute song; each new mix takes a few seconds longer). Exports and videos always use the WAV. |
@@ -146,6 +149,8 @@ cp .env.example .env
 | `SEPARATION_REMOTE` | *(empty)* | `modal` runs Balanced and Best on a Modal GPU (deploy `gpu/modal_app.py` first) |
 | `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` | *(empty)* | Modal token for the server |
 | `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app |
+| `SEPARATION_REMOTE_GPUS` | `A10G,L40S,L4,T4` | GPU types for separation, first free one wins (read by `modal deploy`) |
+| `SEPARATION_REMOTE_SCALEDOWN_SEC` | `30` | How long an idle separation container waits for the next song (read by `modal deploy`) |
 | `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |
 | `LISTEN_MODEL` | `large-v3` | The Whisper model the cloud GPU writes a new song's words down with, right after separating it (read by `modal deploy`; weights download once, about 3 GB) |
 | `SEPARATION_REMOTE_QUEUE_SEC` | `300` | Longest wait for a free GPU before falling back to Fast here |
@@ -161,6 +166,7 @@ cp .env.example .env
 | `RENDER_REMOTE_QUEUE_SEC` | `120` | Longest wait for a cloud CPU before rendering here |
 | `RENDER_REMOTE_TIMEOUT_SEC` | `3600` | Stop a cloud render that runs longer than this |
 | `RENDER_REMOTE_PREWARM` | `1` | Start a cloud CPU when the Export dialog opens (at most once a minute) |
+| `RENDER_REMOTE_CPUS` | `16` | Cores for a cloud render (read by `modal deploy`) |
 | `RENDER_REMOTE_SCALEDOWN_SEC` | `120` | How long an idle render container waits for the next export (read by `modal deploy`) |
 
 **Song loops**
