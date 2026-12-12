@@ -2,6 +2,11 @@
 
 Hand-written highlights of recent releases. Every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+## What's new in 2.29
+
+- **Lyrics of another version.** When a song's lyrics hold a verse the recording does not sing, or the recording sings a passage the lyrics do not hold (a live take, a radio edit, a remix), the song's **check-up** says which lines and where, with **Try other lyrics**. The host screen's library marks such a song too, so the host knows before its words go up.
+- **Listening without the cloud GPU.** A server without the cloud GPU now writes down what is sung on its own CPU, so its songs get the same lyric check. **Server settings → Listen to the words on this server** picks Whisper **Small** (the default), **Base** (faster, misses more words) or **Off**. It needs the ML extras, downloads the model on first use and adds a few minutes to each song. A song made before is checked when its lyrics are timed again. See [Lyrics and sync](FEATURES.md#lyrics-and-sync).
+
 ## What's new in 2.28
 
 - **Lyrics checked against the singing.** With the cloud GPU, a new song's vocals are written down as they are heard, and its lyrics are checked against them. The lyric listing that matches the recording is used, a line placed where its words are not sung is moved to where they are, sung parts the lyrics leave out are added as lines marked **Heard, check the words**, and a song no listing is found for gets its lyrics as they were heard, to read through. The song's **check-up** says how well the lyrics match what is sung. A server with the cloud GPU needs its Modal app deployed again (`modal deploy gpu/modal_app.py`) before it listens; `LYRIC_CHECK=0` turns the check off. See [Lyrics and sync](FEATURES.md#lyrics-and-sync).
