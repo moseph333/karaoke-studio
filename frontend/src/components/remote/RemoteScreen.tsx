@@ -172,9 +172,10 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
         ...(others.length > 0 ? { partners: others } : {}),
         ...(drawn ? { roulette: drawn } : {}),
       });
-      if (added) toast.success(said);
+      // Said under Add a singer's heading, where the thumb is
+      return added ? said : undefined;
     },
-    [queue, turns, send, toast]
+    [queue, turns, send]
   );
   const addSignup = useCallback(
     (signup: ShowSignup) => {

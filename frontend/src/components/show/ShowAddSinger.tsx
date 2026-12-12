@@ -20,7 +20,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Dices, ListPlus, Plus, Search } from 'lucide-react';
+import { Check, Dices, ListPlus, Plus, Search } from 'lucide-react';
 import { apiFetch } from '../../api';
 import { ROULETTE_AWAY, drawRoulette } from '../../hooks/useShowRoulette';
 import { fetchShowVideo } from '../../hooks/useShowVideos';
@@ -62,8 +62,15 @@ const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowAddSingerProps {
   /** `roulette` comes with a song the wheel drew: it joins the line untold. */
-  /** `partners` are who sings with them, and only passed for a duet or a group. */
-  onAdd: (singer: string, source: ShowSource, roulette?: ShowRoulette, partners?: string[]) => void;
+  /** `partners` are who sings with them, and only passed for a duet or a group. What it
+   *  answers is said under the heading: that the singer is in the queue, and where
+   *  (`joinedNote`). Answering nothing says nothing here. */
+  onAdd: (
+    singer: string,
+    source: ShowSource,
+    roulette?: ShowRoulette,
+    partners?: string[]
+  ) => string | void;
   /** What tonight's queue already holds (`rouletteTaken`), which the wheel does not draw. */
   taken?: readonly string[];
   /** What the wheel holds: karaoke videos, the library, or both. */
@@ -108,6 +115,9 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   // Who sings with them, as typed: "Sam, Lee"
   const [withThem, setWithThem] = useState('');
   const [needsName, setNeedsName] = useState(false);
+  // What the last singer added from here was told: "Dana is in the queue, after Bo". It
+  // stays until the next name is typed
+  const [joined, setJoined] = useState<string | null>(null);
   const [tab, setTab] = useState<SongTab>('videos');
   const [words, setWords] = useState('');
   const [videos, setVideos] = useState<ShowVideoResult[] | null>(null);
@@ -157,13 +167,19 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     return null;
   }, [singer]);
 
-  // Told to the caller only for a duet or a group: a song sung alone is added as ever
+  // Told to the caller only for a duet or a group: a song sung alone is added as ever.
+  // Where the singer joined is said here, beside the lists they are added from: a notice
+  // floating over the page for each singer lay over the names in the queue
   const hand = useCallback(
     (name: string, source: ShowSource, roulette?: ShowRoulette) => {
       const partners = typedPartners(withThem, name);
-      if (partners.length > 0) onAdd(name, source, roulette, partners);
-      else if (roulette) onAdd(name, source, roulette);
-      else onAdd(name, source);
+      const said =
+        partners.length > 0
+          ? onAdd(name, source, roulette, partners)
+          : roulette
+            ? onAdd(name, source, roulette)
+            : onAdd(name, source);
+      setJoined(said || null);
     },
     [withThem, onAdd]
   );
@@ -369,13 +385,32 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
       data-guide="show-add"
       className="flex flex-col gap-4"
     >
-      <h2
-        id="show-add-heading"
-        tabIndex={-1}
-        className="ks-display text-[32px] font-black text-theme-text focus:outline-none"
-      >
-        Add a singer
-      </h2>
+      <div>
+        <h2
+          id="show-add-heading"
+          tabIndex={-1}
+          className="ks-display text-[32px] font-black text-theme-text focus:outline-none"
+        >
+          Add a singer
+        </h2>
+        {/* Always there and a line tall: a status is read out when its words change, and
+            the lists under it do not move under the pointer when it speaks */}
+        <p
+          role="status"
+          data-testid="show-add-joined"
+          className="min-h-[1.5rem] text-base text-theme-text"
+        >
+          {joined && (
+            <>
+              <Check
+                className="mr-1.5 inline h-4 w-4 align-[-0.15em] text-theme-success"
+                aria-hidden="true"
+              />
+              {joined}
+            </>
+          )}
+        </p>
+      </div>
 
       <Field
         label="Singer"
@@ -392,7 +427,10 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
           list={singers.length > 0 ? namesId : undefined}
           onChange={(e) => {
             setSinger(e.target.value);
-            if (e.target.value.trim()) setNeedsName(false);
+            if (e.target.value.trim()) {
+              setNeedsName(false);
+              setJoined(null);
+            }
           }}
         />
       </Field>

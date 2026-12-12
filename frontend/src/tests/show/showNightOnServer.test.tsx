@@ -510,6 +510,25 @@ describe('sign-ups from phones', () => {
     expect((last(server.saves).queue as ShowQueue).map((e) => e.id)).toEqual([dana.id]);
   });
 
+  it('are said in one notice as they are added, the last in place of the one before', async () => {
+    await openSignUp();
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
+    await pass(HOST_BEAT_MS + 50);
+
+    await user().click(
+      await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+    expect(await screen.findByText('Dana is in the queue')).toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Add Eli to the queue: Jolene' }));
+
+    expect(await screen.findByText('Eli is in the queue')).toBeInTheDocument();
+    expect(screen.queryByText('Dana is in the queue')).toBeNull();
+    expect(document.querySelectorAll('[data-toast-type="success"]')).toHaveLength(1);
+    // Add a singer says nothing of a singer who was not added from it
+    expect(screen.getByTestId('show-add-joined')).toBeEmptyDOMElement();
+  });
+
   it('keep the keyboard in the list when one is added: the next sign-up takes the focus', async () => {
     await openSignUp();
     server.guestSignsUp('Dana', VIDEO);
