@@ -388,6 +388,16 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 Added repeat
               </span>
             )}
+            {/* Until somebody changes the line: then the words are theirs */}
+            {line.added === 'heard' && line.align_method !== 'manual' && (
+              <span
+                data-testid={`line-added-heard-${line.id}`}
+                title="Added because these words are sung but the lyrics left them out. They were written as heard, so check them."
+                className={cn('shrink-0 text-xs text-theme-text-muted', onLit)}
+              >
+                Heard, check the words
+              </span>
+            )}
             {issueMessages && (
               // The mark; the words are under the row
               <span

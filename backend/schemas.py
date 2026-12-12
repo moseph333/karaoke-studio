@@ -887,9 +887,13 @@ class LyricLineSchema(BaseModel):
         max_length=1000,
         description="The romanization of a CJK line, shown under it and used to time it",
     )
-    added: Literal["repeat"] | None = Field(
+    added: Literal["repeat", "heard"] | None = Field(
         default=None,
-        description="'repeat' for a line the server added: a repeat the lyric file left out",
+        description=(
+            "Set on a line the server added: 'repeat' for one of the song's own lines the "
+            "lyric file left out where it is sung again, 'heard' for words the lyrics never "
+            "held, written as they were heard"
+        ),
     )
 
     @model_serializer(mode="wrap")
