@@ -44,10 +44,36 @@ const HEARD_MATCH = 0.5;
 
 /** What the fine row says of lyrics the cloud GPU compared with the singing. */
 function heardNote(check: LyricsCheck | null | undefined, writtenByEar: boolean): string | null {
-  if (!check || check.doubt || writtenByEar || check.lyrics_heard < HEARD_MATCH) return null;
+  if (!check || check.doubt || check.other_version || writtenByEar) return null;
+  if (check.lyrics_heard < HEARD_MATCH) return null;
   return check.switched_from
     ? `chosen among ${check.tried ?? 2} listings by what is sung`
     : 'the words match what is sung';
+}
+
+/** What the row for lyrics of another version says it found. */
+function otherVersionDetail(check: LyricsCheck, lineCount: number): string {
+  const unsung = (check.unsung_lines ?? []).filter((i) => i >= 0 && i < lineCount);
+  const extra = check.extra_heard ?? [];
+  const found: string[] = [];
+  if (unsung.length > 0) {
+    const first = Math.min(...unsung) + 1;
+    found.push(
+      unsung.length === 1
+        ? `line ${first} is not sung in this recording`
+        : `${unsung.length} lines from line ${first} on are not sung in this recording`
+    );
+  }
+  if (extra.length > 0) {
+    found.push(
+      extra.length === 1
+        ? `a passage sung at ${formatTime(extra[0].start)} is not in them`
+        : `${extra.length} sung passages are not in them, the first at ${formatTime(extra[0].start)}`
+    );
+  }
+  const said = found.join(', and ');
+  const lead = said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}. ` : '';
+  return `${lead}A live take, a radio edit and a remix often have other words: try another listing, or paste the lyrics of this version.`;
 }
 
 function lyricRows(project: ProjectState): CheckupRow[] {
@@ -116,10 +142,23 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     });
   }
 
+  const otherVersion = Boolean(check?.other_version) && !inDoubt && !writtenByEar;
+  if (otherVersion && check) {
+    rows.push({
+      id: 'lyrics-other-version',
+      level: 'fix',
+      title: 'These lyrics may be from another version of the song',
+      detail: otherVersionDetail(check, lines.length),
+      action: 'find-lyrics',
+      actionLabel: 'Try other lyrics',
+    });
+  }
+
   const mean = report?.mean_confidence;
-  // Lyrics in doubt already say to try other lyrics
+  // Lyrics in doubt, or of another version, already say to try other lyrics
   if (
     !inDoubt &&
+    !otherVersion &&
     typeof mean === 'number' &&
     Number.isFinite(mean) &&
     mean < LOW_CONFIDENCE_THRESHOLD
