@@ -5,7 +5,15 @@
 
 import type { Page } from '@playwright/test';
 import { SONG } from './support/servers';
-import { showAt, expect, headline, openSong, sidewaysOverflow, test } from './support/fixtures';
+import {
+  showAt,
+  expect,
+  headline,
+  openSong,
+  player,
+  sidewaysOverflow,
+  test,
+} from './support/fixtures';
 
 interface SmallControl {
   what: string;
@@ -115,6 +123,27 @@ test.describe('on a phone @phone', () => {
     expect(await sidewaysOverflow(page)).toBe(0);
     expect(await smallControls(page)).toEqual([]);
     expect(await smallFields(page)).toEqual([]);
+  });
+
+  test('a line on the stage that is pressed to play from it is tall enough to hit', async ({
+    page,
+  }) => {
+    await openSong(page);
+    // A moment with a line being sung and the next one under it
+    await player(page).evaluate((audio: HTMLAudioElement) => {
+      audio.currentTime = 8;
+    });
+    const line = page.getByTestId('stage-frame').locator('.ks-row-button:not([aria-hidden])');
+    await expect(line.first()).toBeVisible();
+
+    // The row itself is about 17 px tall at this width: its box is grown to a pointer's
+    // least size (WCAG 2.5.8), and the words stay inside it
+    const box = (await line.first().boundingBox())!;
+    const words = (await line.first().locator('.ks-words').boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(24);
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(words.y).toBeGreaterThanOrEqual(box.y);
+    expect(words.y + words.height).toBeLessThanOrEqual(box.y + box.height);
   });
 
   test('the studio’s tabs lead to the timeline and the mix', async ({ page }) => {

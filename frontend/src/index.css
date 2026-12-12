@@ -293,8 +293,22 @@
     opacity: var(--alpha, 1);
     text-align: left;
   }
+  /* A line that is pressed to play from it. On a small stage its row is lower than a
+     pointer needs (17 px on a phone, where 24 is the least: WCAG 2.5.8), so its box grows
+     evenly above and below the words, and a word shorter than that keeps its place in a
+     box as wide. The words themselves stay where the scene put them. */
   .ks-row-button {
+    --grow: max(0px, calc((24px - 1.5em) / 2));
     cursor: pointer;
+    min-width: 24px;
+    margin-block: calc(-1 * var(--grow));
+    padding-block: var(--grow);
+  }
+  .ks-row-button[data-align='center'] {
+    justify-content: center;
+  }
+  .ks-row-button[data-align='right'] {
+    justify-content: flex-end;
   }
   .ks-strut {
     display: inline-block;

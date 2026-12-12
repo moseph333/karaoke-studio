@@ -4,6 +4,7 @@ import sceneCases from '@shared/stage_scene_cases.json';
 import { StageFrame } from '../../components/stage/StageFrame';
 import { STAGE_LOOKS, getStageLook, type Aspect } from '../../theme/stageLooks';
 import { planStage, sceneAt, type StageStyle } from '../../utils/stageScene';
+import { readFrontendFile } from '../helpers/frontendFiles';
 
 const SONG = sceneCases.song as unknown as {
   lines: Array<{ text: string; start_time: number; words: Array<{ start_time: number }> }>;
@@ -117,6 +118,25 @@ describe('the stage as a frame of the video', () => {
     expect(next).toHaveTextContent('Drifting where the river bends');
     fireEvent.click(next);
     expect(onSeek).toHaveBeenCalledWith(SONG.lines[1].start_time);
+  });
+
+  it('gives that control a box a pointer can hit on a small stage, with the words left in place', () => {
+    show('marquee', 13.4);
+    const next = screen.getByRole('button', { name: /^Jump playback to line at/ });
+    // jsdom lays nothing out: these are the rules that decide it, measured in a browser
+    // (a row 17 px tall on a phone became 26 px, its words where they were)
+    const css = readFrontendFile('src/index.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /\.ks-row-button\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/--grow:\s*max\(0px, calc\(\(24px - 1\.5em\) \/ 2\)\)/);
+    // What the box gains above and below is taken back from its place, so the row's
+    // baseline stays where the scene put it
+    expect(rule).toMatch(/padding-block:\s*var\(--grow\)/);
+    expect(rule).toMatch(/margin-block:\s*calc\(-1 \* var\(--grow\)\)/);
+    expect(rule).toMatch(/min-width:\s*24px/);
+    // A word narrower than the box rests in it the way its row is aligned
+    expect(['left', 'center', 'right']).toContain(next.getAttribute('data-align'));
+    expect(css).toMatch(/\.ks-row-button\[data-align='center'\]\s*\{\s*justify-content:\s*center/);
+    expect(css).toMatch(/\.ks-row-button\[data-align='right'\]\s*\{\s*justify-content:\s*flex-end/);
   });
 
   it('keeps the stable word ids on the line a singer follows when two lines show', () => {

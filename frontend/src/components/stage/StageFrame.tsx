@@ -261,6 +261,8 @@ const StageTextView: React.FC<TextProps> = ({ look, text, time, active, onSeek, 
               type="button"
               {...common}
               className="ks-row ks-row-button"
+              // Where its words rest in a box grown to a pointer's size (`.ks-row-button`)
+              data-align={text.align}
               onClick={() => onSeek?.(start)}
               // The time first (lines that repeat have the same words), then the words shown
               aria-label={`Jump playback to line at ${start.toFixed(2)} seconds: ${lineWords(text)}`}
