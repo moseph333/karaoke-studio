@@ -4,6 +4,7 @@ A stand-in `modal` module replaces the real client, so nothing leaves the machin
 """
 
 import ast
+import json
 import queue
 import sys
 import threading
@@ -429,3 +430,103 @@ def test_the_gpu_app_calls_the_ctc_workers_emission_mode_correctly():
     assert parts[1:4] == ["-u", "-m", "backend.workers.ctc_align_worker"]
     args = ctc_align_worker.parse_args(parts[4:])
     assert args.emission is not None and args.out is not None and args.model_dir is not None
+
+
+def _heard() -> bytes:
+    return json.dumps({"version": 1, "language": "en", "segments": []}).encode()
+
+
+def test_what_the_gpu_heard_is_kept_for_the_new_vocals(tmp_path, fake_modal):
+    from backend.services import transcript_cache
+
+    fake_modal.items = [remote.STARTED]
+    fake_modal.call = FakeCall(
+        {"returncode": 0, "vocals": b"RIFFv", "no_vocals": b"RIFFn", "transcript": _heard()}
+    )
+
+    outcome, _, _ = _run(tmp_path)
+
+    assert outcome == remote.RemoteOutcome(0)
+    assert transcript_cache.load(tmp_path / "out" / "vocals.wav")["language"] == "en"
+
+
+@pytest.mark.parametrize("transcript", [None, b"not json", b'{"version": 9}'])
+def test_stems_without_a_usable_transcript_still_arrive(tmp_path, fake_modal, transcript):
+    """An older cloud app sends none; the stems are what the call is for."""
+    from backend.services import transcript_cache
+
+    fake_modal.items = [remote.STARTED]
+    result = {"returncode": 0, "vocals": b"RIFFv", "no_vocals": b"RIFFn"}
+    if transcript is not None:
+        result["transcript"] = transcript
+    fake_modal.call = FakeCall(result)
+
+    outcome, _, _ = _run(tmp_path)
+
+    assert outcome == remote.RemoteOutcome(0)
+    assert (tmp_path / "out" / "vocals.wav").read_bytes() == b"RIFFv"
+    assert transcript_cache.load(tmp_path / "out" / "vocals.wav") is None
+
+
+def test_a_vocal_splits_transcript_is_not_kept(tmp_path, fake_modal):
+    from backend.services import transcript_cache, vocal_parts
+
+    fake_modal.items = [remote.STARTED]
+    fake_modal.call = FakeCall(
+        {"returncode": 0, "vocals": b"RIFFv", "no_vocals": b"RIFFn", "transcript": _heard()}
+    )
+
+    _run(tmp_path, plan=vocal_parts.split_plan("lead_backing"), keep_emission=False)
+
+    assert transcript_cache.load(tmp_path / "out" / "vocals.wav") is None
+
+
+def _gpu_function(name: str) -> ast.FunctionDef:
+    tree = ast.parse((PROJECT_ROOT / "gpu" / "modal_app.py").read_text())
+    return next(
+        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == name
+    )
+
+
+def test_the_gpu_app_calls_the_transcribe_worker_correctly():
+    from backend.workers import transcribe_worker
+
+    cmd = next(
+        node.value
+        for node in ast.walk(_gpu_function("_transcript"))
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "cmd" for t in node.targets)
+    )
+    parts = [e.value if isinstance(e, ast.Constant) else "value" for e in cmd.elts]
+    assert parts[1:4] == ["-u", "-m", "backend.workers.transcribe_worker"]
+    args = transcribe_worker.parse_args(parts[4:])
+    assert args.audio is not None and args.out is not None and args.model_dir is not None
+    assert args.model == "value" and args.device == "auto"
+
+
+def test_the_gpu_app_listens_after_a_separation_but_not_to_a_vocal_split():
+    body = ast.unparse(_gpu_function("separate"))
+    assert body.index("_emission(") < body.index("_transcript(")
+    assert "if not (first_tags and second_tags):" in body
+    assert "result['transcript'] = transcript" in body
+    # No new argument: a server that knows nothing of transcripts calls it as before
+    names = [arg.arg for arg in _gpu_function("separate").args.args]
+    assert names == [
+        "audio",
+        "filename",
+        "models",
+        "overlap",
+        "ensemble",
+        "lines",
+        "warmup",
+        "first_tags",
+        "second_tags",
+    ]
+
+
+def test_the_listening_library_is_installed_without_its_own_onnxruntime():
+    """It asks for the CPU build, which would overwrite the GPU build the separation uses."""
+    source = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text()
+    assert "pip install --no-deps 'faster-whisper" in source
+    assert '"faster-whisper' not in source.replace("--no-deps 'faster-whisper", "")
+    for needed in ('"ctranslate2', '"tokenizers"', '"huggingface_hub"', '"av"'):
+        assert needed in source

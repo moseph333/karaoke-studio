@@ -8,15 +8,23 @@ Deploy once from the repository root (needs `pip install modal` and `modal setup
 then let the server use them with SEPARATION_REMOTE=modal, RENDER_REMOTE=modal and/or
 SONG_LOOP_REMOTE=modal and a Modal token in .env (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; see
 .env.example). Deploy again after changing the RoFormer, CTC or song loop worker,
-backend/requirements-ml.txt or backend/assets/fonts.
+backend/requirements-ml.txt or backend/assets/fonts, or the transcribe worker.
 
 `separate` runs backend.workers.roformer_worker unchanged on the first free GPU from
 SEPARATION_REMOTE_GPUS and sends the worker's stderr back through the queue it is handed, for
 backend.services.remote_separation to read. Once the stems are made it also runs
 backend.workers.ctc_align_worker in emission-only mode on the new vocals and returns that
 emission too (backend.services.emission_cache), so the server's lyric alignment does not have
-to run the MMS model on its CPU; if that step fails the stems still come back. Model weights
-(RoFormer and MMS) live in the Modal volume "karaoke-models", so each downloads once. `render` runs FFmpeg with the arguments
+to run the MMS model on its CPU, and backend.workers.transcribe_worker, which writes down the
+words it hears (backend.services.transcript_cache), so the server can check a song's lyrics
+against the recording; if either step fails the stems still come back. Model weights
+(RoFormer, MMS and Whisper) live in the Modal volume "karaoke-models", so each downloads
+once. To hear what the listening model makes of a few vocal stems, without touching the
+deployed app:
+
+    modal run gpu/modal_app.py::transcribe_trial --vocals a.wav,b.wav --out /tmp/heard
+
+`render` runs FFmpeg with the arguments
 backend.services.video_renderer builds, on RENDER_REMOTE_CPUS cores with the app's fonts, and
 sends FFmpeg's -progress lines back the same way. Called with warmup=True, either function
 only starts a container: `separate` when a song's intake begins (while the audio downloads),
@@ -79,6 +87,11 @@ ALIGN_MODEL_DIR = "/models/mms_fa"
 # The emission takes seconds on a GPU (plus a one-time 1.2 GB download); never let it hold
 # the stems back for long
 EMISSION_TIMEOUT_SECONDS = 300
+# The Whisper model that writes down the words (fixed at deploy time). large-v3 takes well
+# under a minute a song on these GPUs, plus a one-time 3 GB download
+LISTEN_MODEL = os.environ.get("LISTEN_MODEL", "").strip() or "large-v3"
+LISTEN_MODEL_DIR = "/models/whisper"
+TRANSCRIPT_TIMEOUT_SECONDS = 300
 FONTS_DIR = "/fonts"  # same path as backend/services/remote_render.py
 # Put on the queue when the job starts (same value in backend/services/modal_jobs.py)
 STARTED = "\x00karaoke-gpu-started"
@@ -138,6 +151,49 @@ def _emission(vocals: Path, work: Path) -> bytes | None:
     return target.read_bytes()
 
 
+def _transcript(vocals: Path, work: Path, model: str = "") -> bytes | None:
+    """What is sung in the vocals, as the transcribe worker's JSON, or None when it could not
+    be written down (the separation still succeeds)."""
+    target = work / "transcript.json"
+    cmd = [
+        sys.executable,
+        "-u",
+        "-m",
+        "backend.workers.transcribe_worker",
+        "--audio",
+        str(vocals),
+        "--out",
+        str(target),
+        "--model-dir",
+        LISTEN_MODEL_DIR,
+        "--model",
+        model or LISTEN_MODEL,
+        "--allow-download",
+        "1",
+        "--device",
+        "auto",
+    ]
+    try:
+        done = subprocess.run(
+            cmd,
+            cwd="/app",
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TRANSCRIPT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"No transcript: {exc}", file=sys.stderr)
+        return None
+    if done.returncode != 0 or not target.is_file():
+        tail = "\n".join(done.stderr.strip().splitlines()[-5:])
+        print(f"No transcript (exit {done.returncode}): {tail}", file=sys.stderr)
+        return None
+    return target.read_bytes()
+
+
 def _ml_requirements() -> list[str]:
     """backend/requirements-ml.txt with the GPU build of audio-separator.
 
@@ -154,6 +210,11 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg")
     .pip_install(*_ml_requirements(), "torchaudio>=2.10.0", "soundfile")
+    # The transcribe worker's library, without its dependencies: it asks for the CPU build of
+    # onnxruntime (for a voice filter the worker does not use), which would overwrite the GPU
+    # build audio-separator installed. What it does need is named here
+    .pip_install("ctranslate2>=4.5", "tokenizers", "huggingface_hub", "av", "tqdm", "scipy")
+    .run_commands("pip install --no-deps 'faster-whisper>=1.1'")
     .env({"PYTHONPATH": "/app"})
 )
 if modal.is_local():  # the worker code is uploaded at deploy time
@@ -215,11 +276,12 @@ def separate(
     first_tags: list[str] | None = None,
     second_tags: list[str] | None = None,
 ) -> dict:
-    """Separate one song: the worker's stderr goes to `lines`, the two stems (and, when it
-    could be made, the vocals' MMS emission) are returned. With warmup=True it returns at
-    once: the call only starts a GPU container for a separation that is about to follow.
-    first_tags and second_tags go to the worker, for a model whose two outputs are not
-    vocals and instrumental (the server sends them only for such a model)."""
+    """Separate one song: the worker's stderr goes to `lines`, the two stems (and, when they
+    could be made, the vocals' MMS emission and the transcript of what is sung) are returned.
+    With warmup=True it returns at once: the call only starts a GPU container for a
+    separation that is about to follow. first_tags and second_tags go to the worker, for a
+    model whose two outputs are not vocals and instrumental (the server sends them only for
+    such a model, a vocal split, whose parts are not listened to)."""
     if warmup or lines is None or not models:
         return {"warmup": True}
     lines.put(STARTED)
@@ -282,6 +344,35 @@ def separate(
             emission = _emission(out / "vocals.wav", work)
             if emission is not None:
                 result["emission"] = emission
+            # A vocal split's "vocals" are one part of the song's: nobody reads its words
+            if not (first_tags and second_tags):
+                transcript = _transcript(out / "vocals.wav", work)
+                if transcript is not None:
+                    result["transcript"] = transcript
+        weights.commit()  # keep any weights this run downloaded
+        return result
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+@app.function(
+    gpu=GPUS,
+    volumes={"/models": weights},
+    timeout=TRANSCRIPT_TIMEOUT_SECONDS + 120,
+    scaledown_window=SCALEDOWN_SECONDS,
+)
+def listen(vocals: bytes = b"", filename: str = "", model: str = "") -> dict:
+    """Write down what is sung in a vocal stem that is already separated: the transcribe
+    worker's JSON as `transcript`, with the GPU's name. For transcribe_trial below; `separate`
+    listens to the stems it makes by itself."""
+    work = Path(tempfile.mkdtemp(prefix="karaoke-"))
+    try:
+        stem = work / (Path(filename).name or "vocals.wav")
+        stem.write_bytes(vocals)
+        result: dict = {"gpu": _gpu_name()}
+        transcript = _transcript(stem, work, model)
+        if transcript is not None:
+            result["transcript"] = transcript
         weights.commit()  # keep any weights this run downloaded
         return result
     finally:
@@ -525,3 +616,41 @@ def song_loop_trial(
                 f"loop {took.get('loop', 0):>5.1f} s  total {result.get('total_seconds', 0):>7.1f} s"
             )
     print("\n".join(["", *report, "", f"Loops are in {target}"]))
+
+
+@app.local_entrypoint()
+def transcribe_trial(vocals: str, out: str = "transcribe-trial", models: str = ""):
+    """Write down what each vocal stem sings with each listening model, to read and compare.
+
+    `vocals` is a comma-separated list of vocal stems (a song's stems/<id>/vocals.wav) and
+    `models` of Whisper model names (the deployed LISTEN_MODEL when empty). Each run leaves
+    <stem>.<model>.json, the worker's output, and <stem>.<model>.txt, a line per phrase with
+    its start time, in `out`, and prints the GPU, the language heard and the seconds it took.
+    """
+    target = Path(out).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    report: list[str] = []
+    for model in [name.strip() for name in models.split(",") if name.strip()] or [LISTEN_MODEL]:
+        for name in [item.strip() for item in vocals.split(",") if item.strip()]:
+            source = Path(name).expanduser()
+            label = source.stem if source.stem != "vocals" else source.parent.name
+            print(f"--- {label}: {model}")
+            result = listen.remote(vocals=source.read_bytes(), filename=source.name, model=model)
+            if "transcript" not in result:
+                report.append(f"{label:<28} {model:<10} FAILED")
+                continue
+            heard = json.loads(result["transcript"])
+            stem = f"{label}.{model}"
+            (target / f"{stem}.json").write_bytes(result["transcript"])
+            phrases = [
+                f"[{int(s['start'] // 60):02d}:{s['start'] % 60:05.2f}] {s['text']}"
+                for s in heard.get("segments", [])
+            ]
+            (target / f"{stem}.txt").write_text("\n".join(phrases) + "\n", encoding="utf-8")
+            words = sum(len(s.get("words", [])) for s in heard.get("segments", []))
+            report.append(
+                f"{label:<28} {model:<10} {result.get('gpu', '?'):<22} "
+                f"{heard.get('language', '?'):<4} {words:>5} words  "
+                f"{heard.get('seconds', 0):>6.1f} s on {heard.get('device', '?')}"
+            )
+    print("\n".join(["", *report, "", f"Transcripts are in {target}"]))
