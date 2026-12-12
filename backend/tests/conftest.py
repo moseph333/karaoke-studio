@@ -104,6 +104,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("ALIGNMENT_ENGINE", "dsp")
     monkeypatch.setenv("ALIGNMENT_ALLOW_DOWNLOAD", "0")
     monkeypatch.setenv("ALIGNMENT_MODEL_DIR", str(test_data_dir / "models" / "mms_fa"))
+    # Nothing listens to the vocals on this machine's CPU unless a test turns it on
+    monkeypatch.setenv("LISTEN_ON_SERVER", "off")
+    monkeypatch.setenv("LISTEN_ALLOW_DOWNLOAD", "0")
+    monkeypatch.setenv("LISTEN_MODEL_DIR", str(test_data_dir / "models" / "whisper"))
     for name in (
         "SEPARATION_TIMEOUT_SEC",
         "SEPARATION_STALL_SEC",

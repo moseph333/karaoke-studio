@@ -23,7 +23,13 @@ from backend.project_store import (
     save_projects,
     save_projects_throttled,
 )
-from backend.services import intake_lyrics, lyric_choice, remote_separation, vocal_parts
+from backend.services import (
+    intake_lyrics,
+    local_listening,
+    lyric_choice,
+    remote_separation,
+    vocal_parts,
+)
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
 from backend.services.downloader import AlbumDetected, DownloadCancelled
@@ -175,15 +181,42 @@ def finish_lyrics(main_mod, prefetch, custom_lyrics: str | None, cancel_event) -
     return prefetch.result(cancel_event)
 
 
+def listen_to_vocals(vocals_path: str, update_pipe, cancel_event=None) -> None:
+    """Has this server write down what is sung in the new vocals (progress 72-76) when the
+    cloud did not, and the owner lets it (local_listening). Best effort: a song without a
+    transcript is made as before."""
+    ready, _ = local_listening.status()
+    if not ready or lyric_choice.was_heard(vocals_path):
+        return
+    update_pipe("fetching_lyrics", 72, "Listening to the words that are sung...")
+
+    def on_progress(pct, detail):
+        step = 72 + round((pct or 0.0) * 0.04)
+        update_pipe("fetching_lyrics", step, detail or "Listening to the words that are sung...")
+
+    try:
+        local_listening.ensure(vocals_path, on_progress, cancel_event)
+    except local_listening.ListeningCancelled as exc:
+        raise RuntimeError("Processing cancelled by user") from exc
+
+
 def choose_lyrics(
-    main_mod, lyric_data: dict, vocals_path: str, title, artist, duration, update_pipe
+    main_mod,
+    lyric_data: dict,
+    vocals_path: str,
+    title,
+    artist,
+    duration,
+    update_pipe,
+    cancel_event=None,
 ) -> dict:
     """The lyric data to time the song with: what the lookup answered, or another listing of
     the song that matches what was heard sung clearly better (lyric_choice.choose), or,
     when the lookup found no lyrics, the words as they were heard
-    (lyric_choice.written_by_ear). All of it needs the transcript of a cloud separation
-    and does nothing without one. How a listing was chosen rides along as
-    ``lyrics_choice`` for the sync report."""
+    (lyric_choice.written_by_ear). All of it needs a transcript of the vocals, from a cloud
+    separation or from listening here (listen_to_vocals), and does nothing without one. How
+    a listing was chosen rides along as ``lyrics_choice`` for the sync report."""
+    listen_to_vocals(vocals_path, update_pipe, cancel_event)
     if not lyric_choice.was_heard(vocals_path):
         return lyric_data
     if lyric_data.get("source") == "none" and not lyric_data.get("lines"):
@@ -459,6 +492,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
             meta["artist"],
             meta.get("duration"),
             update_pipe,
+            cancel_event,
         )
 
         with PROJECTS_LOCK:
@@ -699,7 +733,14 @@ def run_local_pipeline(
         update_pipe("fetching_lyrics", 72, "Processing song lyrics...", 5)
         lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
-            main_mod, lyric_data, stems["vocals_path"], title, artist, duration, update_pipe
+            main_mod,
+            lyric_data,
+            stems["vocals_path"],
+            title,
+            artist,
+            duration,
+            update_pipe,
+            cancel_event,
         )
 
         with PROJECTS_LOCK:

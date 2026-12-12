@@ -2,8 +2,8 @@
 
 The lookup (LyricsService.fetch_lyrics) picks a listing by title, artist and length, which
 cannot tell a listing that writes the hook once, leaves a verse out or belongs to another
-version from the one that fits the recording. Where a cloud separation wrote down what it
-heard sung (transcript_cache), the intake can:
+version from the one that fits the recording. Where a cloud separation, or this server
+(local_listening), wrote down what it heard sung (transcript_cache), the intake can:
 
 - choose(): compare the listing the lookup chose with the song's other listings
   (LyricsService.other_listings) and take another one only when it clearly matches the
