@@ -194,6 +194,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     onUpdateWordTiming: ed.updateWordTiming,
     onCycleSinger: ed.handleCycleLineSinger,
     onSetSinger: ed.handleSetLineSinger,
+    onSetReviewed: ed.handleSetLineReviewed,
     onRealignLine: realign.realignLine,
     onSplitAfterWord: ed.handleSplitLineAfterWord,
     onMergeWithNext: ed.handleMergeWithNext,
@@ -362,6 +363,8 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
                       currentTime={isExpanded ? currentTime : undefined}
                       showWords={isActive || isExpanded || hasActiveWord}
                       issues={review.issuesById.get(line.id)}
+                      wordsToCheck={review.heardIds.has(line.id)}
+                      reviewed={review.reviewedIds.has(line.id)}
                       editInputRef={ed.editInputRef}
                       {...rowHandlers}
                       onRealignLine={effectiveProjectId ? rowHandlers.onRealignLine : undefined}

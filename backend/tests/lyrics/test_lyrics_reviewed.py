@@ -114,3 +114,14 @@ def test_the_mark_can_be_taken_off(client, song):
 
 def test_an_unknown_song_is_404(client):
     assert client.put("/api/project/nope/lyrics-reviewed", json={}).status_code == 404
+
+
+def test_a_line_keeps_the_mark_that_it_looks_right_when_saved(client, song):
+    marked = [{**LINES[0], "reviewed": "1a2b3c4d"}, {**LINES[1], "reviewed": None}]
+
+    res = client.post(f"/api/project/{song}/lyrics", json={"lines": marked})
+
+    assert res.status_code == 200
+    saved = _stored(song)["lines"]
+    assert saved[0]["reviewed"] == "1a2b3c4d"
+    assert "reviewed" not in saved[1]

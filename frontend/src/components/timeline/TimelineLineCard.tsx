@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { LyricLine, SingerRole, WordTiming } from '../../types';
 import { formatLineTime } from '../../utils/lyrics';
-import type { LineIssue } from '../../utils/timelineReview';
+import { wordsToCheck as wordsToCheckOf, type LineIssue } from '../../utils/timelineReview';
 import { confidenceLevel, confidenceText, type ConfidenceLevel } from '../../utils/lineRealign';
 import { cn } from '../../utils/cn';
 import { isImeKeyEvent } from '../../utils/imeComposition';
@@ -83,8 +83,15 @@ export interface TimelineLineCardProps {
   currentTime?: number;
   /** Live playback clock for snapping word boundaries to the playhead. */
   getCurrentTime?: () => number;
-  /** Timing problems found by the review checks. */
+  /** Timing problems found by the review checks (none for a line marked as looking right). */
   issues?: LineIssue[];
+  /** Written as heard and not marked as looking right: "Heard, check the words". Worked out
+   * from the line when left out. */
+  wordsToCheck?: boolean;
+  /** Flagged once, and marked as looking right since. */
+  reviewed?: boolean;
+  /** Marks a flagged line as looking right, or takes the mark off. */
+  onSetReviewed?: (lineId: number, reviewed: boolean) => void;
   /** Show the word chips row (the editor shows it for the active and selected lines). */
   showWords?: boolean;
   /** Re-time this line against the vocals (row More menu). */
@@ -149,6 +156,9 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
   onCycleSinger,
   onSetSinger,
   issues,
+  wordsToCheck,
+  reviewed = false,
+  onSetReviewed,
   showWords = true,
   onRealignLine,
   onSplitAfterWord,
@@ -168,6 +178,10 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
     ? ''
     : 'transition-opacity [@media(hover:hover)]:opacity-70 group-hover/line:opacity-100 group-focus-within/line:opacity-100';
   const issueMessages = issues && issues.length > 0 ? issues.map((i) => i.message) : null;
+  const heardToCheck = wordsToCheck ?? (wordsToCheckOf(line) && !reviewed);
+  // A flagged line can be marked as looking right; an opened line says it was, with a way back
+  const canMarkReviewed = Boolean(onSetReviewed) && (Boolean(issueMessages) || heardToCheck);
+  const showReviewedNote = Boolean(onSetReviewed) && reviewed && isExpanded;
   const confidence = confidenceLevel(line.confidence);
   const confidenceDescription = confidenceText(line);
   const confidenceDescriptionId = `line-confidence-desc-${line.id}`;
@@ -388,8 +402,8 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 Added repeat
               </span>
             )}
-            {/* Until somebody changes the line: then the words are theirs */}
-            {line.added === 'heard' && line.align_method !== 'manual' && (
+            {/* Until somebody changes the line, or marks it as looking right */}
+            {heardToCheck && (
               <span
                 data-testid={`line-added-heard-${line.id}`}
                 title="Added because these words are sung but the lyrics left them out. They were written as heard, so check them."
@@ -636,7 +650,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
         </div>
       </div>
 
-      {(issueMessages || confidenceNote) && (
+      {(issueMessages || confidenceNote || canMarkReviewed || showReviewedNote) && (
         <div className="pb-1 pl-1 text-xs @[480px]:pl-9">
           {issueMessages && (
             <p
@@ -645,6 +659,40 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               className="text-theme-warning"
             >
               Needs review: {issueMessages.join('; ')}
+            </p>
+          )}
+          {canMarkReviewed && (
+            <button
+              type="button"
+              onClick={() => onSetReviewed?.(line.id, true)}
+              aria-label={`Line ${line.id} looks right: stop flagging it`}
+              title="Stop flagging this line. It is flagged again if its words or timing change."
+              data-testid={`line-mark-reviewed-${line.id}`}
+              {...rowItem('reviewed')}
+              className={cn(
+                'inline-flex min-h-[44px] items-center gap-1 font-semibold text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[28px]',
+                focusRing
+              )}
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Looks right
+            </button>
+          )}
+          {showReviewedNote && (
+            <p data-testid={`line-reviewed-${line.id}`} className="text-theme-text-muted">
+              You marked this line as looking right.{' '}
+              <button
+                type="button"
+                onClick={() => onSetReviewed?.(line.id, false)}
+                data-testid={`line-unmark-reviewed-${line.id}`}
+                {...rowItem('reviewed')}
+                className={cn(
+                  'inline-flex min-h-[44px] items-center font-semibold underline underline-offset-2 hover:text-theme-text mouse:min-h-[28px]',
+                  focusRing
+                )}
+              >
+                Flag it again
+              </button>
             </p>
           )}
           {confidenceNote && (

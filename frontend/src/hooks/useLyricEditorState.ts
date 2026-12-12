@@ -23,6 +23,7 @@ import {
 } from '../utils/lyrics';
 import { useTapCursorHistory } from './useTapCursorHistory';
 import { markManualEdits, wordsSpreadEvenly } from '../utils/manualEdits';
+import { markLineReviewed, unmarkLineReviewed } from '../utils/timelineReview';
 import { mergeLineWithNext, splitLineAfterWord } from '../utils/lineSplitMerge';
 
 export interface UseLyricEditorStateOptions {
@@ -480,6 +481,21 @@ export function useLyricEditorState({
     [editableLines, pushSnapshot, setEditableLines]
   );
 
+  /** Marks a flagged line as looking right, or takes the mark off: an edit like any other,
+   * kept by Save and taken back by Undo (see utils/timelineReview). */
+  const handleSetLineReviewed = useCallback(
+    (lineId: number, reviewed: boolean) => {
+      pushSnapshot(editableLines);
+      setEditableLines((prev) =>
+        prev.map((line, idx) => {
+          if (line.id !== lineId) return line;
+          return reviewed ? markLineReviewed(line, prev[idx + 1]) : unmarkLineReviewed(line);
+        })
+      );
+    },
+    [editableLines, pushSnapshot, setEditableLines]
+  );
+
   const handleBulkAssignSinger = useCallback(
     (options: BulkAssignOptions) => {
       pushSnapshot(editableLines);
@@ -574,6 +590,7 @@ export function useLyricEditorState({
     adoptServerLines,
     handleCycleLineSinger,
     handleSetLineSinger,
+    handleSetLineReviewed,
     handleBulkAssignSinger,
     handleSplitLineAfterWord,
     handleMergeWithNext,

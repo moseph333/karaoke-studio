@@ -2684,6 +2684,11 @@ export interface components {
              */
             id?: number | null;
             /**
+             * Reviewed
+             * @description Set when somebody marked a flagged line as looking right: the studio's signature of the line as it was then (utils/lineReview). Its review flags stay off while the line still matches; any change to its words or timing brings them back
+             */
+            reviewed?: string | null;
+            /**
              * Romaji
              * @description The romanization of a CJK line, shown under it and used to time it
              */

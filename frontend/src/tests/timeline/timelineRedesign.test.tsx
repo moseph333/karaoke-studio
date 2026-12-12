@@ -218,6 +218,52 @@ describe('Timeline redesign', () => {
       expect(screen.queryByRole('button', { name: /Needs review/ })).not.toBeInTheDocument();
     });
 
+    it('stops flagging a line marked as looking right, until it changes', async () => {
+      const user = userEvent.setup();
+      const { onSaveLines } = renderEditor({ lines: flagged });
+      await user.click(screen.getByRole('button', { name: 'Needs review (1)' }));
+
+      await user.click(
+        screen.getByRole('button', { name: 'Line 2 looks right: stop flagging it' })
+      );
+      expect(screen.getByText('No lines need review.')).toBeInTheDocument();
+      expect(screen.getByTestId('dirty-indicator')).toBeInTheDocument();
+
+      // Kept with the line when saved
+      await user.click(screen.getByRole('button', { name: 'Show all lines' }));
+      const saved = await saveAndGetLines(user, onSaveLines);
+      expect(saved[1].reviewed).toEqual(expect.any(String));
+      expect(saved[0]).not.toHaveProperty('reviewed');
+      expect(screen.queryByTestId('line-review-2')).not.toBeInTheDocument();
+
+      // Moving it brings the flag back
+      await user.click(screen.getByRole('button', { name: 'Nudge line 2 0.2s later' }));
+      expect(screen.getByTestId('line-review-2')).toHaveTextContent('Needs review');
+    });
+
+    it('takes the mark back with Undo or "Flag it again"', async () => {
+      const user = userEvent.setup();
+      renderEditor({ lines: flagged });
+      await user.click(
+        screen.getByRole('button', { name: 'Line 2 looks right: stop flagging it' })
+      );
+      expect(screen.queryByTestId('line-review-2')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('undo-lyrics-btn'));
+      expect(screen.getByTestId('line-review-2')).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', { name: 'Line 2 looks right: stop flagging it' })
+      );
+      // An opened line says it was marked, with a way back
+      await user.click(screen.getByRole('button', { name: 'Expand word timings for line 2' }));
+      expect(screen.getByTestId('line-reviewed-2')).toHaveTextContent(
+        'You marked this line as looking right.'
+      );
+      await user.click(screen.getByRole('button', { name: 'Flag it again' }));
+      expect(screen.getByTestId('line-review-2')).toBeInTheDocument();
+    });
+
     it('hides the filter when no line needs review', () => {
       renderEditor();
       expect(screen.queryByTestId('timeline-review-filter')).not.toBeInTheDocument();

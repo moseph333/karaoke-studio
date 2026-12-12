@@ -112,4 +112,12 @@ describe('lines the server wrote as it heard them', () => {
     show({ ...heard, align_method: 'manual' });
     expect(screen.queryByTestId('line-added-heard-8')).not.toBeInTheDocument();
   });
+
+  it('lose the mark once somebody says they look right', async () => {
+    const user = userEvent.setup();
+    show(heard);
+    await user.click(screen.getByRole('button', { name: 'Line 8 looks right: stop flagging it' }));
+    expect(screen.queryByTestId('line-added-heard-8')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('line-mark-reviewed-8')).not.toBeInTheDocument();
+  });
 });

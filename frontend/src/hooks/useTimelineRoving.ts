@@ -24,7 +24,7 @@ export const TIMELINE_KEYS_HINT_ID = 'timeline-keys-hint';
 const ROW = '[data-roving-row]';
 const ITEM = '[data-row-item]';
 /** Controls that a narrow list hides, or that come and go: Tab's stop never waits on one. */
-const UNSTEADY = /^(word-\d+|insert-above|insert-below|delete)$/;
+const UNSTEADY = /^(word-\d+|insert-above|insert-below|delete|reviewed)$/;
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];
 const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
