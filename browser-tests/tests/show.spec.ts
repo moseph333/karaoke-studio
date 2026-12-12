@@ -248,13 +248,18 @@ test('a slip of the hand does not reach the room’s song, and a wrong press is 
   await addSinger(page, 'Dana', SONG.title);
   await addSinger(page, 'Lee', 'Harbor Lights');
 
-  // One notice for who joined last, at the lower left: clear of the lists singers are added from
+  // Who joined last is said under Add a singer's heading, on a line that was there before:
+  // no notice floats over the queue's names, and the lists did not move when it spoke
   const notices = page.getByRole('region', { name: 'Notifications' }).locator('[data-toast-type]');
-  await expect(notices).toHaveCount(1);
-  await expect(notices).toContainText('Lee is in the queue');
-  const notice = (await notices.boundingBox())!;
+  await expect(page.getByTestId('show-add-joined')).toHaveText('Lee is in the queue');
+  await expect(notices).toHaveCount(0);
   const adding = (await page.getByRole('heading', { name: 'Add a singer' }).boundingBox())!;
-  expect(notice.x + notice.width).toBeLessThan(adding.x);
+  const singerField = page.getByRole('textbox', { name: 'Singer' });
+  const fieldAt = (await singerField.boundingBox())!.y;
+  await singerField.fill('M');
+  await expect(page.getByTestId('show-add-joined')).toBeEmpty();
+  expect((await singerField.boundingBox())!.y).toBe(fieldAt);
+  await singerField.fill('');
 
   await page.getByRole('button', { name: 'Start the song' }).click();
   await expect.poll(() => showTime(page), { timeout: 15_000 }).toBeGreaterThan(0.5);
@@ -300,6 +305,10 @@ test('a slip of the hand does not reach the room’s song, and a wrong press is 
   const undo = page.getByTestId('show-undo');
   await expect(undo).toContainText('Dana’s song is over.');
   await expect(undo.getByRole('button', { name: 'Put Dana back', exact: true })).toBeVisible();
+  // Its notice comes up at the lower left, clear of the lists singers are added from
+  await expect(notices).toHaveCount(1);
+  const notice = (await notices.boundingBox())!;
+  expect(notice.x + notice.width).toBeLessThan(adding.x);
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Dana');
   await expect(undo.getByRole('status')).toHaveText('Dana is back, and is called next.');

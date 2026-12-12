@@ -336,7 +336,10 @@ describe('the queue and the room, from the phone', () => {
       source: { kind: 'library', projectId: 'demo' },
     });
     expect(server.remote.sent[0]).toHaveProperty('entry', expect.stringMatching(/.{6,}/));
+    // Said under the heading of the tab the thumb is on, not in a notice over the page
+    expect(screen.getByTestId('show-add-joined')).toHaveTextContent(/^Dee is in the queue$/);
     expect(screen.getByText('Dee is in the queue')).toBeVisible();
+    expect(document.querySelector('[data-toast-type]')).toBeNull();
 
     await press.click(screen.getByRole('tab', { name: 'Queue' }));
     expect(waitingNames()).toEqual(['Ana', 'Bo', 'Cy', 'Dee']);

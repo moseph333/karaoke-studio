@@ -531,8 +531,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
 
   // A song that did not join the end of the line says where it went. A singer added from
   // the phone comes with the id the phone gave the entry
-  // One notice for the last singer who joined, not a pile of them over the lists the host
-  // is adding from
+  // One notice for the last singer who joined from a sign-up or the phone, not a pile of
+  // them
   const joinedToast = useRef<string | null>(null);
   const sayJoined = useCallback(
     (said: string) => {
@@ -541,14 +541,16 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     },
     [toast]
   );
-  const addSinger = useCallback(
+  // Answers what is said of it: Add a singer says it under its own heading, and a singer
+  // added from the phone is said in a notice
+  const joinSinger = useCallback(
     (
       singer: string,
       source: ShowSource,
       drawn?: ShowRoulette,
       id: string = newEntryId(),
       partners: readonly string[] = []
-    ) => {
+    ): string => {
       const others = cleanPartners(partners, singer);
       dispatch({
         type: 'add',
@@ -559,9 +561,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         ...(others.length > 0 ? { partners: others } : {}),
         ...(drawn ? { roulette: drawn } : {}),
       });
-      sayJoined(joinedNote(queue, singer, turns, others));
+      return joinedNote(queue, singer, turns, others);
     },
-    [queue, turns, sayJoined]
+    [queue, turns]
+  );
+  const addSinger = useCallback(
+    (...singer: Parameters<typeof joinSinger>) => sayJoined(joinSinger(...singer)),
+    [joinSinger, sayJoined]
   );
 
   // A guest's sign-up joins the queue like a singer the host typed in, under the id the
@@ -1072,7 +1078,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           {welcome && twoColumns && welcomeLine}
           <ShowAddSinger
             onAdd={(singer, source, drawn, partners) =>
-              addSinger(singer, source, drawn, undefined, partners)
+              joinSinger(singer, source, drawn, undefined, partners)
             }
             onRequest={requestSong}
             blocked={blocked}

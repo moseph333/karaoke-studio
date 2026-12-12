@@ -636,21 +636,33 @@ describe('a library song’s lyrics on the host screen', () => {
 });
 
 describe('the host screen’s notices', () => {
-  it('say who joined last, one notice at a time', async () => {
+  it('say who joined from Add a singer under its heading, not in a notice over the queue', async () => {
     render(
       <ToastProvider>
         <ShowScreen />
       </ToastProvider>
     );
     const host = within(document.body) as unknown as Screen;
+    // A line of its own that is there before it has anything to say: a status is read out
+    // when its words change, and the lists under it do not move when it speaks
+    const joined = host.getByTestId('show-add-joined');
+    expect(joined).toHaveAttribute('role', 'status');
+    expect(joined).toBeEmptyDOMElement();
+    expect(joined.className).toContain('min-h-[1.5rem]');
 
     await addVideo(host, 'Alex', results[0].title);
-    expect(await host.findByText('Alex is in the queue')).toBeInTheDocument();
-    await addVideo(host, 'Bo', results[0].title);
+    await waitFor(() => expect(joined).toHaveTextContent(/^Alex is in the queue$/));
+    // No notice floats over the page for it: one for each singer lay over the queue's names
+    expect(document.querySelector('[data-toast-type]')).toBeNull();
 
-    expect(await host.findByText('Bo is in the queue')).toBeInTheDocument();
-    // Not a pile of them over the lists the host is adding from
+    // It has said its piece once the next name is typed
+    fireEvent.change(host.getByLabelText('Singer'), { target: { value: 'B' } });
+    expect(joined).toBeEmptyDOMElement();
+
+    await addVideo(host, 'Bo', results[0].title);
+    await waitFor(() => expect(joined).toHaveTextContent(/^Bo is in the queue$/));
     expect(host.queryByText('Alex is in the queue')).toBeNull();
+    expect(document.querySelector('[data-toast-type]')).toBeNull();
   });
 
   it('come up at the lower left of a wide window, clear of Add a singer', () => {
