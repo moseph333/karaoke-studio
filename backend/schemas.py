@@ -1027,7 +1027,8 @@ class ChordsUpdateRequest(BaseModel):
 class ProjectChordsResponse(BaseModel):
     """Result payload for project chord queries."""
 
-    model_config = ConfigDict(extra="ignore")
+    # Every field is in the response, so the schema lists them all as required
+    model_config = ConfigDict(extra="ignore", json_schema_serialization_defaults_required=True)
 
     project_id: str = Field(..., description="Unique project identifier")
     chords: list[ChordSegmentSchema] = Field(
@@ -1075,6 +1076,9 @@ class VocalLevels(BaseModel):
 
 
 class MelodyResponse(BaseModel):
+    # Every field is in the response, so the schema lists them all as required
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     project_id: str
     version: int = Field(description="The version of the melody analysis that made this")
     source: Literal["lead", "vocals"] = Field(
@@ -1107,6 +1111,9 @@ class PracticeVocalRequest(BaseModel):
 
 
 class PracticeVocalResponse(BaseModel):
+    # Every field is in the response, so the schema lists them all as required
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     status: str = Field(description='"ok"')
     url: str = Field(description="Where the song's vocals alone, at that key, are served")
     semitones: int = Field(description="The key of that file, in semitones from the original")
@@ -1395,7 +1402,8 @@ SPN_NOTE_REGEX = re.compile(r"^[A-Ga-g][#b]?[0-9]$")
 class VocalRangeData(BaseModel):
     """Acoustic vocal range and key estimation metadata for an isolated vocal track."""
 
-    model_config = ConfigDict(extra="ignore")
+    # Every field is in the response, so the schema lists them all as required
+    model_config = ConfigDict(extra="ignore", json_schema_serialization_defaults_required=True)
 
     is_voiced: bool = Field(
         default=False,
@@ -1526,7 +1534,8 @@ class KeyRecommendationRequest(BaseModel):
 class KeyRecommendationResponse(BaseModel):
     """Result payload from the smart key recommendation optimizer."""
 
-    model_config = ConfigDict(extra="ignore")
+    # Every field is in the response, so the schema lists them all as required
+    model_config = ConfigDict(extra="ignore", json_schema_serialization_defaults_required=True)
 
     recommended_semitones: int = Field(
         ...,
