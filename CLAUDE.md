@@ -49,6 +49,7 @@ python -m backend.tools.look_frames --out /tmp/looks   # stills of every stage l
 python -m backend.tools.stage_cases     # rewrite the stage_*_cases.json files after changing a stage rule or stage_looks.json
 python -m backend.tools.font_metrics    # rewrite stage_font_metrics.json after changing a file in backend/assets/fonts
 python -m backend.tools.benchmark_sync --vocals vocals.wav --truth truth.lrc --engine both
+python -m backend.tools.review_library   # a new song's review over the library's songs, as a dry run (--apply keeps it; server stopped)
 python -m backend.tools.benchmark_separation --mix song.wav --vocals ref_vocals.wav
 modal deploy gpu/modal_app.py           # cloud workers, see below
 ```

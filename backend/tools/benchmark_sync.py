@@ -16,7 +16,10 @@ A plain LRC (line timestamps only, such as LRCLIB's) is scored by line: each ali
 first word against the line's timestamp (mean/median/P90, the share within 300 ms, 500 ms and
 1 s, and how many lines are more than 2 s off, i.e. on the wrong phrase). --shift
 SECONDS[@LINE] (repeatable) moves the input's line timing from that line on, like a lyrics
-file made for another version of the song; the truth stays where it was.
+file made for another version of the song; the truth stays where it was. --review also runs
+the review a new song gets after timing (backend.services.sync_review, without adding lines),
+so the numbers are those of a song as it arrives in the studio; run with and without it to see
+what the review is worth on a recording.
 """
 
 import argparse
@@ -172,15 +175,21 @@ def score_lines(truth: list[dict], aligned: list[dict]) -> dict:
     return result
 
 
-def run_engine(vocals: str, lines: list[dict], engine: str) -> tuple[dict, list[dict]]:
+def run_engine(
+    vocals: str, lines: list[dict], engine: str, review: bool = False
+) -> tuple[dict, list[dict]]:
     from backend.services.aligner import AudioAligner
     from backend.services.lyric_sync import sync_lyrics
+    from backend.services.sync_review import review as review_lines
 
     started = time.monotonic()
     result = sync_lyrics(vocals, lines, engine=engine, aligner=AudioAligner())
+    aligned, report = result.lines, result.report
+    if review:
+        # Nothing added: the truth is compared line by line
+        aligned, report = review_lines(vocals, aligned, report, add_lines=False)
     elapsed = time.monotonic() - started
-    report = dict(result.report, runtime_seconds=round(elapsed, 2))
-    return report, result.lines
+    return dict(report, runtime_seconds=round(elapsed, 2)), aligned
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,6 +206,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="SECONDS[@LINE]",
         help="Move the input's line timing by SECONDS from LINE on (--mode line)",
     )
+    parser.add_argument(
+        "--review",
+        action="store_true",
+        help="Also run the review a new song gets after timing (weak lines looked for again)",
+    )
     parser.add_argument("--json", type=Path, help="Also write the results here")
     args = parser.parse_args(argv)
 
@@ -205,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     engines = ("dsp", "ctc") if args.engine == "both" else (args.engine,)
     results = {}
     for engine in engines:
-        report, aligned = run_engine(str(args.vocals), lines, engine)
+        report, aligned = run_engine(str(args.vocals), lines, engine, args.review)
         metrics = score(truth, aligned) if level == "word" else score_lines(truth, aligned)
         metrics.update(
             engine_used=report["engine"],
@@ -214,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             mean_confidence=report.get("mean_confidence"),
             song_pass=report.get("song_pass"),
             lines_anchored=report.get("lines_anchored"),
+            lines_retimed=report.get("lines_retimed", 0),
         )
         results[engine] = metrics
 
@@ -224,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         columns = ["engine_used", "lines", "line_mae_ms", "line_median_ms", "line_p90_ms"]
         columns += [f"line_within_{ms}ms" for ms in LINE_THRESHOLDS_MS] + ["lines_off_2s"]
-    columns += ["mean_confidence", "song_pass", "lines_anchored", "runtime_seconds"]
+    columns += ["mean_confidence", "song_pass", "lines_anchored"]
+    columns += ["lines_retimed"] if args.review else []
+    columns += ["runtime_seconds"]
     width = max(len(c) for c in columns)
     print(f"{'':{width}}  " + "  ".join(f"{e:>10}" for e in results))
     for column in columns:

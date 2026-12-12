@@ -115,8 +115,8 @@ backend/
     roformer_worker.py      RoFormer separation in its own process
     ctc_align_worker.py     MMS forced alignment in its own process
     song_loop_worker.py     writes a scene from lyrics, draws it and loops the clip (cloud GPU only)
-  tools/                  fetch_models, benchmark_sync, benchmark_separation, seed_demo,
-                          font_metrics, stage_cases, look_frames (see 2.8)
+  tools/                  fetch_models, benchmark_sync, benchmark_separation, review_library,
+                          seed_demo, font_metrics, stage_cases, look_frames (see 2.8)
   assets/                 bundled stage fonts and their licences; shared/ JSON the frontend imports as @shared
   tests/                  pytest suites, one folder per feature (plus e2e/, helpers/, meta/)
 frontend/src/
@@ -607,4 +607,4 @@ Words are spelled for the MMS alphabet by `lyric_tokenize.normalize_for_mms` (nu
   cd frontend && npm run lint && npm run format:check && npx tsc -p . --noEmit && npm test && npm run build
   ```
 
-- **Real-model checks** (on a machine that can download the weights): `backend/tools/fetch_models.py`, `benchmark_sync.py` (word error and confidence-vs-error against hand-timed words) and `benchmark_separation.py` (SI-SDR per preset against reference stems).
+- **Real-model checks** (on a machine that can download the weights): `backend/tools/fetch_models.py`, `benchmark_sync.py` (word error and confidence-vs-error against hand-timed words; `--review` includes the review after timing), `benchmark_separation.py` (SI-SDR per preset against reference stems) and `review_library.py` (the review after timing over the library's own songs: low-confidence lines, mean confidence and uncovered seconds before and after, saved only with `--apply`).
