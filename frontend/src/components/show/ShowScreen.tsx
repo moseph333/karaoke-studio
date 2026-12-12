@@ -69,6 +69,7 @@ import { useShowRemoteHost, type ShowRemoteHost } from '../../hooks/useShowRemot
 import { useShowRoulette } from '../../hooks/useShowRoulette';
 import { useLastCallPassed } from '../../hooks/useLastCall';
 import { useShowSync } from '../../hooks/useShowSync';
+import { useShowUndo } from '../../hooks/useShowUndo';
 import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { useShowUpdatePrompt } from '../../hooks/useShowUpdatePrompt';
 import type { NightStart } from '../../hooks/useShowNight';
@@ -141,7 +142,7 @@ import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowHouseMusic } from './ShowHouseMusic';
 import { ShowWalkUps } from './ShowWalkUps';
 import { NOW_HEADING_ID, ShowNowSinging } from './ShowNowSinging';
-import { ShowUndo, type ShowUndoStep } from './ShowUndo';
+import { ShowUndo } from './ShowUndo';
 import { ShowFold } from './ShowFold';
 import { ShowJump, type ShowJumpTarget } from './ShowJump';
 import { ShowMostSung } from './ShowMostSung';
@@ -610,64 +611,20 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   }, [signup.auto, firstSignup, addSignup]);
 
   // What the host does by hand to a singer can be taken back from the toast that says it.
-  // Each Undo is that one action's opposite, so two of them up at once do not collide. The
-  // last one also stays under Now singing after its toast has left, and takes Ctrl+Z
+  // The last one also stays under Now singing after its toast has left, and takes Ctrl+Z
   const { current: onNow, finish, skip } = player;
-  const [undo, setUndo] = useState<ShowUndoStep | null>(null);
-  const [undone, setUndone] = useState<string | null>(null);
-  const takeBack = useCallback(
-    (step: ShowUndoStep) => {
-      dispatch(
-        step.head ? { type: 'recall', id: step.id, head: true } : { type: 'recall', id: step.id }
-      );
-      toast.dismiss(step.toast);
-      setUndo((last) => (last === step ? null : last));
-      setUndone(
-        step.head
-          ? `${step.singer} is back, and is called next.`
-          : `${step.singer} is back in the queue.`
-      );
-    },
-    [toast]
+  const recall = useCallback(
+    (id: string, head: boolean) =>
+      dispatch(head ? { type: 'recall', id, head: true } : { type: 'recall', id }),
+    []
   );
-  const canTakeBack = useCallback(
-    (entry: ShowEntry, said: string, head: boolean) => {
-      const step: ShowUndoStep = { id: entry.id, singer: billedName(entry), said, head, toast: '' };
-      step.toast = toast.show(said, 'info', UNDO_MS, {
-        label: 'Undo',
-        onClick: () => takeBack(step),
-      });
-      setUndo(step);
-      setUndone(null);
-    },
-    [toast, takeBack]
-  );
-  // Offered while the singer is still where the action left them, and until the next song
-  const undoNow = useMemo(() => {
-    if (!undo) return null;
-    const entry = queue.find((e) => e.id === undo.id);
-    return entry?.status === 'done' || entry?.status === 'skipped' ? undo : null;
-  }, [undo, queue]);
-  const onNowId = onNow?.id ?? null;
-  useEffect(() => {
-    if (!onNowId) return;
-    setUndo(null);
-    setUndone(null);
-  }, [onNowId]);
-  useEffect(() => {
-    if (!undoNow) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) {
-        return;
-      }
-      // In a field the keys undo typing, and under a dialog they are the dialog's
-      if (e.repeat || e.defaultPrevented || isInputElement(e.target) || isModalActive()) return;
-      e.preventDefault();
-      takeBack(undoNow);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undoNow, takeBack]);
+  const {
+    step: undoNow,
+    undone,
+    offer: canTakeBack,
+    takeBack,
+    forget: forgetUndo,
+  } = useShowUndo({ queue, onNowId: onNow?.id ?? null, recall, keys: true });
   const takeOff = useCallback(
     (id: string) => {
       const entry = queue.find((e) => e.id === id);
@@ -723,8 +680,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     dispatch({ type: 'clear' });
     forgetPlace();
     setOldQueue(null);
-    setUndo(null);
-    setUndone(null);
+    forgetUndo();
     // A shout-out, the credits and the crowd's count were the night's that is over
     setShout(null);
     setCredits(null);
@@ -733,7 +689,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     // Sign-ups nobody collected belong to the night that is over
     newNightOnServer();
     toast.success('A new night: the queue is empty');
-  }, [forgetPlace, newNightOnServer, toast]);
+  }, [forgetPlace, forgetUndo, newNightOnServer, toast]);
 
   // A song nobody could find goes on the server's request list, with who asked and where
   const { requests, ask } = useSongRequests(undefined, { refreshOnFocus: true });
