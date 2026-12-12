@@ -187,6 +187,7 @@ cp .env.example .env
 | `ALIGNMENT_TIMEOUT_SEC` / `ALIGNMENT_STALL_SEC` | `1800` / `600` | Stop a neural pass that runs too long or prints nothing |
 | `MAX_CONCURRENT_ALIGN_JOBS` | `1` | Neural passes at once (each loads the model) |
 | `ALIGN_REFINE_PLAIN` | `1` | Snap pasted, untimed lyrics to the sung phrases |
+| `LYRIC_CHECK` | `1` | Compare a song's lyrics with what the cloud GPU heard sung: a new song takes the listing that matches the recording, and the song's check-up says when the lyrics look like another song's. Does nothing without `SEPARATION_REMOTE=modal` and a cloud app deployed since it began to listen |
 | `ALIGNMENT_SONG_PASS` | `1` | Also place every line in the whole song with the neural model, so lines far from the first estimate (and lyrics timed for another version) are found |
 
 ### Server settings

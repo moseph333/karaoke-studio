@@ -64,6 +64,8 @@ SPARSE_GAP_SEC = 15.0
 # of the current one's words, and reaches at least as far into the song (within 15 s)
 FULLER_LINE_RATIO = 1.3
 FULLER_WORD_OVERLAP = 0.5
+# How many of LRCLIB's other listings of a song the intake may compare with what is sung
+OTHER_LISTINGS = 6
 # Artist credits at least this alike name one artist ("Beyonce"/"Beyoncé" 0.86, "Charli XCX"
 # and "Charli XCX/Tom Boddy" 0.81); "Prince" and "Princess Nokia" are 0.6
 SAME_ARTIST_SIM = 0.7
@@ -514,6 +516,18 @@ class LyricsService:
         """NetEase's synced lyrics for the song when they are a fuller transcription of the
         same song than ``current`` and fit the audio's ``duration`` (is_fuller_transcription),
         else None. NetEase often writes out the repeats an LRCLIB upload lists once."""
+        text = self._netease_lrc(query)
+        if text is None:
+            return None
+        lines = self.parse_lrc(text)
+        if not is_fuller_transcription(current, text, lines, duration):
+            return None
+        logger.info(f"Using NetEase's fuller lyrics for {query}: {len(lines)} lines")
+        return self._netease_listing(text, lines)
+
+    def _netease_lrc(self, query: str) -> str | None:
+        """NetEase's synced lyrics for a search, as LRC text; None when it has none, does
+        not answer in SYNCEDLYRICS_TIMEOUT_SEC or fails."""
         from concurrent.futures import ThreadPoolExecutor
         from concurrent.futures import TimeoutError as FuturesTimeout
 
@@ -533,10 +547,10 @@ class LyricsService:
             executor.shutdown(wait=False, cancel_futures=True)
         if not isinstance(text, str) or not self.is_lrc(text):
             return None
-        lines = self.parse_lrc(text)
-        if not is_fuller_transcription(current, text, lines, duration):
-            return None
-        logger.info(f"Using NetEase's fuller lyrics for {query}: {len(lines)} lines")
+        return text
+
+    @staticmethod
+    def _netease_listing(text: str, lines: list[dict[str, Any]]) -> dict[str, Any]:
         return {
             "source": "netease",
             "source_id": None,
@@ -545,6 +559,50 @@ class LyricsService:
             "lrc": text,
             "lines": lines,
         }
+
+    def other_listings(
+        self,
+        track_title: str,
+        artist_name: str,
+        duration: float | None = None,
+        limit: int = OTHER_LISTINGS,
+    ) -> list[dict[str, Any]]:
+        """The song's other listings, beside the one fetch_lyrics answers, as lyric data
+        (fetch_lyrics's keys, the lines tidied the same way): up to ``limit`` of LRCLIB's
+        search results for the song, best first (score_candidate), then NetEase's synced
+        lyrics. The intake compares them with what was heard sung (lyric_choice), so the
+        one fetch_lyrics chose may be among them. Other songs' listings and instrumentals
+        are left out. Timing made for a recording of another length is not offered: such a
+        listing comes as plain lyrics, and NetEase's is left out when its lines start after
+        the audio ends. A site that does not answer only means fewer listings."""
+        title, artist = LyricsNormalizer.normalize_track_metadata(track_title, artist_name)
+        params = {
+            name: value for name, value in (("track_name", title), ("artist_name", artist)) if value
+        }
+        results = self._search_lrclib(params) if params else []
+        items = [
+            item
+            for item in results
+            if isinstance(item, dict)
+            and not item.get("instrumental")
+            and self.is_related(item, title, artist)
+        ]
+        items.sort(
+            key=lambda item: self.score_candidate(item, title, artist, duration), reverse=True
+        )
+        listings = []
+        for item in items[: max(0, limit)]:
+            fits = self.duration_matches(item, duration)
+            listing = self._as_listing(item if fits else self._as_plain(item), "lrclib_search")
+            if listing:
+                listings.append(listing)
+        text = self._netease_lrc(f"{artist} - {title}") if title else None
+        if text:
+            lines = self.parse_lrc(text)
+            reach = max((float(line.get("start_time", 0)) for line in lines), default=0.0)
+            if lines and not (duration and reach > float(duration)):
+                listings.append(self._netease_listing(text, lines))
+        return [{**listing, "lines": clean_fetched_lines(listing["lines"])} for listing in listings]
 
     @classmethod
     def calculate_similarity(cls, str1: str, str2: str) -> float:
@@ -1122,6 +1180,25 @@ class LyricsService:
         plain = cand.get("plainLyrics") or "\n".join(x["text"] for x in cls.parse_lrc(lrc))
         return {**cand, "syncedLyrics": "", "plainLyrics": plain}
 
+    @classmethod
+    def _as_listing(cls, cand: dict[str, Any], source: str) -> dict[str, Any] | None:
+        """An LRCLIB candidate as lyric data (its timed lines, else its plain lyrics' lines);
+        None when it holds no lines."""
+        lrc = cand.get("syncedLyrics") or ""
+        plain = cand.get("plainLyrics") or ""
+        has_synced = bool(lrc) and cls.is_lrc(lrc)
+        lines = cls.parse_lrc(lrc) if has_synced else cls.parse_plain_text(plain)
+        if not lines:
+            return None
+        return {
+            "source": source,
+            "source_id": cand.get("id"),
+            "synced": has_synced,
+            "plain_lyrics": plain,
+            "lrc": lrc if has_synced else "",
+            "lines": lines,
+        }
+
     def _fetch_from_lrclib(
         self, track_name: str, artist_name: str, duration: float | None
     ) -> dict[str, Any] | None:
@@ -1255,19 +1332,9 @@ class LyricsService:
                     finalists.append((score, -order, cand, source))
             if finalists:
                 _, _, chosen, source = max(finalists, key=lambda x: (x[0], x[1]))
-                lrc = chosen.get("syncedLyrics") or ""
-                plain = chosen.get("plainLyrics") or ""
-                has_synced = bool(lrc) and self.is_lrc(lrc)
-                lines = self.parse_lrc(lrc) if has_synced else self.parse_plain_text(plain)
-                if lines:
-                    return {
-                        "source": source,
-                        "source_id": chosen.get("id"),
-                        "synced": has_synced,
-                        "plain_lyrics": plain,
-                        "lrc": lrc if has_synced else "",
-                        "lines": lines,
-                    }
+                listing = self._as_listing(chosen, source)
+                if listing:
+                    return listing
 
         except Exception as e:
             logger.warning(f"LRCLIB fetch error: {e}")

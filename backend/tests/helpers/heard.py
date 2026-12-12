@@ -114,3 +114,18 @@ def heard_from_lines(
             said.append("zzz" if mishear_every and count % mishear_every == 0 else word)
         phrases.append(heard_phrase(" ".join(said), start, max(end, start + 0.2)))
     return transcript(*phrases)
+
+
+def keep_heard(path, heard: dict[str, Any]) -> str:
+    """Writes a vocal stem at ``path`` that the server holds ``heard`` for, as after a cloud
+    separation. The file is not audio, so nothing is known about where the stem is loud and
+    every heard word counts. Returns the path as text."""
+    import json
+
+    from backend.services import transcript_cache
+
+    data = f"RIFF-stem-{path}".encode()
+    with open(path, "wb") as handle:
+        handle.write(data)
+    assert transcript_cache.store(data, json.dumps(heard).encode()) is not None
+    return str(path)

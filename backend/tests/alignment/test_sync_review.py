@@ -9,6 +9,7 @@ from backend.services.repeat_fill import MAX_ROUNDS
 from backend.services.sync_review import review
 from backend.tests.helpers.audio_signals import write_test_wav
 from backend.tests.helpers.fake_ctc_worker import install_fake_ctc
+from backend.tests.helpers.heard import heard_phrase, keep_heard, transcript
 from backend.tests.helpers.timed_lines import timed_line as line
 
 HOOKS = [
@@ -16,6 +17,7 @@ HOOKS = [
     line(1, "It's a good day", 39.9, 43.0),
     line(2, "It's a good day", 89.2, 92.0),
 ]
+WORDS = ["we are dancing in the rain tonight forever"]
 REPORT = {
     "engine": "ctc",
     "vocal_regions": [[33.0, 62.5]],
@@ -93,3 +95,21 @@ def test_still_uncovered_reads_the_reports_regions():
     covered = [line(0, "all of it", 10.0, 30.0)]
     assert sync_review.still_uncovered(report, covered) == []
     assert sync_review.still_uncovered(report, []) == [{"start": 10.0, "end": 30.0}]
+
+
+def test_the_report_says_how_well_the_lines_match_what_was_heard_whichever_engine(tmp_path):
+    heard = transcript(
+        *[heard_phrase(text, t, t + 3) for t in (33.0, 40.0, 47.0, 54.0, 89.0) for text in WORDS]
+    )
+    vocals = keep_heard(tmp_path / "heard.wav", heard)
+    lines = [line(n, WORDS[0], 33.0 + 7 * n, 36.0 + 7 * n) for n in range(5)]
+    for engine in ("dsp", "ctc"):
+        report = {"engine": engine}
+        timed, reviewed = review(vocals, lines, report)
+        assert timed == lines and report == {"engine": engine}
+        assert reviewed["lyrics_check"]["match"] == 1.0
+        assert reviewed["lyrics_check"]["doubt"] is False
+    # No transcript: the report is the aligner's own
+    unheard = tmp_path / "unheard.wav"
+    unheard.write_bytes(b"RIFF-unheard")
+    assert review(str(unheard), lines, {"engine": "dsp"}) == (lines, {"engine": "dsp"})
