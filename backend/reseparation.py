@@ -47,6 +47,7 @@ from backend.services import vocal_parts
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
 from backend.services.separation_presets import PRESET_LABELS
 from backend.services.separator import write_provenance
+from backend.services.sync_review import review
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -375,12 +376,13 @@ def _refresh_song(main_mod, project_id: str, job_id: str, update) -> None:
             result = sync_lyrics(
                 vocals_path, lines, lyric_data={"source": current.get("lyric_source")}
             )
+            timed_lines, report = review(vocals_path, result.lines, result.report, add_lines=False)
             with PROJECTS_LOCK:
                 current = _live(project_id, job_id)[0]
                 # Lyrics saved while the words were being re-timed win over the re-timed copy
                 edited = lines_fingerprint(current.get("lines")) != before
                 if not edited:
-                    current.update(lines=result.lines, sync_report=result.report)
+                    current.update(lines=timed_lines, sync_report=report)
                     save_projects()
             if edited:
                 _add_warning(
