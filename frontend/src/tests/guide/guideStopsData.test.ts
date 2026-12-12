@@ -13,15 +13,17 @@ describe('guide stops', () => {
   });
 
   it('are each on a tour, and every tour entry is a stop', () => {
-    const toured = new Set([...TOURS.studio, ...TOURS.home]);
+    const toured = new Set([...TOURS.studio, ...TOURS.home, ...TOURS.show]);
     expect([...toured].sort()).toEqual(GUIDE_STOPS.map((stop) => stop.id).sort());
     expect(tourStops('studio').map((stop) => stop.id)).toEqual(TOURS.studio);
     expect(tourStops('home').map((stop) => stop.id)).toEqual(TOURS.home);
+    expect(tourStops('show').map((stop) => stop.id)).toEqual(TOURS.show);
   });
 
   it('belong to the screen their tour is on', () => {
     for (const stop of tourStops('studio')) expect(stop.screen, stop.id).toBe('studio');
     for (const stop of tourStops('home')) expect(stop.screen, stop.id).toBe('home');
+    for (const stop of tourStops('show')) expect(stop.screen, stop.id).toBe('show');
   });
 
   it('name something to point at and say what it is', () => {
@@ -41,7 +43,7 @@ describe('guide stops', () => {
 
   it('only use phone tabs in the studio', () => {
     for (const stop of GUIDE_STOPS) {
-      if (stop.screen === 'home') expect(stop.tab, stop.id).toBeUndefined();
+      if (stop.screen !== 'studio') expect(stop.tab, stop.id).toBeUndefined();
     }
   });
 });

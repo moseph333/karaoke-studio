@@ -39,6 +39,7 @@ export const ShowJump: React.FC<ShowJumpProps> = ({ targets }) => {
       ref={row}
       aria-label="Parts of this screen"
       data-testid="show-jump"
+      data-guide="show-jump"
       className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex border-b-2 border-theme-border bg-theme-bg px-2 sm:px-6 lg:hidden short:static"
     >
       {targets.map((target) => (

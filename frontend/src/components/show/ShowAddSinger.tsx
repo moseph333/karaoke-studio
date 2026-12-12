@@ -364,7 +364,11 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     );
 
   return (
-    <section aria-labelledby="show-add-heading" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="show-add-heading"
+      data-guide="show-add"
+      className="flex flex-col gap-4"
+    >
       <h2
         id="show-add-heading"
         tabIndex={-1}

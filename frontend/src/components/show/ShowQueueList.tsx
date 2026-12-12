@@ -256,7 +256,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
 
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="show-queue-heading">
+      <section aria-labelledby="show-queue-heading" data-guide="show-queue">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
           <h2 id="show-queue-heading" ref={queueHeading} tabIndex={-1} className={heading}>
             Queue

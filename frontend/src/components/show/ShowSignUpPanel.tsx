@@ -49,7 +49,11 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
 }) => {
   const url = signup.code ? joinUrl(signup.code, window.location) : null;
   return (
-    <section aria-labelledby="show-signup-heading" data-testid="show-signup-panel">
+    <section
+      aria-labelledby="show-signup-heading"
+      data-testid="show-signup-panel"
+      data-guide="show-signup"
+    >
       <h2 id="show-signup-heading" className="ks-display text-[28px] font-black text-theme-text">
         Sign up by phone
       </h2>
