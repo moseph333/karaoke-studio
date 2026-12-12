@@ -13,7 +13,7 @@ from backend.tests.helpers.fake_ctc_worker import install_fake_ctc
 from backend.tests.helpers.heard import heard_phrase, transcript
 from backend.tests.helpers.timed_lines import timed_line as line
 
-# The third line was placed at 20 s; it is sung at 30 s
+# The third line was placed at 20 s, where other words are sung; it is sung at 30 s
 SONG = [
     line(0, "City lights are shining on the water", 10.0, 13.0),
     line(1, "We are dancing in the rain forever", 14.0, 17.0),
@@ -21,9 +21,10 @@ SONG = [
     line(3, "Nobody knows the way back home", 40.0, 43.0),
 ]
 SUNG_AT = (10.0, 14.0, 30.0, 40.0)
+OTHER_WORDS = heard_phrase("something else is being sung right here", 20.0, 23.0)
 
 
-def sung(lines=SONG, at=SUNG_AT, extra=()):
+def sung(lines=SONG, at=SUNG_AT, extra=(OTHER_WORDS,)):
     phrases = [
         heard_phrase(entry["text"].lower(), t, t + 3) for entry, t in zip(lines, at, strict=True)
     ]
@@ -77,6 +78,14 @@ def test_lines_that_are_somebodys_own_added_or_too_short_to_place_are_not_moved(
     assert retime_weak_lines(vocals, song, heard=units(lines=song)) == (song, 0)
 
 
+def test_a_place_where_nothing_was_heard_says_nothing(vocals):
+    # The model may have missed what is sung at 20 s: hearing the words again at 30 s is
+    # no reason to move the line
+    heard = units(extra=())
+    assert heard_elsewhere(SONG, heard) == {}
+    assert retime_weak_lines(vocals, SONG, heard=heard) == (SONG, 0)
+
+
 def test_a_line_within_a_moment_of_where_it_was_heard_is_left_alone(vocals):
     assert heard_elsewhere(SONG, units(at=(10.0, 14.0, 21.2, 40.0))) == {}
 
@@ -105,7 +114,13 @@ def test_a_section_heard_later_moves_line_by_line(vocals):
         line(2, "Hold me now until the morning comes", 24.0, 27.0),
         SONG[3],
     ]
-    lines, retimed = retime_weak_lines(vocals, song, heard=units(song, (10.0, 30.0, 34.0, 40.0)))
+    # Another verse is sung where the two lines were put
+    there = [
+        OTHER_WORDS,
+        heard_phrase("and more of a verse nobody wrote down", 24.0, 27.0),
+    ]
+    heard = units(song, (10.0, 30.0, 34.0, 40.0), extra=there)
+    lines, retimed = retime_weak_lines(vocals, song, heard=heard)
     assert retimed == 2
     assert lines[1]["start_time"] == 29.8 and lines[2]["start_time"] == 33.8
     assert lines[1]["end_time"] <= lines[2]["start_time"]

@@ -9,10 +9,11 @@ where it is clearly better and the line stays between its neighbours.
 
 With what was heard sung (a transcript's words, lyric_check) it also knows where a line's
 words are: a weak line is searched where it was heard, and a line the first pass was *sure*
-of is searched again too when its words were heard somewhere else and not where it sits (a
-chorus placed at the wrong repeat, a section that drifted with timing made for another
-version). Such a line needs no better score than it had, only a timing the aligner accepts
-at the place it was heard.
+of is searched again too when its words were heard somewhere else and *other* words were
+heard where it sits (a section that drifted with timing made for another version, a line
+set on words that only sound like it). Such a line needs no better score than it had, only
+a timing the aligner accepts at the place it was heard. A place where the transcript holds
+nothing says nothing: the model may have missed a repeat, so that line stays.
 
 Lines timed by hand, lines with word timing from the lyrics and lines the server added are
 never moved. Without the neural aligner nothing is changed.
@@ -54,9 +55,11 @@ MIN_TRUST_LYRICS_HEARD = 0.4
 MISPLACED_SEC = 1.5
 # ...it has at least this many words (fewer are heard all over a song)...
 MIN_PLACED_WORDS = 3
-# ...and under this share of them was heard where it sits, this far around it
+# ...and under this share of them was heard where it sits, this far around it...
 HEARD_HERE_SHARE = 0.6
 HEARD_HERE_MARGIN_SEC = 1.0
+# ...while other words were: at least this many heard there for each word of the line
+OTHER_WORDS_HERE = 0.5
 # A line is searched this far around where it was heard
 HEARD_MARGIN_SEC = 1.0
 
@@ -104,20 +107,25 @@ def _may_move(line: dict[str, Any]) -> bool:
     return line.get("align_method") in RETIMED_METHODS and not line.get("added")
 
 
-def heard_here(line: dict[str, Any], heard: list[HeardUnit]) -> bool:
-    """Whether most of a line's words were heard where the line sits."""
+def heard_here(line: dict[str, Any], heard: list[HeardUnit]) -> bool | None:
+    """Whether a line's words were heard where the line sits: True when most of them were,
+    False when other words were heard there, None when too little was heard there to say
+    (the model may have missed what is sung)."""
     keys = lyric_check.text_keys(lyric_check.line_text(line))
     lo = _num(line.get("start_time")) - HEARD_HERE_MARGIN_SEC
     hi = _num(line.get("end_time")) + HEARD_HERE_MARGIN_SEC
     near = [unit.key for unit in heard if lo <= unit.start <= hi]
-    return len(lyric_check.shared_pairs(keys, near)) >= HEARD_HERE_SHARE * max(1, len(keys))
+    if len(lyric_check.shared_pairs(keys, near)) >= HEARD_HERE_SHARE * max(1, len(keys)):
+        return True
+    return False if len(near) >= OTHER_WORDS_HERE * max(1, len(keys)) else None
 
 
 def heard_elsewhere(
     lines: list[dict[str, Any]], heard: list[HeardUnit] | None
 ) -> dict[int, HeardSpan]:
     """Where the lines that may be moved were heard, by line index, for those heard away
-    from where they sit: empty unless what was heard holds enough of the lyrics to go by."""
+    from where they sit while other words were heard there: empty unless what was heard
+    holds enough of the lyrics to go by."""
     if not heard:
         return {}
     match = lyric_check.compare(heard, lines)
@@ -132,7 +140,7 @@ def heard_elsewhere(
             continue
         if abs(_num(line.get("start_time")) - span.start) <= MISPLACED_SEC:
             continue
-        if not heard_here(line, heard):
+        if heard_here(line, heard) is False:
             elsewhere[i] = span
     return elsewhere
 
