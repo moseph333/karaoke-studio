@@ -90,7 +90,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | [docs/WHATS_NEW.md](docs/WHATS_NEW.md) | Highlights of each release; every change is in [CHANGELOG.md](CHANGELOG.md) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built: routes, background jobs, worker protocols, the design system |
 
-**New in 2.26:** eighteen more themes for a karaoke night, for occasions and for any night; a first-timers night, where the host says who is new and the TV welcomes them; duets and groups as one song; a place kept on hold for a singer who is not there; a limit on the songs one phone may have waiting, and last call; and a night that holds up better when something goes wrong, with backups of a venue's show files and updates that wait for the room.
+**New in 2.28:** with the cloud GPU, a new song's lyrics are checked against what is heard sung, so the matching listing is used and missing parts are added; weak lines are timed again before a song is ready; and the host screen has its own Help and a tour.
 
 ## Development and tests
 
