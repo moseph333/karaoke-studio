@@ -1031,7 +1031,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               roulette={roulette}
               walkUp={nextWalkUp}
             />
-            <ShowUndo step={undoNow} undone={undone} onUndo={takeBack} />
+            <ShowUndo step={undoNow} undone={undone} onUndo={takeBack} keys />
           </div>
           {!signup.auto && (
             <ShowSignUps

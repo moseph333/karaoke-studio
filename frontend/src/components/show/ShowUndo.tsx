@@ -5,6 +5,7 @@
  * The toast that says the same leaves after ten seconds and stands at the end of the page;
  * this stays until the next song starts, where the host's hands already are. What was
  * taken back is said in a status of its own, which also takes the focus the button had.
+ * The host screen and the phone remote both show it (`hooks/useShowUndo`).
  */
 import React, { useEffect, useRef } from 'react';
 import { Undo2 } from 'lucide-react';
@@ -31,9 +32,11 @@ export interface ShowUndoProps {
   /** What was last taken back, in words; null when nothing was since. */
   undone: string | null;
   onUndo: (step: ShowUndoStep) => void;
+  /** Ctrl/⌘+Z does the same on this screen, and the button says so to a mouse's owner. */
+  keys?: boolean;
 }
 
-export const ShowUndo: React.FC<ShowUndoProps> = ({ step, undone, onUndo }) => {
+export const ShowUndo: React.FC<ShowUndoProps> = ({ step, undone, onUndo, keys = false }) => {
   const said = useRef<HTMLParagraphElement>(null);
   // The button leaves when it is pressed: the focus it had goes to what it did
   const pressed = useRef(false);
@@ -72,9 +75,11 @@ export const ShowUndo: React.FC<ShowUndoProps> = ({ step, undone, onUndo }) => {
           >
             Put {step.singer} back
           </Button>
-          <span className="hidden text-sm text-theme-text-muted mouse:inline">
-            or press <Kbd keys={['Mod', 'Z']} />
-          </span>
+          {keys && (
+            <span className="hidden text-sm text-theme-text-muted mouse:inline">
+              or press <Kbd keys={['Mod', 'Z']} />
+            </span>
+          )}
         </>
       )}
     </div>

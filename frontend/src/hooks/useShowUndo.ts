@@ -23,8 +23,9 @@ export interface ShowUndoOptions {
   queue: ShowQueue;
   /** The entry on stage, if any: the offer ends when a song starts. */
   onNowId: string | null;
-  /** Puts the singer back: called next (`head`, their song was on), else where they were. */
-  recall: (id: string, head: boolean) => void;
+  /** Puts the singer back: called next (`head`, their song was on), else where they were.
+   *  False says that it could not be asked for, and nothing is said to be taken back. */
+  recall: (id: string, head: boolean) => boolean | void;
   /** Ctrl/⌘+Z takes the last one back, outside a field and a dialog. */
   keys?: boolean;
 }
@@ -48,7 +49,7 @@ export function useShowUndo({ queue, onNowId, recall, keys = false }: ShowUndoOp
 
   const takeBack = useCallback(
     (step: ShowUndoStep) => {
-      recall(step.id, step.head);
+      if (recall(step.id, step.head) === false) return;
       toast.dismiss(step.toast);
       setLast((was) => (was === step ? null : was));
       setUndone(
