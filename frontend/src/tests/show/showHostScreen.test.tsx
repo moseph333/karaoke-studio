@@ -619,6 +619,20 @@ describe('a library song’s lyrics on the host screen', () => {
     expect(host.getByRole('slider', { name: 'Song position' })).toBeEnabled();
   });
 
+  it('have that slider under them, so the controls beside them stay a short column', async () => {
+    const { host } = await playing();
+
+    const picture = host.getByTestId('show-song-stage');
+    const slider = host.getByRole('slider', { name: 'Song position' });
+    expect(picture).toContainElement(slider);
+    expect(
+      host.getByTestId('stage-screen').compareDocumentPosition(slider) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    // The song's buttons and its volume are the column beside the picture
+    expect(picture).not.toContainElement(host.getByRole('button', { name: 'Song is over' }));
+  });
+
   it('are paused by Space, but not from under a dialog', async () => {
     const { audio } = await playing();
     const pause = vi.spyOn(audio, 'pause');
@@ -700,6 +714,19 @@ describe('the stage’s video on the host screen', () => {
     expect(
       host.getByText('The video on the stage window, shown here without sound.')
     ).toBeInTheDocument();
+  });
+
+  it('has the slider that moves the video under that player', async () => {
+    const { host } = await playing();
+
+    const picture = host.getByTestId('show-video-stage');
+    const slider = host.getByRole('slider', { name: 'Song position' });
+    expect(picture).toContainElement(host.getByTestId('show-monitor-youtube'));
+    expect(picture).toContainElement(slider);
+    expect(
+      host.getByTestId('show-monitor-youtube').compareDocumentPosition(slider) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('starts where the stage’s video is and pauses when it does', async () => {
