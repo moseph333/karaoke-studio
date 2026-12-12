@@ -3,13 +3,16 @@
  *
  * Lists what looks off about the open song (missing lyrics, lines that may be out of time,
  * singing without lyrics, stems that fell back) with a button to the tool that fixes each,
- * and what is fine. The rows come from `utils/songCheckup.ts`.
+ * and what is fine. The rows come from `utils/songCheckup.ts`. Lyrics the lyric check doubts
+ * can be marked as right here (`utils/lyricsReview`), and the mark taken off again.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Lightbulb } from 'lucide-react';
 import type { ProjectState } from '../../types';
 import { useCapabilities } from '../../hooks/useCapabilities';
+import { useToast } from '../../hooks/useToast';
+import { saveLyricsReviewed } from '../../utils/lyricsReview';
 import { GUIDE_ACTION_LABELS, type GuideAction } from '../../utils/guideActions';
 import { SEPARATION_PRESET_ORDER, presetInfo } from '../../utils/quality';
 import { songCheckup, type CheckupLevel } from '../../utils/songCheckup';
@@ -23,6 +26,11 @@ export interface SongCheckupDialogProps {
   project: ProjectState;
   /** Takes the user to the tool; the caller closes this dialog first. */
   onAction: (action: GuideAction) => void;
+  /** Lyric edits not saved yet: the mark is for the saved words, so it waits for a save. */
+  hasUnsavedLyricEdits?: boolean;
+  /** The server kept or took off the mark that the lyrics are right; without it no such
+   * button is offered. */
+  onLyricsReviewed?: (projectId: string, fingerprint: string | null) => void;
 }
 
 const LEVELS: Record<CheckupLevel, { Icon: typeof AlertTriangle; tone: string; spoken: string }> = {
@@ -34,7 +42,29 @@ const LEVELS: Record<CheckupLevel, { Icon: typeof AlertTriangle; tone: string; s
 export const SongCheckupDialog: React.FC<SongCheckupDialogProps> = (props) =>
   props.isOpen ? <SongCheckupContent {...props} /> : null;
 
-const SongCheckupContent: React.FC<SongCheckupDialogProps> = ({ onClose, project, onAction }) => {
+const SongCheckupContent: React.FC<SongCheckupDialogProps> = ({
+  onClose,
+  project,
+  onAction,
+  hasUnsavedLyricEdits = false,
+  onLyricsReviewed,
+}) => {
+  const { toast } = useToast();
+  const [savingReview, setSavingReview] = useState(false);
+  const setLyricsReviewed = (reviewed: boolean) => {
+    if (!onLyricsReviewed || savingReview) return;
+    const songId = project.id;
+    setSavingReview(true);
+    saveLyricsReviewed(songId, reviewed)
+      .then((fingerprint) => {
+        onLyricsReviewed(songId, fingerprint);
+        toast.success(
+          reviewed ? 'Marked as right. The warning stays off.' : 'The lyric check warns again.'
+        );
+      })
+      .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save that'))
+      .finally(() => setSavingReview(false));
+  };
   const capabilities = useCapabilities()?.separation;
   const preset = project.separation?.preset ?? 'fast';
   const betterStemsAvailable = useMemo(() => {
@@ -95,15 +125,35 @@ const SongCheckupContent: React.FC<SongCheckupDialogProps> = ({ onClose, project
                 <p className="text-pretty break-words text-xs leading-relaxed text-theme-text-muted">
                   {row.detail}
                 </p>
-                {row.action && (
-                  <Button
-                    size="sm"
-                    variant={row.level === 'fix' ? 'primary' : 'secondary'}
-                    className="mt-1.5"
-                    onClick={() => onAction(row.action as GuideAction)}
-                  >
-                    {row.actionLabel ?? GUIDE_ACTION_LABELS[row.action]}
-                  </Button>
+                {(row.action || (row.lyricsReview && onLyricsReviewed)) && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                    {row.action && (
+                      <Button
+                        size="sm"
+                        variant={row.level === 'fix' ? 'primary' : 'secondary'}
+                        onClick={() => onAction(row.action as GuideAction)}
+                      >
+                        {row.actionLabel ?? GUIDE_ACTION_LABELS[row.action]}
+                      </Button>
+                    )}
+                    {row.lyricsReview && onLyricsReviewed && (
+                      <Button
+                        size="sm"
+                        variant={row.lyricsReview === 'mark' ? 'secondary' : 'ghost'}
+                        disabled={savingReview || hasUnsavedLyricEdits}
+                        title={hasUnsavedLyricEdits ? 'Save your lyric changes first' : undefined}
+                        data-testid={`checkup-lyrics-${row.lyricsReview}`}
+                        onClick={() => setLyricsReviewed(row.lyricsReview === 'mark')}
+                      >
+                        {row.lyricsReview === 'mark' ? 'These lyrics are right' : 'Warn me again'}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {row.lyricsReview === 'mark' && onLyricsReviewed && hasUnsavedLyricEdits && (
+                  <p className="text-xs text-theme-text-muted">
+                    Save your lyric changes first: the mark is for the saved words.
+                  </p>
                 )}
               </div>
             </li>

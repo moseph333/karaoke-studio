@@ -1009,6 +1009,11 @@ export const AppContent: React.FC = () => {
           showCheckup={showCheckup}
           onCloseCheckup={() => setShowCheckup(false)}
           onGuideAction={runGuideAction}
+          onLyricsReviewed={(songId, fingerprint) =>
+            setProject((prev) =>
+              prev && prev.id === songId ? { ...prev, lyrics_reviewed: fingerprint } : prev
+            )
+          }
         />
         <InstallAppDialog
           isOpen={showInstallSteps}

@@ -78,6 +78,8 @@ export interface StudioModalsProps {
   showCheckup?: boolean;
   onCloseCheckup?: () => void;
   onGuideAction?: (action: GuideAction) => void;
+  /** The check-up saved or took off the mark that the song's lyrics are right. */
+  onLyricsReviewed?: (projectId: string, fingerprint: string | null) => void;
 }
 
 export const StudioModals: React.FC<StudioModalsProps> = ({
@@ -122,6 +124,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   showCheckup = false,
   onCloseCheckup,
   onGuideAction,
+  onLyricsReviewed,
 }) => {
   // The export, help, stem and check-up dialogs are deferred chunks (see deferredScreens.ts). Each is
   // mounted from the first time it is opened, so a closed dialog fetches nothing.
@@ -245,6 +248,8 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
             onClose={onCloseCheckup}
             project={project}
             onAction={onGuideAction}
+            hasUnsavedLyricEdits={hasUnsavedLyricEdits}
+            onLyricsReviewed={onLyricsReviewed}
           />
         </ErrorBoundary>
       )}
