@@ -15,7 +15,8 @@ This guide explains how Karaoke Studio is put together: the FastAPI backend and 
                 │ REST /api/*                              │ media /static/*
 ┌───────────────▼─────────────────────────────────────────▼───────────────┐
 │ FastAPI (backend/main.py): auth, security headers, CORS, static mounts  │
-│ Routers: auth · projects · uploads · exports · quality · system         │
+│ Routers: auth · projects · uploads · exports · quality · system ·       │
+│ albums · practice · search · show · admin · api_docs                    │
 ├──────────────────────────────┬──────────────────────────────────────────┤
 │ Pipelines & background jobs  │ Services                                 │
 │ pipeline.py (intake)         │ separator + presets ──► roformer_worker  │
@@ -52,7 +53,7 @@ backend/
   vocal_split.py          split a finished song's vocals into parts (vocal_split_job)
   song_loop.py            make a finished song's loop, a background video from its lyrics (song_loop_job)
   demo_song.py            the demo song: the demo tune written out as a ready song, made on request
-  routers/                auth, projects, practice, search, show, uploads, exports, quality, system, admin
+  routers/                auth, projects, albums, practice, search, show, uploads, exports, quality, system, admin, api_docs
   services/
     separation_presets.py   Fast / Balanced / Best plans, availability, estimates
     separator.py            plan chain with fallback, Demucs and RoFormer runs
