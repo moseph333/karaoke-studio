@@ -12,6 +12,7 @@ import { siteName } from './mediaLinks';
 import { PRESET_NAMES, stemsLabel } from './quality';
 import { getLyricSyncFidelity } from './syncStatus';
 import { LOW_CONFIDENCE_THRESHOLD, collectLineIssues } from './timelineReview';
+import { lyricsMarkedRight } from './lyricsReview';
 import { uncoveredVocals } from './uncoveredVocals';
 import { isActiveJobStatus } from './jobs';
 
@@ -26,6 +27,9 @@ export interface CheckupRow {
   action?: GuideAction;
   /** The action button's text, when the action's usual label would not say enough. */
   actionLabel?: string;
+  /** A second button for doubted lyrics: `mark` says they are right (the warning stays off
+   * until their words change), `unmark` takes that back. See utils/lyricsReview. */
+  lyricsReview?: 'mark' | 'unmark';
 }
 
 export interface CheckupOptions {
@@ -130,7 +134,10 @@ function lyricRows(project: ProjectState): CheckupRow[] {
   // What the cloud GPU heard sung, where it listened: the surest sign of wrong lyrics
   const check = report?.lyrics_check;
   const writtenByEar = project.lyric_source === 'heard';
-  const inDoubt = Boolean(check?.doubt) && !writtenByEar;
+  // Somebody listened and marked them as right: the warning stays off until the words change
+  const markedRight = lyricsMarkedRight(project);
+  const doubted = (Boolean(check?.doubt) || Boolean(check?.other_version)) && !writtenByEar;
+  const inDoubt = Boolean(check?.doubt) && !writtenByEar && !markedRight;
   if (inDoubt && check) {
     rows.push({
       id: 'lyrics-in-doubt',
@@ -139,10 +146,11 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       detail: `Only ${Math.round(check.lyrics_heard * 100)}% of their words were heard in the singing. Try another listing, or paste the right lyrics.`,
       action: 'find-lyrics',
       actionLabel: 'Try other lyrics',
+      lyricsReview: 'mark',
     });
   }
 
-  const otherVersion = Boolean(check?.other_version) && !inDoubt && !writtenByEar;
+  const otherVersion = Boolean(check?.other_version) && !inDoubt && !writtenByEar && !markedRight;
   if (otherVersion && check) {
     rows.push({
       id: 'lyrics-other-version',
@@ -151,14 +159,28 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       detail: otherVersionDetail(check, lines.length),
       action: 'find-lyrics',
       actionLabel: 'Try other lyrics',
+      lyricsReview: 'mark',
+    });
+  }
+
+  if (doubted && markedRight) {
+    rows.push({
+      id: 'lyrics-marked-right',
+      level: 'ok',
+      title: 'You marked these lyrics as right',
+      detail:
+        'The lyric check doubted them. Its warning stays off until the words change, and comes back if they do.',
+      lyricsReview: 'unmark',
     });
   }
 
   const mean = report?.mean_confidence;
-  // Lyrics in doubt, or of another version, already say to try other lyrics
+  // Lyrics in doubt, or of another version, already say to try other lyrics, and lyrics
+  // marked as right are not to be swapped
   if (
     !inDoubt &&
     !otherVersion &&
+    !markedRight &&
     typeof mean === 'number' &&
     Number.isFinite(mean) &&
     mean < LOW_CONFIDENCE_THRESHOLD

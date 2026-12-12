@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LyricLine, ProjectState } from '../../types';
 import { checkupFixCount, firstUncoveredVocalStart, songCheckup } from '../../utils/songCheckup';
+import { lyricsFingerprint } from '../../utils/lyricsReview';
 
 const line = (id: number, start: number, extra: Partial<LyricLine> = {}): LyricLine => ({
   id,
@@ -299,6 +300,38 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     const one = songCheckup(song({ lines: lines.slice(0, 2) })).find((r) => r.id === 'heard-lines');
     expect(one?.title).toBe('1 line was written as heard');
     expect(songCheckup(song()).some((r) => r.id === 'heard-lines')).toBe(false);
+  });
+
+  it('stops doubting lyrics somebody marked as right, until their words change', () => {
+    const doubted = checked({ other_version: true, unsung_lines: [0] });
+    expect(songCheckup(doubted)[0]).toMatchObject({
+      id: 'lyrics-other-version',
+      lyricsReview: 'mark',
+    });
+
+    const marked = { ...doubted, lyrics_reviewed: lyricsFingerprint(doubted.lines) };
+    const rows = songCheckup(marked);
+    expect(rows.map((row) => row.id)).not.toContain('lyrics-other-version');
+    expect(rows.find((row) => row.id === 'lyrics-marked-right')).toMatchObject({
+      level: 'ok',
+      title: 'You marked these lyrics as right',
+      lyricsReview: 'unmark',
+    });
+    expect(checkupFixCount(marked)).toBe(0);
+
+    const inDoubt = checked({ doubt: true, lyrics_heard: 0.1 });
+    const markedDoubt = { ...inDoubt, lyrics_reviewed: lyricsFingerprint(inDoubt.lines) };
+    expect(songCheckup(inDoubt)[0]).toMatchObject({ id: 'lyrics-in-doubt', lyricsReview: 'mark' });
+    expect(songCheckup(markedDoubt).map((row) => row.id)).not.toContain('lyrics-in-doubt');
+
+    const retyped = {
+      ...marked,
+      lines: [{ ...marked.lines[0], text: 'other words' }, ...marked.lines.slice(1)],
+    };
+    expect(songCheckup(retyped)[0].id).toBe('lyrics-other-version');
+    // Nothing is said of a mark on lyrics nobody doubts
+    const fine = song({ lyrics_reviewed: lyricsFingerprint(song().lines) });
+    expect(songCheckup(fine).map((row) => row.id)).not.toContain('lyrics-marked-right');
   });
 });
 

@@ -13,6 +13,7 @@ import { StudioMetaHeader } from '../../components/StudioMetaHeader';
 import { loadDeferredScreens } from '../../deferredScreens';
 import { resetCapabilitiesCache } from '../../hooks/useCapabilities';
 import type { LyricLine, ProjectState } from '../../types';
+import { lyricsFingerprint } from '../../utils/lyricsReview';
 import { CAPABILITIES, json, mockStudioFetch } from '../helpers/qualityFixtures';
 import { expectTouchTarget } from '../helpers/responsiveTestUtils';
 
@@ -241,5 +242,98 @@ describe('in the studio', () => {
     await user.click(option);
 
     expect(await screen.findByRole('dialog', { name: 'Song check-up' })).toBeInTheDocument();
+  });
+});
+
+describe('lyrics the check doubts', () => {
+  const doubted: ProjectState = {
+    ...project,
+    lines: [line(1, 5, 0.92), line(2, 10, 0.9)],
+    separation: { preset: 'balanced', label: 'Balanced · Mel-Band RoFormer' },
+    sync_report: {
+      ...project.sync_report!,
+      mean_confidence: 0.9,
+      lyrics_check: {
+        match: 0.6,
+        lyrics_heard: 0.7,
+        heard_in_lyrics: 0.5,
+        heard_words: 120,
+        doubt: false,
+        other_version: true,
+      },
+    },
+  };
+
+  it('can be marked as right, and the server keeps the mark', async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    mockStudioFetch((url, init) => {
+      if (!url.includes('/lyrics-reviewed')) return undefined;
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return json({ project_id: doubted.id, lyrics_reviewed: 'feefc037' });
+    });
+    const onLyricsReviewed = vi.fn();
+    render(
+      <SongCheckupDialog
+        isOpen
+        onClose={vi.fn()}
+        project={doubted}
+        onAction={vi.fn()}
+        onLyricsReviewed={onLyricsReviewed}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Song check-up' });
+    expect(within(dialog).getByText('These lyrics may be from another version of the song'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'These lyrics are right' }));
+
+    await waitFor(() => expect(onLyricsReviewed).toHaveBeenCalledWith(doubted.id, 'feefc037'));
+    expect(calls).toEqual([
+      { url: `/api/project/${doubted.id}/lyrics-reviewed`, body: { reviewed: true } },
+    ]);
+  });
+
+  it('offers to warn again once marked', async () => {
+    const bodies: unknown[] = [];
+    mockStudioFetch((url, init) => {
+      if (!url.includes('/lyrics-reviewed')) return undefined;
+      bodies.push(JSON.parse(String(init?.body)));
+      return json({ project_id: doubted.id, lyrics_reviewed: null });
+    });
+    const onLyricsReviewed = vi.fn();
+    const marked = { ...doubted, lyrics_reviewed: lyricsFingerprint(doubted.lines) };
+    render(
+      <SongCheckupDialog
+        isOpen
+        onClose={vi.fn()}
+        project={marked}
+        onAction={vi.fn()}
+        onLyricsReviewed={onLyricsReviewed}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Song check-up' });
+    expect(dialog).toHaveAccessibleDescription(/Nothing to fix/);
+    expect(within(dialog).getByText('You marked these lyrics as right')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Warn me again' }));
+
+    await waitFor(() => expect(onLyricsReviewed).toHaveBeenCalledWith(doubted.id, null));
+    expect(bodies).toEqual([{ reviewed: false }]);
+  });
+
+  it('waits for unsaved lyric edits, since the mark is for the saved words', () => {
+    mockStudioFetch();
+    render(
+      <SongCheckupDialog
+        isOpen
+        onClose={vi.fn()}
+        project={doubted}
+        onAction={vi.fn()}
+        hasUnsavedLyricEdits
+        onLyricsReviewed={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'These lyrics are right' })).toBeDisabled();
+    expect(screen.getByText(/Save your lyric changes first/)).toBeInTheDocument();
   });
 });
