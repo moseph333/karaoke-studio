@@ -9,7 +9,7 @@ twice opens the same song. Works offline: nothing here touches the network."""
 import hashlib
 import re
 from dataclasses import dataclass
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import ParseResult, parse_qs, quote, unquote, urlparse
 
 from backend.shared_assets import load
 
@@ -63,6 +63,27 @@ class MediaLink:
     def lookup(self) -> bool:
         """Whether the song is looked up on its site and matched to a YouTube upload."""
         return self.site in LOOKUP_SITES
+
+
+LINK_EXTRAS_DETAIL = (
+    "That link has something in its address besides the site's name. "
+    "Open the song on the site and copy its link again."
+)
+
+
+def _plain_address(url: str, parsed: ParseResult) -> bool:
+    """Whether the server in ``url`` is the host ``urlparse`` reads, as it must be for every
+    library that later opens the link. A backslash, a user name or a port is where they part:
+    ``https://10.0.0.5\\@soundcloud.com/a/b`` is soundcloud.com to ``urlparse`` (which keeps
+    the text before the ``@`` as a user name) and 10.0.0.5 to requests and yt-dlp (which end
+    the host at the backslash), so the server would fetch a page on its own network for
+    whoever pasted it. No song link from these sites has any of the three."""
+    if "\\" in url or "@" in parsed.netloc:
+        return False
+    try:
+        return parsed.port is None
+    except ValueError:
+        return False
 
 
 def _with_scheme(text: str) -> str:
@@ -261,6 +282,8 @@ def parse_media_link(text: str | None) -> MediaLink | None:
         return None
     url = _with_scheme(text.strip())
     parsed = urlparse(url)
+    if not _plain_address(url, parsed):
+        raise UnusableLink(LINK_EXTRAS_DETAIL)
     host = (parsed.hostname or "").lower()
     parts = _segments(parsed.path)
 
