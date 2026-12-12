@@ -51,6 +51,11 @@ export function serverSettings(): ServerSettingsState {
         { id: 'ctc', label: 'Neural', note: 'The neural aligner' },
         { id: 'dsp', label: 'Signal only', note: 'Signal analysis alone' },
       ]),
+      'listening.model': untouched('small', [
+        { id: 'small', label: 'Small', note: 'Whisper small: hears more of what is sung' },
+        { id: 'base', label: 'Base', note: 'Whisper base: faster, misses more words' },
+        { id: 'off', label: 'Off', note: 'Only songs the cloud GPU separated are checked' },
+      ]),
     },
     cloud: { ready: true, reason: null },
   };

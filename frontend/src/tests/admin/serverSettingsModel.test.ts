@@ -28,7 +28,7 @@ describe('the list of server settings', () => {
       'Export and cloud',
       'Limits and search',
     ]);
-    expect(SETTING_GROUPS.flatMap((group) => group.settings)).toHaveLength(13);
+    expect(SETTING_GROUPS.flatMap((group) => group.settings)).toHaveLength(14);
     expect(SETTING_GROUPS).toBe(list.groups);
   });
 
