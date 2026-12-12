@@ -101,7 +101,7 @@ ruff check backend && ruff format --check backend
 
 # Frontend tests, linter, type check and production build
 cd frontend
-npm test && npm run lint && npm run format:check && npx tsc -p . --noEmit && npm run build
+npm ci && npm test && npm run lint && npm run format:check && npx tsc -p . --noEmit && npm run build
 
 # The studio in real browsers (Chromium, Firefox, WebKit), against the build above
 cd ../browser-tests
