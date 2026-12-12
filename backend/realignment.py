@@ -32,6 +32,7 @@ from backend.project_store import (
     save_projects_throttled,
 )
 from backend.services.lyric_sync import AlignmentCancelled, sync_lyrics
+from backend.services.sync_review import review
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -178,6 +179,10 @@ def run_realignment(
             progress=on_progress,
             cancel_event=cancel_event,
         )
+        # New lyrics get the lines they leave out; the song's own lines, timed again, do not
+        timed_lines, report = review(
+            vocals_path, result.lines, result.report, add_lines=mode != "lines"
+        )
 
         with PROJECTS_LOCK:
             proj, job = _live(project_id, job_id)
@@ -197,7 +202,7 @@ def run_realignment(
                 )
                 save_projects()
                 return
-            store_aligned_lines(proj, result.lines)
+            store_aligned_lines(proj, timed_lines)
             if mode == "lines":
                 # Same lyrics, new timing: where they came from has not changed
                 if proj.get("lyric_timing") in (None, "none"):
@@ -207,8 +212,8 @@ def run_realignment(
                 proj["lyric_source_id"] = lyric_data.get("source_id")
                 proj["is_synced"] = lyric_data.get("synced", True)
                 proj["lyric_timing"] = result.lyric_timing
-            proj["sync_report"] = result.report
-            engine = result.report.get("engine")
+            proj["sync_report"] = report
+            engine = report.get("engine")
             label = "the neural aligner" if engine == "ctc" else "the fast aligner"
             job.update(
                 status="done",

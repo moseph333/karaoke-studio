@@ -27,8 +27,7 @@ from backend.services import intake_lyrics, remote_separation, vocal_parts
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
 from backend.services.downloader import AlbumDetected, DownloadCancelled
-from backend.services.lyric_sync import UNCOVERED, sync_lyrics
-from backend.services.repeat_fill import fill_repeats
+from backend.services.lyric_sync import sync_lyrics
 from backend.services.separation_presets import (
     PRESET_LABELS,
     configured_preset,
@@ -36,7 +35,7 @@ from backend.services.separation_presets import (
     normalize_preset,
     offered_preset,
 )
-from backend.services.sync_confidence import uncovered_vocals
+from backend.services.sync_review import review
 from backend.services.voice_parts import assign_voice_parts
 
 logger = logging.getLogger("karaoke_backend")
@@ -250,16 +249,8 @@ def sync_project_lyrics(
         progress=on_progress,
         cancel_event=cancel_event,
     )
-    lines, report = result.lines, result.report
-    # Repeats the lyric file left out, where the neural aligner hears them sung
-    if report.get("engine") == "ctc" and report.get("uncovered_vocals"):
-        lines, added = fill_repeats(vocals_path, lines, report["uncovered_vocals"])
-        if added:
-            regions = report.get("vocal_regions") or []
-            still = uncovered_vocals(
-                regions, lines, UNCOVERED["min_seconds"], UNCOVERED["line_margin_seconds"]
-            )
-            report = {**report, "lines_added_repeats": added, "uncovered_vocals": still}
+    # Corrected where the report shows how (repeats the lyric file left out, for one)
+    lines, report = review(vocals_path, result.lines, result.report)
     # A second voice (a hook singer beside a rapper, a narrator beside a lead) becomes Singer 2
     lines, voices = assign_voice_parts(vocals_path, lines)
     with PROJECTS_LOCK:
