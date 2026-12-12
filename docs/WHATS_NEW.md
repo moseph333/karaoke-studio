@@ -5,6 +5,7 @@ Hand-written highlights of recent releases. Every change is in [CHANGELOG.md](..
 ## What's new in 2.29
 
 - **Lyrics of another version.** When a song's lyrics hold a verse the recording does not sing, or the recording sings a passage the lyrics do not hold (a live take, a radio edit, a remix), the song's **check-up** says which lines and where, with **Try other lyrics**. The host screen's library marks such a song too, so the host knows before its words go up.
+- **Mark what is right.** A flagged line that is fine as it is has **Looks right** under it, and stops being flagged until its words or timing change: it leaves **Needs review**, the **Heard, check the words** mark and the check-up's count. The mark is saved with the lyrics, **Undo** takes it back and an opened line offers **Flag it again**. Lyrics the check-up says may be another song's or another version's can be marked **These lyrics are right** there, which also clears the host screen's note, until the words change.
 - **Listening without the cloud GPU.** A server without the cloud GPU now writes down what is sung on its own CPU, so its songs get the same lyric check. **Server settings → Listen to the words on this server** picks Whisper **Small** (the default), **Base** (faster, misses more words) or **Off**. It needs the ML extras, downloads the model on first use and adds a few minutes to each song. A song made before is checked when its lyrics are timed again. See [Lyrics and sync](FEATURES.md#lyrics-and-sync).
 
 ## What's new in 2.28
