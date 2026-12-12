@@ -27,7 +27,7 @@ import { STAGE_LOOKS, type StageLook } from '../theme/stageLooks';
 import { LookSample } from './stage/LookSample';
 import { SongLoopControl, type SongLoopControlProps } from './look/SongLoopControl';
 import { showsSongLoop } from '../utils/songLoop';
-import { StageSize } from '../theme/stageSettingsStorage';
+import { StageSettings, StageSize } from '../theme/stageSettingsStorage';
 import { STAGE_BACKGROUND_OPTIONS, StageBackgroundStyle } from '../theme/stageBackgrounds';
 import { apiFetch, readApiError } from '../api';
 import { useToast } from '../hooks/useToast';
@@ -42,8 +42,8 @@ export interface VisualThemePickerProps {
   /** The look in use. */
   selectedTheme: StageLook;
   onSelectTheme: (look: StageLook) => void;
-  aspectRatio: string;
-  onChangeAspectRatio: (ratio: string) => void;
+  aspectRatio: StageSettings['aspectRatio'];
+  onChangeAspectRatio: (ratio: StageSettings['aspectRatio']) => void;
   onCustomBgUploaded: (bgId: string) => void;
   customBgId?: string;
   /** What the stage shows behind the lyrics; the style picker is hidden without a handler. */
@@ -258,7 +258,7 @@ export const VisualThemePicker: React.FC<VisualThemePickerProps> = ({
         <div className="flex flex-col gap-2" data-guide="format">
           <span className={sectionLabel}>Format</span>
           <SegmentedControl
-            value={aspectRatio === '9:16' ? '9:16' : '16:9'}
+            value={aspectRatio}
             onChange={onChangeAspectRatio}
             ariaLabel="Video aspect ratio"
             size="sm"
@@ -304,7 +304,7 @@ export const VisualThemePicker: React.FC<VisualThemePickerProps> = ({
                 >
                   <LookSample
                     look={look}
-                    aspect={aspectRatio === '9:16' ? '9:16' : '16:9'}
+                    aspect={aspectRatio}
                     sung={isSelected ? activeSungColor : undefined}
                     unsung={isSelected ? activeUnsungColor : undefined}
                   />

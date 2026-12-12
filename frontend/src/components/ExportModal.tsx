@@ -58,7 +58,7 @@ export interface ExportModalProps {
     syncMode?: SyncDisplayMode;
   }) => void;
   selectedTheme?: StageLook;
-  aspectRatio?: '16:9' | '9:16' | string;
+  aspectRatio?: '16:9' | '9:16';
   activeSemitones?: number;
   syncMode?: SyncDisplayMode;
   onSyncModeChange?: (mode: SyncDisplayMode) => void;

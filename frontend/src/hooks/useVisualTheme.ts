@@ -70,8 +70,8 @@ export interface UseVisualThemeReturn {
   setCustomBothColor: (color: string | null) => void;
   fontSizeScale: number;
   setFontSizeScale: (scale: number) => void;
-  aspectRatio: string;
-  setAspectRatio: (ratio: string) => void;
+  aspectRatio: StageSettings['aspectRatio'];
+  setAspectRatio: (ratio: StageSettings['aspectRatio']) => void;
   customBgId: string;
   /** Sets the uploaded background ('' removes it); an upload becomes the background style. */
   setCustomBgId: (id: string) => void;
@@ -123,7 +123,7 @@ export function useVisualTheme(
   );
   const [colors, setColors] = useState<StageSettings['colors']>(seed.colors);
   const [fontSizeScale, setFontSizeScale] = useState<number>(seed.fontSizeScale);
-  const [aspectRatio, setAspectRatio] = useState<string>(seed.aspectRatio);
+  const [aspectRatio, setAspectRatio] = useState<StageSettings['aspectRatio']>(seed.aspectRatio);
   const [customBgId, setCustomBgIdState] = useState<string>(seed.customBgId);
   const [backgroundStyle, setBackgroundStyle] = useState<StageBackgroundStyle>(
     seed.backgroundStyle
@@ -172,7 +172,7 @@ export function useVisualTheme(
       lookId,
       colors,
       fontSizeScale,
-      aspectRatio: aspectRatio === '9:16' ? '9:16' : '16:9',
+      aspectRatio,
       syncMode,
       backgroundStyle,
       customBgId,
