@@ -292,6 +292,60 @@ export function asLine(raw: unknown): ShowLine {
   };
 }
 
+export const KEPT_LINE_STORAGE_KEY = 'karaoke_join_line';
+/** How long the phone shows a line it kept: a night's length, and gone before the next. */
+export const KEPT_LINE_SEC = 6 * 3600;
+
+/** Whether the line holds a song of this phone's: one waiting, or one the host has not
+ *  added yet. */
+const hasOwnSong = (line: ShowLine): boolean =>
+  line.pending.length > 0 || line.waiting.some((entry) => entry.yours);
+
+/** Keeps the line this phone last read under the venue's code, while a song of its own is
+ *  in it; forgets the one kept once none is. A venue's code opens nothing after the host
+ *  closes sign-up, so a page opened again then has only this to show its singer. */
+export function keepLine(code: string, line: ShowLine, now: number = Date.now()): void {
+  try {
+    if (!hasOwnSong(line)) {
+      localStorage.removeItem(KEPT_LINE_STORAGE_KEY);
+      return;
+    }
+    // Written as the venue's server answers it, so that it is read back by `asLine`
+    const answered = {
+      ...line,
+      host_on: line.hostOn,
+      first_timers: line.firstTimers,
+      last_call: line.lastCall,
+    };
+    localStorage.setItem(KEPT_LINE_STORAGE_KEY, JSON.stringify({ code, at: now, line: answered }));
+  } catch {
+    // Shown while the page is open
+  }
+}
+
+/** The line kept for this code and when it was read, while it is recent enough to be
+ *  tonight's and still holds a song of this phone's. Nothing in it is being followed: the
+ *  show is not said to be on, and nothing in it can be cheered. */
+export function keptLine(
+  code: string,
+  now: number = Date.now()
+): { line: ShowLine; at: number } | null {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(KEPT_LINE_STORAGE_KEY) ?? 'null');
+    const raw = (stored ?? {}) as { code?: unknown; at?: unknown; line?: unknown };
+    if (raw.code !== code || typeof raw.at !== 'number' || !Number.isFinite(raw.at)) return null;
+    if (raw.at > now || (now - raw.at) / 1000 >= KEPT_LINE_SEC) return null;
+    const line = { ...asLine(raw.line), open: false, hostOn: false, cheers: false };
+    return hasOwnSong(line) ? { line, at: raw.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** When a kept line was read, as the phone writes the time of day. */
+export const lineReadAt = (at: number): string =>
+  new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
 export async function readLine(code: string, device: string): Promise<ShowLine> {
   return asLine(await ask(code, `/api/show/line?device=${encodeURIComponent(device)}`));
 }

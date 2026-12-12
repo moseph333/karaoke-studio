@@ -48,6 +48,9 @@ export interface JoinYourSongsProps {
   /** Sign-up has closed and the page can no longer ask the venue anything: the songs are
    *  listed as they stood then, with nothing to press. */
   closed?: boolean;
+  /** When "then" was, where it was not the moment sign-up closed: a page opened after
+   *  that shows the line it kept from its last look. */
+  asOf?: string;
 }
 
 interface OwnSong {
@@ -112,6 +115,7 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
   onChangeSong,
   onGoLater,
   closed = false,
+  asOf = 'when sign-up closed',
 }) => {
   // The song the guest is asked about once more and what about, and the one being sent
   const [asking, setAsking] = useState<{ key: string; what: 'take-back' | 'later' } | null>(null);
@@ -284,8 +288,8 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
         <p className="text-lg text-theme-text" data-testid="join-place">
           {closed
             ? myPlace === 0
-              ? 'You were next when sign-up closed.'
-              : `You were ${ordinal(myPlace + 1)} in the line when sign-up closed.`
+              ? `You were next ${asOf}.`
+              : `You were ${ordinal(myPlace + 1)} in the line ${asOf}.`
             : myPlace === 0
               ? 'You are next.'
               : `You are ${ordinal(myPlace + 1)} in the line.`}

@@ -493,6 +493,20 @@ test('a guest in the line keeps their songs on the phone when sign-up closes @ev
   expect(await sidewaysOverflow(guest)).toBe(0);
   if (test.info().project.name === 'chromium') expect(await violations(guest)).toEqual([]);
 
+  // Loaded again while sign-up is closed, the page is answered nothing by the venue: it
+  // shows the line the phone kept from its last look, and says that it is that
+  await guest.reload();
+  await expect(guest.getByTestId('join-ended')).toContainText(
+    'This is the line as this phone last read it',
+    { timeout: 15_000 }
+  );
+  await expect(guest.getByTestId('join-own-songs')).toContainText('Harbor Lights');
+  await expect(guest.getByTestId('join-place')).toHaveText(
+    'You were next when this phone last read the line.'
+  );
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toHaveCount(0);
+  expect(await sidewaysOverflow(guest)).toBe(0);
+
   // Opened again, the page follows the line as before
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
