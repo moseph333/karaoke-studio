@@ -51,7 +51,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, BarChart3, MonitorUp } from 'lucide-react';
+import { ArrowLeft, BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
 import { isInputElement, isModalActive } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
@@ -154,6 +154,7 @@ import { ShowSignUps } from './ShowSignUps';
 import { ShowThemePicker } from './ShowThemePicker';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { ShowStats } from './ShowStats';
+import { ShowHelp } from './ShowHelp';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -241,6 +242,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Singers are added in the right-hand column: notices come up clear of it
   useToastsAtStart();
   const [statsOpen, setStatsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const folds = useShowFolds();
 
   useEffect(() => saveShowQueue(queue), [queue]);
@@ -937,17 +939,27 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             </p>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-3">
-            {/* What the room has sung is counted from the nights the server keeps */}
-            {sync.enabled && (
+            <div data-guide="show-header-tools" className="flex flex-wrap items-center gap-3">
               <Button
                 variant="ghost"
                 className="min-h-[44px]"
-                leftIcon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}
-                onClick={() => setStatsOpen(true)}
+                leftIcon={<HelpCircle className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => setHelpOpen(true)}
               >
-                Stats
+                Help
               </Button>
-            )}
+              {/* What the room has sung is counted from the nights the server keeps */}
+              {sync.enabled && (
+                <Button
+                  variant="ghost"
+                  className="min-h-[44px]"
+                  leftIcon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => setStatsOpen(true)}
+                >
+                  Stats
+                </Button>
+              )}
+            </div>
             {stage.canOpen && (
               <>
                 {stageBlocked && !stage.isOpen ? (
@@ -1174,6 +1186,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           reloadKey={sync.saves}
         />
       )}
+
+      <ShowHelp isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {house.audioProps && (
         <audio
