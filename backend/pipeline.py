@@ -23,7 +23,7 @@ from backend.project_store import (
     save_projects,
     save_projects_throttled,
 )
-from backend.services import intake_lyrics, remote_separation, vocal_parts
+from backend.services import intake_lyrics, lyric_choice, remote_separation, vocal_parts
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
 from backend.services.downloader import AlbumDetected, DownloadCancelled
@@ -175,6 +175,22 @@ def finish_lyrics(main_mod, prefetch, custom_lyrics: str | None, cancel_event) -
     return prefetch.result(cancel_event)
 
 
+def choose_lyrics(
+    main_mod, lyric_data: dict, vocals_path: str, title, artist, duration, update_pipe
+) -> dict:
+    """The lyric data to time the song with: what the lookup answered, or another listing of
+    the song that matches what was heard sung clearly better (lyric_choice.choose, which
+    needs the transcript of a cloud separation and does nothing without one). What was done
+    rides along as ``lyrics_choice`` for the sync report."""
+    if not lyric_choice.was_heard(vocals_path):
+        return lyric_data
+    update_pipe("fetching_lyrics", 76, "Comparing the lyrics with what is sung...")
+    chosen, choice = lyric_choice.choose(
+        main_mod.lyrics_service, vocals_path, lyric_data, title, artist, duration
+    )
+    return {**chosen, "lyrics_choice": choice} if choice else chosen
+
+
 def analyze_project_stems(
     main_mod, project_id: str, stems: dict, cancel_event, label: str
 ) -> list[threading.Thread]:
@@ -251,6 +267,12 @@ def sync_project_lyrics(
     )
     # Corrected where the report shows how (repeats the lyric file left out, for one)
     lines, report = review(vocals_path, result.lines, result.report, cancel_event=cancel_event)
+    # How the lyrics were chosen, beside how well they match what is sung
+    if lyric_data.get("lyrics_choice") and report.get("lyrics_check"):
+        report = {
+            **report,
+            "lyrics_check": {**report["lyrics_check"], **lyric_data["lyrics_choice"]},
+        }
     # A second voice (a hook singer beside a rapper, a narrator beside a lead) becomes Singer 2
     lines, voices = assign_voice_parts(vocals_path, lines)
     with PROJECTS_LOCK:
@@ -424,6 +446,15 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
         # Step 3: Fetch Lyrics
         update_pipe("fetching_lyrics", 72, "Retrieving lyrics from LRCLIB...", 5)
         lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        lyric_data = choose_lyrics(
+            main_mod,
+            lyric_data,
+            stems["vocals_path"],
+            meta["title"],
+            meta["artist"],
+            meta.get("duration"),
+            update_pipe,
+        )
 
         with PROJECTS_LOCK:
             proj = get_project_or_404(project_id)
@@ -662,6 +693,9 @@ def run_local_pipeline(
         # Step 3: Fetch / Process Lyrics
         update_pipe("fetching_lyrics", 72, "Processing song lyrics...", 5)
         lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        lyric_data = choose_lyrics(
+            main_mod, lyric_data, stems["vocals_path"], title, artist, duration, update_pipe
+        )
 
         with PROJECTS_LOCK:
             proj = get_project_or_404(project_id)

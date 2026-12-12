@@ -10,6 +10,8 @@
     ALIGNMENT_SONG_PASS        also place every line in the whole song with the neural model,
                                so lines far from the first estimate are found (default 1)
     MAX_CONCURRENT_ALIGN_JOBS  neural passes allowed at once, read at start-up (default 1)
+    LYRIC_CHECK                compare a song's lyrics with what was heard sung, where the
+                               cloud GPU wrote that down (default 1)
 
 "auto" uses the neural (CTC) aligner when PyTorch and torchaudio >= 2.10 are installed and
 the model is cached or may be downloaded, and the DSP aligner otherwise. Values are read at
@@ -68,6 +70,10 @@ def refine_plain_lyrics() -> bool:
 
 def song_pass_enabled() -> bool:
     return _flag("ALIGNMENT_SONG_PASS", True)
+
+
+def lyric_check_enabled() -> bool:
+    return _flag("LYRIC_CHECK", True)
 
 
 def min_confidence() -> float:

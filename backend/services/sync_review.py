@@ -6,7 +6,10 @@ acts on that report, so a new song arrives corrected rather than flagged:
 - lines the first pass was unsure of are looked for again between the lines it was sure of,
   and moved where that is clearly better (line_retime.retime_weak_lines);
 - the repeats the lyrics leave out are added where the neural aligner hears them sung
-  (repeat_fill.fill_repeats).
+  (repeat_fill.fill_repeats);
+- the lines the song ends up with are compared with what was heard sung, where a cloud
+  separation wrote that down, and the report keeps the figures as ``lyrics_check``
+  (lyric_choice.heard_check), whichever aligner timed them.
 
 Lines are only added to lyrics that are new to the song (an intake, replaced lyrics). When the
 song's own lines are timed again (``add_lines=False``), a line somebody deleted stays deleted.
@@ -20,6 +23,7 @@ import statistics
 from typing import Any
 
 from backend.services.line_retime import retime_weak_lines
+from backend.services.lyric_choice import heard_check
 from backend.services.lyric_sync import LOW_CONFIDENCE, UNCOVERED
 from backend.services.repeat_fill import fill_repeats
 from backend.services.sync_confidence import uncovered_vocals
@@ -94,11 +98,11 @@ def review(
     """``lines`` and ``report`` as sync_lyrics returned them, corrected where the report shows
     how. See the module docstring."""
     # Only the neural aligner can tell which words are sung
-    if report.get("engine") != "ctc":
-        return lines, report
-    # Before anything is added: a line moved to where it is sung leaves no gap to fill there
-    if report.get("low_confidence_lines"):
-        lines, report = retime(vocals_path, lines, report, cancel_event)
-    if add_lines and report.get("uncovered_vocals"):
-        lines, report = add_repeats(vocals_path, lines, report)
-    return lines, report
+    if report.get("engine") == "ctc":
+        # Before anything is added: a line moved to where it is sung leaves no gap to fill
+        if report.get("low_confidence_lines"):
+            lines, report = retime(vocals_path, lines, report, cancel_event)
+        if add_lines and report.get("uncovered_vocals"):
+            lines, report = add_repeats(vocals_path, lines, report)
+    check = heard_check(vocals_path, lines)
+    return lines, ({**report, "lyrics_check": check} if check else report)

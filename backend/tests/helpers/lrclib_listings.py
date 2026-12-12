@@ -37,3 +37,21 @@ METAPHYSICAL = {
 }
 
 METAPHYSICAL_NETEASE = "[00:00.000] 作词 : Dan Nakamura/Paul Huston\n[00:00.672] 作曲 : Dan Nakamura/Paul Huston\n[00:01.344]Metaphysical style\n[00:04.505]M-A-H-O\n[00:06.441]Metaphysical style\n[00:09.330]With the good day style\n[00:12.081]Uh, oh yeah, tell 'em, Miho\n[00:13.076]Hypothesis scientifical parables (Yeah)\n[00:15.182]My lyrical projectiles puncture\n[00:17.152]Chronicle moderate bisected, injected refractions\n[00:20.453]Computating thoughts through a terabyte of RAM stored in a floppy (Uh, battery-operated style)\n[00:24.919]T1 line connect, intersect, riding brain waves\n[00:28.086]Like Silver Surfer, wireless modem in hand (Silver Surfer style)\n[00:31.304]Paraphrasing zombies words, I get metaphysical (Uh, uh, uh, uh)\n[00:39.963]It's a good day (Good day)\n[00:42.896]It's a good day (Metaphysical style)\n[00:45.982]It's a good day (M-A-H-O, metaphysical style)\n[00:49.032]It's a good day (With the good day style)\n[00:52.113]It's a good day (And the fabulous clothes you wear)\n[00:55.118]It's a good day (And the way you weave your hair)\n[00:58.230]It's a good day (Uh)\n[01:01.551]It's a good day\n[01:02.568]Industrial toxic fumigation\n[01:04.500]Symmetrical polar resource (Yeah, the expressway to your skull style)\n[01:05.982]On the expressway through your skull piece\n[01:08.683]Rat-tat-tattering of the Houston astral domes (Mildly mild style)\n[01:11.297]In the form of the cats and the dogs\n[01:13.360]Defogging the mind's eye's view (Uh-huh)\n[01:15.369]In the never ending quest for cheddar (Yeah)\n[01:17.506]Just call me mini\n[01:18.913]As the bar rises at on the horizon for room service\n[01:21.837]Nervous infections and ticks in the metaphysical landscape (Metaphysical style)\n[01:29.056]It's a good day (Uh, uh, uh, uh)\n[01:32.049]It's a good day (Good day, uh, uh, uh, uh)\n[01:35.055]It's a good day\n[01:38.183]It's a good day (Good day)\n[01:41.172]It's a good day (Uh, uh, uh, uh)\n[01:44.295]It's a good day (Uh, uh, uh, uh)\n[01:47.355]It's a good day (Good day)\n[01:50.745]It's a good day\n[01:51.501]Apocalyptic fusion equips secondary thought processes\n[01:55.007]Interjection over introspection, hmm\n[01:58.193]Reflective imagery burnt into the cornea (Yeah, imagery)\n[02:00.900]Of inter-dimensional transglobal marketing schemes\n[02:03.750]Looped dreams culminating horizontal poetry\n[02:08.543]Intertwining sheet music epic in proportion (Ooh, intertwining)\n[02:12.224]Dramatic implosions inclusive of the masses (The masses)\n[02:15.248]I get metaphysical (Metaphysical)\n[02:18.090]It's a good day (Aw, yeah)\n[02:21.162]It's a good day (Good day)\n[02:24.251]It's a good day (Good day)\n[02:27.714]It's a good day (Miho H-A-T-O-R to the I)\n[02:30.376]It's a good day (Miho Hatori)\n[02:33.530]It's a good day (Uh, uh, uh, uh)\n[02:36.584]It's a good day (It's a good day, uh, uh, uh, uh)\n[02:40.040]It's a good day (Uh, uh)\n[02:43.557]Good, g-g-g-good, good day\n[02:51.005]Good day\n[02:53.235]Damn, it was a good day\n[02:56.281]Taser's still growin' up\n[02:58.932]Miho H-A-T-O-R to the I, Miho Hatori\n[03:03.667]It's a good day\n"
+
+
+def as_lyric_data(listing, source: str = "lrclib") -> dict:
+    """A listing above as the lyric lookup answers it (LyricsService.fetch_lyrics): an
+    LRCLIB item's synced lyrics, or NetEase's LRC text, parsed and tidied."""
+    from backend.services.lyric_cleanup import clean_fetched_lines
+    from backend.services.lyrics import LyricsService
+
+    lrc = listing if isinstance(listing, str) else listing["syncedLyrics"]
+    lines = LyricsService.parse_lrc(lrc)
+    return {
+        "source": source,
+        "source_id": None if isinstance(listing, str) else listing["id"],
+        "synced": True,
+        "plain_lyrics": "\n".join(line["text"] for line in lines),
+        "lrc": lrc,
+        "lines": clean_fetched_lines(lines),
+    }
