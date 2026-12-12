@@ -25,6 +25,7 @@ export interface HelpFeaturesProps {
 const ELSEWHERE: Record<GuideScreen, string> = {
   studio: 'Open a finished song to be shown where this is.',
   home: 'Go back to the home screen to be shown where this is.',
+  show: 'Open a show’s host screen to be shown where this is.',
 };
 
 const FeatureRow: React.FC<{

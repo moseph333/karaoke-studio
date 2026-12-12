@@ -32,6 +32,7 @@ const FEATURE_RESULTS = 6;
 const TOUR_SUBTITLES: Record<GuideScreen, string> = {
   studio: 'A tour of the studio, one part at a time',
   home: 'A tour of the home screen',
+  show: 'A tour of a show’s host screen',
 };
 
 export function useGuideCommands(opts: GuideCommandOptions): void {

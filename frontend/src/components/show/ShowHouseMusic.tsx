@@ -159,7 +159,11 @@ export const ShowHouseMusic: React.FC<ShowHouseMusicProps> = ({ house, songsFold
   else state = 'It comes back when the song on stage is over.';
 
   return (
-    <section aria-labelledby="show-house-music-heading" data-testid="show-house-music">
+    <section
+      aria-labelledby="show-house-music-heading"
+      data-testid="show-house-music"
+      data-guide="show-house-music"
+    >
       <h2
         id="show-house-music-heading"
         className="ks-display text-[28px] font-black text-theme-text"

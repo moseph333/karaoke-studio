@@ -1,5 +1,6 @@
 /**
- * Guide stops: the places a tour stops at, what each is called and what it does. The
+ * Guide stops: the places a tour stops at, what each is called and what it does. There is a
+ * tour of the studio, of the home screen and of a show's host screen (`show/ShowScreen`). The
  * pointer (`components/guide`) finds a stop's control by its `data-guide` attribute, so this
  * file is words and names only. `utils/features.ts` lists the single controls Help's "What
  * you can do" points at, in the same shape.
@@ -7,7 +8,7 @@
 
 import type { StudioWorkspaceTab } from '../types';
 
-export type GuideScreen = 'studio' | 'home';
+export type GuideScreen = 'studio' | 'home' | 'show';
 export type TourId = GuideScreen;
 
 /** What the app is asked to point at: a whole tour, or one feature from `utils/features`. */
@@ -196,6 +197,71 @@ export const GUIDE_STOPS: GuideStop[] = [
     title: 'Help',
     body: 'Each step explained, a list of what you can do, and a fix for common problems.',
   },
+  {
+    id: 'show-night',
+    screen: 'show',
+    anchors: ['show-night'],
+    title: 'Your night',
+    body: 'Name the night here and pick a theme beside it. The TV shows the name, and its cards between singers wear the theme.',
+  },
+  {
+    id: 'show-stage-window',
+    screen: 'show',
+    anchors: ['show-stage-window'],
+    optional: true,
+    title: 'Stage window',
+    body: 'Open it and move it to the TV or the projector, then make it fill the screen. It shows the room the lyrics or the karaoke video; this screen stays yours.',
+  },
+  {
+    id: 'show-now',
+    screen: 'show',
+    anchors: ['show-now'],
+    title: 'Now singing',
+    body: 'Who is on stage and who is called next. Start the song here, pause it, move through it with the slider, and press Song is over or Skip when they are done.',
+  },
+  {
+    id: 'show-queue',
+    screen: 'show',
+    anchors: ['show-queue'],
+    title: 'The queue',
+    body: 'Everybody waiting, in order. Drag a singer or use the arrows to change places, put somebody who is not there on hold, or take them off. Those who have sung are listed under it.',
+  },
+  {
+    id: 'show-add',
+    screen: 'show',
+    anchors: ['show-add'],
+    title: 'Add a singer',
+    body: 'Type the singer’s name, then find their song: a karaoke video from YouTube or a song from your library. Roulette lets the wheel pick one for them.',
+  },
+  {
+    id: 'show-signup',
+    screen: 'show',
+    anchors: ['show-signup'],
+    optional: true,
+    title: 'Sign up by phone',
+    body: 'Turn it on and guests sign up themselves: they scan the code, type their name and pick a song. Each sign-up waits here for you, or joins the queue by itself.',
+  },
+  {
+    id: 'show-house-music',
+    screen: 'show',
+    anchors: ['show-house-music'],
+    title: 'House music',
+    body: 'Songs for the room while nobody is singing. They fade out when a song starts and back in when it ends.',
+  },
+  {
+    id: 'show-set-up',
+    screen: 'show',
+    anchors: ['show-walk-ups'],
+    title: 'Set up once',
+    body: 'Walk-up songs, the do-not-play list, requested songs, the phone remote and past nights are folded down here. Press a heading to open one.',
+  },
+  {
+    id: 'show-header-tools',
+    screen: 'show',
+    anchors: ['show-header-tools'],
+    title: 'Help and Stats',
+    body: 'Help explains a night step by step, fixes common problems and starts this tour again. Stats counts what the room has sung.',
+  },
 ];
 
 /** The stops of each tour, in order. */
@@ -214,6 +280,17 @@ export const TOURS: Record<TourId, string[]> = {
     'header-tools',
   ],
   home: ['home-search', 'intake-mode', 'advanced', 'setlist', 'home-help'],
+  show: [
+    'show-night',
+    'show-stage-window',
+    'show-now',
+    'show-queue',
+    'show-add',
+    'show-signup',
+    'show-house-music',
+    'show-set-up',
+    'show-header-tools',
+  ],
 };
 
 const STOPS_BY_ID = new Map(GUIDE_STOPS.map((stop) => [stop.id, stop]));

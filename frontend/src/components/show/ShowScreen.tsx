@@ -155,6 +155,7 @@ import { ShowThemePicker } from './ShowThemePicker';
 import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { ShowStats } from './ShowStats';
 import { ShowHelp } from './ShowHelp';
+import { GuideTour } from '../guide/GuideTour';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -243,6 +244,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   useToastsAtStart();
   const [statsOpen, setStatsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [touring, setTouring] = useState(false);
+  const endTour = useCallback(() => setTouring(false), []);
   const folds = useShowFolds();
 
   useEffect(() => saveShowQueue(queue), [queue]);
@@ -909,7 +912,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               Back to the songs
             </a>
           )}
-          <div className="min-w-[12rem] flex-1 sm:max-w-sm">
+          <div data-guide="show-night" className="min-w-[12rem] flex-1 sm:max-w-sm">
             <label htmlFor={titleId} className="block text-sm font-semibold text-theme-text">
               Name of the night
             </label>
@@ -961,7 +964,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               )}
             </div>
             {stage.canOpen && (
-              <>
+              <div data-guide="show-stage-window" className="flex flex-wrap items-center gap-3">
                 {stageBlocked && !stage.isOpen ? (
                   <p
                     role="alert"
@@ -991,7 +994,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
                       ? 'Show stage window'
                       : 'Open stage window'}
                 </Button>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -1187,7 +1190,17 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         />
       )}
 
-      <ShowHelp isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
+      <ShowHelp
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onStartTour={() => {
+          setHelpOpen(false);
+          setTouring(true);
+        }}
+      />
+
+      {/* No player and no tabs: the room's song keeps playing under the tour */}
+      {touring && <GuideTour request={{ tour: 'show' }} onEnd={endTour} />}
 
       {house.audioProps && (
         <audio

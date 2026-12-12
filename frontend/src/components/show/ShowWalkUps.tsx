@@ -102,7 +102,11 @@ export const ShowWalkUps: React.FC<ShowWalkUpsProps> = ({ house, singers }) => {
   const shown = all ? music.walkUps : music.walkUps.slice(0, SHOWN_AT_FIRST);
 
   return (
-    <section aria-labelledby="show-walk-ups-heading" data-testid="show-walk-ups">
+    <section
+      aria-labelledby="show-walk-ups-heading"
+      data-testid="show-walk-ups"
+      data-guide="show-walk-ups"
+    >
       <FoldHeading
         id="show-walk-ups-heading"
         className="ks-display text-[28px] font-black text-theme-text"

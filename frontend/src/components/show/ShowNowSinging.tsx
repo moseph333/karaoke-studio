@@ -266,7 +266,11 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
       );
     }
     return (
-      <section aria-labelledby="show-now-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="show-now-heading"
+        data-guide="show-now"
+        className="flex flex-col gap-3"
+      >
         <h2 id={NOW_HEADING_ID} tabIndex={-1} className={`${label} text-theme-text-muted`}>
           {next ? 'Up next' : 'Nobody is on'}
         </h2>
@@ -384,6 +388,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
     <PlaybackClockContext.Provider value={player.audio.clock}>
       <section
         aria-labelledby={NOW_HEADING_ID}
+        data-guide="show-now"
         className={cn('flex flex-col gap-4', (project || video) && monitor && beside)}
       >
         <div className="flex min-w-0 flex-col gap-4">

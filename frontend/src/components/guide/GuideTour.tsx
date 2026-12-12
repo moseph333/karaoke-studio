@@ -7,9 +7,11 @@
  * same steps point at one control for Help's "Show me" (`{ feature }`), as a single stop that
  * leaves the control pressable.
  *
- * Shown only when asked for (the first-song card, Help, the command palette). A tour is a
- * dialog, so the keyboard shortcuts rest while it is up; it pauses the song first, since
- * Space could not, and a playing song scrolls the timeline under the pointer.
+ * Shown only when asked for (the first-song card, Help, the command palette; on a show's
+ * host screen its welcome line and its Help). A tour is a dialog, so the keyboard shortcuts
+ * rest while it is up; in the studio it pauses the song first, since Space could not, and a
+ * playing song scrolls the timeline under the pointer. The host screen has no phone tabs and
+ * passes no player: its song is the room's, and a look at the screen must not stop it.
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -33,10 +35,11 @@ import { GuidePointer, type GuideCard } from './GuidePointer';
 export interface GuideTourProps {
   request: GuideRequest;
   /** The studio's phone tab, which a stop on another tab changes. */
-  activeTab: StudioWorkspaceTab;
-  onSelectTab: (tab: StudioWorkspaceTab) => void;
-  isPlaying: boolean;
-  onTogglePlay: () => void;
+  activeTab?: StudioWorkspaceTab;
+  onSelectTab?: (tab: StudioWorkspaceTab) => void;
+  /** The song a tour pauses; left out where a tour must not stop it (a show's host screen). */
+  isPlaying?: boolean;
+  onTogglePlay?: () => void;
   onEnd: () => void;
 }
 
@@ -68,12 +71,14 @@ function isHeld(bar: HTMLElement): boolean {
   return Math.abs(bar.getBoundingClientRect().top - (parseFloat(style.top) || 0)) < 1.5;
 }
 
-/** The bars that can cover the page: the header, the phone's tab bar and the phone's dock. */
+/** The bars that can cover the page: the header, the phone's tab bar and the phone's dock;
+ *  on a show's host screen, the row pinned at the top of a narrow screen. */
 function bars(): HTMLElement[] {
   const found = [
     document.querySelector<HTMLElement>('header'),
     findAnchor('workspace-tabs'),
     findAnchor('transport'),
+    findAnchor('show-jump'),
   ];
   return found.filter((bar): bar is HTMLElement => bar !== null);
 }
@@ -171,7 +176,7 @@ export const GuideTour: React.FC<GuideTourProps> = ({
     if (started.current) return;
     started.current = true;
     const now = latest.current;
-    if (isTour && now.isPlaying) now.onTogglePlay();
+    if (isTour && now.isPlaying) now.onTogglePlay?.();
     if (document.fullscreenElement) {
       void document.exitFullscreen?.().catch(() => {});
     } else if (document.querySelector('[data-guide="stage"][data-fullscreen="true"]')) {
@@ -188,9 +193,9 @@ export const GuideTour: React.FC<GuideTourProps> = ({
       return;
     }
     const { target } = stop;
-    if (target.tab && target.tab !== activeTab) {
+    if (target.tab && activeTab && target.tab !== activeTab) {
       // The panel is hidden until its tab is selected; this runs again once it is
-      now.onSelectTab(target.tab);
+      now.onSelectTab?.(target.tab);
       return;
     }
     // The opener was pressed on this pass: the control is there once that has rendered
