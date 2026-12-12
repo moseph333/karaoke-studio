@@ -61,6 +61,25 @@ export interface LyricLine {
 
 export type LyricTiming = 'source_word' | 'source_line' | 'aligned' | 'none';
 
+/** How a song's lines compare with what the cloud GPU heard sung. Only songs it listened to
+ *  have one, and only where the two could be compared. */
+export interface LyricsCheck {
+  /** 0 to 1: the two shares below combined. */
+  match: number;
+  /** The share of the lyrics' words that was heard. */
+  lyrics_heard: number;
+  /** The share of the heard words the lyrics hold. */
+  heard_in_lyrics: number;
+  heard_words: number;
+  language?: string | null;
+  /** The lyrics look like another song's: almost none of their words was heard. */
+  doubt: boolean;
+  /** How many listings the intake compared (1: only the one it had). */
+  tried?: number;
+  /** The listing the lookup chose, when the intake took another that matched better. */
+  switched_from?: { source?: string | null; source_id?: number | string | null; match?: number };
+}
+
 /** How the server timed the lyrics (written by every alignment). */
 export interface SyncReport {
   version: number;
@@ -90,6 +109,13 @@ export interface SyncReport {
   vocal_regions?: [number, number][];
   /** Vocal stretches no line covered when the lyrics were aligned. */
   uncovered_vocals?: { start: number; end: number }[];
+  /** Lines the server timed again after its first pass. */
+  lines_retimed?: number;
+  /** Lines the server added: the song's own lines where they are sung again, and words
+   *  the lyrics never held, written as heard. */
+  lines_added_repeats?: number;
+  lines_added_heard?: number;
+  lyrics_check?: LyricsCheck | null;
   elapsed_seconds?: number;
   aligned_at?: number;
 }

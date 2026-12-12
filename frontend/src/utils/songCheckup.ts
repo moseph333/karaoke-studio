@@ -5,7 +5,7 @@
  * the rows; each row's action is a `GuideAction`.
  */
 
-import type { ProjectState, SeparationPreset } from '../types';
+import type { LyricsCheck, ProjectState, SeparationPreset } from '../types';
 import type { GuideAction } from './guideActions';
 import { formatTime } from './format';
 import { siteName } from './mediaLinks';
@@ -38,6 +38,17 @@ const LEVEL_ORDER: Record<CheckupLevel, number> = { fix: 0, tip: 1, ok: 2 };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const jobFailure = (job: { detail?: string; error?: string | null }, fallback: string) =>
   [job.detail || fallback, job.error ? `(${job.error})` : ''].filter(Boolean).join(' ');
+
+/** At least this share of the lyrics' words heard in the singing counts as a match. */
+const HEARD_MATCH = 0.5;
+
+/** What the fine row says of lyrics the cloud GPU compared with the singing. */
+function heardNote(check: LyricsCheck | null | undefined, writtenByEar: boolean): string | null {
+  if (!check || check.doubt || writtenByEar || check.lyrics_heard < HEARD_MATCH) return null;
+  return check.switched_from
+    ? `chosen among ${check.tried ?? 2} listings by what is sung`
+    : 'the words match what is sung';
+}
 
 function lyricRows(project: ProjectState): CheckupRow[] {
   const lines = project.lines ?? [];
@@ -90,8 +101,29 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     return rows;
   }
 
+  // What the cloud GPU heard sung, where it listened: the surest sign of wrong lyrics
+  const check = report?.lyrics_check;
+  const writtenByEar = project.lyric_source === 'heard';
+  const inDoubt = Boolean(check?.doubt) && !writtenByEar;
+  if (inDoubt && check) {
+    rows.push({
+      id: 'lyrics-in-doubt',
+      level: 'fix',
+      title: 'These lyrics may belong to another song',
+      detail: `Only ${Math.round(check.lyrics_heard * 100)}% of their words were heard in the singing. Try another listing, or paste the right lyrics.`,
+      action: 'find-lyrics',
+      actionLabel: 'Try other lyrics',
+    });
+  }
+
   const mean = report?.mean_confidence;
-  if (typeof mean === 'number' && Number.isFinite(mean) && mean < LOW_CONFIDENCE_THRESHOLD) {
+  // Lyrics in doubt already say to try other lyrics
+  if (
+    !inDoubt &&
+    typeof mean === 'number' &&
+    Number.isFinite(mean) &&
+    mean < LOW_CONFIDENCE_THRESHOLD
+  ) {
     rows.push({
       id: 'shaky-timing',
       level: 'fix',
@@ -126,6 +158,31 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     });
   }
 
+  if (writtenByEar) {
+    rows.push({
+      id: 'lyrics-by-ear',
+      level: 'tip',
+      title: 'The lyrics were written down from the singing',
+      detail:
+        'No lyrics listing was found for this song, so the words are as they were heard. Read them through and correct them in the timeline, or search under another spelling.',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics',
+    });
+  } else {
+    const heardLines = lines.filter(
+      (l) => l.added === 'heard' && l.align_method !== 'manual'
+    ).length;
+    if (heardLines > 0) {
+      rows.push({
+        id: 'heard-lines',
+        level: 'tip',
+        title: `${plural(heardLines, 'line was', 'lines were')} written as heard`,
+        detail:
+          'They are sung but the lyrics left them out. The timeline marks them “Heard, check the words”: read them and correct what was misheard.',
+      });
+    }
+  }
+
   if (report?.engine === 'dsp' && report.fallback_reason) {
     rows.push({
       id: 'basic-aligner',
@@ -144,6 +201,7 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       detail: [
         sync.label === 'Line Synced' ? 'Timed line by line' : 'Timed word by word',
         sync.quality !== null ? `${sync.quality}% average confidence` : null,
+        heardNote(check, writtenByEar),
       ]
         .filter(Boolean)
         .join(', '),

@@ -22,7 +22,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'no-lyrics',
     symptom: 'There are no lyrics',
-    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”.',
+    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”. A server with the cloud GPU then writes the words down as it hears them, for you to check.',
     steps: [
       'Press Re-import in the timeline.',
       'Search again with a simpler title or the original artist, or paste the lyrics yourself as plain text or an .lrc file.',
@@ -33,7 +33,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'wrong-lyrics',
     symptom: 'The lyrics are for another song, or another version of it',
-    why: 'Lyrics are looked up by title and artist, so a live take, a remix or a cover can pick up the studio version’s words.',
+    why: 'Lyrics are looked up by title and artist, so a live take, a remix or a cover can pick up the studio version’s words. A server with the cloud GPU compares the listings with what is sung and takes the one that matches; the check-up says when none did.',
     steps: [
       'If the song’s title or artist is wrong, fix it first with the pencil next to the title.',
       'Press Re-import, open “Re-query LRCLIB” and search. Each listing says whether it is word-timed and flags sloppy transcriptions.',
@@ -64,7 +64,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'missing-parts',
     symptom: 'Some sung parts have no words',
-    why: 'Lyrics often write a repeated chorus once. The studio adds the repeats it can hear and lists the rest above the timeline as “Vocals without lyrics”.',
+    why: 'Lyrics often write a repeated chorus once. The studio adds the repeats it can hear, and with the cloud GPU the words it hears that the lyrics never held (marked “Heard, check the words”). The rest is listed above the timeline as “Vocals without lyrics”.',
     steps: [
       'Press a time in that notice to hear the part.',
       'Add a line there (a line’s ⋯ menu, Insert below) and type the words.',

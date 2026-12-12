@@ -59,15 +59,15 @@ The studio shows these steps on a card the first time you open a finished song, 
 
 ## When results are off
 
-**Help → Fix a problem** has these with a button to each tool. The song's **check-up** lists the ones the studio can see for itself: missing lyrics, lines that may be out of time, singing without lyrics, stems that fell back to another quality, and a background job that failed.
+**Help → Fix a problem** has these with a button to each tool. The song's **check-up** lists the ones the studio can see for itself: missing lyrics, lyrics that look like another song's, lines that may be out of time, singing without lyrics, stems that fell back to another quality, and a background job that failed. A new song is corrected before you see it where the studio can tell how: weak lines are timed again, and with the cloud GPU the lyric listing that matches the singing is used and sung parts the lyrics leave out are added.
 
 | What you notice | What to do |
 | :--- | :--- |
-| There are no lyrics | **Re-import** in the timeline: search with a simpler title or the original artist, or paste the lyrics (plain text or LRC). Pasted words are timed to the singing. |
-| The lyrics are for another song or version | Fix the title or artist with the pencil next to the title, then **Re-import → Re-query LRCLIB** and apply the listing that matches what is sung. |
+| There are no lyrics | **Re-import** in the timeline: search with a simpler title or the original artist, or paste the lyrics (plain text or LRC). Pasted words are timed to the singing. With the cloud GPU the words are written down as heard instead: read them through. |
+| The lyrics are for another song or version | Fix the title or artist with the pencil next to the title, then **Re-import → Re-query LRCLIB** and apply the listing that matches what is sung. With the cloud GPU a new song takes the matching listing by itself, and the check-up says when none matched. |
 | The words are early or late through the whole song | **Offset** shifts every line; start with 0.1 to 0.5 s. If the gap changes through the song, re-align all lines from the Re-import dialog or the command palette. |
 | One part is out of time | **Needs review** filters the unsure lines. A line's **⋯** menu has **Re-align this line**; you can also nudge it, expand it to move words, or use **Tap sync** for a long stretch. |
-| Some sung parts have no words | The **Vocals without lyrics** notice above the timeline plays each stretch. Insert a line there, type the words and re-align the line. |
+| Some sung parts have no words | The **Vocals without lyrics** notice above the timeline plays each stretch. Insert a line there, type the words and re-align the line. Lines the studio added there by ear are marked **Heard, check the words**. |
 | I can still hear the singer | Set **Guide vocal** to Off in Audio mix. If it is still there, **Improve** re-makes the stems at Balanced or Best while the song stays playable. |
 | I want the backing vocals left in | **Split** next to Backing vocals in Audio mix, then raise the Backing vocals level and leave Guide vocal at Off. |
 | The backing track sounds thin or watery | **Improve** at a better quality, or **Replace** the instrumental with a real one. |

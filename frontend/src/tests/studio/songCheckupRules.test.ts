@@ -164,6 +164,91 @@ describe('lyrics', () => {
   });
 });
 
+describe('lyrics the cloud GPU compared with the singing', () => {
+  const report = { version: 1, engine: 'ctc' as const, lines_total: 2, mean_confidence: 0.9 };
+  const heard = { match: 0.86, lyrics_heard: 0.9, heard_in_lyrics: 0.82, heard_words: 240 };
+  const checked = (check: object, extra: Partial<ProjectState> = {}) =>
+    song({
+      sync_report: { ...report, lyrics_check: { ...heard, doubt: false, ...check } },
+      ...extra,
+    });
+
+  it('says so in the fine row when the words match what is sung', () => {
+    const rows = songCheckup(checked({}));
+    expect(rows[0]).toMatchObject({ id: 'lyrics-ok', level: 'ok' });
+    expect(rows[0].detail).toBe(
+      'Timed word by word, 90% average confidence, the words match what is sung'
+    );
+    // A song nobody listened to, and a hook written once, say nothing either way
+    expect(songCheckup(song())[0].detail).not.toMatch(/sung/);
+    expect(songCheckup(checked({ lyrics_heard: 0.4 }))[0].detail).not.toMatch(/sung/);
+  });
+
+  it('says when another listing was taken because it matched better', () => {
+    const rows = songCheckup(
+      checked({ tried: 3, switched_from: { source: 'lrclib', source_id: 7, match: 0.3 } })
+    );
+    expect(rows[0].detail).toMatch(/chosen among 3 listings by what is sung$/);
+  });
+
+  it('points lyrics that were hardly heard at the lyric search, once', () => {
+    const doubtful = checked(
+      { doubt: true, lyrics_heard: 0.04, match: 0.05 },
+      {
+        sync_report: {
+          ...report,
+          mean_confidence: 0.3,
+          lyrics_check: { ...heard, doubt: true, lyrics_heard: 0.04 },
+        },
+      }
+    );
+    const rows = songCheckup(doubtful);
+    expect(rows[0]).toMatchObject({
+      id: 'lyrics-in-doubt',
+      level: 'fix',
+      action: 'find-lyrics',
+      actionLabel: 'Try other lyrics',
+    });
+    expect(rows[0].title).toBe('These lyrics may belong to another song');
+    expect(rows[0].detail).toMatch(/^Only 4% of their words were heard in the singing/);
+    // The low confidence would say "try other lyrics" a second time
+    expect(rows.map((row) => row.id)).not.toContain('shaky-timing');
+    expect(rows.map((row) => row.id)).not.toContain('lyrics-ok');
+    expect(checkupFixCount(doubtful)).toBe(1);
+  });
+
+  it('tips that lyrics written down from the singing want reading through', () => {
+    const rows = songCheckup(checked({ match: 1, lyrics_heard: 1 }, { lyric_source: 'heard' }));
+    expect(rows.map((row) => `${row.level}:${row.id}`)).toEqual([
+      'tip:lyrics-by-ear',
+      'ok:lyrics-ok',
+      'ok:stems-ok',
+    ]);
+    expect(rows[0]).toMatchObject({ action: 'find-lyrics', actionLabel: 'Search for the lyrics' });
+    expect(rows[0].title).toBe('The lyrics were written down from the singing');
+    // They match what was heard because they are what was heard
+    expect(rows[1].detail).not.toMatch(/sung/);
+  });
+
+  it('counts the lines written as heard until somebody has changed them', () => {
+    const lines = [
+      line(1, 5),
+      line(2, 10, { added: 'heard' }),
+      line(3, 15, { added: 'heard' }),
+      line(4, 20, { added: 'heard', align_method: 'manual', confidence: undefined }),
+      line(5, 25, { added: 'repeat' }),
+    ];
+    const rows = songCheckup(song({ lines }));
+    const row = rows.find((r) => r.id === 'heard-lines');
+    expect(row).toMatchObject({ level: 'tip', title: '2 lines were written as heard' });
+    expect(row?.action).toBeUndefined();
+    expect(row?.detail).toMatch(/Heard, check the words/);
+    const one = songCheckup(song({ lines: lines.slice(0, 2) })).find((r) => r.id === 'heard-lines');
+    expect(one?.title).toBe('1 line was written as heard');
+    expect(songCheckup(song()).some((r) => r.id === 'heard-lines')).toBe(false);
+  });
+});
+
 describe('stems', () => {
   it('says which quality was asked for when the stems fell back, and why', () => {
     const project = song({
