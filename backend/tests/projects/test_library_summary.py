@@ -88,3 +88,22 @@ def test_summary_entries_are_snapshots_of_the_store(client):
 
     assert proj["title"] == "Song snap1"
     assert "summary" not in proj
+
+
+def test_summary_says_when_the_lyrics_look_wrong(client):
+    def checked(**check):
+        return {"sync_report": {"lyrics_check": {"match": 0.5, "doubt": False, **check}}}
+
+    _song("ok", **checked(other_version=False))
+    _song("version", **checked(other_version=True))
+    _song("other", **checked(doubt=True, other_version=False))
+    _song("by_ear", lyric_source="heard", **checked(doubt=True))
+    _song("unchecked")
+
+    entries = client.get("/api/projects?summary=1").json()
+
+    assert entries["version"]["lyrics_flag"] == "other_version"
+    assert entries["other"]["lyrics_flag"] == "other_song"
+    for song in ("ok", "by_ear", "unchecked"):
+        assert "lyrics_flag" not in entries[song]
+    assert "sync_report" not in entries["version"]

@@ -8,7 +8,9 @@
  * time its song is asked for. A song that neither has can be asked for: the typed words go
  * on the request list (`utils/songRequests`), for the owner to make. A video or a
  * library song the venue does not take (`utils/showBlocklist`) is marked "Do not play" and
- * can still be added: the host decides.
+ * can still be added: the host decides. A library song whose lyrics the server found do not
+ * match the singing (another song, another version) says so, so the host knows before the
+ * words go up on the big screen.
  *
  * The room's history (`utils/showHistory`) helps with regulars: the Singer field offers the
  * names of people who have sung here as one is typed, and once the name is one of theirs,
@@ -348,6 +350,19 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
     }
     return notes;
   }, [librarySongs, blocked]);
+  const lyricsNotes = useMemo(() => {
+    const notes = new Map<string, string>();
+    for (const song of librarySongs) {
+      if (libraryNotes.has(song.id) || !song.lyrics_flag) continue;
+      notes.set(
+        song.id,
+        song.lyrics_flag === 'other_song'
+          ? 'Its lyrics may belong to another song'
+          : 'Its lyrics may be from another version'
+      );
+    }
+    return notes;
+  }, [librarySongs, libraryNotes]);
   const videoWarning = useCallback(
     (video: ShowVideoResult) => {
       const entry = blockedBy(blocked, video.title, video.artist);
@@ -638,6 +653,14 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
                           className="break-words text-sm font-semibold text-theme-warning"
                         >
                           {libraryNotes.get(song.id)}
+                        </p>
+                      )}
+                      {lyricsNotes.has(song.id) && (
+                        <p
+                          data-testid="library-lyrics-note"
+                          className="break-words text-sm text-theme-text-muted"
+                        >
+                          {lyricsNotes.get(song.id)}
                         </p>
                       )}
                     </div>

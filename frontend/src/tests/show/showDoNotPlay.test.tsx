@@ -66,7 +66,20 @@ beforeEach(() => {
       if (url.startsWith('/api/projects')) {
         return json({
           one: { id: 'one', status: 'ready', title: 'All Summer Long', artist: 'Kid Rock' },
-          two: { id: 'two', status: 'ready', title: 'Neon Skyline', artist: 'The Static' },
+          two: {
+            id: 'two',
+            status: 'ready',
+            title: 'Neon Skyline',
+            artist: 'The Static',
+            lyrics_flag: 'other_version',
+          },
+          three: {
+            id: 'three',
+            status: 'ready',
+            title: 'Paper Moon',
+            artist: 'The Static',
+            lyrics_flag: 'other_song',
+          },
         });
       }
       if (url === '/api/show/requests') return json({ requests: [] });
@@ -278,6 +291,32 @@ describe('the host screen marks what the venue does not take', () => {
     expect(marked).toHaveLength(1);
     expect(marked[0]).toHaveTextContent('All Summer Long');
     expect(marked[0]).toHaveTextContent('Do not play: Kid Rock');
+  });
+
+  it('says when a library song’s lyrics may not match its singing', async () => {
+    const host = openHost();
+    fireEvent.click(host.getByRole('tab', { name: 'Library' }));
+
+    const songs = within(await host.findByTestId('show-library-results')).getAllByRole('listitem');
+    const noteOf = (title: string) => {
+      const row = songs.find((song) => song.textContent?.includes(title))!;
+      return within(row).queryByTestId('library-lyrics-note')?.textContent ?? null;
+    };
+    expect(noteOf('All Summer Long')).toBeNull();
+    expect(noteOf('Neon Skyline')).toBe('Its lyrics may be from another version');
+    expect(noteOf('Paper Moon')).toBe('Its lyrics may belong to another song');
+  });
+
+  it('says only "Do not play" of a song the venue does not take', async () => {
+    server.blocked = [entryOf('song', 'Paper Moon')];
+    const host = openHost();
+    await waitFor(() => expect(listed(host)).toHaveLength(1));
+    fireEvent.click(host.getByRole('tab', { name: 'Library' }));
+
+    const songs = within(await host.findByTestId('show-library-results')).getAllByRole('listitem');
+    const paperMoon = songs.find((song) => song.textContent?.includes('Paper Moon'))!;
+    expect(within(paperMoon).getByTestId('library-warning')).toHaveTextContent('Do not play');
+    expect(within(paperMoon).queryByTestId('library-lyrics-note')).toBeNull();
   });
 
   it('marks a sign-up from a phone that was made before its song was blocked', () => {

@@ -405,6 +405,9 @@ export interface ProjectState {
   /** A card-sized entry from GET /api/projects?summary=1: no lines, chords or media URLs.
    * The song is fetched in full (GET /api/project/{id}) before it is opened. */
   summary?: boolean;
+  /** In a library summary only: what the lyric check found wrong with the song's lyrics
+   * (lyrics of another song, or of another version of it). Absent when nothing was. */
+  lyrics_flag?: 'other_song' | 'other_version';
   status:
     | 'queued'
     | 'processing'

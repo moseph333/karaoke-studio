@@ -276,8 +276,28 @@ SUMMARY_FIELDS = (
 )
 
 
+def lyrics_flag(proj: dict) -> str | None:
+    """What the lyric check found wrong with a song's lyrics, for the host screen:
+    ``other_song`` (doubt), ``other_version`` (lyric_version), or None. Lyrics written down
+    from what was heard are what is sung, whatever the check said."""
+    if proj.get("lyric_source") == "heard":
+        return None
+    report = proj.get("sync_report")
+    check = report.get("lyrics_check") if isinstance(report, dict) else None
+    if not isinstance(check, dict):
+        return None
+    if check.get("doubt"):
+        return "other_song"
+    if check.get("other_version"):
+        return "other_version"
+    return None
+
+
 def _project_summary(proj: dict) -> dict:
     summary = {field: proj[field] for field in SUMMARY_FIELDS if field in proj}
+    flag = lyrics_flag(proj)
+    if flag:
+        summary["lyrics_flag"] = flag
     summary["summary"] = True
     return summary
 
