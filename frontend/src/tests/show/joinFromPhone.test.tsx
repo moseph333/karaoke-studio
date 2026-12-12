@@ -11,7 +11,15 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { JoinApp, LEAVING_POLL_MS, LINE_POLL_MS } from '../../components/join/JoinApp';
 import { SLIPS_PER_SHEET, SlipsSheet } from '../../components/join/SlipsSheet';
-import { JOIN_DEVICE_STORAGE_KEY, JOIN_NAME_STORAGE_KEY } from '../../utils/showJoin';
+import {
+  JOIN_DEVICE_STORAGE_KEY,
+  JOIN_NAME_STORAGE_KEY,
+  KEPT_LINE_SEC,
+  asLine,
+  keepLine,
+  keptLine,
+  lineReadAt,
+} from '../../utils/showJoin';
 import { FakeYouTubePlayer, installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
 
 const CODE = 'K7Q2M9XD';
@@ -464,6 +472,67 @@ describe('a guest’s page', () => {
     expect(screen.getByRole('button', { name: 'Take back: Dancing Queen' })).toBeInTheDocument();
   });
 
+  it('shows a waiting guest the line their phone kept when the page is opened after sign-up closed', async () => {
+    const state = venue();
+    state.line.waiting = [
+      { singer: 'Bo', title: 'Jolene', yours: false },
+      { singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' },
+    ];
+    const read = Date.now();
+    const first = render(<JoinApp code={CODE} />);
+    expect(await screen.findByTestId('join-place')).toHaveTextContent('You are 2nd in the line.');
+    first.unmount();
+
+    // The host closes sign-up, and the guest opens the page again: the venue answers nothing
+    state.refuse = { status: 403, detail: 'This sign-up code is not in use.' };
+    render(<JoinApp code={CODE} />);
+
+    expect(await screen.findByTestId('join-ended')).toHaveTextContent(
+      `The host has closed sign-up, so this page cannot follow the line. This is the line as this phone last read it, at ${lineReadAt(read)}. Songs in the line stay in it: listen for your name.`
+    );
+    expect(screen.getByTestId('join-own-songs')).toHaveTextContent('Dancing Queen');
+    expect(screen.getByTestId('join-place')).toHaveTextContent(
+      'You were 2nd in the line when this phone last read the line.'
+    );
+    expect(
+      screen.getByRole('heading', { name: 'The line as this phone last read it' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('join-line')).toHaveTextContent('Bo');
+    // Nothing to press that the venue would refuse
+    expect(screen.queryByRole('button', { name: /^(Take back|Change song|Go later)/ })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Your name' })).not.toBeInTheDocument();
+
+    // Sign-up opens again: the page follows the line as it is now
+    state.refuse = null;
+    state.line.waiting = [{ singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' }];
+    await nextLook();
+
+    await waitFor(() => expect(screen.queryByTestId('join-ended')).not.toBeInTheDocument());
+    expect(screen.getByTestId('join-place')).toHaveTextContent('You are next.');
+  });
+
+  it('keeps no line for a phone whose song has been sung', async () => {
+    const state = venue();
+    state.line.waiting = [{ singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' }];
+    const first = render(<JoinApp code={CODE} />);
+    await screen.findByTestId('join-place');
+    expect(keptLine(CODE)?.line.waiting).toHaveLength(1);
+
+    // Their song is sung: the line the page reads next has nothing of theirs
+    state.line.waiting = [];
+    await nextLook();
+    await waitFor(() => expect(keptLine(CODE)).toBeNull());
+    first.unmount();
+
+    state.refuse = { status: 403, detail: 'This sign-up code is not in use.' };
+    render(<JoinApp code={CODE} />);
+
+    expect(await screen.findByTestId('join-ended')).toHaveTextContent(
+      'Sign-up is not open with this code right now.'
+    );
+    expect(screen.queryByTestId('join-own-songs')).not.toBeInTheDocument();
+  });
+
   it('says only that sign-up is not open to a guest with no song in the line', async () => {
     const state = venue();
     render(<JoinApp code={CODE} />);
@@ -476,6 +545,55 @@ describe('a guest’s page', () => {
       'Sign-up is not open with this code right now.'
     );
     expect(screen.queryByRole('heading', { name: /The line/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('the line a phone keeps', () => {
+  const line = (waiting: unknown[], pending: unknown[] = []) =>
+    asLine({ title: 'Friday', open: true, host_on: true, cheers: true, waiting, pending });
+  const OWN = { singer: 'Dana', title: 'Dancing Queen', yours: true, id: 's1' };
+  const NOW = 1_700_000_000_000;
+
+  it('is read back as it was, with nothing in it said to be going on', () => {
+    keepLine(CODE, line([{ singer: 'Bo', title: 'Jolene' }, OWN]), NOW);
+
+    const kept = keptLine(CODE, NOW + 60_000);
+    expect(kept?.at).toBe(NOW);
+    expect(kept?.line.title).toBe('Friday');
+    expect(kept?.line.waiting.map((entry) => entry.singer)).toEqual(['Bo', 'Dana']);
+    expect(kept?.line.waiting[1]).toMatchObject({ yours: true, id: 's1' });
+    // The show is not followed: it is not said to be on, to be open or to take cheers
+    expect(kept?.line).toMatchObject({ open: false, hostOn: false, cheers: false });
+  });
+
+  it('is kept for a song the host has not added yet', () => {
+    keepLine(CODE, line([], [{ id: 'g1', singer: 'Dana', title: 'Dancing Queen' }]), NOW);
+
+    expect(keptLine(CODE, NOW)?.line.pending).toHaveLength(1);
+  });
+
+  it('is another venue’s to no other code, and gone after a night', () => {
+    keepLine(CODE, line([OWN]), NOW);
+
+    expect(keptLine('OTHERCODE1', NOW)).toBeNull();
+    expect(keptLine(CODE, NOW + KEPT_LINE_SEC * 1000 - 1)).not.toBeNull();
+    expect(keptLine(CODE, NOW + KEPT_LINE_SEC * 1000)).toBeNull();
+    // A phone whose clock was set back does not show a line "from the future"
+    expect(keptLine(CODE, NOW - 1)).toBeNull();
+  });
+
+  it('is forgotten once the phone has no song in the line it reads', () => {
+    keepLine(CODE, line([OWN]), NOW);
+    keepLine(CODE, line([{ singer: 'Bo', title: 'Jolene' }]), NOW + 5000);
+
+    expect(keptLine(CODE, NOW + 5000)).toBeNull();
+  });
+
+  it('is nothing when what is stored is not a line', () => {
+    localStorage.setItem('karaoke_join_line', '{"code":"' + CODE + '","at":"soon","line":7}');
+    expect(keptLine(CODE, NOW)).toBeNull();
+    localStorage.setItem('karaoke_join_line', 'not json');
+    expect(keptLine(CODE, NOW)).toBeNull();
   });
 });
 

@@ -46,6 +46,9 @@ import {
   changeSong,
   goLater,
   joinDevice,
+  keepLine,
+  keptLine,
+  lineReadAt,
   loadJoinName,
   readLine,
   readSongs,
@@ -90,6 +93,10 @@ const NOT_IN_USE =
 // To a phone with a song in the line: closing sign-up takes nobody off it
 const CLOSED_WITH_SONGS =
   'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.';
+// The same to a page opened after sign-up closed, which shows the line it kept from its
+// last look
+const closedSince = (at: number): string =>
+  `The host has closed sign-up, so this page cannot follow the line. This is the line as this phone last read it, at ${lineReadAt(at)}. Songs in the line stay in it: listen for your name.`;
 
 const SONG_HEADING_ID = 'join-song-heading';
 const TOOK_BACK_ID = 'join-took-back-said';
@@ -115,6 +122,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const device = useMemo(joinDevice, []);
   const [line, setLine] = useState<ShowLine | null>(null);
   const [ended, setEnded] = useState(false);
+  // When the line shown was read, where it is one the phone kept: the page was opened
+  // after sign-up closed, and has never been answered by the venue
+  const [keptAt, setKeptAt] = useState<number | null>(null);
   const [away, setAway] = useState(false);
   const [name, setName] = useState(loadJoinName);
   // Who sings the next song with them, as typed: "Sam, Lee"
@@ -178,16 +188,31 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const wordsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
 
+  const answered = useRef(false);
   const refresh = useCallback(async () => {
     try {
       setLine(await readLine(code, device));
+      answered.current = true;
+      setKeptAt(null);
       setEnded(false);
       setAway(false);
     } catch (err) {
-      if (err instanceof JoinError && err.ended) setEnded(true);
-      else setAway(true);
+      if (err instanceof JoinError && err.ended) {
+        setEnded(true);
+        // Opened (or loaded again) after the host closed sign-up: the venue tells this
+        // page nothing, so a singer still waiting is shown the line their phone kept
+        const kept = answered.current ? null : keptLine(code);
+        if (kept) {
+          setLine(kept.line);
+          setKeptAt(kept.at);
+        }
+      } else setAway(true);
     }
   }, [code, device]);
+  // Every line the venue answers with is kept, for a page opened after sign-up has closed
+  useEffect(() => {
+    if (line && keptAt === null) keepLine(code, line);
+  }, [code, line, keptAt]);
 
   useEffect(() => {
     void refresh();
@@ -561,10 +586,18 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         // singer is waiting for their name, and has not been taken off
         <>
           <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
-            {CLOSED_WITH_SONGS}
+            {keptAt === null ? CLOSED_WITH_SONGS : closedSince(keptAt)}
           </p>
-          <JoinYourSongs line={line} justSignedUp={false} closed onTakeBack={takeSongBack} />
-          {lineSection('The line when sign-up closed')}
+          <JoinYourSongs
+            line={line}
+            justSignedUp={false}
+            closed
+            asOf={keptAt === null ? undefined : 'when this phone last read the line'}
+            onTakeBack={takeSongBack}
+          />
+          {lineSection(
+            keptAt === null ? 'The line when sign-up closed' : 'The line as this phone last read it'
+          )}
         </>
       ) : ended ? (
         <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
