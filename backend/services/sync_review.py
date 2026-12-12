@@ -5,8 +5,8 @@ acts on that report, so a new song arrives corrected rather than flagged:
 
 - lines the first pass was unsure of are looked for again between the lines it was sure of,
   and moved where that is clearly better; and where a cloud separation wrote down what it
-  heard sung, a line whose words were heard somewhere else than where it sits is moved
-  there (line_retime.retime_weak_lines);
+  heard sung, a line whose words were heard somewhere else, with other words heard where
+  it sits, is moved there (line_retime.retime_weak_lines);
 - where a cloud separation wrote down what it heard sung, the words heard in stretches of
   singing no line covers become lines: the song's own lines sung again, and words the
   lyrics never held (heard_fill.fill_heard);
