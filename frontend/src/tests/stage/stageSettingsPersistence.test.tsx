@@ -423,7 +423,7 @@ describe('Look panel controls', () => {
   const baseProps = {
     selectedTheme: marquee,
     onSelectTheme: vi.fn(),
-    aspectRatio: '16:9',
+    aspectRatio: '16:9' as const,
     onChangeAspectRatio: vi.fn(),
     onCustomBgUploaded: vi.fn(),
   };

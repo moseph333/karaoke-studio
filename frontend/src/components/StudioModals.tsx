@@ -30,7 +30,7 @@ export interface StudioModalsProps {
     syncMode?: SyncDisplayMode;
   }) => void;
   selectedTheme: StageLook;
-  aspectRatio: string;
+  aspectRatio: '16:9' | '9:16';
   activeSemitones?: number;
   syncMode?: SyncDisplayMode;
   onSyncModeChange?: (mode: SyncDisplayMode) => void;
