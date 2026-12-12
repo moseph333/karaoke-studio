@@ -479,33 +479,31 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
               />
             </div>
           </div>
-
-          {project ? (
-            <SongSecond>
-              {(second) => (
-                <Position time={second} duration={player.duration} onSeek={player.seek} />
-              )}
-            </SongSecond>
-          ) : (
-            video && (
-              <Position time={player.videoTime} duration={player.duration} onSeek={player.seek} />
-            )
-          )}
         </div>
 
+        {/* Where the song is goes under the picture of it, as under any player: beside the
+            controls on a wide screen, that keeps their column short and the queue in sight */}
         {project ? (
           <div
-            className={monitor ? 'max-w-md xl:max-w-none' : 'max-w-3xl'}
+            className={cn('flex flex-col gap-2', monitor ? 'max-w-md xl:max-w-none' : 'max-w-3xl')}
             data-testid="show-song-stage"
           >
             {/* Signed as the host's, so the stage window draws it and no studio tab's */}
             <StageLeaderIdContext.Provider value={player.stage.hostId}>
               <SongStage project={project} player={player} theme={theme} />
             </StageLeaderIdContext.Provider>
+            <SongSecond>
+              {(second) => (
+                <Position time={second} duration={player.duration} onSeek={player.seek} />
+              )}
+            </SongSecond>
           </div>
         ) : (
           video && (
-            <div className="max-w-md xl:max-w-none">
+            <div
+              className="flex max-w-md flex-col gap-2 xl:max-w-none"
+              data-testid="show-video-stage"
+            >
               {videoScene ? (
                 // A new playing is a new monitor, as it is a new player on the stage window
                 <ShowStageMonitor
@@ -519,6 +517,7 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
                   The video plays on the stage window.
                 </p>
               )}
+              <Position time={player.videoTime} duration={player.duration} onSeek={player.seek} />
             </div>
           )
         )}
