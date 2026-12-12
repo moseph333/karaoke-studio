@@ -1621,7 +1621,11 @@ class KaraokeProject(BaseModel):
     )
     lines: list[LyricLineSchema] = Field(default_factory=list, description="Timed lyric lines")
     lyric_source: str | None = Field(
-        default=None, description="Source of lyrics ('lrclib', 'custom', etc.)"
+        default=None,
+        description=(
+            "Source of lyrics ('lrclib', 'netease', 'custom', ...; 'heard' for lyrics the "
+            "server wrote down from the singing when no listing was found; 'none')"
+        ),
     )
     lyric_source_id: int | str | None = Field(
         default=None, description="The LRCLIB listing the lyrics came from, when known"

@@ -8,6 +8,9 @@ heard sung (transcript_cache), the intake can:
 - choose(): compare the listing the lookup chose with the song's other listings
   (LyricsService.other_listings) and take another one only when it clearly matches the
   recording better. Pasted lyrics are somebody's own choice and are never swapped;
+- written_by_ear(): write the lyrics down from what was heard when the lookup found none,
+  as lines with the times they were heard at (source ``heard``), for the aligner to time
+  word by word like any listing. Only with enough words the model was sure of;
 - heard_check(): the figures a sync report keeps as ``lyrics_check`` for the lines a song
   ended up with, with ``doubt`` set when a transcript the model was sure of holds almost
   none of them (lyrics of another song).
@@ -27,8 +30,10 @@ import logging
 import statistics
 from typing import Any
 
-from backend.services import alignment_config, lyric_check, transcript_cache
+from backend.services import alignment_config, heard_fill, lyric_check, transcript_cache
 from backend.services.lyric_check import HeardUnit, LyricMatch
+from backend.services.lyric_cleanup import clean_fetched_lines
+from backend.services.lyrics import LyricsService
 from backend.services.sync_confidence import load_evidence, vocal_regions
 
 logger = logging.getLogger(__name__)
@@ -49,6 +54,14 @@ DOUBT_LYRICS_HEARD = 0.2
 DOUBT_HEARD_SHARE = 0.25
 # ...and the model was this sure of them on average (it guesses at screamed or buried words)
 DOUBT_MIN_PROBABILITY = 0.6
+# Lyrics are written down from what was heard only from this many heard words...
+MIN_WRITTEN_WORDS = 30
+# ...that make at least this many lines...
+MIN_WRITTEN_LINES = 4
+# ...each of which the model was this sure of on average (the others are left out)
+MIN_WRITTEN_PROBABILITY = 0.5
+# The source of lyrics written that way
+HEARD_SOURCE = "heard"
 # Sources that are somebody's own lyrics, or no lyrics at all
 NOT_FETCHED = ("custom", "none")
 
@@ -112,6 +125,42 @@ def heard_check(vocals_path: str, lines: list[dict[str, Any]]) -> dict[str, Any]
         return check_of(heard_words(vocals_path), lines)
     except Exception as exc:
         logger.warning(f"Lyrics were not compared with what was heard: {exc}", exc_info=True)
+        return None
+
+
+def written_by_ear(vocals_path: str) -> dict[str, Any] | None:
+    """Lyric data (LyricsService.fetch_lyrics's keys, source ``heard``) written from what was
+    heard sung in a stem: a line per heard phrase (heard_fill.phrases), timed where it was
+    heard. None when there is no transcript or it holds too little the model was sure of
+    (MIN_WRITTEN_WORDS, MIN_WRITTEN_LINES, MIN_WRITTEN_PROBABILITY). Never raises."""
+    try:
+        found = heard_words(vocals_path)
+        if found is None:
+            return None
+        written = []
+        words = 0
+        for phrase in heard_fill.phrases(heard_fill.heard_words(found[0])):
+            sure = sum(word.probability for word in phrase) / len(phrase)
+            text = heard_fill.tidy([word.text for word in phrase])
+            if sure >= MIN_WRITTEN_PROBABILITY and text:
+                written.append(f"{LyricsService.format_lrc_timestamp(phrase[0].start)}{text}")
+                words += len(phrase)
+        if words < MIN_WRITTEN_WORDS or len(written) < MIN_WRITTEN_LINES:
+            return None
+        lrc = "\n".join(written)
+        lines = clean_fetched_lines(LyricsService.parse_lrc(lrc))
+        if not lines:
+            return None
+        return {
+            "source": HEARD_SOURCE,
+            "source_id": None,
+            "synced": True,
+            "plain_lyrics": "\n".join(line["text"] for line in lines),
+            "lrc": lrc,
+            "lines": lines,
+        }
+    except Exception as exc:
+        logger.warning(f"Lyrics could not be written from what was heard: {exc}", exc_info=True)
         return None
 
 

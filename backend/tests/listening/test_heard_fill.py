@@ -114,7 +114,7 @@ def test_a_pause_starts_a_new_line():
     ]
     phrase = {"start": 41.0, "end": 47.0, "text": "", "words": said}
     words = heard_fill.heard_words(lyric_check.heard_units(transcript(phrase)))
-    assert [[w.text for w in run] for run in heard_fill._phrases(words)] == [
+    assert [[w.text for w in run] for run in heard_fill.phrases(words)] == [
         ["one", "two", "three", "four"],
         ["five", "six", "seven"],
     ]

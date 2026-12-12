@@ -211,3 +211,71 @@ def test_the_all_caps_listing_loses_to_the_clean_one_of_the_same_song(tmp_path):
     )
     assert chosen["source_id"] == LASER_SHARKS_CLEAN["id"]
     assert choice["switched_from"]["source_id"] == LASER_SHARKS_ALL_CAPS["id"]
+
+
+def test_lyrics_nobody_listed_are_written_down_as_they_were_heard(tmp_path):
+    sung = transcript(
+        heard_phrase("city lights are shining on the water tonight.", 2.6, 5.4),
+        heard_phrase("we are dancing in the rain forever,", 13.6, 16.0),
+        heard_phrase("hold me now until the morning comes", 20.0, 23.0),
+        heard_phrase("and nobody knows the way back home?", 30.0, 33.0),
+        heard_phrase("one two three four five six seven eight nine ten eleven twelve", 40.0, 52.0),
+    )
+    written = lyric_choice.written_by_ear(keep_heard(tmp_path / "v.wav", sung))
+    assert written["source"] == "heard" and written["synced"] is True
+    assert written["source_id"] is None
+    assert [entry["text"] for entry in written["lines"]] == [
+        "City lights are shining on the water tonight",
+        "We are dancing in the rain forever",
+        "Hold me now until the morning comes",
+        "And nobody knows the way back home?",
+        # A phrase too long to sing as one line is two
+        "One two three four five six",
+        "Seven eight nine ten eleven twelve",
+    ]
+    assert [entry["start_time"] for entry in written["lines"]] == [
+        2.6,
+        13.6,
+        20.0,
+        30.0,
+        40.0,
+        46.0,
+    ]
+    assert written["plain_lyrics"].splitlines()[1] == "We are dancing in the rain forever"
+    # The same lines as an LRC file, which is how the aligner takes them
+    assert (
+        written["lrc"].splitlines()[0] == "[00:02.60]City lights are shining on the water tonight"
+    )
+    assert LyricsService.is_lrc(written["lrc"])
+    assert all(entry["words"] for entry in written["lines"])
+
+
+def test_phrases_the_model_was_unsure_of_are_not_written_down(tmp_path):
+    sure = [
+        heard_phrase(f"line number {n} is sung right here now", n * 5.0, n * 5.0 + 3)
+        for n in range(6)
+    ]
+    guessed = heard_phrase("thank you for watching this video", 40.0, 43.0, probability=0.2)
+    written = lyric_choice.written_by_ear(
+        keep_heard(tmp_path / "a.wav", transcript(*sure, guessed))
+    )
+    assert len(written["lines"]) == 6
+    assert not any("watching" in entry["text"] for entry in written["lines"])
+    # Nothing the model was sure of: no lyrics
+    unsure = [
+        heard_phrase(f"line number {n} is sung right here now", n * 5.0, n * 5.0 + 3, 0.3)
+        for n in range(6)
+    ]
+    assert lyric_choice.written_by_ear(keep_heard(tmp_path / "b.wav", transcript(*unsure))) is None
+
+
+def test_a_few_heard_words_are_not_a_songs_lyrics(tmp_path, monkeypatch):
+    few = transcript(*[heard_phrase("oh yeah come on", n * 5.0, n * 5.0 + 2) for n in range(3)])
+    assert lyric_choice.written_by_ear(keep_heard(tmp_path / "a.wav", few)) is None
+    one_line = transcript(heard_phrase(" ".join(["word"] * 10), 1.0, 9.0))
+    assert lyric_choice.written_by_ear(keep_heard(tmp_path / "b.wav", one_line)) is None
+    unheard = tmp_path / "unheard.wav"
+    unheard.write_bytes(b"RIFF-unheard")
+    assert lyric_choice.written_by_ear(str(unheard)) is None
+    monkeypatch.setenv("LYRIC_CHECK", "0")
+    assert lyric_choice.written_by_ear(keep_heard(tmp_path / "c.wav", SUNG)) is None

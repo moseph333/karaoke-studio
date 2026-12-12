@@ -179,11 +179,16 @@ def choose_lyrics(
     main_mod, lyric_data: dict, vocals_path: str, title, artist, duration, update_pipe
 ) -> dict:
     """The lyric data to time the song with: what the lookup answered, or another listing of
-    the song that matches what was heard sung clearly better (lyric_choice.choose, which
-    needs the transcript of a cloud separation and does nothing without one). What was done
-    rides along as ``lyrics_choice`` for the sync report."""
+    the song that matches what was heard sung clearly better (lyric_choice.choose), or,
+    when the lookup found no lyrics, the words as they were heard
+    (lyric_choice.written_by_ear). All of it needs the transcript of a cloud separation
+    and does nothing without one. How a listing was chosen rides along as
+    ``lyrics_choice`` for the sync report."""
     if not lyric_choice.was_heard(vocals_path):
         return lyric_data
+    if lyric_data.get("source") == "none" and not lyric_data.get("lines"):
+        update_pipe("fetching_lyrics", 76, "Writing down the words that are sung...")
+        return lyric_choice.written_by_ear(vocals_path) or lyric_data
     update_pipe("fetching_lyrics", 76, "Comparing the lyrics with what is sung...")
     chosen, choice = lyric_choice.choose(
         main_mod.lyrics_service, vocals_path, lyric_data, title, artist, duration
