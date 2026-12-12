@@ -57,6 +57,7 @@ import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
 import { useShowBlocklist } from '../../hooks/useShowBlocklist';
 import { useShowCheers } from '../../hooks/useShowCheers';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useShowFolds } from '../../hooks/useShowFolds';
 import { useSignUpNotice } from '../../hooks/useSignUpNotice';
 import { useTurnAway } from '../../hooks/useTurnAway';
@@ -156,6 +157,8 @@ import { ThemeBulbs } from '../show-theme/ThemeBulbs';
 import { ShowStats } from './ShowStats';
 import { ShowHelp } from './ShowHelp';
 import { GuideTour } from '../guide/GuideTour';
+import { ShowWelcome } from './ShowWelcome';
+import { markShowWelcomed, showWelcomeWanted } from '../../utils/showWelcome';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -246,6 +249,16 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const [helpOpen, setHelpOpen] = useState(false);
   const [touring, setTouring] = useState(false);
   const endTour = useCallback(() => setTouring(false), []);
+  // Offered once to a host new to this screen, in this browser
+  const [welcome, setWelcome] = useState(showWelcomeWanted);
+  // Two columns from the `lg` width: there the line sits over Add a singer, so the queue
+  // stays in sight on a laptop; in one column it is the first thing on the screen
+  const twoColumns = useMediaQuery('(min-width: 1024px)');
+  const putWelcomeAway = useCallback((tour: boolean) => {
+    markShowWelcomed();
+    setWelcome(false);
+    if (tour) setTouring(true);
+  }, []);
   const folds = useShowFolds();
 
   useEffect(() => saveShowQueue(queue), [queue]);
@@ -898,6 +911,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onStage, toggle]);
 
+  const welcomeLine = (
+    <ShowWelcome onTour={() => putWelcomeAway(true)} onDismiss={() => putWelcomeAway(false)} />
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-theme-bg font-theme-body text-theme-text">
       <header className="border-b-2 border-theme-border pt-[env(safe-area-inset-top,0px)]">
@@ -1005,6 +1022,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       <main className="mx-auto grid w-full max-w-screen-2xl flex-1 gap-x-10 gap-y-10 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <h1 className="sr-only">{title}: host screen</h1>
         <div className="flex min-w-0 flex-col gap-10">
+          {welcome && !twoColumns && welcomeLine}
           {oldQueue && (
             <div
               role="status"
@@ -1095,6 +1113,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">
+          {welcome && twoColumns && welcomeLine}
           <ShowAddSinger
             onAdd={(singer, source, drawn, partners) =>
               addSinger(singer, source, drawn, undefined, partners)

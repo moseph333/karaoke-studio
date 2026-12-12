@@ -33,6 +33,9 @@ export const SHOW_FOLDS_OPEN_FOR_TESTS = {
 beforeEach(() => {
   try {
     localStorage.setItem('karaoke-show-folds', JSON.stringify(SHOW_FOLDS_OPEN_FOR_TESTS));
+    // A host who has been offered the host screen's tour (`utils/showWelcome`), so its
+    // welcome line is not in every show test; `tests/show/showWelcome.test.tsx` takes it away
+    localStorage.setItem('karaoke-show-welcomed', '1');
   } catch {
     // A test that replaced storage with one that refuses
   }
