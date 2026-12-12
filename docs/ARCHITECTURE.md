@@ -122,12 +122,14 @@ backend/
     transcribe_worker.py    writes down the words a vocal stem sings, with times (Whisper; cloud GPU only)
     song_loop_worker.py     writes a scene from lyrics, draws it and loops the clip (cloud GPU only)
   tools/                  fetch_models, benchmark_sync, benchmark_separation, review_library,
-                          seed_demo, font_metrics, stage_cases, look_frames (see 2.8)
+                          seed_demo, font_metrics, stage_cases, look_frames (see 2.8), export_openapi
   assets/                 bundled stage fonts and their licences; shared/ JSON the frontend imports as @shared
   tests/                  pytest suites, one folder per feature (plus e2e/, helpers/, meta/)
 frontend/src/
   App.tsx                 providers + AppContent (library, processing or studio)
-  types.ts, api.ts
+  types.ts, api.ts        app types (backend shapes taken from generated/), apiFetch
+  apiSchema.ts            ApiSchema, Sent and RequestBody over the generated types
+  generated/              openapi.json and api.ts, written by npm run gen:api only
   theme/                  the stage looks and their font metrics, persisted stage settings
   components/
     ui/                   design-system primitives
