@@ -5,8 +5,10 @@ import json
 import pytest
 
 import backend.main as main_mod
+from backend.services import transcript_cache
 from backend.tests.helpers.audio_signals import write_test_wav
 from backend.tests.helpers.fake_ctc_worker import install_fake_ctc
+from backend.tests.helpers.heard import heard_phrase, transcript
 from backend.tests.helpers.timed_lines import timed_line as line
 from backend.tools import review_library
 
@@ -91,10 +93,33 @@ def test_an_unknown_song_is_refused(library, capsys):
 def test_figures_are_taken_from_the_lines_as_they_are_now():
     lines = [line(0, "kept", 10.0, 20.0), line(1, "edited", 20.0, 30.0, confidence=0.2)]
     report = {"low_confidence_lines": 0, "mean_confidence": 0.9, "vocal_regions": [[10.0, 40.0]]}
-    assert review_library.figures(report, lines) == {
+    assert review_library.figures(report, lines, None) == {
         "lines": 2,
         "low": 1,
         "mean": 0.55,
         # Each line counts 0.3 s past its end
         "uncovered_seconds": 9.7,
+        "match": None,
+        "doubt": False,
     }
+    check = {"match": 0.04, "doubt": True}
+    doubtful = review_library.figures(report, lines, check)
+    assert (doubtful["match"], doubtful["doubt"]) == (0.04, True)
+    assert review_library._cell(doubtful, "match") == "0.04?"
+    assert review_library._cell(review_library.figures(report, lines, None), "match") == "-"
+
+
+def test_a_song_the_cloud_listened_to_shows_how_its_lyrics_match(library, tmp_path, capsys):
+    proj = main_mod.projects["weak"]
+    phrases = [
+        # Only the first two are sung where the stem is loud; twenty words are needed
+        heard_phrase(f"{entry['text']} and then some more words that are sung here too", t, t + 2)
+        for entry, t in zip(proj["lines"], (1.0, 3.8, 12.0), strict=True)
+    ]
+    with open(proj["vocals_path"], "rb") as handle:
+        transcript_cache.store(handle.read(), json.dumps(transcript(*phrases)).encode())
+    out = tmp_path / "figures.json"
+    assert review_library.main(["--project", "weak", "--json", str(out)]) == 0
+    assert "match heard" in capsys.readouterr().out
+    (reviewed,) = json.loads(out.read_text())["reviewed"]
+    assert 0.0 < reviewed["before"]["match"] <= 1.0 and reviewed["after"]["doubt"] is False

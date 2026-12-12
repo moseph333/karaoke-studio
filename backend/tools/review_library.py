@@ -7,11 +7,13 @@
     python -m backend.tools.review_library --json out.json
 
 A new song is reviewed right after it is timed (backend.services.sync_review): weak lines are
-looked for again, sung parts the lyrics leave out are added. This runs the same review over the
-library's songs as they are now and prints each song's figures before and after: lines under
-the low-confidence mark, mean confidence, seconds of singing with no line, how many lines moved
-and how many were added. It is the way to see what the review does to real songs before
-trusting its defaults, and to bring older songs up to what a new one gets.
+looked for again, lines heard somewhere else are moved there, sung parts the lyrics leave out
+are added. This runs the same review over the library's songs as they are now and prints each
+song's figures before and after: lines under the low-confidence mark, mean confidence, seconds
+of singing with no line, how well the lyrics match what was heard sung (only for songs the
+cloud GPU listened to; "?" marks lyrics in doubt), how many lines moved and how many were
+added. It is the way to see what the review does to real songs before trusting its defaults,
+and to bring older songs up to what a new one gets.
 
 Only songs the neural aligner timed are reviewed (the others are listed with the reason).
 Lines timed by hand are never moved. Without --add-lines nothing is added, so a line somebody
@@ -28,11 +30,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-COLUMNS = ("low", "mean", "uncovered_seconds")
+COLUMNS = ("low", "mean", "uncovered_seconds", "match")
 
 
-def figures(report: dict[str, Any], lines: list[dict[str, Any]]) -> dict[str, Any]:
-    """What the review is judged by, for a song's lines as they are."""
+def figures(
+    report: dict[str, Any], lines: list[dict[str, Any]], check: dict[str, Any] | None
+) -> dict[str, Any]:
+    """What the review is judged by, for a song's lines as they are. ``check`` is how they
+    match what was heard sung (lyric_choice.heard_check), None for a song nobody heard."""
     from backend.services.sync_review import recounted
 
     now = recounted(report, lines)
@@ -41,6 +46,8 @@ def figures(report: dict[str, Any], lines: list[dict[str, Any]]) -> dict[str, An
         "low": now["low_confidence_lines"],
         "mean": now["mean_confidence"],
         "uncovered_seconds": round(sum(u["end"] - u["start"] for u in now["uncovered_vocals"]), 1),
+        "match": check["match"] if check else None,
+        "doubt": bool(check and check.get("doubt")),
     }
 
 
@@ -68,18 +75,19 @@ def _moved(line: dict[str, Any], before: list[dict[str, Any]]) -> bool:
 
 def review_song(proj: dict[str, Any], add_lines: bool) -> dict[str, Any]:
     """One song's figures before and after the review, with the reviewed lines and report."""
+    from backend.services.lyric_choice import heard_check
     from backend.services.sync_review import recounted, review
 
     lines = [dict(line) for line in proj["lines"] if isinstance(line, dict)]
     # The stored report describes the lines as they were timed; they may have been edited since
     report = recounted(proj["sync_report"], lines)
-    before = figures(report, lines)
+    before = figures(report, lines, heard_check(proj["vocals_path"], lines))
     new_lines, new_report = review(proj["vocals_path"], lines, report, add_lines=add_lines)
     return {
         "id": proj.get("id"),
         "title": proj.get("title") or "",
         "before": before,
-        "after": figures(new_report, new_lines),
+        "after": figures(new_report, new_lines, new_report.get("lyrics_check")),
         "retimed": sum(1 for line in new_lines if _moved(line, lines)),
         "added": len(new_lines) - len(lines),
         "lines": new_lines,
@@ -102,10 +110,18 @@ def keep(project_id: str, lines: list[dict[str, Any]], report: dict[str, Any]) -
         return save_projects()
 
 
+def _cell(figures_now: dict[str, Any], column: str) -> str:
+    value = figures_now[column]
+    if column != "match":
+        return str(value)
+    return "-" if value is None else f"{value}{'?' if figures_now['doubt'] else ''}"
+
+
 def _row(result: dict[str, Any]) -> str:
     cells = [f"{str(result['id'])[:24]:24}", f"{result['title'][:28]:28}"]
     for column in COLUMNS:
-        cells.append(f"{result['before'][column]!s:>6} -> {result['after'][column]!s:<6}")
+        before, after = (_cell(result[when], column) for when in ("before", "after"))
+        cells.append(f"{before:>6} -> {after:<6}")
     cells.append(f"{result['retimed']:>7}")
     cells.append(f"{result['added']:>5}")
     return "  ".join(cells)
@@ -128,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     header = [f"{'id':24}", f"{'title':28}"]
-    header += [f"{name:^16}" for name in ("low lines", "mean confidence", "uncovered s")]
+    names = ("low lines", "mean confidence", "uncovered s", "match heard")
+    header += [f"{name:^16}" for name in names]
     header += ["retimed", "added"]
     print("  ".join(header))
     results, skipped, kept = [], [], 0
