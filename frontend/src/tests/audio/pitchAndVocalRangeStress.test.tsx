@@ -38,6 +38,8 @@ describe('Challenger 2 UI Stress Suite: Pitch & Vocal Range', () => {
     median_hz: 196.0,
     estimated_key: 'C Major',
     key_confidence: 0.92,
+    voiced_frames_count: 900,
+    total_frames_count: 1000,
     is_voiced: true,
   };
 
@@ -54,6 +56,8 @@ describe('Challenger 2 UI Stress Suite: Pitch & Vocal Range', () => {
     median_hz: null,
     estimated_key: 'Unknown',
     key_confidence: 0.0,
+    voiced_frames_count: 0,
+    total_frames_count: 1000,
     is_voiced: false,
   };
 

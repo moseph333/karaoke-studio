@@ -25,6 +25,8 @@ describe('VocalRangeRecommenderModal Component', () => {
     median_hz: 279.9,
     estimated_key: 'C# Minor',
     key_confidence: 0.88,
+    voiced_frames_count: 900,
+    total_frames_count: 1000,
     is_voiced: true,
   };
 
