@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.28.0](https://github.com/moseph333/karaoke-studio/compare/v2.27.0...v2.28.0) (2026-12-12)
+
+
+### Features
+
+* **cloud:** write down what a new song sings on the GPU that separated it ([59211e9](https://github.com/moseph333/karaoke-studio/commit/59211e9f0c0dc5b640e2119a291ed9a6373978c8))
+* **lyrics:** add sung parts the lyrics leave out from what was heard ([c1b558f](https://github.com/moseph333/karaoke-studio/commit/c1b558fbd64d3d5f111c39f117beba71a4a08233))
+* **lyrics:** compare a song's lyrics with what was heard sung ([5e35254](https://github.com/moseph333/karaoke-studio/commit/5e35254af3c56330c060407e10cb9ff3db279f84))
+* **lyrics:** move a line to where its words were heard ([0493eaa](https://github.com/moseph333/karaoke-studio/commit/0493eaa0869570f6e1d95dfdaf362b12d918d219))
+* **lyrics:** review a song's lines in one step after they are timed ([fa44d3e](https://github.com/moseph333/karaoke-studio/commit/fa44d3e0da44c9d4edafddd90c75eb3b098a0cc4))
+* **lyrics:** time a new song with the listing that matches what is sung ([5b373f4](https://github.com/moseph333/karaoke-studio/commit/5b373f42875121edb4d53a8880f0b0fb69349114))
+* **lyrics:** time a new song's weak lines again before it is ready ([01ee26f](https://github.com/moseph333/karaoke-studio/commit/01ee26f8e22df76d3365b8b0a07ec997d473c7fc))
+* **lyrics:** write a song's lyrics as they were heard when no listing is found ([68225c6](https://github.com/moseph333/karaoke-studio/commit/68225c68eafc86720be9473bd2cf7fe66674a2e5))
+* **remote:** keep the last Undo under who is on, on the phone too ([712a4b3](https://github.com/moseph333/karaoke-studio/commit/712a4b3159bf891735a1cadef0f3589d79495413))
+* **show:** add a tour of the host screen ([bb32f3f](https://github.com/moseph333/karaoke-studio/commit/bb32f3fa999c7f4e1dcde69778d95bb1f745e2db))
+* **show:** add help to the host screen ([dba4b90](https://github.com/moseph333/karaoke-studio/commit/dba4b9062b0c925b9586a15f80e6fe9f4731e1cd))
+* **show:** offer the host screen's tour to a new host ([aee35c7](https://github.com/moseph333/karaoke-studio/commit/aee35c775ab5fef000a8bc2e7dee0c2fab6f9760))
+* **studio:** say in the check-up how a song's lyrics match what is sung ([d8d49c0](https://github.com/moseph333/karaoke-studio/commit/d8d49c0f47c9df1b6bfb631c97b411001d5021fd))
+* **tools:** show how a song's lyrics match what was heard in the library review ([36a6c7c](https://github.com/moseph333/karaoke-studio/commit/36a6c7cf9804872532d908dc7d0baf761b2f62f1))
+* **tools:** try a new song's review on the songs already in the library ([c66d770](https://github.com/moseph333/karaoke-studio/commit/c66d770da6dfcf817b6705f5da46d326006ed81c))
+
+
+### Bug Fixes
+
+* **lyrics:** leave a line where it is when nothing was heard at its place ([1e9d9e7](https://github.com/moseph333/karaoke-studio/commit/1e9d9e71958008f1d6c71778b6a6fee7e0534486))
+* **show:** list the waiting singers right under the queue's heading ([f6a57d0](https://github.com/moseph333/karaoke-studio/commit/f6a57d002b003f0bb0da12c8ef48873137f8bca1))
+* **show:** put the slider that moves the song under the host's picture of it ([c62216f](https://github.com/moseph333/karaoke-studio/commit/c62216f81db515de82d805d489e6f9fcd20135e8))
+* **show:** say that a singer joined under Add a singer, not in a notice over the queue ([b9b5137](https://github.com/moseph333/karaoke-studio/commit/b9b51377fb8a56847d01aefb20ecab940ff7c99d))
+* **show:** say under the host's duet field that it is left empty for a song sung alone ([6c427a4](https://github.com/moseph333/karaoke-studio/commit/6c427a4270a79244f5d9746b183765f5d3acc42c))
+* **show:** show a guest their songs when the page is opened after sign-up closed ([a0b0e4c](https://github.com/moseph333/karaoke-studio/commit/a0b0e4c10d9a27b7a2033841f16985789dd2bba0))
+* **stage:** give a line that is pressed to play from it a box a pointer can hit ([2b6348f](https://github.com/moseph333/karaoke-studio/commit/2b6348f3300a87e14f0de57c728c5fe4cded268d))
+
 ## [2.27.0](https://github.com/moseph333/karaoke-studio/compare/v2.26.0...v2.27.0) (2026-12-11)
 
 
