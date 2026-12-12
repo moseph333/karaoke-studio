@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from backend.schemas import LyricLineSchema
 from backend.services.aligner import AudioAligner
 from backend.services.lyrics import LyricsNormalizer, LyricsService
+from backend.shared_assets import load
 
 SAMPLE_LRC = """[00:04.20]First line of the song
 [00:08.50]Second line with more words
@@ -435,6 +436,14 @@ def test_process_custom_lyrics_auto_detects_100_min_lrc():
     assert len(res["lines"]) == 2
     assert res["lines"][0]["start_time"] == 6000.0
     assert res["lines"][1]["start_time"] == 6090.0
+
+
+def test_the_api_schema_names_the_three_singer_parts():
+    """Every label is saved as one of three parts, so the schema the frontend's types come
+    from lists those three rather than any string."""
+    singer = LyricLineSchema.model_json_schema()["properties"]["singer"]
+    assert singer["enum"] == ["singer1", "singer2", "both"]
+    assert set(load("singer_aliases").values()) == set(singer["enum"])
 
 
 def test_lyric_line_schema_singer_default_and_aliases():

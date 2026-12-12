@@ -867,7 +867,7 @@ class LyricLineSchema(BaseModel):
         default_factory=list,
         description="Word-level timing tokens",
     )
-    singer: str = Field(
+    singer: Literal["singer1", "singer2", "both"] = Field(
         default="singer1",
         description="Singer part assignment: 'singer1' (Singer 1 / Lead), 'singer2' (Singer 2 / Partner), or 'both' (Both / Unison)",
     )
