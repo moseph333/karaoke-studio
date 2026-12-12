@@ -57,7 +57,7 @@ npm run dev
 ## System requirements
 
 - **OS**: Linux, macOS, or Windows (WSL2)
-- **Python**: 3.10+ (3.12 recommended)
+- **Python**: 3.11+ (3.12 recommended). On 3.10 the show stats, the server stats and the YouTube check fail
 - **Node.js**: 18+
 - **FFmpeg**: with `libass` (subtitle burn-in) and ideally `rubberband` (high-quality pitch shifting in renders)
 - **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.

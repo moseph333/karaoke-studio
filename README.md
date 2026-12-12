@@ -24,7 +24,7 @@ More screenshots and every feature in detail: [docs/FEATURES.md](docs/FEATURES.m
 
 ## Quick start
 
-You need Python 3.10+, Node.js 18+ and FFmpeg with `libass`. Then, from the repository:
+You need Python 3.11+, Node.js 18+ and FFmpeg with `libass`. Then, from the repository:
 
 ```bash
 ./run.sh
