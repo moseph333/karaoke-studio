@@ -12,6 +12,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "lint:fix": "eslint . --ext ts,tsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json,html}\"",
+    "gen:api": "node scripts/api-types.mjs",
     "fonts": "node scripts/generate-fonts-css.mjs && prettier --write src/fonts.css src/stageFonts.css src/stageFonts.ktv.css",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css,json,html}\""
   },
@@ -46,6 +47,7 @@
     "eslint-plugin-react-hooks": "^4.6.2",
     "eslint-plugin-react-refresh": "^0.4.26",
     "jsdom": "^25.0.1",
+    "openapi-typescript": "^7.13.0",
     "postcss": "^8.4.38",
     "prettier": "^3.9.10",
     "tailwindcss": "^3.4.1",
