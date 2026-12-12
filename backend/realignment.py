@@ -31,6 +31,7 @@ from backend.project_store import (
     save_projects,
     save_projects_throttled,
 )
+from backend.services import local_listening, lyric_choice
 from backend.services.lyric_sync import AlignmentCancelled, sync_lyrics
 from backend.services.sync_review import review
 
@@ -120,6 +121,24 @@ def _live(project_id: str, job_id: str) -> tuple[dict, dict]:
     return proj, job
 
 
+def _listen(vocals_path: str, update, cancel_event: threading.Event) -> None:
+    """Has this server write down what is sung first (local_listening), when nobody has yet
+    and the owner lets it, so the re-timed lyrics are checked against the singing: a song
+    made before the server listened. Best effort, like the intake's."""
+    ready, _ = local_listening.status()
+    if not ready or lyric_choice.was_heard(vocals_path):
+        return
+    update(detail="Listening to the words that are sung…")
+
+    def on_progress(pct: float | None, detail: str) -> None:
+        update(detail=detail or "Listening to the words that are sung…", throttle=True)
+
+    try:
+        local_listening.ensure(vocals_path, on_progress, cancel_event)
+    except local_listening.ListeningCancelled as exc:
+        raise RealignmentCancelled() from exc
+
+
 def run_realignment(
     project_id: str, job_id: str, lines: list[dict], lyric_data: dict, mode: str
 ) -> None:
@@ -165,6 +184,7 @@ def run_realignment(
                 "The isolated vocal stem is missing, so the lyrics cannot be re-aligned"
             )
         update(status="running", progress=progress_floor, detail="Aligning lyrics…")
+        _listen(vocals_path, update, cancel_event)
 
         def on_progress(pct: float | None, detail: str) -> None:
             nonlocal progress_floor

@@ -65,3 +65,22 @@ def test_alignment_model_is_fetched_on_request(monkeypatch, tmp_path):
     assert "MMS_FA.get_model(with_star=True" in calls[0][2]
     assert str(tmp_path / "mms") in calls[0][2] and "mms_fa.pt" in calls[0][2]
     assert (tmp_path / "mms").is_dir()
+
+
+def test_the_listening_model_is_fetched_on_request(monkeypatch, tmp_path):
+    monkeypatch.setenv("LISTEN_MODEL_DIR", str(tmp_path / "whisper"))
+    monkeypatch.setenv("LISTEN_ON_SERVER", "base")
+    code, calls = _run(monkeypatch, ["--separation", "none", "--no-demucs", "--listening"])
+    assert code == 0
+    assert len(calls) == 1
+    assert calls[0][:2] == [sys.executable, "-c"]
+    assert "download_model('base', cache_dir=" in calls[0][2]
+    assert str(tmp_path / "whisper") in calls[0][2]
+    assert (tmp_path / "whisper").is_dir()
+    assert fetch_models.listening_models("all") == ["small", "base"]
+    assert fetch_models.listening_models("small") == ["small"]
+    assert fetch_models.listening_models("none") == []
+    monkeypatch.setenv("LISTEN_ON_SERVER", "off")
+    assert fetch_models.listening_models("default") == []
+    # Not asked for: nothing about listening is fetched
+    assert _run(monkeypatch, ["--separation", "none", "--no-demucs"])[1] == []

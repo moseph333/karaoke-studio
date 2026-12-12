@@ -4,19 +4,23 @@
     python -m backend.tools.fetch_models --separation all
     python -m backend.tools.fetch_models --separation none --no-demucs --alignment
     python -m backend.tools.fetch_models --vocal-parts all   # also the vocal part splitters
+    python -m backend.tools.fetch_models --separation none --no-demucs --listening
 
 RoFormer weights go to AUDIO_SEPARATOR_MODEL_DIR (default <data dir>/models/audio-separator)
 and need the optional extras in backend/requirements-ml.txt; Demucs weights go to the
 PyTorch hub cache (TORCH_HOME); --alignment fetches the MMS lyric alignment model (about
-1.2 GB, CC-BY-NC 4.0) into ALIGNMENT_MODEL_DIR. Afterwards SEPARATION_ALLOW_DOWNLOAD=0 and
-ALIGNMENT_ALLOW_DOWNLOAD=0 keep the server from ever downloading at run time.
+1.2 GB, CC-BY-NC 4.0) into ALIGNMENT_MODEL_DIR; --listening fetches the Whisper model the
+server listens to the vocals with (LISTEN_ON_SERVER: small, about 0.5 GB, or base, about
+0.15 GB; MIT) into LISTEN_MODEL_DIR. Afterwards SEPARATION_ALLOW_DOWNLOAD=0,
+ALIGNMENT_ALLOW_DOWNLOAD=0 and LISTEN_ALLOW_DOWNLOAD=0 keep the server from ever downloading
+at run time.
 """
 
 import argparse
 import subprocess
 import sys
 
-from backend.services import alignment_config
+from backend.services import alignment_config, local_listening
 from backend.services.separation_presets import (
     DEFAULT_DEMUCS_MODEL,
     configured_preset,
@@ -26,6 +30,9 @@ from backend.services.separation_presets import (
 from backend.services.vocal_parts import SPLIT_KINDS, split_model
 
 _DEMUCS_FETCH = "import demucs.pretrained as p; p.get_model({name!r})"
+_WHISPER_FETCH = (
+    "from faster_whisper import download_model; download_model({name!r}, cache_dir={dir!r})"
+)
 _MMS_FETCH = (
     "from torchaudio.pipelines import MMS_FA; "
     "MMS_FA.get_model(with_star=True, dl_kwargs={{'model_dir': {dir!r}, 'file_name': {file!r}}})"
@@ -56,7 +63,11 @@ def vocal_part_models(choice: str) -> list[str]:
 
 
 def commands(
-    choice: str, demucs: bool, alignment: bool = False, vocal_parts: str = "none"
+    choice: str,
+    demucs: bool,
+    alignment: bool = False,
+    vocal_parts: str = "none",
+    listening: str = "none",
 ) -> list[tuple[str, list[str]]]:
     jobs = []
     if demucs:
@@ -92,7 +103,22 @@ def commands(
         target.mkdir(parents=True, exist_ok=True)
         code = _MMS_FETCH.format(dir=str(target), file=alignment_config.WEIGHTS_FILE)
         jobs.append(("MMS lyric alignment model", [sys.executable, "-c", code]))
+    for name in listening_models(listening):
+        target = local_listening.model_dir()
+        target.mkdir(parents=True, exist_ok=True)
+        code = _WHISPER_FETCH.format(name=name, dir=str(target))
+        jobs.append((f"Whisper {name} (listening)", [sys.executable, "-c", code]))
     return jobs
+
+
+def listening_models(choice: str) -> list[str]:
+    """The Whisper models to fetch: ``default`` is the one LISTEN_ON_SERVER names."""
+    if choice == "all":
+        return list(local_listening.MODELS)
+    if choice == "default":
+        chosen = local_listening.chosen_model()
+        return [] if chosen == local_listening.OFF else [chosen]
+    return [choice] if choice in local_listening.MODELS else []
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -115,6 +141,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--alignment", action="store_true", help="Also fetch the MMS lyric alignment model"
     )
+    parser.add_argument(
+        "--listening",
+        nargs="?",
+        const="default",
+        choices=("none", "default", *local_listening.MODELS, "all"),
+        default="none",
+        help="Also fetch the Whisper model the server listens with (default: LISTEN_ON_SERVER's)",
+    )
     args = parser.parse_args(argv)
 
     failures = 0
@@ -123,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         demucs=not args.no_demucs,
         alignment=args.alignment,
         vocal_parts=args.vocal_parts,
+        listening=args.listening,
     ):
         print(f"→ Fetching {label}…", flush=True)
         result = subprocess.run(cmd)

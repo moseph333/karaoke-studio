@@ -195,7 +195,8 @@ def _transcript(vocals: Path, work: Path, model: str = "") -> bytes | None:
 
 
 def _ml_requirements() -> list[str]:
-    """backend/requirements-ml.txt with the GPU build of audio-separator.
+    """backend/requirements-ml.txt with the GPU build of audio-separator, and without
+    faster-whisper, which the image installs on its own below.
 
     Read where the repository is (deploy time); inside the container the image already exists.
     """
@@ -203,7 +204,11 @@ def _ml_requirements() -> list[str]:
     if not path.is_file():
         return []
     packages = [line.split("#", 1)[0].strip() for line in path.read_text().splitlines()]
-    return [p.replace("audio-separator[cpu]", "audio-separator[gpu]") for p in packages if p]
+    return [
+        p.replace("audio-separator[cpu]", "audio-separator[gpu]")
+        for p in packages
+        if p and not p.startswith("faster-whisper")
+    ]
 
 
 image = (

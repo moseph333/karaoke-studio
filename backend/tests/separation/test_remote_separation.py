@@ -527,6 +527,11 @@ def test_the_listening_library_is_installed_without_its_own_onnxruntime():
     """It asks for the CPU build, which would overwrite the GPU build the separation uses."""
     source = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text()
     assert "pip install --no-deps 'faster-whisper" in source
-    assert '"faster-whisper' not in source.replace("--no-deps 'faster-whisper", "")
+    # The ML extras list it too, for servers that listen on their CPU: the image skips it there
+    assert 'not p.startswith("faster-whisper")' in source
+    rest = source.replace("--no-deps 'faster-whisper", "").replace(
+        'startswith("faster-whisper")', ""
+    )
+    assert '"faster-whisper' not in rest
     for needed in ('"ctranslate2', '"tokenizers"', '"huggingface_hub"', '"av"'):
         assert needed in source

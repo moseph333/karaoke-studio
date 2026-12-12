@@ -8,8 +8,9 @@ same folder: stems can be moved and swapped without bookkeeping, new stems never
 old transcript, and every later look at the same vocals (a re-sync, replaced lyrics) finds it.
 The folder keeps the MAX_FILES most recently used transcripts.
 
-A server whose cloud app does not listen, or that has no cloud, has no transcripts: load()
-answers None and everything that reads one does without.
+A server without the cloud can write its own on the CPU (local_listening, which calls
+store() the same way). Where nobody listened, load() answers None and everything that reads
+one does without.
 """
 
 import json
