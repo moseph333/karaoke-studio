@@ -65,6 +65,7 @@ from backend.schemas import (
     FavoriteRequest,
     KeyRecommendationRequest,
     KeyRecommendationResponse,
+    LyricsReviewedRequest,
     LyricsUpdateRequest,
     MixRequest,
     ProcessRequest,
@@ -76,6 +77,7 @@ from backend.schemas import (
 )
 from backend.services import intake_lyrics, remote_render, uploaded_backgrounds, web_images
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
+from backend.services.lyrics_review import lyrics_fingerprint, lyrics_reviewed
 from backend.services.media_links import parse_media_link
 from backend.services.separator import adopt_provenance
 from backend.services.stage_looks import is_known_look_id, resolve_look
@@ -279,8 +281,9 @@ SUMMARY_FIELDS = (
 def lyrics_flag(proj: dict) -> str | None:
     """What the lyric check found wrong with a song's lyrics, for the host screen:
     ``other_song`` (doubt), ``other_version`` (lyric_version), or None. Lyrics written down
-    from what was heard are what is sung, whatever the check said."""
-    if proj.get("lyric_source") == "heard":
+    from what was heard are what is sung, whatever the check said, and so are lyrics somebody
+    marked as right (lyrics_review) until their words change."""
+    if proj.get("lyric_source") == "heard" or lyrics_reviewed(proj):
         return None
     report = proj.get("sync_report")
     check = report.get("lyrics_check") if isinstance(report, dict) else None
@@ -654,6 +657,33 @@ def set_project_favorite(project_id: str, req: FavoriteRequest):
             "project_id": proj.get("id", project_id),
             "favorite": req.favorite,
             "favorited_by": names,
+        }
+
+
+@router.put(
+    "/api/project/{project_id}/lyrics-reviewed",
+    summary="Mark a song's lyrics as right, or take the mark off",
+)
+def set_lyrics_reviewed(project_id: str, req: LyricsReviewedRequest):
+    """When the lyric check doubts a song's lyrics (another song's, or another version's)
+    and somebody has listened and found them right: keeps a fingerprint of the saved lines'
+    words as `lyrics_reviewed`, and the check's warning (the studio's check-up, the host
+    screen's note) stays off until the words change. Re-timing leaves the mark; other words,
+    a retyped, added or deleted line bring the warning back. `reviewed: false` takes the
+    mark off.
+
+    Answers `{project_id, lyrics_reviewed}`: the fingerprint, or null."""
+    with PROJECTS_LOCK:
+        proj = get_project_or_404(project_id)
+        with restore_on_failed_save(proj, ("lyrics_reviewed",)):
+            if req.reviewed:
+                proj["lyrics_reviewed"] = lyrics_fingerprint(proj.get("lines"))
+            else:
+                proj.pop("lyrics_reviewed", None)
+            save_projects(strict=True)
+        return {
+            "project_id": proj.get("id", project_id),
+            "lyrics_reviewed": proj.get("lyrics_reviewed"),
         }
 
 
