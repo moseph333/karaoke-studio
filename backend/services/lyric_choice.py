@@ -93,17 +93,23 @@ def _check(match: LyricMatch, heard: list[HeardUnit], transcript: dict[str, Any]
     }
 
 
+def check_of(
+    found: tuple[list[HeardUnit], dict[str, Any]] | None, lines: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """A sync report's ``lyrics_check`` for ``lines`` against what heard_words() found: how
+    well they match what was heard sung (lyric_check's figures), the transcript's language,
+    and ``doubt``. None when nothing can be said (see the module docstring)."""
+    if found is None or len(found[0]) < MIN_HEARD_WORDS:
+        return None
+    heard, transcript = found
+    match = lyric_check.compare(heard, lines)
+    return _check(match, heard, transcript) if match is not None else None
+
+
 def heard_check(vocals_path: str, lines: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A sync report's ``lyrics_check`` for ``lines``: how well they match what was heard
-    sung (lyric_check's figures), the transcript's language, and ``doubt``. None when
-    nothing can be said (see the module docstring). Never raises."""
+    """check_of() for a vocal stem's transcript. Never raises."""
     try:
-        found = heard_words(vocals_path)
-        if found is None or len(found[0]) < MIN_HEARD_WORDS:
-            return None
-        heard, transcript = found
-        match = lyric_check.compare(heard, lines)
-        return _check(match, heard, transcript) if match is not None else None
+        return check_of(heard_words(vocals_path), lines)
     except Exception as exc:
         logger.warning(f"Lyrics were not compared with what was heard: {exc}", exc_info=True)
         return None

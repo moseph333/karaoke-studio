@@ -87,3 +87,29 @@ describe('repeats the server added', () => {
     expect(screen.queryByTestId('line-added-repeat-1')).not.toBeInTheDocument();
   });
 });
+
+describe('lines the server wrote as it heard them', () => {
+  const show = (line: LyricLine) =>
+    render(
+      <LyricTimelineEditor
+        lines={[hook, line]}
+        currentTime={0}
+        duration={206}
+        onSeek={vi.fn()}
+        onSaveLines={vi.fn()}
+      />
+    );
+  const heard: LyricLine = { ...hook, id: 8, start_time: 46, end_time: 49, added: 'heard' };
+
+  it('are marked on their line, to be checked', () => {
+    show(heard);
+    expect(screen.getByTestId('line-added-heard-8')).toHaveTextContent('Heard, check the words');
+    expect(screen.queryByTestId('line-added-heard-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('line-added-repeat-8')).not.toBeInTheDocument();
+  });
+
+  it('lose the mark once somebody has changed them', () => {
+    show({ ...heard, align_method: 'manual' });
+    expect(screen.queryByTestId('line-added-heard-8')).not.toBeInTheDocument();
+  });
+});

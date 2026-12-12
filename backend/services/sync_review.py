@@ -5,6 +5,9 @@ acts on that report, so a new song arrives corrected rather than flagged:
 
 - lines the first pass was unsure of are looked for again between the lines it was sure of,
   and moved where that is clearly better (line_retime.retime_weak_lines);
+- where a cloud separation wrote down what it heard sung, the words heard in stretches of
+  singing no line covers become lines: the song's own lines sung again, and words the
+  lyrics never held (heard_fill.fill_heard);
 - the repeats the lyrics leave out are added where the neural aligner hears them sung
   (repeat_fill.fill_repeats);
 - the lines the song ends up with are compared with what was heard sung, where a cloud
@@ -22,8 +25,9 @@ import logging
 import statistics
 from typing import Any
 
+from backend.services import lyric_choice
+from backend.services.heard_fill import fill_heard
 from backend.services.line_retime import retime_weak_lines
-from backend.services.lyric_choice import heard_check
 from backend.services.lyric_sync import LOW_CONFIDENCE, UNCOVERED
 from backend.services.repeat_fill import fill_repeats
 from backend.services.sync_confidence import uncovered_vocals
@@ -48,9 +52,31 @@ def add_repeats(
         return lines, report
     report = {
         **report,
-        "lines_added_repeats": added,
+        "lines_added_repeats": report.get("lines_added_repeats", 0) + added,
         "uncovered_vocals": still_uncovered(report, lines),
     }
+    return lines, report
+
+
+def add_heard(
+    vocals_path: str,
+    lines: list[dict[str, Any]],
+    report: dict[str, Any],
+    heard: list,
+    cancel_event: Any | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The lines with what was heard in the uncovered stretches, and the report saying how
+    many lines that added: the song's own lines sung again count as repeats."""
+    lines, repeats, written = fill_heard(
+        vocals_path, lines, report["uncovered_vocals"], heard, cancel_event=cancel_event
+    )
+    if not repeats and not written:
+        return lines, report
+    report = {**report, "uncovered_vocals": still_uncovered(report, lines)}
+    if repeats:
+        report["lines_added_repeats"] = report.get("lines_added_repeats", 0) + repeats
+    if written:
+        report["lines_added_heard"] = written
     return lines, report
 
 
@@ -97,12 +123,25 @@ def review(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """``lines`` and ``report`` as sync_lyrics returned them, corrected where the report shows
     how. See the module docstring."""
+    found = _heard(vocals_path)
     # Only the neural aligner can tell which words are sung
     if report.get("engine") == "ctc":
         # Before anything is added: a line moved to where it is sung leaves no gap to fill
         if report.get("low_confidence_lines"):
             lines, report = retime(vocals_path, lines, report, cancel_event)
+        # What was heard first: it knows which words were sung, the repeats only try some
+        if add_lines and found and report.get("uncovered_vocals"):
+            lines, report = add_heard(vocals_path, lines, report, found[0], cancel_event)
         if add_lines and report.get("uncovered_vocals"):
             lines, report = add_repeats(vocals_path, lines, report)
-    check = heard_check(vocals_path, lines)
+    check = lyric_choice.check_of(found, lines)
     return lines, ({**report, "lyrics_check": check} if check else report)
+
+
+def _heard(vocals_path: str) -> tuple[list, dict[str, Any]] | None:
+    """What was heard sung in the stem (lyric_choice.heard_words), or None. Never raises."""
+    try:
+        return lyric_choice.heard_words(vocals_path)
+    except Exception as exc:
+        logger.warning(f"What was heard sung could not be read: {exc}", exc_info=True)
+        return None

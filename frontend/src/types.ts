@@ -51,8 +51,10 @@ export interface LyricLine {
   /** Alignment confidence from 0 to 1, when the server measured one. */
   confidence?: number;
   align_method?: AlignMethod;
-  /** 'repeat': added by the server, a repeat the lyric file left out but the song sings. */
-  added?: 'repeat';
+  /** Set on a line the server added: 'repeat' is one of the song's own lines, sung again
+   *  where the lyric file left it out; 'heard' is words the lyrics never held, written as
+   *  they were heard, so they may be misheard. */
+  added?: 'repeat' | 'heard';
   /** A CJK line's romanization, shown under it (and used by the server to time it). */
   romaji?: string;
 }
