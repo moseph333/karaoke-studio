@@ -87,7 +87,10 @@ describe('the album picker', () => {
     expect(
       within(screen.getByTestId('album-track-3')).getByText(/6:33 – 11:00 · 4:27/)
     ).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Album artist' })).toHaveValue('Imperial Teen');
+    // The field takes the listing's artist one render after the songs are drawn
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Album artist' })).toHaveValue('Imperial Teen')
+    );
   });
 
   it('opens a song made already instead of picking it again', async () => {
