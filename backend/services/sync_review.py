@@ -4,7 +4,9 @@ lyric_sync.sync_lyrics times the lines it is given once and reports how sure it 
 acts on that report, so a new song arrives corrected rather than flagged:
 
 - lines the first pass was unsure of are looked for again between the lines it was sure of,
-  and moved where that is clearly better (line_retime.retime_weak_lines);
+  and moved where that is clearly better; and where a cloud separation wrote down what it
+  heard sung, a line whose words were heard somewhere else than where it sits is moved
+  there (line_retime.retime_weak_lines);
 - where a cloud separation wrote down what it heard sung, the words heard in stretches of
   singing no line covers become lines: the song's own lines sung again, and words the
   lyrics never held (heard_fill.fill_heard);
@@ -105,9 +107,11 @@ def retime(
     lines: list[dict[str, Any]],
     report: dict[str, Any],
     cancel_event: Any | None = None,
+    heard: list | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The lines with the unsure ones timed again, and the report saying how many moved."""
-    lines, retimed = retime_weak_lines(vocals_path, lines, cancel_event=cancel_event)
+    """The lines with the unsure ones timed again, and those ``heard`` somewhere else moved
+    there, and the report saying how many changed."""
+    lines, retimed = retime_weak_lines(vocals_path, lines, heard=heard, cancel_event=cancel_event)
     if not retimed:
         return lines, report
     return lines, {**recounted(report, lines), "lines_retimed": retimed}
@@ -127,8 +131,9 @@ def review(
     # Only the neural aligner can tell which words are sung
     if report.get("engine") == "ctc":
         # Before anything is added: a line moved to where it is sung leaves no gap to fill
-        if report.get("low_confidence_lines"):
-            lines, report = retime(vocals_path, lines, report, cancel_event)
+        heard = found[0] if found else None
+        if report.get("low_confidence_lines") or heard:
+            lines, report = retime(vocals_path, lines, report, cancel_event, heard)
         # What was heard first: it knows which words were sung, the repeats only try some
         if add_lines and found and report.get("uncovered_vocals"):
             lines, report = add_heard(vocals_path, lines, report, found[0], cancel_event)

@@ -1,4 +1,4 @@
-"""Times again the lines a song's first alignment was unsure of.
+"""Times again the lines a song's first alignment was unsure of, or put in the wrong place.
 
 The first pass looks for each line near a first estimate (lyric_sync). A line it could not
 place well keeps that estimate and a low confidence, and used to wait for somebody to press
@@ -7,6 +7,13 @@ searched again by the neural aligner in the whole stretch between its nearest li
 *are* placed well, in one worker call on the saved emission, and the new timing is kept only
 where it is clearly better and the line stays between its neighbours.
 
+With what was heard sung (a transcript's words, lyric_check) it also knows where a line's
+words are: a weak line is searched where it was heard, and a line the first pass was *sure*
+of is searched again too when its words were heard somewhere else and not where it sits (a
+chorus placed at the wrong repeat, a section that drifted with timing made for another
+version). Such a line needs no better score than it had, only a timing the aligner accepts
+at the place it was heard.
+
 Lines timed by hand, lines with word timing from the lyrics and lines the server added are
 never moved. Without the neural aligner nothing is changed.
 """
@@ -14,7 +21,9 @@ never moved. Without the neural aligner nothing is changed.
 import logging
 from typing import Any
 
+from backend.services import lyric_check
 from backend.services.line_realign import line_words
+from backend.services.lyric_check import HeardSpan, HeardUnit
 from backend.services.lyric_sync import (
     LOW_CONFIDENCE,
     NeuralAlignmentFailed,
@@ -39,6 +48,17 @@ MIN_WINDOW_SEC = 1.0
 MIN_GAIN = 0.1
 # Lines may touch their neighbours by this much (the review's overlap check allows the same)
 OVERLAP_SEC = 0.05
+# What was heard is gone by only when it holds this share of the lyrics' words
+MIN_TRUST_LYRICS_HEARD = 0.4
+# A line is in the wrong place when its words were heard this far from its start...
+MISPLACED_SEC = 1.5
+# ...it has at least this many words (fewer are heard all over a song)...
+MIN_PLACED_WORDS = 3
+# ...and under this share of them was heard where it sits, this far around it
+HEARD_HERE_SHARE = 0.6
+HEARD_HERE_MARGIN_SEC = 1.0
+# A line is searched this far around where it was heard
+HEARD_MARGIN_SEC = 1.0
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -80,6 +100,43 @@ def search_windows(lines: list[dict[str, Any]], weak: list[int]) -> dict[int, tu
     return windows
 
 
+def _may_move(line: dict[str, Any]) -> bool:
+    return line.get("align_method") in RETIMED_METHODS and not line.get("added")
+
+
+def heard_here(line: dict[str, Any], heard: list[HeardUnit]) -> bool:
+    """Whether most of a line's words were heard where the line sits."""
+    keys = lyric_check.text_keys(lyric_check.line_text(line))
+    lo = _num(line.get("start_time")) - HEARD_HERE_MARGIN_SEC
+    hi = _num(line.get("end_time")) + HEARD_HERE_MARGIN_SEC
+    near = [unit.key for unit in heard if lo <= unit.start <= hi]
+    return len(lyric_check.shared_pairs(keys, near)) >= HEARD_HERE_SHARE * max(1, len(keys))
+
+
+def heard_elsewhere(
+    lines: list[dict[str, Any]], heard: list[HeardUnit] | None
+) -> dict[int, HeardSpan]:
+    """Where the lines that may be moved were heard, by line index, for those heard away
+    from where they sit: empty unless what was heard holds enough of the lyrics to go by."""
+    if not heard:
+        return {}
+    match = lyric_check.compare(heard, lines)
+    if match is None or match.lyrics_heard < MIN_TRUST_LYRICS_HEARD:
+        return {}
+    elsewhere = {}
+    for i, span in match.line_spans.items():
+        line = lines[i]
+        if not isinstance(line, dict) or not _may_move(line):
+            continue
+        if len(lyric_check.text_keys(lyric_check.line_text(line))) < MIN_PLACED_WORDS:
+            continue
+        if abs(_num(line.get("start_time")) - span.start) <= MISPLACED_SEC:
+            continue
+        if not heard_here(line, heard):
+            elsewhere[i] = span
+    return elsewhere
+
+
 def _fits(lines: list[dict[str, Any]], i: int, candidate: dict[str, Any]) -> bool:
     """Whether a new timing leaves line ``i`` after the line before it and before the next."""
     start, end = _num(candidate.get("start_time")), _num(candidate.get("end_time"))
@@ -92,12 +149,22 @@ def retime_weak_lines(
     vocals_path: str,
     lines: list[dict[str, Any]],
     *,
+    heard: list[HeardUnit] | None = None,
     cancel_event: Any | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
-    """The lines with every weak one timed again where that is clearly better, and how many
-    were. See the module docstring."""
+    """The lines with every weak one timed again where that is clearly better, and, given
+    what was ``heard`` sung, every line that sits away from where its words were heard
+    moved there when the aligner finds it there. Returns the lines and how many changed.
+    See the module docstring."""
     weak = [i for i, line in enumerate(lines) if isinstance(line, dict) and is_weak(line)]
     windows = search_windows(lines, weak)
+    # A line heard somewhere else is looked for there, weak or not
+    misplaced = heard_elsewhere(lines, heard)
+    for i, span in misplaced.items():
+        windows[i] = (
+            round(max(0.0, span.start - HEARD_MARGIN_SEC), 3),
+            round(span.end + HEARD_MARGIN_SEC, 3),
+        )
     request, asked = [], {}
     for i, (lo, hi) in windows.items():
         line = lines[i]
@@ -136,7 +203,8 @@ def retime_weak_lines(
         confidence = line_confidence("ctc", evidence_score(merged.get("words"), evidence), score)
         if confidence is None or confidence < LOW_CONFIDENCE:
             continue
-        if confidence < _num(line.get("confidence")) + MIN_GAIN:
+        # A line heard elsewhere needs no better score than it had at the wrong place
+        if i not in misplaced and confidence < _num(line.get("confidence")) + MIN_GAIN:
             continue
         proposals.append(
             (confidence, i, {**merged, "align_method": "ctc", "confidence": confidence})
@@ -144,11 +212,22 @@ def retime_weak_lines(
     if not proposals:
         return lines, 0
 
-    # The surest first: two lines searched in one stretch may have found the same place
+    # The surest first: two lines searched in one stretch may have found the same place. A
+    # line that does not fit yet is tried again after the others: a section that moves as
+    # one makes room for its lines from one end
     out = list(lines)
     retimed = 0
-    for _, i, candidate in sorted(proposals, key=lambda p: (-p[0], p[1])):
-        if _fits(out, i, candidate):
-            out[i] = candidate
-            retimed += 1
+    pending = sorted(proposals, key=lambda p: (-p[0], p[1]))
+    while pending:
+        waiting = []
+        for proposal in pending:
+            _, i, candidate = proposal
+            if _fits(out, i, candidate):
+                out[i] = candidate
+                retimed += 1
+            else:
+                waiting.append(proposal)
+        if len(waiting) == len(pending):
+            break
+        pending = waiting
     return (out, retimed) if retimed else (lines, 0)
