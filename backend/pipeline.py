@@ -250,7 +250,7 @@ def sync_project_lyrics(
         cancel_event=cancel_event,
     )
     # Corrected where the report shows how (repeats the lyric file left out, for one)
-    lines, report = review(vocals_path, result.lines, result.report)
+    lines, report = review(vocals_path, result.lines, result.report, cancel_event=cancel_event)
     # A second voice (a hook singer beside a rapper, a narrator beside a lead) becomes Singer 2
     lines, voices = assign_voice_parts(vocals_path, lines)
     with PROJECTS_LOCK:

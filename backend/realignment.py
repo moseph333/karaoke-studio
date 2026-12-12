@@ -181,7 +181,11 @@ def run_realignment(
         )
         # New lyrics get the lines they leave out; the song's own lines, timed again, do not
         timed_lines, report = review(
-            vocals_path, result.lines, result.report, add_lines=mode != "lines"
+            vocals_path,
+            result.lines,
+            result.report,
+            add_lines=mode != "lines",
+            cancel_event=cancel_event,
         )
 
         with PROJECTS_LOCK:
