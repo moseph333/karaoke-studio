@@ -28,6 +28,7 @@ import { RunShowBand } from './track-search/RunShowBand';
 import { SongRequests } from './track-search/SongRequests';
 import { SongSearchResults } from './track-search/SongSearchResults';
 import { SongPicks } from './track-search/SongPicks';
+import { YouTubeTroubleNotice } from './track-search/YouTubeTroubleNotice';
 import { SeparationQualityPicker } from './quality/SeparationQualityPicker';
 import { Button } from './ui/Button';
 import { SegmentedControl } from './ui/SegmentedControl';
@@ -42,6 +43,7 @@ import { useSongSearch } from '../hooks/useSongSearch';
 import { useSongPicks } from '../hooks/useSongPicks';
 import { useSongPreview } from '../hooks/useSongPreview';
 import { useSongRequests } from '../hooks/useSongRequests';
+import { useYouTubeStatus } from '../hooks/useYouTubeStatus';
 import { cleanSongRequest, type SongRequest } from '../utils/songRequests';
 
 export type { UploadTrackParams };
@@ -127,6 +129,8 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const [customLyrics, setCustomLyrics] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [intakeMode, setIntakeMode] = useState<IntakeMode>(initialMode);
+  // While YouTube downloads fail here, the search panel says so before a link is pasted
+  const youtubeStatus = useYouTubeStatus();
   const linkHintId = useId();
   const errorId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -327,6 +331,17 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
               },
             ]}
           />
+
+          {intakeMode === 'youtube' && youtubeStatus?.downloads_failing && (
+            <YouTubeTroubleNotice
+              onUpload={() => {
+                setIntakeMode('local');
+                setError(null);
+              }}
+              onTryDemo={onTryDemo}
+              isOpeningDemo={isOpeningDemo}
+            />
+          )}
 
           {intakeMode === 'youtube' ? (
             <div id="panel-youtube">
