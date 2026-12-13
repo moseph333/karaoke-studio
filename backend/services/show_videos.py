@@ -34,7 +34,11 @@ import yt_dlp
 
 from backend import config, server_settings
 from backend.services import youtube_health
-from backend.services.downloader import refuse_unsuitable
+from backend.services.downloader import (
+    YOUTUBE_CLIENT_PROFILES,
+    refuse_unsuitable,
+    use_youtube_clients,
+)
 from backend.services.media_links import UnusableLink
 
 logger = logging.getLogger("karaoke_backend")
@@ -61,15 +65,9 @@ VIDEO_FORMAT = (
     f"bv*[vcodec^=avc1][height<={MAX_HEIGHT}]+ba[acodec^=mp4a]/"
     f"bv*[height<={MAX_HEIGHT}]+ba/b[height<={MAX_HEIGHT}]/b"
 )
-# yt-dlp's own choice of YouTube clients first (None): it is the one that is offered the
-# separate picture and sound streams, so 720p. The clients the song downloader uses come
-# after; they get through where the first is refused, with a 360p file
-CLIENT_PROFILES: tuple[list[str] | None, ...] = (
-    None,
-    ["ios", "android", "mweb"],
-    ["android"],
-    ["web"],
-)
+# The song downloader's YouTube clients, yt-dlp's own choice first (it is offered the
+# separate picture and sound streams, so 720p; the fixed clients after it give 360p)
+CLIENT_PROFILES = YOUTUBE_CLIENT_PROFILES
 FETCH_FAILED_DETAIL = "That video could not be downloaded. Pick another upload of the song."
 
 _lock = threading.RLock()
@@ -297,10 +295,7 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
     }
     errors: list[str] = []
     for clients in CLIENT_PROFILES:
-        if clients is None:
-            options.pop("extractor_args", None)
-        else:
-            options["extractor_args"] = {"youtube": {"player_client": clients}}
+        use_youtube_clients(options, clients)
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)

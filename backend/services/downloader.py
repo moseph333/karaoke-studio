@@ -29,6 +29,29 @@ from backend.services.song_lookup import fetch_song_info, find_on_youtube
 
 logger = logging.getLogger(__name__)
 
+# The YouTube clients yt-dlp is asked to read a video as, tried in turn until one works.
+# yt-dlp's own choice first (None): it follows YouTube's changes with every release, and
+# YouTube now gives the iOS, Android and mobile-web apps no stream without a proof-of-origin
+# token, which this server does not have ("Requested format is not available"). It is also
+# the choice that is offered the separate picture and sound streams, so a show's video
+# copy gets 720p. The fixed clients come after, for an older yt-dlp whose own choice fails
+# where they still get through (a show video then comes as a 360p file).
+YOUTUBE_CLIENT_PROFILES: tuple[list[str] | None, ...] = (
+    None,
+    ["ios", "android", "mweb"],
+    ["android"],
+    ["web"],
+)
+
+
+def use_youtube_clients(options: dict[str, Any], clients: list[str] | None) -> None:
+    """Point yt-dlp options at one entry of YOUTUBE_CLIENT_PROFILES: None leaves the choice
+    to yt-dlp (and drops a client list an earlier attempt set on the same options)."""
+    if clients is None:
+        options.pop("extractor_args", None)
+    else:
+        options["extractor_args"] = {"youtube": {"player_client": clients}}
+
 
 class DownloadCancelled(RuntimeError):
     """Raised from a progress hook to stop a download the user cancelled."""
