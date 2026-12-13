@@ -1824,6 +1824,29 @@
         "title": "ShowLoginRequest",
         "type": "object"
       },
+      "ShowLove": {
+        "description": "A guest's love for the song on stage, or their love taken back (`services/show_loves`).",
+        "properties": {
+          "device": {
+            "description": "The phone loving it",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Device",
+            "type": "string"
+          },
+          "loved": {
+            "default": true,
+            "description": "False takes this phone's love back",
+            "title": "Loved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device"
+        ],
+        "title": "ShowLove",
+        "type": "object"
+      },
       "ShowMusicAdd": {
         "description": "A song for a room's house music, as a music catalog names it.",
         "properties": {
@@ -6816,7 +6839,7 @@
     },
     "/api/show/line": {
       "get": {
-        "description": "The night's name and `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in\norder (each a `singer` and a song `title`; `yours` for this phone's own, which carry\ntheir `id`, whether they are `leaving`, the song they are `changing` to, whether they\nmove one place `later`, and while the show is moving a rough `wait` in seconds), this phone's\nsign-ups the host has not collected yet (`pending`), how many songs a phone may have\nwaiting (`limit`), whether it is a first-timers night (`first_timers`: a sign-up may then\nsay `first`), how many songs of the queue have been sung (`sung`), and whether the\nphone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the\nvenue's code in `X-Join-Code`.",
+        "description": "The night's name and `theme`, whether sign-up is `open`, who is on (`now`), who is `waiting` in\norder (each a `singer` and a song `title`; `yours` for this phone's own, which carry\ntheir `id`, whether they are `leaving`, the song they are `changing` to, whether they\nmove one place `later`, and while the show is moving a rough `wait` in seconds), this phone's\nsign-ups the host has not collected yet (`pending`), how many songs a phone may have\nwaiting (`limit`), whether it is a first-timers night (`first_timers`: a sign-up may then\nsay `first`), how many songs of the queue have been sung (`sung`), whether the\nphone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`), and\nwhether it loves the song on stage (`now.loved`) or, when the song is its own, how many\npeople do (`now.loves`; see `POST /api/show/loves`). Needs the venue's code in\n`X-Join-Code`.",
         "operationId": "show_line_api_show_line_get",
         "parameters": [
           {
@@ -6854,6 +6877,144 @@
           }
         },
         "summary": "The line, as a guest sees it",
+        "tags": [
+          "show"
+        ]
+      }
+    },
+    "/api/show/loves": {
+      "get": {
+        "description": "The songs this phone loved in the room, tonight's and other nights', once they were\nsung: `songs`, the one sung last first, fifty at most, each its `id` (what\n`DELETE /api/show/loves/{id}` takes the love back by), the `singer` (a duet or a group by\nall its names), the song's `title`, `artist` and `kind` (`library` or `youtube`), when\nit ended (`at`) and the name of the `night` it was sung on. 429 past a phone's or an address's share.",
+        "operationId": "guest_loves_api_show_loves_get",
+        "parameters": [
+          {
+            "description": "The phone asking",
+            "in": "query",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "description": "The phone asking",
+              "maxLength": 64,
+              "minLength": 8,
+              "title": "Device",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The songs a guest loved",
+        "tags": [
+          "show"
+        ]
+      },
+      "post": {
+        "description": "This phone loves the song somebody is singing now, or takes its love back\n(`loved: false`). A phone loves a song once; the singer is told how many people loved\nit (`now.loves` in the line their phone reads, and `loves` in their setlist), never who.\nAnswers the line, as `GET /api/show/line` does, whose `now.loved` says whether this phone\nloves the song on stage. 409 while nobody is singing, and for the phone that signed the\nsong up. 429 past a phone's or an address's share, 507 on a full disk.",
+        "operationId": "guest_love_api_show_loves_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowLove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Love the song on stage, from the phone",
+        "tags": [
+          "show"
+        ]
+      }
+    },
+    "/api/show/loves/{love_id}": {
+      "delete": {
+        "description": "Takes back this phone's love of a song its list names (`GET /api/show/loves`).\nAnswers the list as it is now. Taking back a love the phone does not have changes\nnothing. 429 past a phone's or an address's share, 507 on a full disk.",
+        "operationId": "guest_unlove_api_show_loves__love_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "love_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{16}$",
+              "title": "Love Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone asking",
+            "in": "query",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "description": "The phone asking",
+              "maxLength": 64,
+              "minLength": 8,
+              "title": "Device",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take a love back, from the phone",
         "tags": [
           "show"
         ]
@@ -7725,7 +7886,7 @@
     },
     "/api/show/setlist": {
       "get": {
-        "description": "The songs one singer sang tonight, in the order they sang them: what a guest's phone\ndraws their setlist from, a picture to keep or share. `night` is null when nothing has\nbeen sung tonight, else the night's `title` and when its first and last songs ended\n(`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this\nphone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do\nnot count: a singer who signed up on a paper slip has no phone to be found by), each a\n`title`, an `artist` (a video's is its channel), its `kind` and when it ended (`at`).\n`singer` is the name the last of them was sung under, and `by_name` how many of\ntonight's songs were sung under `name` (0: nobody was called that tonight).\n\nTonight is the night the host screen is running, until it starts a new one or twelve\nhours pass without a song. A name finds nothing of another night: what it finds was sung\nto the room and stood in the line every phone is shown. A phone and an address may each\nask only so often.",
+        "description": "The songs one singer sang tonight, in the order they sang them: what a guest's phone\ndraws their setlist from, a picture to keep or share. `night` is null when nothing has\nbeen sung tonight, else the night's `title` and when its first and last songs ended\n(`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this\nphone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do\nnot count: a singer who signed up on a paper slip has no phone to be found by), each a\n`title`, an `artist` (a video's is its channel), its `kind`, when it ended (`at`) and how\nmany people loved it (`loves`, see `POST /api/show/loves`). `singer` is the name the\nlast of them was sung under, and `by_name` how many of tonight's songs were sung under\n`name` (0: nobody was called that tonight).\n\nTonight is the night the host screen is running, until it starts a new one or twelve\nhours pass without a song. A name finds nothing of another night: what it finds was sung\nto the room and stood in the line every phone is shown. A phone and an address may each\nask only so often.",
         "operationId": "guest_setlist_api_show_setlist_get",
         "parameters": [
           {
@@ -8037,7 +8198,7 @@
     },
     "/api/show/stats": {
       "get": {
-        "description": "The room's numbers for the host screen's stats page, over the last `days` nights: how\nmany `songs` were sung by how many `singers` on how many `nights`, how many were signed\nup for `from_phones`, how many were `library` songs and how many karaoke `videos`, the\nsongs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who\nsang most (`top_singers`: `singer`, `songs`, `nights`) and each night by itself\n(`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the\nfirst song was counted here, null when none has been. A night is a day that starts at\nsix in the morning by the asker's clock (`tz`), so a show that runs past midnight is\none night. A song counts once its singer has finished it; one that was skipped does\nnot. Guests never read it.",
+        "description": "The room's numbers for the host screen's stats page, over the last `days` nights: how\nmany `songs` were sung by how many `singers` on how many `nights`, how many were signed\nup for `from_phones`, how many were `library` songs and how many karaoke `videos`, the\nsongs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who\nsang most (`top_singers`: `singer`, `songs`, `nights`), the songs guests loved most\n(`top_loved`: `singer`, `title`, `artist`, `loves`, `sung_at`) and each night by itself\n(`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the\nfirst song was counted here, null when none has been. A night is a day that starts at\nsix in the morning by the asker's clock (`tz`), so a show that runs past midnight is\none night. A song counts once its singer has finished it; one that was skipped does\nnot. Guests never read it.",
         "operationId": "read_show_stats_api_show_stats_get",
         "parameters": [
           {

@@ -6,7 +6,8 @@ the venue's paper slips) and signs up from their phone. The QR carries a short c
 a song among the karaoke videos and the venue's own songs, the songs this phone signed up
 for before and the room's most sung, the songs they sang tonight (their setlist), leaving a
 sign-up for the host to collect, taking one of their own back, asking for a song that
-could not be found, and cheering the singer who is on (``services/show_cheers``). It
+could not be found, cheering the singer who is on (``services/show_cheers``), and loving
+the song on stage and finding it again (``services/show_loves``). It
 opens nothing of the studio and nothing of the host screen, and it only works
 while the host has sign-up open. The code also says which show it is for: each room has its
 own (``show_night.room_of_code``).
@@ -57,6 +58,10 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_POST, re.compile(r"/api/show/signups/[A-Za-z0-9_-]{1,64}/later")),
     (_POST, re.compile(r"/api/show/guest-requests")),
     (_POST, re.compile(r"/api/show/cheers")),
+    # Loving the song on stage, the songs this phone loved, and a love taken back
+    (_POST, re.compile(r"/api/show/loves")),
+    (_READ, re.compile(r"/api/show/loves")),
+    (_DELETE, re.compile(r"/api/show/loves/[0-9a-f]{16}")),
 )
 
 _lock = threading.Lock()
