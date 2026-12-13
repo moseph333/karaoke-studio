@@ -84,7 +84,7 @@ from typing import Any
 from backend import config
 from backend.services import show_blocklist, show_files
 from backend.services.show_requests import clean
-from backend.services.show_singers import clean_partners
+from backend.services.show_singers import billed, clean_partners
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -460,6 +460,31 @@ def singer_songs(name: str, room: str = MAIN_ROOM) -> dict[str, Any]:
     }
 
 
+def sung_entries(room: str, entries: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """The latest singing of each of these queue entries in the room, by entry id, for the
+    ones that were sung: its ``singer`` (a duet or a group by all its names), ``title``,
+    ``artist``, ``kind``, when it ended (``at``) and the name of the ``night`` it was sung on
+    (``services/show_loves`` lists a phone's loved songs by it)."""
+    wanted = {entry for entry in entries if entry}
+    if not wanted:
+        return {}
+    with _lock:
+        kept = _read().get(room, [])
+    found: dict[str, dict[str, Any]] = {}
+    for night in kept:
+        for song in night["songs"]:
+            if song["entry"] in wanted:
+                found[song["entry"]] = {
+                    "singer": billed(song),
+                    "title": song["title"],
+                    "artist": song["artist"],
+                    "kind": song["kind"],
+                    "at": song["at"],
+                    "night": night["title"],
+                }
+    return found
+
+
 def phone_songs(device: str, room: str = MAIN_ROOM) -> list[dict[str, Any]]:
     """What was sung in the room from this phone's sign-ups, each song once, the one sung
     last first, as ``singer_songs`` tells a singer's: ``source``, ``times`` and ``last_at``.
@@ -475,7 +500,12 @@ NO_SETLIST: dict[str, Any] = {"night": None, "singer": "", "by_name": 0, "songs"
 
 
 def setlist(
-    night_id: str, *, device: str = "", name: str = "", room: str = MAIN_ROOM
+    night_id: str,
+    *,
+    device: str = "",
+    name: str = "",
+    room: str = MAIN_ROOM,
+    loves: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """What one singer sang tonight, in the order they sang it. ``night_id`` is the host
     screen's night as ``show_night`` has it now; tonight is the room's latest night while it
@@ -485,7 +515,9 @@ def setlist(
     first and last songs ended (``started_at``, ``ended_at``). ``songs`` are the ones sung
     from this phone's sign-ups (``device``) and the ones sung under ``name`` (capitals and
     spacing do not count; a duet or a group is each of its singers'), each a ``title``, an ``artist``, its ``kind`` and when it ended
-    (``at``); a song sung twice is there twice. ``singer`` is the name the last of them was
+    (``at``), and with ``loves`` (how many phones love each entry, by its id:
+    ``services/show_loves``) how many people loved it (``loves``); a song sung twice is there
+    twice. ``singer`` is the name the last of them was
     sung under, "" when there are none, and ``by_name`` how many of tonight's songs were
     sung under ``name``: 0 tells a phone that nobody was called that."""
     with _lock:
@@ -520,6 +552,7 @@ def setlist(
                 "artist": song["artist"],
                 "kind": song["kind"],
                 "at": song["at"],
+                **({} if loves is None else {"loves": loves.get(song["entry"], 0)}),
             }
             for song in theirs
         ],

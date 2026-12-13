@@ -1,10 +1,10 @@
 """How a venue's karaoke nights reach the disk: with a way back.
 
-Six small JSON files in the data folder hold what a venue cannot make again by opening the
+Seven small JSON files in the data folder hold what a venue cannot make again by opening the
 host screen (``NAMES``): the night with its sign-up code, which is printed on the venue's
 paper slips; what its shows have sung; its house music; its do-not-play list; the songs
-people asked for; and the videos it has used. Each service keeps its own file and decides
-what the contents mean. This module is how they read and write it, so that one bad read
+people asked for; the videos it has used; and the songs its guests loved. Each service keeps
+its own file and decides what the contents mean. This module is how they read and write it, so that one bad read
 never costs a venue its history or its code:
 
 - **A backup beside every file.** A write first copies what it replaces to ``<name>.bak``:
@@ -44,6 +44,7 @@ NAMES: tuple[str, ...] = (
     "show_blocklist.json",
     "show_requests.json",
     "show_video_memory.json",
+    "show_loves.json",
 )
 
 _lock = threading.Lock()

@@ -1056,6 +1056,18 @@ def host_id(room: str = MAIN_ROOM) -> str | None:
         return str(host["id"]) if host else None
 
 
+def on_stage(room: str = MAIN_ROOM) -> tuple[str, str] | None:
+    """The queue entry on stage in the room, as its id and the phone that signed it up ("" for
+    one the host added), or None while nobody is singing: what a guest's love is for
+    (``services/show_loves``). Reads memory only."""
+    with _lock:
+        night = _night(room)
+        entry = next((e for e in night["queue"] if e["status"] == "playing"), None)
+        if entry is None:
+            return None
+        return str(entry["id"]), str(night["taken"].get(entry["id"]) or "")
+
+
 def night_id(room: str = MAIN_ROOM) -> str:
     """Which night the room's host screen is running: what "Start a new night" replaces, and
     what the history keeps a night's songs under."""

@@ -14,7 +14,9 @@ phone signed up for and the room's most sung, with no names, and the songs they 
 tonight, which their phone draws as a setlist to keep. A host runs the show from a phone
 through ``services/show_remote``: the phone reads the night and leaves commands, which the
 host screen collects with its heartbeat. While somebody sings, guests cheer from their
-phones (``services/show_cheers``): the host screen collects the cheers for the stage window."""
+phones (``services/show_cheers``): the host screen collects the cheers for the stage window.
+A guest loves the song on stage and finds it again later; its singer is told how many people
+loved it, never who (``services/show_loves``)."""
 
 import logging
 import re
@@ -39,6 +41,7 @@ from backend.schemas import (
     ShowGuestRequest,
     ShowGuestSearch,
     ShowHostBeat,
+    ShowLove,
     ShowMusicAdd,
     ShowMusicAddAll,
     ShowMusicClosing,
@@ -60,6 +63,7 @@ from backend.services import (
     show_blocklist,
     show_cheers,
     show_history,
+    show_loves,
     show_music,
     show_night,
     show_playlists,
@@ -774,7 +778,8 @@ def read_show_stats(
     many `songs` were sung by how many `singers` on how many `nights`, how many were signed
     up for `from_phones`, how many were `library` songs and how many karaoke `videos`, the
     songs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who
-    sang most (`top_singers`: `singer`, `songs`, `nights`) and each night by itself
+    sang most (`top_singers`: `singer`, `songs`, `nights`), the songs guests loved most
+    (`top_loved`: `singer`, `title`, `artist`, `loves`, `sung_at`) and each night by itself
     (`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the
     first song was counted here, null when none has been. A night is a day that starts at
     six in the morning by the asker's clock (`tz`), so a show that runs past midnight is
@@ -1050,11 +1055,22 @@ def _guest_source(source: ShowSongSource) -> dict:
 
 
 def _line(device: str, room: str) -> dict:
-    """The line as a guest's phone is answered it: the night's own (`show_night.line`), and
+    """The line as a guest's phone is answered it: the night's own (`show_night.line`),
     whether a cheer tapped now would be shown (`cheers`: somebody is on, and the host screen
-    is collecting them)."""
+    is collecting them), and of the song on stage whether this phone loves it (`now.loved`,
+    there only when it does) or, for the phone whose song it is, how many people do
+    (`now.loves`, there once somebody does)."""
     line = show_night.line(device, room)
     line["cheers"] = line["now"] is not None and show_cheers.listening(room)
+    stage = show_night.on_stage(room) if line["now"] is not None else None
+    if stage is not None:
+        count, loved = show_loves.loves(room, stage[0], device)
+        if line["now"].get("yours"):
+            # The singer is told how many, never who: once there is somebody to tell of
+            if count:
+                line["now"]["loves"] = count
+        elif loved:
+            line["now"]["loved"] = True
     return line
 
 
@@ -1068,9 +1084,11 @@ def show_line(
     move one place `later`, and while the show is moving a rough `wait` in seconds), this phone's
     sign-ups the host has not collected yet (`pending`), how many songs a phone may have
     waiting (`limit`), whether it is a first-timers night (`first_timers`: a sign-up may then
-    say `first`), how many songs of the queue have been sung (`sung`), and whether the
-    phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the
-    venue's code in `X-Join-Code`."""
+    say `first`), how many songs of the queue have been sung (`sung`), whether the
+    phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`), and
+    whether it loves the song on stage (`now.loved`) or, when the song is its own, how many
+    people do (`now.loves`; see `POST /api/show/loves`). Needs the venue's code in
+    `X-Join-Code`."""
     return _line(device, room)
 
 
@@ -1174,9 +1192,10 @@ def guest_setlist(
     (`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this
     phone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do
     not count: a singer who signed up on a paper slip has no phone to be found by), each a
-    `title`, an `artist` (a video's is its channel), its `kind` and when it ended (`at`).
-    `singer` is the name the last of them was sung under, and `by_name` how many of
-    tonight's songs were sung under `name` (0: nobody was called that tonight).
+    `title`, an `artist` (a video's is its channel), its `kind`, when it ended (`at`) and how
+    many people loved it (`loves`, see `POST /api/show/loves`). `singer` is the name the
+    last of them was sung under, and `by_name` how many of tonight's songs were sung under
+    `name` (0: nobody was called that tonight).
 
     Tonight is the night the host screen is running, until it starts a new one or twelve
     hours pass without a song. A name finds nothing of another night: what it finds was sung
@@ -1185,7 +1204,13 @@ def guest_setlist(
     if device:
         show_join.throttle(f"setlist|phone|{device}", SETLIST_PER_PHONE)
     show_join.throttle(f"setlist|address|{get_client_ip(request)}", SETLIST_PER_ADDRESS)
-    return show_history.setlist(show_night.night_id(room), device=device, name=name, room=room)
+    return show_history.setlist(
+        show_night.night_id(room),
+        device=device,
+        name=name,
+        room=room,
+        loves={entry: n for (_, entry), n in show_loves.counts(room).items()},
+    )
 
 
 @router.post("/api/show/search", summary="Karaoke videos for a guest")
@@ -1399,3 +1424,80 @@ def guest_cheers(req: ShowCheers, request: Request, room: str = guest):
     requests."""
     show_join.throttle(f"cheer|address|{get_client_ip(request)}", CHEER_SENDS_PER_ADDRESS)
     return {"taken": show_cheers.send(room, req.device, req.cheers)}
+
+
+# --- Guests: loving somebody else's song ------------------------------------------------------
+
+LOVES_WINDOW_SEC = 600.0
+LOVES_PER_PHONE = 60
+LOVES_PER_ADDRESS = 600
+LOVED_READS_PER_PHONE = 30
+LOVED_READS_PER_ADDRESS = 300
+NOBODY_ON_DETAIL = "Nobody is singing right now."
+OWN_SONG_DETAIL = "This is your own song."
+
+
+@router.post("/api/show/loves", summary="Love the song on stage, from the phone")
+def guest_love(req: ShowLove, request: Request, room: str = guest):
+    """This phone loves the song somebody is singing now, or takes its love back
+    (`loved: false`). A phone loves a song once; the singer is told how many people loved
+    it (`now.loves` in the line their phone reads, and `loves` in their setlist), never who.
+    Answers the line, as `GET /api/show/line` does, whose `now.loved` says whether this phone
+    loves the song on stage. 409 while nobody is singing, and for the phone that signed the
+    song up. 429 past a phone's or an address's share, 507 on a full disk."""
+    show_join.throttle(f"love|phone|{req.device}", LOVES_PER_PHONE, LOVES_WINDOW_SEC)
+    show_join.throttle(
+        f"love|address|{get_client_ip(request)}", LOVES_PER_ADDRESS, LOVES_WINDOW_SEC
+    )
+    stage = show_night.on_stage(room)
+    if stage is None:
+        raise HTTPException(status_code=409, detail=NOBODY_ON_DETAIL)
+    entry, signed_up_by = stage
+    if signed_up_by and signed_up_by == req.device:
+        raise HTTPException(status_code=409, detail=OWN_SONG_DETAIL)
+    try:
+        show_loves.love(room, entry, req.device, req.loved)
+    except OSError as e:
+        logger.error(f"Could not save a love: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    return _line(req.device, room)
+
+
+@router.get("/api/show/loves", summary="The songs a guest loved")
+def guest_loves(
+    request: Request,
+    device: str = Query(..., min_length=8, max_length=64, description="The phone asking"),
+    room: str = guest,
+):
+    """The songs this phone loved in the room, tonight's and other nights', once they were
+    sung: `songs`, the one sung last first, fifty at most, each its `id` (what
+    `DELETE /api/show/loves/{id}` takes the love back by), the `singer` (a duet or a group by
+    all its names), the song's `title`, `artist` and `kind` (`library` or `youtube`), when
+    it ended (`at`) and the name of the `night` it was sung on. 429 past a phone's or an address's share."""
+    show_join.throttle(f"loved|phone|{device}", LOVED_READS_PER_PHONE, LOVES_WINDOW_SEC)
+    show_join.throttle(
+        f"loved|address|{get_client_ip(request)}", LOVED_READS_PER_ADDRESS, LOVES_WINDOW_SEC
+    )
+    return {"songs": show_loves.phone_loves(device, room)}
+
+
+@router.delete("/api/show/loves/{love_id}", summary="Take a love back, from the phone")
+def guest_unlove(
+    request: Request,
+    love_id: str = Path(..., pattern=show_loves.LOVE_ID_PATTERN),
+    device: str = Query(..., min_length=8, max_length=64, description="The phone asking"),
+    room: str = guest,
+):
+    """Takes back this phone's love of a song its list names (`GET /api/show/loves`).
+    Answers the list as it is now. Taking back a love the phone does not have changes
+    nothing. 429 past a phone's or an address's share, 507 on a full disk."""
+    show_join.throttle(f"love|phone|{device}", LOVES_PER_PHONE, LOVES_WINDOW_SEC)
+    show_join.throttle(
+        f"love|address|{get_client_ip(request)}", LOVES_PER_ADDRESS, LOVES_WINDOW_SEC
+    )
+    try:
+        show_loves.take_back(love_id, device, room)
+    except OSError as e:
+        logger.error(f"Could not take a love back: {e}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
+    return {"songs": show_loves.phone_loves(device, room)}
