@@ -28,6 +28,20 @@ export interface SungSinger {
   nights: number;
 }
 
+/** A song the room loved while it was sung (`POST /api/show/loves`), with how many people
+ *  did. Nobody's name but the singer's comes with it. */
+export interface LovedSong {
+  /** Who sang it: a duet or a group by all its names. */
+  singer: string;
+  title: string;
+  /** The song's artist; for a karaoke video the channel that uploaded it. */
+  artist: string;
+  source: 'library' | 'youtube';
+  loves: number;
+  /** When it was sung, in seconds since 1970. */
+  sung_at: number;
+}
+
 export interface SungNight {
   /** The night's date, "2025-12-05". */
   day: string;
@@ -51,6 +65,9 @@ export interface ShowStats {
   videos: number;
   top_songs: SungSong[];
   top_singers: SungSinger[];
+  /** The songs loved most, the most loved first; empty where nobody loved one, and from a
+   *  server from before loves. */
+  top_loved: LovedSong[];
   by_night: SungNight[];
 }
 
@@ -107,6 +124,18 @@ export function parseShowStats(body: unknown): ShowStats | null {
     top_singers: rows(data.top_singers, (item) =>
       text(item.singer)
         ? { singer: text(item.singer), songs: count(item.songs), nights: count(item.nights) }
+        : null
+    ),
+    top_loved: rows(data.top_loved, (item) =>
+      text(item.title) && count(item.loves)
+        ? {
+            singer: text(item.singer),
+            title: text(item.title),
+            artist: text(item.artist),
+            source: item.source === 'library' ? 'library' : 'youtube',
+            loves: count(item.loves),
+            sung_at: count(item.sung_at),
+          }
         : null
     ),
     by_night: rows(data.by_night, (item) =>

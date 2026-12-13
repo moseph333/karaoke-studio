@@ -12,6 +12,9 @@
  * another song has been sung. The last one read is kept on the phone and shown when the
  * venue's code opens nothing any more: hosts close sign-up before the last songs, which is
  * when a singer wants their picture.
+ *
+ * Under the picture, the songs people loved while they were sung say how many people did
+ * (`JoinLove`): the picture itself leaves it out, since it is the singer's to share.
  */
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -22,9 +25,10 @@ import {
   keptSetlist,
   loadSetlistName,
   saveSetlistName,
+  songLine,
   type Setlist,
 } from '../../utils/setlist';
-import { loadJoinName, readSetlist } from '../../utils/showJoin';
+import { loadJoinName, peopleWords, readSetlist } from '../../utils/showJoin';
 
 export interface JoinSetlistProps {
   code: string;
@@ -118,6 +122,7 @@ export const JoinSetlist: React.FC<JoinSetlistProps> = ({ code, device, ended, s
 
   if (!setlist.night) return null;
   const songs = setlist.songs.length;
+  const loved = setlist.songs.filter((song) => (song.loves ?? 0) > 0);
 
   return (
     <section
@@ -135,6 +140,15 @@ export const JoinSetlist: React.FC<JoinSetlistProps> = ({ code, device, ended, s
             {ended ? ` at ${setlist.night.title}` : ' tonight'}, as a picture to keep or share.
           </p>
           <SetlistPicture setlist={setlist} />
+          {loved.length > 0 && (
+            <ul className="space-y-1 text-base text-theme-text" data-testid="join-setlist-loves">
+              {loved.map((song, at) => (
+                <li key={`${at}:${song.at}`}>
+                  {peopleWords(song.loves ?? 0)} loved {songLine(song).title}.
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       ) : (
         <p className="text-base text-theme-text-muted" data-testid="join-setlist-note">

@@ -26,6 +26,9 @@ export interface SetlistSong {
   kind: 'library' | 'youtube';
   /** When it ended, in seconds since 1970; 0 where the venue does not say. */
   at: number;
+  /** How many people loved it while it was sung, once somebody did. Said under the
+   *  picture, not on it. */
+  loves?: number;
 }
 
 export interface SetlistNight {
@@ -61,6 +64,7 @@ function asSong(value: unknown): SetlistSong | null {
     artist: text(raw.artist),
     kind: raw.kind === 'library' ? 'library' : 'youtube',
     at: count(raw.at),
+    ...(count(raw.loves) ? { loves: Math.round(count(raw.loves)) } : {}),
   };
 }
 

@@ -4,7 +4,8 @@
  * Opened from the host screen's header, over the night, which carries on behind it. It
  * shows a stretch of nights (tonight, the last 7 or 30, or everything counted): how many
  * songs were sung by how many singers, how many signed up from a phone, the songs sung most,
- * the singers who sang most, and each night by itself. A song counts once its singer has
+ * the singers who sang most, the songs guests loved most (how many people loved each, never
+ * who), and each night by itself. A song counts once its singer has
  * finished it; the server keeps the count (`utils/showStats`), so it is the same on every
  * screen that runs this room's show.
  */
@@ -159,6 +160,25 @@ export const ShowStats: React.FC<ShowStatsProps> = ({ isOpen, onClose, room, rel
                 }))}
               />
             </section>
+
+            {shown.top_loved.length > 0 && (
+              <section aria-labelledby="show-stats-loved">
+                <h3 id="show-stats-loved" className={HEADING}>
+                  Most loved
+                </h3>
+                <RankedBars
+                  label="The songs guests loved most"
+                  testId="show-stats-top-loved"
+                  rows={shown.top_loved.map((song, at) => ({
+                    key: `${at}:${song.sung_at}`,
+                    name: song.title,
+                    detail: song.singer || undefined,
+                    amount: song.loves,
+                    figure: plural(song.loves, 'love'),
+                  }))}
+                />
+              </section>
+            )}
 
             {stretch !== '1' && (
               <section aria-labelledby="show-stats-nights">

@@ -36,6 +36,7 @@ export function showStats(days = 30): ShowStats {
       { singer: 'Maya', songs: 6, nights: 3 },
       { singer: 'Big Dave', songs: 4, nights: 1 },
     ],
+    top_loved: [],
     by_night: [
       { day: '2025-12-05', name: 'Friday karaoke', songs: 20, singers: 12, from_phones: 14 },
       { day: '2025-11-28', name: 'Friday karaoke', songs: 15, singers: 9, from_phones: 8 },
@@ -57,6 +58,7 @@ export function quietShowStats(days = 1, since: number | null = null): ShowStats
     videos: 0,
     top_songs: [],
     top_singers: [],
+    top_loved: [],
     by_night: [],
   };
 }
