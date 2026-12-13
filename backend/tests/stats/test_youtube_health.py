@@ -119,6 +119,51 @@ def test_a_run_is_logged_once_when_it_begins_and_once_when_it_ends(caplog):
     assert sum("YouTube answers again (song)" in line for line in said) == 1
 
 
+@pytest.fixture
+def alerts_sent(monkeypatch):
+    lines: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(
+        youtube_health.alerts,
+        "send",
+        lambda text, *, key=None, **_kw: lines.append((text, key)) or True,
+    )
+    monkeypatch.setattr(youtube_health, "version", lambda: "2026.11.01")
+    return lines
+
+
+def test_the_owner_is_alerted_once_when_a_run_begins_and_once_when_it_ends(alerts_sent):
+    for video_id in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"):
+        youtube_health.failed("song", video_id, FORBIDDEN)
+    youtube_health.worked("song")
+    youtube_health.worked("song")
+
+    assert alerts_sent == [
+        (
+            "Song downloads from YouTube have failed 3 times in a row for different songs "
+            "(yt-dlp 2026.11.01). The last error: HTTP Error 403: Forbidden",
+            "youtube-failing-song",
+        ),
+        ("Song downloads from YouTube work again (yt-dlp 2026.11.01).", "youtube-works-song"),
+    ]
+
+
+def test_one_video_failing_alerts_nobody(alerts_sent):
+    for _ in range(5):
+        youtube_health.failed("video", "aaaaaaaaaaa", FORBIDDEN)
+
+    assert alerts_sent == []
+
+
+def test_failing_says_whether_any_kind_is_failing():
+    assert youtube_health.failing() is False
+    for video_id in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"):
+        youtube_health.failed("search", video_id, FORBIDDEN)
+
+    assert youtube_health.failing() is True
+    youtube_health.worked("search")
+    assert youtube_health.failing() is False
+
+
 # --- The installed yt-dlp -----------------------------------------------------------------
 
 

@@ -20,6 +20,10 @@ room has sung, signed up or been changed within the hour)
 is in that report too, as ``"show": true`` and one more in the count. A restart would stop the
 song in the room, so the host script leaves an update for a later run while it reads that,
 and a show that starts while an update is already waiting holds the restart back like a job.
+
+``"youtube_failing": true`` says that downloads from YouTube are failing here
+(``services/youtube_health.failing``). The host script then looks for a newer yt-dlp on its
+next run instead of waiting for its daily check, and rebuilds with it when there is one.
 """
 
 import json
@@ -139,7 +143,14 @@ def write_jobs_active() -> None:
     """Rewrites ``.jobs_active`` for the host. Never raises: a failed write only means the host
     sees a stale file and stops waiting."""
     try:
-        payload = {**active_jobs(), "updated_at": time.time(), "pid": os.getpid()}
+        from backend.services import youtube_health
+
+        payload = {
+            **active_jobs(),
+            "youtube_failing": youtube_health.failing(),
+            "updated_at": time.time(),
+            "pid": os.getpid(),
+        }
         target = jobs_file()
         with _write_lock:
             tmp = target.with_name(f"{target.name}.tmp")
