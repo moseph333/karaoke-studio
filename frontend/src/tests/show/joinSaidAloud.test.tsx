@@ -270,7 +270,9 @@ describe('a guest’s turn, said aloud', () => {
     const state = venue();
     state.line.waiting = [mine];
     const typing = await open('');
-    expect(said()).toHaveTextContent('You are next.');
+    // The turn is said once the line's answer has reached JoinYourTurn, which can be a moment
+    // after the heading shows on a slow machine
+    await vi.waitFor(() => expect(said()).toHaveTextContent('You are next.'));
 
     await typing.type(screen.getByRole('textbox', { name: 'Song or artist' }), 'dancing queen');
     await typing.click(screen.getByRole('button', { name: 'Search' }));
