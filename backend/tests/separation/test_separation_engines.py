@@ -1017,6 +1017,95 @@ def test_an_unreachable_cloud_gpu_skips_the_other_cloud_presets(tmp_path, cloud,
     assert (5.0, "Using Fast · Demucs instead", 35) in reports
 
 
+@pytest.fixture
+def gpu_alerts(monkeypatch):
+    lines: list[str] = []
+    monkeypatch.setattr(remote_mod.alerts, "send", lambda text, **_kw: lines.append(text) or True)
+    return lines
+
+
+def _second_song(tmp_path: Path, model: str):
+    folder = tmp_path / "second"
+    folder.mkdir()
+    return _separate(folder, model)
+
+
+def test_the_song_after_an_unreachable_cloud_gpu_skips_it_at_once(
+    tmp_path, cloud, engines, gpu_alerts
+):
+    cloud.mode = "unavailable"
+    _separate(tmp_path, "balanced")
+    assert len(cloud.jobs) == 1
+    cloud.mode = "ok"
+
+    result, _reports = _second_song(tmp_path, "best")
+
+    assert len(cloud.jobs) == 1  # not asked again, so no second 5-minute wait
+    assert _engine_modules(engines) == ["demucs", "demucs"]
+    reason = result["separation"]["fallback_reason"]
+    assert (
+        "Best · RoFormer ensemble: skipped, the cloud GPU did not answer a song just before"
+        in reason
+    )
+    assert result["separation"]["preset"] == "fast"
+    # The owner hears once, when the spell begins
+    assert len(gpu_alerts) == 1
+    assert gpu_alerts[0].startswith("The cloud GPU did not take a song's separation (no cloud GPU")
+    assert "next 30 minutes" in gpu_alerts[0]
+
+
+def test_the_cloud_gpu_is_asked_again_once_the_spell_is_over(
+    tmp_path, cloud, engines, gpu_alerts, monkeypatch
+):
+    remote_mod.mark_down("it did not answer")
+    later = time.monotonic() + remote_mod.DEFAULT_SKIP_SECONDS + 1
+    monkeypatch.setattr(remote_mod.time, "monotonic", lambda: later)
+
+    result, _reports = _separate(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 1
+    assert result["separation"]["preset"] == "balanced"
+
+
+def test_a_cloud_separation_that_works_ends_the_spell(tmp_path, cloud, engines, gpu_alerts):
+    remote_mod.mark_down("it did not answer")
+    assert remote_mod.down_reason() == "it did not answer"
+
+    remote_mod.mark_up()
+
+    assert remote_mod.down_reason() is None
+    _separate(tmp_path, "balanced")
+    assert len(cloud.jobs) == 1
+
+
+def test_a_cloud_gpu_that_is_all_there_is_is_still_asked(tmp_path, cloud, engines, gpu_alerts):
+    remote_mod.mark_down("it did not answer")
+
+    _split(tmp_path)  # a vocal split has no fallback
+
+    assert len(cloud.jobs) == 1
+
+
+def test_skipping_can_be_switched_off(tmp_path, cloud, engines, gpu_alerts, monkeypatch):
+    monkeypatch.setenv("SEPARATION_REMOTE_SKIP_SEC", "0")
+    cloud.mode = "unavailable"
+    _separate(tmp_path, "balanced")
+    cloud.mode = "ok"
+
+    _second_song(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 2
+    assert gpu_alerts == []
+
+
+def test_no_gpu_is_warmed_up_while_it_is_skipped(cloud, monkeypatch, gpu_alerts):
+    monkeypatch.setattr(remote_mod, "remote_status", lambda: (True, None))
+    monkeypatch.setattr(remote_mod, "_spawn_warmup", lambda: None)
+    remote_mod.mark_down("it did not answer")
+
+    assert remote_mod.warm_up("balanced") == "off"
+
+
 def test_cancelling_a_cloud_job_does_not_fall_back(tmp_path, cloud, engines):
     cloud.mode = "cancelled"
     with pytest.raises(SeparationCancelled, match="cancelled by user"):

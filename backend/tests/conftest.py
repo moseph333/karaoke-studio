@@ -204,6 +204,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend import show_join
     from backend.services import (
         alerts,
+        remote_separation,
         show_cheers,
         show_files,
         show_night,
@@ -225,6 +226,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # A webhook in the shell running the tests must not get their alerts
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
     alerts.forget()
+    remote_separation.forget_down()
 
     yield
 
@@ -239,6 +241,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     youtube_health.forget()
     show_join.forget()
     alerts.forget()
+    remote_separation.forget_down()
 
 
 @pytest.fixture

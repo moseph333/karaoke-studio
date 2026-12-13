@@ -10,6 +10,11 @@ song's lyrics against the recording). When the service cannot be reached, or no 
 the job within SEPARATION_REMOTE_QUEUE_SEC, RemoteUnavailable tells the separator to skip the
 other cloud presets and fall back to Fast here.
 
+A cloud GPU that did not take a job is remembered for SEPARATION_REMOTE_SKIP_SEC (30
+minutes; mark_down): the songs after it skip the cloud presets straight away instead of each
+waiting SEPARATION_REMOTE_QUEUE_SEC for a GPU that is not coming, warm-ups stop, and the owner
+gets an alert (services/alerts.py). A cloud separation that works ends it early (mark_up).
+
 warm_up() starts a GPU container when a song's intake begins, so that Modal finds a GPU and
 boots the image while the audio downloads; the container then waits
 SEPARATION_REMOTE_SCALEDOWN_SEC for the separation. The pipeline repeats it while a download
@@ -24,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import server_settings
-from backend.services import emission_cache, transcript_cache
+from backend.services import alerts, emission_cache, transcript_cache
 from backend.services.modal_jobs import STARTED, RemoteOutcome, RemoteUnavailable, run_modal_job
 from backend.services.separation_presets import (
     REMOTE_REALTIME_FACTORS,
@@ -44,6 +49,12 @@ WARMUP_INTERVAL_SECONDS = 20.0
 _warmup_lock = threading.Lock()
 _last_warmup: float | None = None
 
+DEFAULT_SKIP_SECONDS = 1800.0
+# Until when (time.monotonic()) the cloud GPU counts as not answering, and why
+_down_lock = threading.Lock()
+_down_until: float | None = None
+_down_reason = ""
+
 __all__ = [
     "FUNCTION_NAME",
     "STARTED",
@@ -52,6 +63,70 @@ __all__ = [
     "run_remote",
     "warm_up",
 ]
+
+
+def skip_seconds() -> float:
+    """SEPARATION_REMOTE_SKIP_SEC: how long a cloud GPU that did not take a job is skipped
+    (1800; 0 never skips it, so every song waits for it again)."""
+    raw = (server_settings.env("SEPARATION_REMOTE_SKIP_SEC") or "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_SKIP_SECONDS
+    except ValueError:
+        return DEFAULT_SKIP_SECONDS
+    return max(0.0, value) if value == value else DEFAULT_SKIP_SECONDS  # NaN: the default
+
+
+def mark_down(reason: str) -> None:
+    """The cloud GPU did not take a job: skip it for skip_seconds(), and tell the owner when
+    this starts a spell (not again while it lasts). Never raises."""
+    global _down_until, _down_reason
+    seconds = skip_seconds()
+    if seconds <= 0:
+        return
+    now = time.monotonic()
+    with _down_lock:
+        began = _down_until is None or now >= _down_until
+        _down_until = now + seconds
+        _down_reason = reason
+    if began:
+        minutes = round(seconds / 60)
+        logger.warning(
+            f"The cloud GPU did not take a separation ({reason}); songs skip it for "
+            f"{minutes} minutes and use Fast on this server"
+        )
+        alerts.send(
+            f"The cloud GPU did not take a song's separation ({reason}). Songs use Fast on the "
+            f"server for the next {minutes} minutes.",
+            key="cloud-gpu-down",
+            every_sec=seconds,
+        )
+
+
+def mark_up() -> None:
+    """A cloud separation worked: the GPU is used again at once."""
+    global _down_until, _down_reason
+    with _down_lock:
+        was_down = _down_until is not None and time.monotonic() < _down_until
+        _down_until = None
+        _down_reason = ""
+    if was_down:
+        logger.info("The cloud GPU took a separation again")
+
+
+def down_reason() -> str | None:
+    """Why the cloud GPU is being skipped, or None when it is not."""
+    with _down_lock:
+        if _down_until is None or time.monotonic() >= _down_until:
+            return None
+        return _down_reason or "it did not answer"
+
+
+def forget_down() -> None:
+    """Forgets a spell of the GPU not answering (tests)."""
+    global _down_until, _down_reason
+    with _down_lock:
+        _down_until = None
+        _down_reason = ""
 
 
 def prewarm_enabled() -> bool:
@@ -86,6 +161,9 @@ def warm_up(preset: str | None, background: bool = False) -> str:
     if preset not in REMOTE_REALTIME_FACTORS or not prewarm_enabled() or not remote_backend():
         return "off"
     if not remote_status()[0]:
+        return "off"
+    if down_reason() is not None:
+        # The songs after a GPU that did not answer skip it; starting one costs for nothing
         return "off"
     with _warmup_lock:
         now = time.monotonic()
