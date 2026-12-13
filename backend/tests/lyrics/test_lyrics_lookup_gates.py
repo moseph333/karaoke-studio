@@ -170,13 +170,40 @@ def test_youtube_music_metadata_names_the_song():
 
 @pytest.mark.parametrize(
     "line",
-    ["作词 : Someone", "作曲：Someone", "Lyrics by: Someone", "Written by: A & B", "Composed by:X"],
+    [
+        "作词 : Someone",
+        "作曲：Someone",
+        "Lyrics by: Someone",
+        "Written by: A & B",
+        "Composed by:X",
+        "Letra y música: Someone",
+        "Letra: Someone",
+        "Música e letra: Someone",
+        "Compositores: A, B",
+        "Composição: Someone",
+        "Autor: Someone",
+        "Productor: Someone",
+        "Produção: Someone",
+        "Arreglos: Someone",
+        "Escrito por: Someone",
+        "Composto por: Someone",
+    ],
 )
 def test_credit_lines_are_recognised(line):
     assert is_credit_line(line)
 
 
-@pytest.mark.parametrize("line", ["Written in the stars", "Composed by the sea", "曲終"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Written in the stars",
+        "Composed by the sea",
+        "曲終",
+        "Música para bailar",
+        "Escrito por el destino",
+        "Letra de una canción",
+    ],
+)
 def test_sung_lines_are_not_credit_lines(line):
     assert not is_credit_line(line)
 
