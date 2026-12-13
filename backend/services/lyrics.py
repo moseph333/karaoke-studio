@@ -160,6 +160,16 @@ def sung_line_seconds(text: str) -> float:
     return min(LRC_LINE_MAX_SEC, max(LRC_LINE_MIN_SEC, seconds))
 
 
+# Spanish and Portuguese upload noise, stripped from titles in brackets or after " - " like
+# the English words below: "(Video Oficial)", "- Letra", "(Ao Vivo)", "[En Directo]"
+_SPANISH_PORTUGUESE_NOISE = (
+    r"(?:con\s+)?letras?|v[i\u00ed]deo\s*clip(?:e)?(?:\s+oficial)?|v[i\u00ed]deo\s+oficial|"
+    r"clipe\s+oficial|[a\u00e1]udio\s+oficial|visualizador(?:\s+oficial)?|"
+    r"(?:en\s+vivo|ao\s+vivo|en\s+directo|en\s+concierto)"
+    r"(?:\s+(?:desde|en|em|no|na|de)\b[^|\-\/\(\[]*)?|ac[u\u00fa]stic[oa]"
+)
+
+
 class LyricsNormalizer:
     """Normalizes noisy track titles and artist names to canonical search queries."""
 
@@ -170,6 +180,7 @@ class LyricsNormalizer:
         r"music\s+video|lyric\s+video|lyrics?|visualizer|audio|"
         r"hd|4k|8k|1080p|hq|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|extended(?:\s+mix)?|original\s+mix|"
         r"live(?:\s+(?:at|from)[^)\]}]*)?|clip\s+officiel|video\s+oficial|mv|"
+        rf"{_SPANISH_PORTUGUESE_NOISE}|"
         r"deluxe(?:\s+edition)?|bonus\s+track|"
         r"soundtrack|ost|original\s+(?:motion\s+picture\s+)?soundtrack|motion\s+picture\s+soundtrack|"
         r"from\s+[\"'\x27\x22].*?[\"'\x27\x22]|from\s+[^)\]\}]+?(?:\s+(?:soundtrack|album|movie|film|series|score|ost))\b|"
@@ -186,6 +197,7 @@ class LyricsNormalizer:
     _DELIMITER_NOISE_WORDS = (
         r"official\s+(?:music\s+)?video|official\s+audio|official\s+lyric\s+video|official\s+visualizer|"
         r"music\s+video|lyric\s+video|lyrics?|visualizer|audio|hd|4k|8k|1080p|hq|mv|clip\s+officiel|video\s+oficial|"
+        rf"{_SPANISH_PORTUGUESE_NOISE}|"
         r"(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|live(?:\s+(?:at|from|in|on)\b[^|\-\/\(\[]*)?|"
         r"radio\s+edit|single\s+version|album\s+version|acoustic(?:\s+version)?|"
         r"deluxe(?:\s+edition)?|extended(?:\s+mix)?|original\s+mix|bonus\s+track|"
@@ -202,20 +214,23 @@ class LyricsNormalizer:
     )
 
     # 3. Featured artist clauses:
-    # Bracketed: (feat. Guest), [ft. Guest], (with Guest)
+    # Bracketed: (feat. Guest), [ft. Guest], (with Guest), and Spanish and Portuguese
+    # (con Guest), (part. Guest), (participação especial de Guest)
     FEAT_BRACKET_RE = re.compile(
-        r"[\(\[\{]\s*(?:ft\.?|feat\.?|featuring|with)\s+([^()\[\]{}]+)[\)\]\}]",
+        r"[\(\[\{]\s*(?:ft\.?|feat\.?|featuring|with|con(?!\s+letras?\b)|part\.|"
+        r"participa[c\u00e7][a\u00e3]o(?:\s+especial)?(?:\s+de)?)\s+([^()\[\]{}]+)[\)\]\}]",
         flags=re.IGNORECASE,
     )
     # Cut off before its bracket closes, as LRCLIB track names often are: "Song (feat. Gue"
     FEAT_UNCLOSED_RE = re.compile(
-        r"\s*[\(\[\{]\s*(?:ft\.?|feat\.?|featuring)\s+[^()\[\]{}]*$",
+        r"\s*[\(\[\{]\s*(?:ft\.?|feat\.?|featuring|part\.)\s+[^()\[\]{}]*$",
         flags=re.IGNORECASE,
     )
-    # Unbracketed: ft. Guest, feat. Guest, featuring Guest. Not "with Guest": in a title that
-    # is far more often part of the name ("Die With A Smile", "Dances With Wolves")
+    # Unbracketed: ft. Guest, feat. Guest, featuring Guest, part. Guest (but not "Part. 2").
+    # Not "with Guest" or "con Guest": in a title those are far more often part of the name
+    # ("Die With A Smile", "Con Calma")
     FEAT_UNBRACKETED_RE = re.compile(
-        r"\s+(?:ft\.?|feat\.?|featuring)\s+([^()\[\]{}]+)$",
+        r"\s+(?:ft\.?|feat\.?|featuring|part\.(?=\s+\D))\s+([^()\[\]{}]+)$",
         flags=re.IGNORECASE,
     )
     # In an artist string "with Guest" does name a guest: "Lady Gaga with Bruno Mars"
@@ -287,7 +302,7 @@ class LyricsNormalizer:
         if a == "Unknown Artist":
             return "Unknown Artist"
         # First strip trailing feat./ft./featuring/with clause
-        feat_pat = r"(?i)\s+(?:feat\.?|ft\.?|featuring|with)\s+.*$"
+        feat_pat = r"(?i)\s+(?:feat\.?|ft\.?|featuring|with|part\.)\s+.*$"
         a = re.sub(feat_pat, "", a).strip()
         # Split on collaboration conjunctions: &, and, vs., /, comma, or spaced x
         parts = re.split(r"(?i)\s+(?:&|and|vs\.?|\/)\s+|\s*,\s*|\s+[xX]\s+", a)
