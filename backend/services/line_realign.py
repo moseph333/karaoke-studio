@@ -232,8 +232,10 @@ def realign_line(
     next_start: float | None = None,
     engine: str | None = None,
     search_window: float = DEFAULT_SEARCH_WINDOW,
+    language: str | None = None,
 ) -> LineRealignResult:
-    """Finds and times ``line`` near its current place. See the module docstring."""
+    """Finds and times ``line`` near its current place. See the module docstring.
+    ``language`` is the song's (lyric_language.song_language), for spelling its numbers."""
     started = time.monotonic()
     words = line_words(line)
     if not words:
@@ -294,7 +296,7 @@ def realign_line(
     merged, method, score = dsp_line, "dsp", None
     if effective == "ctc":
         by_romaji = romaji_spelling(line)
-        normalized = by_romaji or [normalize_for_mms(w) for w in words]
+        normalized = by_romaji or [normalize_for_mms(w, language) for w in words]
         if any(normalized):
             request = [{"index": 0, "window_start": lo, "window_end": hi, "words": normalized}]
             try:

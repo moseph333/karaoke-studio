@@ -28,6 +28,7 @@ from typing import Any
 from backend.services import lyric_check
 from backend.services.line_realign import line_words
 from backend.services.lyric_check import HeardUnit
+from backend.services.lyric_language import song_language
 from backend.services.lyric_sync import (
     NeuralAlignmentFailed,
     neural_slot,
@@ -237,7 +238,8 @@ def _spelling(proposal: Proposal, lines: list[dict[str, Any]]) -> tuple[list[str
         romanized = romaji_spelling(lines[proposal.template])
         if romanized:
             return romanized, True
-    return [normalize_for_mms(word) for word in proposal.words], False
+    language = song_language(lines)
+    return [normalize_for_mms(word, language) for word in proposal.words], False
 
 
 def _line(proposal: Proposal, neural: dict, lines: list[dict[str, Any]], new_id: int) -> dict:

@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from backend.services.line_realign import line_words
+from backend.services.lyric_language import song_language
 from backend.services.lyric_sync import (
     NeuralAlignmentFailed,
     neural_slot,
@@ -87,6 +88,7 @@ def fill_repeats(
     if not candidates or not windows:
         return lines, 0
     spelled = {}
+    language = song_language(lines)
     romanized: set[int] = set()  # candidates listened for by their romanization
     for ci in candidates:
         words = line_words(lines[ci])
@@ -94,7 +96,7 @@ def fill_repeats(
         if normalized:
             romanized.add(ci)
         else:
-            normalized = [normalize_for_mms(w) for w in words]
+            normalized = [normalize_for_mms(w, language) for w in words]
         if words and all(normalized):
             spelled[ci] = (words, normalized)
     if not spelled:
