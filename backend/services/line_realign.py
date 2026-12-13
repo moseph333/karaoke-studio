@@ -187,7 +187,12 @@ def locate_phrase(
 
 
 def _dsp_words(
-    vocals_path: str, sample_rate: int, words: list[str], start: float, end: float
+    vocals_path: str,
+    sample_rate: int,
+    words: list[str],
+    start: float,
+    end: float,
+    language: str | None = None,
 ) -> list[dict]:
     """Word timing inside [start, end] from the DSP word aligner, reading only that audio."""
     first = max(0, int((start - AUDIO_PAD) * sample_rate))
@@ -204,6 +209,7 @@ def _dsp_words(
         words,
         start - offset,
         end - offset,
+        language=language,
     )
     return [
         {
@@ -290,7 +296,7 @@ def realign_line(
     dsp_line.update(
         start_time=span_start,
         end_time=span_end,
-        words=_dsp_words(vocals_path, info.samplerate, words, span_start, span_end),
+        words=_dsp_words(vocals_path, info.samplerate, words, span_start, span_end, language),
     )
 
     merged, method, score = dsp_line, "dsp", None

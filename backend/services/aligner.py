@@ -1,12 +1,14 @@
 import logging
 import math
 import re
+import unicodedata
 from typing import Any
 
 import numpy as np
 import scipy.signal
 import soundfile as sf
 
+from backend.services.lyric_language import song_language
 from backend.services.lyric_tokenize import tokenize_lyric_text
 
 logger = logging.getLogger(__name__)
@@ -156,25 +158,116 @@ def _get_dsp_windows(
     return val
 
 
-def count_syllables(word: str) -> int:
+# Languages whose syllables follow Spanish-style vowel rules, and ones counted by plain
+# vowel groups. Anything else (English, or a song whose language isn't known) keeps the
+# English rules. Languages come from lyric_language.song_language.
+ROMANCE_SYLLABLE_LANGUAGES = frozenset({"es", "pt", "it"})
+VOWEL_GROUP_LANGUAGES = frozenset({"fr", "de"})
+_ACUTE_OR_GRAVE = ("\u0301", "\u0300")
+_TILDE = "\u0303"
+
+
+def _letters(word: str) -> list[tuple[str, str]]:
+    """Each Latin letter of ``word`` as (its a-z base letter, its accent marks).
+
+    "Corazón" gives c, o, r, a, z, o and n, with the acute kept on the last o, so an
+    accented letter still counts instead of being dropped. Other characters are left out.
     """
-    Estimates the number of syllables in an English/Western word using phonetic regex rules.
-    Counts vowel clusters, accounts for silent trailing 'e', past-tense '-ed', and '-le' endings.
-    Deterministic, pure Python, zero external dependencies.
+    out = []
+    for ch in unicodedata.normalize("NFC", str(word)).casefold():
+        parts = unicodedata.normalize("NFD", ch)
+        if "a" <= parts[0] <= "z":
+            out.append((parts[0], parts[1:]))
+    return out
+
+
+def _romance_syllables(letters: list[tuple[str, str]]) -> int:
+    """Syllables by Spanish, Portuguese and Italian vowel rules.
+
+    a, e and o are strong vowels and two of them side by side are two syllables (po-e-ta).
+    i and u are weak and share a syllable with a vowel next to them (quie-ro, ciu-dad),
+    unless they carry an accent (dí-a, pa-ís). The u of que, qui, gue and gui is silent,
+    a final y after a vowel is a vowel (hoy, muy), a weak vowel between two strong ones
+    starts the next syllable (gio-ia), and Portuguese ão, ãe and õe are one
+    syllable (co-ra-ção).
     """
-    clean = re.sub(r"[^a-zA-Z]", "", word).lower()
-    if not clean or len(clean) <= 2:
-        return 1
-    vowels = "aeiouy"
+    count = 0
+    prev: str | None = None
+    prev_tilde = False
+    nucleus_strong = False
+    last = len(letters) - 1
+    for i, (c, marks) in enumerate(letters):
+        kind: str | None = None
+        if c in "aeo":
+            kind = "strong"
+        elif c in "iu":
+            kind = "strong" if any(m in marks for m in _ACUTE_OR_GRAVE) else "weak"
+            if (
+                c == "u"
+                and not marks
+                and 0 < i < last
+                and letters[i - 1][0] in "qg"
+                and letters[i + 1][0] in "ei"
+            ):
+                kind = None
+        elif c == "y" and i == last and prev is not None:
+            kind = "weak"
+        if kind is not None and prev_tilde and c in "eo":
+            kind = "weak"
+        if kind is None:
+            prev, prev_tilde = None, False
+            continue
+        if (
+            prev is None
+            or (prev == "strong" and kind == "strong")
+            # A weak vowel between two strong ones starts the next syllable (gio-ia)
+            or (prev == "weak" and kind == "strong" and nucleus_strong)
+        ):
+            count += 1
+            nucleus_strong = False
+        nucleus_strong = nucleus_strong or kind == "strong"
+        prev, prev_tilde = kind, _TILDE in marks
+    return max(1, count)
+
+
+def _vowel_groups(clean: str) -> int:
     count = 0
     prev_v = False
     for c in clean:
-        is_v = c in vowels
+        is_v = c in "aeiouy"
         if is_v and not prev_v:
             count += 1
         prev_v = is_v
-    # Adjust for silent trailing 'e' (unless ending in '-le' or '-ee')
-    if clean.endswith("e") and not clean.endswith("le") and not clean.endswith("ee") and count > 1:
+    return count
+
+
+def count_syllables(word: str, language: str | None = None) -> int:
+    """
+    Estimates the number of syllables in a word written in Latin letters.
+
+    Accented letters count as their plain letter, so "corazón" has three. Spanish,
+    Portuguese and Italian use their own vowel rules (_romance_syllables), French and
+    German count vowel groups, and anything else, including an unknown language, uses
+    English rules: vowel groups less a silent trailing 'e' and past-tense '-ed'.
+    Deterministic, pure Python, zero external dependencies.
+    """
+    letters = _letters(word)
+    if language in ROMANCE_SYLLABLE_LANGUAGES:
+        return _romance_syllables(letters)
+    clean = "".join(c for c, _ in letters)
+    if not clean or len(clean) <= 2:
+        return 1
+    count = _vowel_groups(clean)
+    if language in VOWEL_GROUP_LANGUAGES:
+        return max(1, count)
+    # Adjust for silent trailing 'e' (unless ending in '-le' or '-ee', or accented as in 'café')
+    if (
+        clean.endswith("e")
+        and not letters[-1][1]
+        and not clean.endswith("le")
+        and not clean.endswith("ee")
+        and count > 1
+    ):
         count -= 1
     # Adjust for past tense '-ed'
     if (
@@ -187,13 +280,14 @@ def count_syllables(word: str) -> int:
     return max(1, count)
 
 
-def calculate_word_weight(word: str) -> float:
+def calculate_word_weight(word: str, language: str | None = None) -> float:
     """
-    Calculates word duration weight: count_syllables(w) * 3.0 + len(clean) * 0.2.
+    Calculates word duration weight: count_syllables(w) * 3.0 + len(clean) * 0.2, where
+    clean is the word's Latin letters with accents counted as their plain letter.
     Adds a punctuation pause bonus (+1.0) for terminal punctuation (, . ! ? ; :).
     """
-    clean = re.sub(r"[^a-zA-Z]", "", word).lower()
-    syl = count_syllables(word)
+    clean = _letters(word)
+    syl = count_syllables(word, language)
     weight = syl * 3.0 + len(clean) * 0.2
     stripped = word.strip()
     if stripped and stripped[-1] in ",.!?;:":
@@ -710,6 +804,7 @@ def align_words_spectral(
     words: list[str],
     line_start: float,
     line_end: float,
+    language: str | None = None,
 ) -> list[dict[str, Any]]:
     """
     Sub-line word synchronization using log-magnitude spectral flux, voiced harmonic
@@ -744,7 +839,7 @@ def align_words_spectral(
     if l_end <= l_start:
         l_end = l_start + max(0.5, 0.05 * n_words)
 
-    weights = [calculate_word_weight(w) for w in clean_words]
+    weights = [calculate_word_weight(w, language) for w in clean_words]
     tot_weight = sum(weights)
 
     def _proportional_fallback() -> list[dict[str, Any]]:
@@ -1269,6 +1364,7 @@ class AudioAligner:
                     words=words,
                     line_start=l_start,
                     line_end=l_end,
+                    language=song_language(lines),
                 )
 
                 aligned_lines.append(
@@ -1297,6 +1393,7 @@ class AudioAligner:
         Untimed (plain) lines are laid out one after another, sized by their syllables and
         stretched over the track when its duration is known, instead of all landing on 0-1s.
         """
+        language = song_language(lines)
         seconds_per_weight = FALLBACK_SECONDS_PER_WEIGHT
         untimed = [
             line
@@ -1304,7 +1401,7 @@ class AudioAligner:
             if _is_zero(line.get("start_time")) and _is_zero(line.get("end_time"))
         ]
         if untimed and duration and duration > 1.0 and len(untimed) == len(lines):
-            total = sum(self._compute_line_weight(line) for line in lines)
+            total = sum(self._compute_line_weight(line, language) for line in lines)
             gaps = FALLBACK_LINE_GAP * max(0, len(lines) - 1)
             seconds_per_weight = max(0.01, (duration * 0.95 - gaps) / max(total, 1.0))
 
@@ -1314,7 +1411,8 @@ class AudioAligner:
             if _is_zero(line.get("start_time")) and _is_zero(line.get("end_time")):
                 l_start = cursor
                 l_end = l_start + max(
-                    FALLBACK_MIN_LINE_SEC, self._compute_line_weight(line) * seconds_per_weight
+                    FALLBACK_MIN_LINE_SEC,
+                    self._compute_line_weight(line, language) * seconds_per_weight,
                 )
             else:
                 l_start = _safe_float(line.get("start_time"), 0.0)
@@ -1332,7 +1430,7 @@ class AudioAligner:
             aligned_words = []
 
             if words:
-                weights = [calculate_word_weight(w) for w in words]
+                weights = [calculate_word_weight(w, language) for w in words]
                 tot_w = sum(weights)
                 tot_dur = l_end - l_start
                 raw_spans = []
@@ -1355,7 +1453,7 @@ class AudioAligner:
             )
         return fallback_lines
 
-    def _compute_line_weight(self, line: dict[str, Any]) -> float:
+    def _compute_line_weight(self, line: dict[str, Any], language: str | None = None) -> float:
         """
         Computes line weight based on rule-based syllable counting and word length:
         W(L_m) = sum_{w in L_m} (count_syllables(w) * 3.0 + len(clean) * 0.2).
@@ -1367,7 +1465,7 @@ class AudioAligner:
         words = tokenize_lyric_text(text)
         if not words:
             return 1.0
-        weight = sum(calculate_word_weight(w) for w in words)
+        weight = sum(calculate_word_weight(w, language) for w in words)
         return max(1.0, float(weight))
 
     def _detect_vocal_phrases(
@@ -1452,7 +1550,8 @@ class AudioAligner:
         if not lines:
             return []
 
-        line_weights = [self._compute_line_weight(line_item) for line_item in lines]
+        language = song_language(lines)
+        line_weights = [self._compute_line_weight(line_item, language) for line_item in lines]
         M = len(lines)
         K = len(phrases)
 
