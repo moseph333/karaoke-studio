@@ -2399,6 +2399,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/youtube/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youtube Status
+         * @description Whether YouTube downloads and searches are failing here now, so the home screen can
+         *     point to an uploaded file or the demo song before somebody pastes a link that will fail.
+         */
+        get: operations["youtube_status_api_youtube_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4047,6 +4068,23 @@ export interface components {
              * @description Word text
              */
             word: string;
+        };
+        /**
+         * YouTubeStatus
+         * @description Whether YouTube is answering this server now (GET /api/youtube/status). A kind is
+         *     failing after several failures in a row for different songs, with none working since.
+         */
+        YouTubeStatus: {
+            /**
+             * Downloads Failing
+             * @description Song downloads from YouTube are failing: a pasted YouTube link will not work
+             */
+            downloads_failing: boolean;
+            /**
+             * Search Failing
+             * @description YouTube searches are failing
+             */
+            search_failing: boolean;
         };
     };
     responses: never;
@@ -7720,6 +7758,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    youtube_status_api_youtube_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeStatus"];
                 };
             };
         };

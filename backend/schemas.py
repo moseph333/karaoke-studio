@@ -1685,3 +1685,13 @@ class KaraokeProject(BaseModel):
         default=None,
         description="Timecoded harmonic chord segments",
     )
+
+
+class YouTubeStatus(BaseModel):
+    """Whether YouTube is answering this server now (GET /api/youtube/status). A kind is
+    failing after several failures in a row for different songs, with none working since."""
+
+    downloads_failing: bool = Field(
+        description="Song downloads from YouTube are failing: a pasted YouTube link will not work"
+    )
+    search_failing: bool = Field(description="YouTube searches are failing")

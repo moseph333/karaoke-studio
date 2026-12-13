@@ -158,6 +158,13 @@ def failing() -> bool:
         return any(_is_failing(entry) for entry in _kinds.values())
 
 
+def is_failing(kind: str) -> bool:
+    """Whether ``kind`` (one of KINDS) is failing now."""
+    with _lock:
+        entry = _kinds.get(kind)
+        return bool(entry) and _is_failing(entry)
+
+
 def version() -> str:
     """The yt-dlp installed here, "" when it cannot be read."""
     try:
