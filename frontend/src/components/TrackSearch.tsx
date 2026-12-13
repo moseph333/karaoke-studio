@@ -1,8 +1,9 @@
 /**
  * Track Search Component
  *
- * The home screen: the headline (sung once on arrival), the intake band, three "how it
- * works" steps for visitors who have not made a song yet, the songs asked for at a show that
+ * The home screen: the headline (sung once on arrival), the way into a karaoke night's host
+ * screen (`track-search/RunShowBand`), the intake band, three "how it works" steps for
+ * visitors who have not made a song yet, the songs asked for at a show that
  * it could not find (`track-search/SongRequests`), and the song library.
  *
  * The intake takes a song three ways. Typed words are searched as the typing pauses
@@ -23,6 +24,7 @@ import { SearchResult, ProjectState, SeparationPreset, SongPick } from '../types
 import { LocalAudioUploader, type UploadTrackParams } from './track-search/LocalAudioUploader';
 import { ProjectLibrary, type LibraryCounts } from './track-search/ProjectLibrary';
 import { SungHeadline } from './track-search/SungHeadline';
+import { RunShowBand } from './track-search/RunShowBand';
 import { SongRequests } from './track-search/SongRequests';
 import { SongSearchResults } from './track-search/SongSearchResults';
 import { SongPicks } from './track-search/SongPicks';
@@ -285,6 +287,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
       <section className="pb-5 sm:pb-8">
         <SungHeadline compact={hasOwnSongs} />
       </section>
+
+      {/* For somebody who came to host a karaoke night: on the first screen, before the search */}
+      <RunShowBand />
 
       <section className="grid gap-x-14 gap-y-5 border-t-2 border-theme-border pt-5 sm:pt-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* The pitch is for first visits; on a phone, someone with songs gets to them sooner */}

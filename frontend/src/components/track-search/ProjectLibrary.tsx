@@ -19,7 +19,6 @@ import {
   Disc3,
   Heart,
   type LucideIcon,
-  Mic2,
   Music,
   Pencil,
   RefreshCw,
@@ -45,7 +44,6 @@ import { isFavorite, saveFavorite } from '../../utils/favorites';
 import { noteLibrary } from '../../utils/achievementLog';
 import { SONG_FINISHED_EVENT, stillBeingMade } from '../../utils/readyNotice';
 import { formatTime } from '../../utils/format';
-import { openShow } from '../../utils/stageWindowOpen';
 import { useToast } from '../../hooks/useToast';
 
 /** How many songs the library holds, reported after each successful load. */
@@ -433,18 +431,6 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             className="mouse:min-h-[36px]"
           >
             Refresh
-          </Button>
-          {/* A karaoke night: a queue of singers, with the stage on a second screen */}
-          <Button
-            variant="ghost"
-            size="sm"
-            data-testid="run-show"
-            data-guide="run-show"
-            onClick={openShow}
-            leftIcon={<Mic2 className="h-4 w-4" aria-hidden="true" />}
-            className="mouse:min-h-[36px]"
-          >
-            Run a show
           </Button>
         </div>
       </div>

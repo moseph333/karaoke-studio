@@ -16,6 +16,21 @@ test.describe('the home screen @everywhere', () => {
     expect(await sidewaysOverflow(page)).toBe(0);
   });
 
+  test('puts Run a show on the first screen, where a host finds it, and opens the host screen', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const runShow = page.getByRole('button', { name: 'Run a show' });
+    // Whole, without scrolling: it sits under the headline, before the song search
+    await expect(runShow).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('region', { name: 'Running karaoke tonight?' })).toBeVisible();
+
+    await runShow.click();
+
+    await expect(page).toHaveURL(/[?&]show=1\b/);
+  });
+
   test('draws every cover as a small picture, none of them broken', async ({ page }) => {
     const covers: { url: string; type: string; bytes: number }[] = [];
     page.on('response', async (response) => {
