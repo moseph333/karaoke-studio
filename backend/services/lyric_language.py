@@ -38,14 +38,14 @@ _WORDS: dict[str, str] = {
 }
 
 
-def _strip_accents(word: str) -> str:
+def strip_accents(word: str) -> str:
+    """``word`` with its accents taken off: "canción" becomes "cancion"."""
     decomposed = unicodedata.normalize("NFD", word)
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 STOPWORDS: dict[str, frozenset[str]] = {
-    lang: frozenset(_strip_accents(word) for word in words.split())
-    for lang, words in _WORDS.items()
+    lang: frozenset(strip_accents(word) for word in words.split()) for lang, words in _WORDS.items()
 }
 
 # The guess needs at least this many matched words in all...
@@ -67,7 +67,7 @@ def guess_language(texts: Iterable[str]) -> str | None:
     counts = dict.fromkeys(STOPWORDS, 0)
     for text in texts:
         for word in _WORD.findall(_fold(str(text or ""))):
-            plain = _strip_accents(word)
+            plain = strip_accents(word)
             for lang, words in STOPWORDS.items():
                 if plain in words:
                     counts[lang] += 1

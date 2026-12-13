@@ -17,6 +17,7 @@ from backend.services.lyric_cleanup import (
     is_annotation,
     repeat_marker,
 )
+from backend.services.lyric_language import strip_accents
 from backend.services.lyric_tokenize import tokenize_lyric_text
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ def writes_repeats_once(lines: list[dict[str, Any]]) -> bool:
 
 
 def _words(texts: list[str]) -> set[str]:
-    return {w for t in texts for w in re.findall(r"[a-z']{3,}", t.lower())}
+    # Accents come off first, so "canción" is one word and not "canci" and "n"
+    return {w for t in texts for w in re.findall(r"[a-z']{3,}", strip_accents(t.lower()))}
 
 
 def is_fuller_transcription(
