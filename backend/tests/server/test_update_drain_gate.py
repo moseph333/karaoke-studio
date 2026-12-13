@@ -217,6 +217,20 @@ def test_a_show_that_is_on_is_in_the_job_report(client):
     assert '"show": true' in report
 
 
+def test_youtube_failing_is_in_the_job_report():
+    from backend.services import youtube_health
+
+    update_drain.write_jobs_active()
+    assert _jobs_file()["youtube_failing"] is False
+
+    for video_id in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"):
+        youtube_health.failed("song", video_id, "HTTP Error 403: Forbidden")
+    update_drain.write_jobs_active()
+
+    # As the host script reads it, with grep
+    assert '"youtube_failing": true' in update_drain.jobs_file().read_text(encoding="utf-8")
+
+
 def test_a_shows_video_is_still_fetched_while_an_update_waits_for_the_show(
     client, monkeypatch, draining
 ):

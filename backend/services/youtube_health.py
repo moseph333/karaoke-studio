@@ -15,6 +15,11 @@ taken down fails every time it is tried, and says nothing about YouTube).
 ``summary`` also says which yt-dlp is installed and how old it is: its version is the day it
 was released.
 
+When a kind starts failing, and when it works again, the owner gets one line on their phone
+if ``ALERT_WEBHOOK_URL`` is set (``services/alerts.py``), at most once an hour for each.
+``failing`` goes into ``update_drain``'s job report, so ``scripts/update_when_idle.sh`` can
+look for a newer yt-dlp at once instead of waiting for its daily check.
+
 All of it is in memory and counts from when the server started. An update restarts the
 server and brings a new yt-dlp with it (the image's last layer installs the newest one, see
 the ``Dockerfile``), so what failed before it says little about now. Nothing here asks
@@ -31,6 +36,8 @@ import threading
 import time
 from typing import Any
 
+from backend.services import alerts
+
 logger = logging.getLogger("karaoke_backend")
 
 # What the studio asks of YouTube, in the order the page lists them
@@ -45,6 +52,15 @@ ERROR_MAX = 300
 # How many different songs or searches a run of failures remembers (it only needs to know
 # there was more than one)
 _TARGETS_KEPT = 8
+# What an alert calls each kind
+LABELS = {
+    "search": "YouTube searches",
+    "song": "Song downloads from YouTube",
+    "video": "Karaoke video copies for shows",
+    "music": "House music downloads",
+}
+# A kind that fails, works and fails again within this long sends one alert, not three
+ALERT_EVERY_SEC = 3600
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _VERSION_DAY = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})")
@@ -85,6 +101,11 @@ def worked(kind: str) -> None:
             entry["error"] = ""
         if was_failing:
             logger.info(f"YouTube answers again ({kind})")
+            alerts.send(
+                f"{LABELS.get(kind, kind)} work again (yt-dlp {version() or 'unknown'}).",
+                key=f"youtube-works-{kind}",
+                every_sec=ALERT_EVERY_SEC,
+            )
     except Exception:  # pragma: no cover - a note that fails must not fail the work
         logger.debug("Could not note that YouTube answered", exc_info=True)
 
@@ -116,12 +137,25 @@ def failed(kind: str, target: str, error: BaseException | str) -> None:
                 f"YouTube has stopped answering this server ({kind}): {entry['run']} failures "
                 f"in a row with yt-dlp {version()}. The last one: {text}"
             )
+            alerts.send(
+                f"{LABELS.get(kind, kind)} have failed {entry['run']} times in a row for "
+                f"different songs (yt-dlp {version() or 'unknown'}). The last error: {text}",
+                key=f"youtube-failing-{kind}",
+                every_sec=ALERT_EVERY_SEC,
+            )
     except Exception:  # pragma: no cover - a note that fails must not fail the work
         logger.debug("Could not note that YouTube failed", exc_info=True)
 
 
 def _is_failing(entry: dict[str, Any]) -> bool:
     return entry["run"] >= FAILING_AFTER and len(entry["run_targets"]) >= DIFFERENT_FOR_FAILING
+
+
+def failing() -> bool:
+    """Whether any kind is failing now (a run of FAILING_AFTER failures for more than one
+    song or search, with nothing of the kind working since)."""
+    with _lock:
+        return any(_is_failing(entry) for entry in _kinds.values())
 
 
 def version() -> str:
