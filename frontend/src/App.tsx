@@ -892,6 +892,30 @@ export const AppContent: React.FC = () => {
                       : () => void intake.handleSelectTrack(retryInput(project), undefined, project)
                 }
                 isRetrying={intake.loading}
+                // After a failed separation the song starts again with Fast, the lightest
+                onRetryFast={
+                  project.album_track
+                    ? () =>
+                        void intake.handleAlbumSongs(
+                          project.album_track!.album_id,
+                          [{ number: project.album_track!.number }],
+                          undefined,
+                          { ...project, separation_quality: 'fast' }
+                        )
+                    : isUploadedSong(project)
+                      ? undefined
+                      : () =>
+                          void intake.handleSelectTrack(retryInput(project), undefined, {
+                            ...project,
+                            separation_quality: 'fast',
+                          })
+                }
+                // A failed link, or an upload, can be added from an audio file instead
+                onUploadFile={() => {
+                  setProject(null);
+                  setActiveWorkspaceTab('stage');
+                  setShortcut('upload');
+                }}
                 onTryDemo={openDemoSong}
                 isOpeningDemo={openingDemo}
               />
