@@ -192,7 +192,9 @@ class LyricsNormalizer:
         r"soundtrack|ost|original\s+(?:motion\s+picture\s+)?soundtrack|motion\s+picture\s+soundtrack|"
         r"from\s+[\"'\x27\x22].*?[\"'\x27\x22]|from\s+[^)\]\}]+?(?:\s+(?:soundtrack|album|movie|film|series|score|ost))\b|"
         r"from\s+(?:the\s+)?(?:motion\s+picture|movie|film|netflix|series)\b|"
-        r"radio\s+edit|single\s+version|album\s+version|acoustic(?:\s+version)?"
+        r"radio\s+edit|single\s+version|album\s+version|acoustic(?:\s+version)?|"
+        # A re-upload's credit to the song's own artist: "(original by Norkkom)"
+        r"original(?:ly)?\s+(?:performed\s+)?by"
         r")[^)\]\}]*?[\)\]\}]",
         flags=re.IGNORECASE,
     )
@@ -217,6 +219,15 @@ class LyricsNormalizer:
         rf"(?:{_DELIMITER_NOISE_WORDS})(?!\w)"
         rf"(?:[\s,&+/]+(?:{_DELIMITER_NOISE_WORDS}|\d{{4}})(?!\w))*"
         r"(?:\s*(?:\||//|-|\u2013|\u2014|:|[\(\[\{]).*)?\s*$",
+        flags=re.IGNORECASE,
+    )
+
+    # 2b. A remaster tag written after the name with no delimiter or bracket, as fan
+    # re-uploads do ("Song REMASTERED ( original by Artist )"), and anything bracketed after
+    # it. The name must come first, so a song called "Remastered Hit" keeps its name.
+    BARE_REMASTER_RE = re.compile(
+        r"(?<=\w)\s+(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?(?!\w)"
+        r"(?:\s*[\(\[\{].*)?\s*$",
         flags=re.IGNORECASE,
     )
 
@@ -352,6 +363,7 @@ class LyricsNormalizer:
             t = cls.BRACKETED_NOISE_RE.sub("", t)
             # 2. Strip delimiter noise
             t = cls.DELIMITER_NOISE_RE.sub("", t)
+            t = cls.BARE_REMASTER_RE.sub("", t)
             # 3. Strip bracketed featured artist clauses
             t = cls.FEAT_BRACKET_RE.sub("", t)
             t = cls.FEAT_UNCLOSED_RE.sub("", t)
