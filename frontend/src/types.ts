@@ -644,6 +644,9 @@ export type MelodyData = ApiSchema<'MelodyResponse'>;
 /** `POST /api/project/{id}/practice-vocal`: where the song's vocals alone are served. */
 export type PracticeVocalResponse = ApiSchema<'PracticeVocalResponse'>;
 
+/** GET /api/youtube/status: whether YouTube downloads and searches fail here now. */
+export type YouTubeStatus = ApiSchema<'YouTubeStatus'>;
+
 export type VoicePreset = 'Bass' | 'Baritone' | 'Tenor' | 'Alto' | 'Mezzo-Soprano' | 'Soprano';
 
 export type VocalRangeData = ApiSchema<'VocalRangeData'>;
