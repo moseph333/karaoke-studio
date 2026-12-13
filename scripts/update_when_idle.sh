@@ -33,6 +33,22 @@
 #    The commit is then written to <data dir>/.update_failed and left alone until a newer
 #    commit arrives or --force asks for it again. A start that compose itself refuses goes
 #    back the same way, but the commit is not marked: the next call tries it again.
+# 8. Between commits it keeps yt-dlp working (UPDATE_SELF_HEAL=1, the default): YouTube
+#    changes under yt-dlp every few weeks, and before this a server with nothing new on main
+#    kept the yt-dlp of its last update. Once a day, and on every call while the server
+#    reports YouTube failing ("youtube_failing": true in its job report) or the last check
+#    failed (<data dir>/canary.json), it asks the container whether PyPI has a newer
+#    yt-dlp. When it does, it builds the image again with it and restarts the way an update
+#    does: never during a karaoke night, after running jobs, and back to the old image if
+#    the new container does not come up. A refresh to the same yt-dlp is not tried again for
+#    UPDATE_REFRESH_GAP_SEC (6 hours), and none is tried while YTDLP_REFRESH is set.
+#    Once a day, and after each update, it runs the YouTube and lyrics check in the
+#    container (python -m backend.tools.canary), which alerts the owner when it fails.
+#    UPDATE_SELF_HEAL=0 turns all of this off.
+# 9. With ALERT_WEBHOOK_URL set (an ntfy topic, or a Telegram bot's sendMessage address with
+#    its chat_id), a build that fails, a container that does not come up and an old
+#    version that does not come back each send one line there. The server sends its own
+#    (YouTube failing, the daily check) to the same address.
 #
 # Only one update runs at a time (a lock on <data dir>/.update_lock, where flock is
 # installed): a second call made while one is building or waiting leaves it to finish.
@@ -46,9 +62,10 @@
 # UPDATE_CI_WORKFLOW (ci.yml), UPDATE_CI_API_URL (https://api.github.com), COMPOSE_CMD
 # ("docker compose"), DOCKER_CMD ("docker"), UPDATE_SERVICE (the compose service,
 # karaoke-studio), UPDATE_HEALTH_POLL_SEC (5), UPDATE_ROLLBACK_IMAGE (the name the old
-# image is kept under during an update, karaoke-studio-update:previous) and YTDLP_REFRESH
+# image is kept under during an update, karaoke-studio-update:previous), YTDLP_REFRESH
 # (the build argument that makes the image install the newest yt-dlp when it changes; the
-# day by default).
+# day by default), UPDATE_SELF_HEAL (1), UPDATE_REFRESH_GAP_SEC (21600),
+# UPDATE_CANARY_TIMEOUT_SEC (600) and ALERT_WEBHOOK_URL (empty: no alerts).
 set -euo pipefail
 
 # Everything runs from one function, parsed before the first line runs: the git reset below
@@ -354,6 +371,133 @@ main() {
     done
   }
 
+  SELF_HEAL="$(setting UPDATE_SELF_HEAL 1)"
+  REFRESH_GAP="$(setting UPDATE_REFRESH_GAP_SEC 21600)"
+  [[ "$REFRESH_GAP" =~ ^[0-9]+$ ]] || REFRESH_GAP=21600
+  CANARY_TIMEOUT="$(setting UPDATE_CANARY_TIMEOUT_SEC 600)"
+  [[ "$CANARY_TIMEOUT" =~ ^[0-9]+$ ]] || CANARY_TIMEOUT=600
+  ALERT_URL="$(setting ALERT_WEBHOOK_URL "")"
+  # Set by the caller: the yt-dlp of an earlier build is to be kept, so no refresh is tried
+  YTDLP_PINNED="${YTDLP_REFRESH:-}"
+  # The day the daily check last ran, the yt-dlp a refresh was last tried for (and when),
+  # and the check's own result, which the container writes
+  DAY_FILE="$DATA_DIR/.daily_check_day"
+  TRIED_FILE="$DATA_DIR/.ytdlp_refresh_tried"
+  CANARY_FILE="$DATA_DIR/canary.json"
+  # 1 while this call rebuilds the running commit for a newer yt-dlp, not for a new commit
+  REFRESH=0
+  REFRESH_WHY=""
+  REFRESH_LATEST=""
+
+  # One line to the owner's phone. The address can hold a bot's token, so it is never logged
+  send_alert() {
+    [[ -n "$ALERT_URL" ]] || return 0
+    if ! command -v curl >/dev/null 2>&1; then
+      log "curl is not installed, so the alert was not sent"
+      return 0
+    fi
+    local text="Karaoke Studio: $1"
+    local -a body
+    if [[ "$ALERT_URL" =~ ^https://api\.telegram\.org/ ]]; then
+      body=(--data-urlencode "text=$text")
+    else
+      body=(-H 'Content-Type: text/plain; charset=utf-8' --data-binary "$text")
+    fi
+    curl --silent --fail --max-time 15 --output /dev/null "${body[@]}" "$ALERT_URL" 9>&- ||
+      log "Could not send the alert"
+  }
+
+  # Runs a command in the service's container, for at most UPDATE_CANARY_TIMEOUT_SEC
+  in_container() {
+    if command -v timeout >/dev/null 2>&1; then
+      timeout "$CANARY_TIMEOUT" "${COMPOSE[@]}" exec -T "$SERVICE" "$@" 9>&-
+    else
+      "${COMPOSE[@]}" exec -T "$SERVICE" "$@" 9>&-
+    fi
+  }
+
+  # The YouTube and lyrics check, in the container; it writes canary.json and alerts the
+  # owner itself. Returns its exit status (0 passed, 1 failed, anything else: did not run)
+  run_canary() {
+    local out status=0
+    log "Checking YouTube and the lyric lookup from the server"
+    out="$(in_container python -m backend.tools.canary 2>&1)" || status=$?
+    [[ -z "$out" ]] || printf '%s\n' "$out" | tail -n 8 | sed 's/^/    | /'
+    { printf '%s\n' "$(date +%F)" >"$DAY_FILE.tmp" && mv "$DAY_FILE.tmp" "$DAY_FILE"; } \
+      2>/dev/null || log "Could not write $DAY_FILE"
+    case "$status" in
+      0) log "The check passed" ;;
+      1) log "The check failed; looking for a newer yt-dlp on every call until it passes" ;;
+      *) log "The check could not run (exit $status)" ;;
+    esac
+    return "$status"
+  }
+
+  youtube_failing_now() {
+    [[ -f "$JOBS_FILE" ]] || return 1
+    local written now
+    written="$(stat -c %Y "$JOBS_FILE" 2>/dev/null || echo 0)"
+    now="$(date +%s)"
+    ((now - written <= STALE)) || return 1
+    grep -q '"youtube_failing":[[:space:]]*true' "$JOBS_FILE"
+  }
+
+  canary_failing() {
+    [[ -f "$CANARY_FILE" ]] && grep -q '"ok":[[:space:]]*false' "$CANARY_FILE"
+  }
+
+  # Prints "<installed> <latest>" and returns 0 when PyPI has a newer yt-dlp than the
+  # container's; returns 1 when it has not or cannot say
+  newer_ytdlp() {
+    local out word installed latest
+    out="$(in_container python -m backend.tools.canary --newer-yt-dlp 2>/dev/null)" || return 1
+    read -r word installed latest <<<"$(printf '%s\n' "$out" | tail -n 1)"
+    [[ "$word" == "newer" && -n "$installed" && -n "$latest" ]] || return 1
+    printf '%s %s\n' "$installed" "$latest"
+  }
+
+  # Whether a refresh to this yt-dlp was tried less than UPDATE_REFRESH_GAP_SEC ago (pip may
+  # not have reached PyPI, or the new container did not come up)
+  refresh_tried_recently() {
+    local when version
+    [[ -f "$TRIED_FILE" ]] || return 1
+    read -r when version <"$TRIED_FILE" || true
+    [[ "$when" =~ ^[0-9]+$ && "$version" == "$1" ]] || return 1
+    (($(date +%s) - when < REFRESH_GAP))
+  }
+
+  # With nothing new on main: returns 0 (REFRESH_WHY and REFRESH_LATEST set) when a newer
+  # yt-dlp should be built in now; runs the day's check when no refresh is due
+  self_heal_wanted() {
+    [[ "$SELF_HEAL" != "0" ]] || return 1
+    local due=0 trouble="" pair installed latest
+    [[ "$(head -n 1 "$DAY_FILE" 2>/dev/null || true)" == "$(date +%F)" ]] || due=1
+    if youtube_failing_now; then
+      trouble="YouTube is failing on the server"
+    elif canary_failing; then
+      trouble="the last YouTube check failed"
+    fi
+    ((due == 1)) || [[ -n "$trouble" ]] || return 1
+    if [[ -n "$YTDLP_PINNED" ]]; then
+      log "YTDLP_REFRESH is set, so yt-dlp is kept as it was built"
+    elif pair="$(newer_ytdlp)"; then
+      read -r installed latest <<<"$pair"
+      if refresh_tried_recently "$latest"; then
+        log "A refresh to yt-dlp $latest was tried less than ${REFRESH_GAP}s ago; not yet again"
+      else
+        REFRESH_LATEST="$latest"
+        REFRESH_WHY="yt-dlp $latest is out (the server runs $installed)${trouble:+, and $trouble}"
+        return 0
+      fi
+    elif [[ -n "$trouble" ]]; then
+      log "${trouble^}, and there is no newer yt-dlp yet"
+    fi
+    if ((due == 1)); then
+      run_canary || true
+    fi
+    return 1
+  }
+
   # --tags: a release tag on the new commit must be here for the server's `git describe`
   git fetch --quiet --tags origin "$BRANCH"
   LOCAL="$(git rev-parse HEAD)"
@@ -367,12 +511,16 @@ main() {
     record_deployed "$DEPLOYED"
   fi
   if [[ "$DEPLOYED" == "$REMOTE" && "$FORCE" -eq 0 ]]; then
-    log "Already at ${DEPLOYED:0:7}; nothing to update"
-    exit 0
+    if ! self_heal_wanted; then
+      log "Already at ${DEPLOYED:0:7}; nothing to update"
+      exit 0
+    fi
+    REFRESH=1
+    log "Refreshing yt-dlp on ${DEPLOYED:0:7}: $REFRESH_WHY"
   fi
   FAILED=""
   [[ -f "$FAILED_FILE" ]] && FAILED="$(head -n 1 "$FAILED_FILE" 2>/dev/null || true)"
-  if [[ "$FAILED" == "$REMOTE" && "$FORCE" -eq 0 ]]; then
+  if [[ "$FAILED" == "$REMOTE" && "$FORCE" -eq 0 && "$REFRESH" -eq 0 ]]; then
     log "${REMOTE:0:7} did not come up when it was last tried; staying on ${DEPLOYED:0:7}" \
       "until a newer commit arrives. --force tries it again"
     exit 0
@@ -382,7 +530,7 @@ main() {
       "${DEPLOYED:0:7} (an earlier build or restart did not finish); trying again"
   fi
   # Only a move to another commit is checked: a forced rebuild of the running one is not
-  if [[ "$LOCAL" != "$REMOTE" && "$REQUIRE_CI" != "0" ]]; then
+  if [[ "$LOCAL" != "$REMOTE" && "$REQUIRE_CI" != "0" && "$REFRESH" -eq 0 ]]; then
     ci_allows "$REMOTE" || exit 0
     # A release tag created while CI ran (best effort: the commit is already here)
     git fetch --quiet --tags origin "$BRANCH" || true
@@ -393,7 +541,13 @@ main() {
     log "A show is on; leaving the update to ${REMOTE:0:7} for a later run"
     exit 0
   fi
-  log "Updating ${DEPLOYED:0:7} -> ${REMOTE:0:7}"
+  if ((REFRESH)); then
+    log "Rebuilding ${DEPLOYED:0:7} with yt-dlp $REFRESH_LATEST"
+    { printf '%s %s\n' "$(date +%s)" "$REFRESH_LATEST" >"$TRIED_FILE.tmp" &&
+      mv "$TRIED_FILE.tmp" "$TRIED_FILE"; } 2>/dev/null || log "Could not write $TRIED_FILE"
+  else
+    log "Updating ${DEPLOYED:0:7} -> ${REMOTE:0:7}"
+  fi
   # The commit that was checked, even if the branch moved on meanwhile
   git reset --hard --quiet "$REMOTE"
 
@@ -404,13 +558,28 @@ main() {
   # The day, as a build argument: the image's yt-dlp layer is built again when it changes,
   # so every update installs the newest yt-dlp (YouTube changes under an old one). Set
   # YTDLP_REFRESH yourself to keep the copy an earlier build installed
-  export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
-  compose build
+  # A refresh needs a value the day's earlier build did not use, or Docker reuses the layer
+  if ((REFRESH)); then
+    export YTDLP_REFRESH="$(date +%F)-$(date +%H%M%S)"
+  else
+    export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
+  fi
+  if ! compose build; then
+    log "The build failed; the running container keeps serving"
+    if ((REFRESH)); then
+      send_alert "Rebuilding with yt-dlp $REFRESH_LATEST failed; the server keeps running ${DEPLOYED:0:7}."
+    else
+      send_alert "The update to ${REMOTE:0:7} did not build; the server keeps running ${DEPLOYED:0:7}."
+    fi
+    exit 1
+  fi
 
   # The image took minutes to build, and a night may have begun meanwhile. Nothing has been
   # paused yet: the next run finds the image built and restarts then
   if [[ "$FORCE" -eq 0 ]] && show_is_on; then
     log "A show began while the image was built; leaving the restart for a later run"
+    # A refresh that never reached the restart is tried again on the next call
+    ((REFRESH == 0)) || rm -f "$TRIED_FILE"
     exit 0
   fi
 
@@ -446,6 +615,7 @@ main() {
     # the limit. Leaving takes the pause off (the trap above); a later run restarts
     if [[ "$FORCE" -eq 0 ]] && show_is_on; then
       log "A show began while jobs were waited for; leaving the restart for a later run"
+      ((REFRESH == 0)) || rm -f "$TRIED_FILE"
       exit 0
     fi
     if ((ELAPSED >= MAX_WAIT)); then
@@ -470,7 +640,14 @@ main() {
     # The image this update replaced has only the name given to it above; removing that
     # name deletes it, instead of leaving one more unnamed image on the disk per update
     [[ -z "$OLD_IMAGE" ]] || docker_cli rmi "$ROLLBACK_IMAGE" >/dev/null 2>&1 || true
-    log "Update to ${REMOTE:0:7} done"
+    if ((REFRESH)); then
+      log "yt-dlp refreshed on ${REMOTE:0:7}"
+    else
+      log "Update to ${REMOTE:0:7} done"
+    fi
+    if [[ "$SELF_HEAL" != "0" ]]; then
+      run_canary || true
+    fi
     return 0
   fi
 
@@ -491,10 +668,14 @@ main() {
       # Nothing ran before it, so it is what is deployed, such as it is
       record_deployed "$REMOTE"
       log "There is no earlier image to go back to; the container is left as it is"
+      send_alert "${REMOTE:0:7} did not come up ($HEALTH_NOTE), and there is no earlier image to go back to."
       exit 1
     fi
-    { printf '%s\n' "$REMOTE" >"$FAILED_FILE.tmp" && mv "$FAILED_FILE.tmp" "$FAILED_FILE"; } \
-      2>/dev/null || log "Could not write $FAILED_FILE; the next call will try ${REMOTE:0:7} again"
+    # A refresh rebuilt the running commit: the commit is not at fault, only that build
+    if ((REFRESH == 0)); then
+      { printf '%s\n' "$REMOTE" >"$FAILED_FILE.tmp" && mv "$FAILED_FILE.tmp" "$FAILED_FILE"; } \
+        2>/dev/null || log "Could not write $FAILED_FILE; the next call will try ${REMOTE:0:7} again"
+    fi
     log "Going back to ${DEPLOYED:0:7}"
     BAD_IMAGE="$(docker_cli inspect --format '{{.Image}}' "$(service_container)" 2>/dev/null)" ||
       BAD_IMAGE=""
@@ -509,11 +690,17 @@ main() {
   fi
   if ! compose up -d; then
     log "Could not start the old version again"
+    send_alert "${REMOTE:0:7} did not come up, and the old version ${DEPLOYED:0:7} could not be started again. The server is down."
     exit 1
   fi
   # The image that did not come up has no name now and no container; a fix builds its own
   [[ -z "$BAD_IMAGE" ]] || docker_cli rmi "$BAD_IMAGE" >/dev/null 2>&1 || true
   if came_up; then
+    if ((REFRESH)); then
+      send_alert "Rebuilding with yt-dlp $REFRESH_LATEST did not come up${HEALTH_NOTE:+ ($HEALTH_NOTE)}; back on the old image."
+    else
+      send_alert "The update to ${REMOTE:0:7} did not come up${HEALTH_NOTE:+ ($HEALTH_NOTE)}; back on ${DEPLOYED:0:7}."
+    fi
     if ((UP_FAILED)); then
       log "Back on ${DEPLOYED:0:7}, which is serving again. The next call tries ${REMOTE:0:7} again"
     else
@@ -523,6 +710,7 @@ main() {
   else
     log "The old version did not come up either: $HEALTH_NOTE. The container's last lines:"
     show_container_log
+    send_alert "${REMOTE:0:7} did not come up, and the old version ${DEPLOYED:0:7} did not come back either ($HEALTH_NOTE). The server is down."
   fi
   exit 1
 }
