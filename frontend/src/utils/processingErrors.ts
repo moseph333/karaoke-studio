@@ -26,13 +26,21 @@ const RULES: { test: RegExp; summary: string; advice: string; uploadAdvice?: str
   {
     test: /interrupted by a server restart/i,
     summary: 'The server restarted while this song was being made.',
-    advice: 'Nothing is wrong with the song. Try again.',
+    advice:
+      'Nothing is wrong with the song. The server starts such songs again by itself; if this one did not start, try again.',
     uploadAdvice: 'Nothing is wrong with the song.',
   },
   {
     test: /is a live stream/i,
     summary: 'This link is a live stream, which has no end to download.',
     advice: 'Paste a link to a finished recording of the song.',
+  },
+  {
+    // yt-dlp found no download it could use: YouTube changed how it hands over videos, and a
+    // newer yt-dlp is needed (the server fetches one by itself once a day, or when it fails)
+    test: /requested format is not available|no video formats found|only images are available/i,
+    summary: 'YouTube would not hand over this song’s audio to the server.',
+    advice: `YouTube changes this now and then, and the server updates itself to keep up. Try again later, or ${OWN_FILE}.`,
   },
   {
     // A whole album longer than the server's MAX_ALBUM_MINUTES
@@ -148,6 +156,28 @@ export function explainProcessingError(
   }
   const rule = RULES.find((r) => r.test.test(text));
   return rule ? { summary: rule.summary, advice: rule.advice } : UNKNOWN;
+}
+
+const RESTART = /interrupted by a server restart/i;
+const SEPARATION = RULES.find((r) => r.summary.startsWith('Separating the vocals'))!.test;
+const DISK = RULES.find((r) => r.summary.startsWith('The server ran out of disk'))!.test;
+
+/** The song failed while its vocals were being separated from the music: the Fast preset,
+ * the lightest one, is the one to try it again with. */
+export function isSeparationFailure(error?: string | null): boolean {
+  const text = error ?? '';
+  return !RESTART.test(text) && SEPARATION.test(text);
+}
+
+/** Whether the failed screen offers to upload an audio file of the song instead: for a song
+ * from a file (it has to be sent again) and for a link that could not be made into a song,
+ * but not when the song itself was fine (a restart), its separation failed (try Fast) or the
+ * disk is full (an upload would fail too). A song picked from an album is picked again. */
+export function offersUpload(project: Pick<ProjectState, 'id' | 'album_track' | 'error'>): boolean {
+  if (project.album_track) return false;
+  if (isUploadedSong(project)) return true;
+  const text = project.error ?? '';
+  return !RESTART.test(text) && !SEPARATION.test(text) && !DISK.test(text);
 }
 
 /** Songs made from an uploaded file: the server can start a linked song again, but an upload

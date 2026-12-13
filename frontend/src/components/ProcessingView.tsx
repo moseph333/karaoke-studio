@@ -9,7 +9,9 @@
  * meanwhile, and a two-step cancel. Nothing is said while things work; a notice appears only
  * when the server has gone quiet or the connection is lost (with Retry). Also renders the
  * cancelled and failed end states: what happened in plain words (`utils/processingErrors`),
- * the raw error under "Technical details", and a button that starts the song again.
+ * the raw error under "Technical details", and a button that starts the song again. A song
+ * whose separation failed is started again with Fast, and a failed song also offers an audio
+ * file of it instead (`offersUpload`) and the demo song.
  */
 
 import React from 'react';
@@ -25,7 +27,12 @@ import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
 import { coverArt } from '../utils/coverArt';
-import { explainProcessingError, isUploadedSong } from '../utils/processingErrors';
+import {
+  explainProcessingError,
+  isSeparationFailure,
+  isUploadedSong,
+  offersUpload,
+} from '../utils/processingErrors';
 import { presetInfo, stemsLabel } from '../utils/quality';
 import { useNow } from '../hooks/useNow';
 
@@ -86,7 +93,11 @@ export interface ProcessingViewProps {
   onRetry?: () => void;
   /** The retry request is on its way. */
   isRetrying?: boolean;
-  /** Opens the demo song, something to try while this one is made. */
+  /** Starts a failed song again with the Fast preset, after its separation failed. */
+  onRetryFast?: () => void;
+  /** Opens the home screen on Local Audio File, to add the song from a file instead. */
+  onUploadFile?: () => void;
+  /** Opens the demo song, something to try while this one is made (or after it failed). */
   onTryDemo?: () => void;
   isOpeningDemo?: boolean;
 }
@@ -102,6 +113,8 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isReconnecting: isReconnectingProp,
   onRetry,
   isRetrying = false,
+  onRetryFast,
+  onUploadFile,
   onTryDemo,
   isOpeningDemo = false,
 }) => {
@@ -123,19 +136,62 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
 
   const uploadAgain = isUploadedSong(project) && (
     <p className="text-base text-theme-text-muted">
-      This song came from a file: choose New Song and upload it again.
+      This song came from a file:{' '}
+      {onUploadFile ? 'upload it again.' : 'choose New Song and upload it again.'}
     </p>
   );
+  // After a failed separation, starting again means starting again with Fast
+  const failed = project?.status === 'error';
+  const retryFast =
+    failed &&
+    onRetryFast &&
+    isSeparationFailure(project.error) &&
+    project.separation_quality !== 'fast'
+      ? onRetryFast
+      : undefined;
+  const retry = retryFast ?? onRetry;
+  const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
   const endActions = (retryLabel: string) => (
     <div className="flex flex-wrap items-center gap-3">
-      {onRetry && (
-        <Button variant="primary" size="lg" onClick={onRetry} disabled={isRetrying}>
-          {isRetrying ? 'Starting…' : retryLabel}
+      {retry && (
+        <Button
+          variant="primary"
+          size="lg"
+          onClick={retry}
+          disabled={isRetrying}
+          data-testid="retry-song"
+        >
+          {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
         </Button>
       )}
-      <Button variant={onRetry ? 'secondary' : 'primary'} size="lg" onClick={onResetProject}>
+      {uploadFile && (
+        <Button
+          variant={retry ? 'secondary' : 'primary'}
+          size="lg"
+          onClick={uploadFile}
+          data-testid="upload-song-file"
+        >
+          Upload the song file
+        </Button>
+      )}
+      <Button
+        variant={retry || uploadFile ? 'secondary' : 'primary'}
+        size="lg"
+        onClick={onResetProject}
+      >
         New Song
       </Button>
+      {failed && onTryDemo && (
+        <Button
+          variant="ghost"
+          size="lg"
+          onClick={onTryDemo}
+          loading={isOpeningDemo}
+          data-testid="failed-try-demo"
+        >
+          Try the demo song
+        </Button>
+      )}
     </div>
   );
 
@@ -170,7 +226,11 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
           data-testid="failure-reason"
         >
           <p className="text-[19px] font-semibold text-theme-text">{explanation.summary}</p>
-          <p className="text-base text-theme-text-muted">{explanation.advice}</p>
+          <p className="text-base text-theme-text-muted">
+            {retryFast
+              ? 'Fast is the lightest way to separate the voice, and it works when the others do not. Try again with it.'
+              : explanation.advice}
+          </p>
         </div>
         {uploadAgain}
         {endActions('Try again')}
