@@ -74,6 +74,17 @@ class Install:
             '  [[ -f "$state_dir/container" ]] && cat "$state_dir/container"\n'
             "  exit 0\n"
             "fi\n"
+            # exec runs the container's tool: --newer-yt-dlp answers from the file "newer",
+            # the check exits with the code in "canary_exit"; each call goes to exec.log
+            'if [[ "$1" == exec ]]; then\n'
+            '  echo "$*" >> "$state_dir/exec.log"\n'
+            '  if [[ "$*" == *--newer-yt-dlp* ]]; then\n'
+            '    if [[ -f "$state_dir/newer" ]]; then cat "$state_dir/newer"; else echo "current 2026.1.1"; fi\n'
+            "    exit 0\n"
+            "  fi\n"
+            '  echo "PASS youtube search"\n'
+            '  exit "$(cat "$state_dir/canary_exit" 2>/dev/null || echo 0)"\n'
+            "fi\n"
             f'marker="{self.data}/.update_draining"\n'
             'state=absent; [[ -f "$marker" ]] && state=present\n'
             f'echo "$* marker=$state" >> "{self.calls}"\n'
@@ -119,6 +130,23 @@ class Install:
         (self.docker_state / "state_old").write_text(old + "\n")
         (self.docker_state / "rolled_back").unlink(missing_ok=True)
 
+    def with_tool(self, newer: str | None = None, canary_exit: int = 0) -> None:
+        """What the container's python -m backend.tools.canary answers: newer is the yt-dlp
+        on PyPI when it is newer than the container's 2026.1.1, canary_exit the check's code."""
+        newer_file = self.docker_state / "newer"
+        if newer:
+            newer_file.write_text(f"newer 2026.1.1 {newer}\n")
+        else:
+            newer_file.unlink(missing_ok=True)
+        (self.docker_state / "canary_exit").write_text(f"{canary_exit}\n")
+
+    def exec_calls(self) -> list[str]:
+        log = self.docker_state / "exec.log"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def checks_run(self) -> int:
+        return sum("--newer-yt-dlp" not in call for call in self.exec_calls())
+
     def docker_calls(self) -> list[str]:
         log = self.docker_state / "calls.log"
         return log.read_text().splitlines() if log.exists() else []
@@ -145,6 +173,9 @@ class Install:
             "DOCKER_CMD": str(self.docker),
             "UPDATE_DRAIN_POLL_SEC": "0.1",
             "UPDATE_HEALTH_POLL_SEC": "0.1",
+            # The yt-dlp refresh and daily check have tests of their own (with_tool)
+            "UPDATE_SELF_HEAL": "0",
+            "ALERT_WEBHOOK_URL": "",
             **env,
         }
         return subprocess.run(
@@ -158,11 +189,17 @@ class Install:
     def compose_calls(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
 
-    def write_jobs(self, count: int, show: bool = False) -> None:
+    def write_jobs(self, count: int, show: bool = False, youtube_failing: bool = False) -> None:
         """The server's job report, as update_drain writes it (json.dumps)."""
         self.data.mkdir(exist_ok=True)
         tmp = self.data / ".jobs_active.tmp"
-        report = {"count": count, "kinds": {}, "show": show, "updated_at": time.time()}
+        report = {
+            "count": count,
+            "kinds": {},
+            "show": show,
+            "youtube_failing": youtube_failing,
+            "updated_at": time.time(),
+        }
         tmp.write_text(json.dumps(report))
         os.replace(tmp, self.data / ".jobs_active")
 
@@ -170,15 +207,16 @@ class Install:
 class FakeServer:
     """Rewrites .jobs_active like the server's heartbeat, with a count the test can change."""
 
-    def __init__(self, install: Install, count: int):
+    def __init__(self, install: Install, count: int, youtube_failing: bool = False):
         self.install = install
         self.count = count
+        self.youtube_failing = youtube_failing
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._beat, daemon=True)
 
     def _beat(self):
         while not self._stop.is_set():
-            self.install.write_jobs(self.count)
+            self.install.write_jobs(self.count, youtube_failing=self.youtube_failing)
             self._stop.wait(0.2)
 
     def __enter__(self):
@@ -386,7 +424,7 @@ def test_a_show_that_begins_while_jobs_are_waited_for_is_not_interrupted(install
         # The night begins once the pause is on: the server's next reports say so
         beat = server.install.write_jobs
         begun = threading.Event()
-        server.install.write_jobs = lambda count: beat(count, show=begun.is_set())
+        server.install.write_jobs = lambda count, **_report: beat(count, show=begun.is_set())
         threading.Timer(1.0, begun.set).start()
         res = install.run(UPDATE_DRAIN_MAX_SEC="3")
 
@@ -403,7 +441,7 @@ def test_force_does_not_stop_waiting_for_a_show(install):
 
     with FakeServer(install, count=1) as server:
         beat = server.install.write_jobs
-        server.install.write_jobs = lambda count: beat(count, show=True)
+        server.install.write_jobs = lambda count, **_report: beat(count, show=True)
         res = install.run("--force", UPDATE_DRAIN_MAX_SEC="1")
 
     assert res.returncode == 0, res.stderr
@@ -1143,4 +1181,310 @@ def test_an_origin_that_is_not_on_github_is_updated_without_a_check(install):
     assert res.returncode == 0, res.stderr
     assert "origin is not a GitHub repository" in res.stdout
     assert github.requests == []
+    assert install.deployed() == "v2"
+
+
+# The yt-dlp refresh between commits, the daily check and the alerts (UPDATE_SELF_HEAL)
+
+HEAL = {"UPDATE_SELF_HEAL": "1", "UPDATE_HEALTH_WAIT_SEC": "1"}
+
+
+class FakeAlerts:
+    """Takes the alerts the script posts, as an ntfy topic would."""
+
+    def __init__(self):
+        self.posts: list[tuple[str | None, str]] = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length).decode()
+                fake.posts.append((self.headers.get("Content-Type"), body))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/karaoke-topic"
+        self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def texts(self) -> list[str]:
+        return [body for _type, body in self.posts]
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self.server.shutdown()
+        self.server.server_close()
+        self._thread.join()
+
+
+def _today(install) -> None:
+    install.data.mkdir(exist_ok=True)
+    (install.data / ".daily_check_day").write_text(time.strftime("%Y-%m-%d") + "\n")
+
+
+def test_with_nothing_new_the_day_s_check_runs_once(install):
+    install.with_tool()
+
+    first = install.run(**HEAL)
+    second = install.run(**HEAL)
+
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert "nothing to update" in first.stdout and "nothing to update" in second.stdout
+    assert "The check passed" in first.stdout
+    assert "    | PASS youtube search" in first.stdout
+    assert install.checks_run() == 1
+    assert install.compose_calls() == []
+    day = (install.data / ".daily_check_day").read_text().strip()
+    assert day == time.strftime("%Y-%m-%d")
+
+
+def test_a_newer_yt_dlp_rebuilds_the_running_commit(install):
+    seen = _build_argument(install)
+    install.with_container(new="running healthy 0")
+    install.with_tool(newer="2026.12.10")
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "Refreshing yt-dlp on" in res.stdout
+    assert "yt-dlp 2026.12.10 is out (the server runs 2026.1.1)" in res.stdout
+    assert "yt-dlp refreshed on" in res.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert install.deployed() == "v1"
+    # A build argument the day's earlier build did not use, so the layer is built again
+    assert seen.read_text().startswith(time.strftime("%Y-%m-%d") + "-")
+    when, version = (install.data / ".ytdlp_refresh_tried").read_text().split()
+    assert version == "2026.12.10" and abs(int(when) - time.time()) < 60
+    # The check runs on the new container
+    assert install.checks_run() == 1
+
+
+def test_youtube_failing_on_the_server_looks_for_a_newer_yt_dlp_the_same_day(install):
+    _today(install)
+    install.with_tool(newer="2026.12.10")
+    with FakeServer(install, 0, youtube_failing=True):
+        res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "and YouTube is failing on the server" in res.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+
+
+def test_a_failed_check_looks_for_a_newer_yt_dlp_the_same_day(install):
+    _today(install)
+    install.with_tool(newer="2026.12.10")
+    (install.data / "canary.json").write_text('{"ok": false, "steps": []}')
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "and the last YouTube check failed" in res.stdout
+    assert install.compose_calls()[0] == "build marker=absent"
+
+
+def test_a_healthy_server_that_was_checked_today_asks_nothing(install):
+    _today(install)
+    install.with_tool(newer="2026.12.10")
+    install.write_jobs(0)
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "nothing to update" in res.stdout
+    assert install.exec_calls() == []
+    assert install.compose_calls() == []
+
+
+def test_trouble_with_no_newer_yt_dlp_is_said_and_nothing_is_built(install):
+    _today(install)
+    install.with_tool()
+    install.write_jobs(0, youtube_failing=True)
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "YouTube is failing on the server, and there is no newer yt-dlp yet" in res.stdout
+    assert install.compose_calls() == []
+
+
+def test_a_refresh_to_the_same_yt_dlp_waits_before_it_is_tried_again(install):
+    _today(install)
+    install.with_tool(newer="2026.12.10")
+    install.write_jobs(0, youtube_failing=True)
+    tried = install.data / ".ytdlp_refresh_tried"
+    tried.write_text(f"{int(time.time()) - 60} 2026.12.10\n")
+
+    held = install.run(**HEAL)
+    assert held.returncode == 0, held.stderr
+    assert "not yet again" in held.stdout
+    assert install.compose_calls() == []
+
+    with FakeServer(install, 0, youtube_failing=True):
+        gap_over = install.run(**HEAL, UPDATE_REFRESH_GAP_SEC="30")
+    assert gap_over.returncode == 0, gap_over.stderr
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+
+
+def test_a_newer_yt_dlp_than_the_last_try_is_tried_at_once(install):
+    _today(install)
+    install.with_tool(newer="2026.12.12")
+    install.write_jobs(0, youtube_failing=True)
+    (install.data / ".ytdlp_refresh_tried").write_text(f"{int(time.time())} 2026.12.10\n")
+
+    with FakeServer(install, 0, youtube_failing=True):
+        res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert install.compose_calls()[0] == "build marker=absent"
+
+
+def test_a_pinned_yt_dlp_is_not_refreshed(install):
+    install.with_tool(newer="2026.12.10")
+
+    res = install.run(**HEAL, YTDLP_REFRESH="pinned")
+
+    assert res.returncode == 0, res.stderr
+    assert "YTDLP_REFRESH is set, so yt-dlp is kept" in res.stdout
+    assert install.compose_calls() == []
+    assert install.checks_run() == 1
+
+
+def test_a_refresh_waits_for_a_show_to_end(install):
+    install.with_tool(newer="2026.12.10")
+    install.write_jobs(0, show=True)
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "A show is on" in res.stdout
+    assert install.compose_calls() == []
+    assert not (install.data / ".ytdlp_refresh_tried").exists()
+
+
+def test_a_refresh_that_does_not_come_up_goes_back_without_blaming_the_commit(install):
+    sha = _git(install.checkout, "rev-parse", "HEAD")
+    install.with_container(new="running unhealthy 0")
+    install.with_tool(newer="2026.12.10")
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 1
+    assert f"Back on {sha[:7]}, which is serving again" in res.stdout
+    assert not (install.data / ".update_failed").exists()
+    assert (install.data / ".ytdlp_refresh_tried").exists()
+
+
+def test_the_check_runs_after_an_update(install):
+    _today(install)
+    install.with_tool()
+    install.push_new_commit()
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "Update to" in res.stdout
+    assert install.checks_run() == 1
+
+
+def test_a_check_that_fails_is_said_and_does_not_fail_the_run(install):
+    install.with_tool(canary_exit=1)
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "The check failed" in res.stdout
+
+
+def test_self_heal_switched_off_asks_the_container_nothing(install):
+    install.with_tool(newer="2026.12.10")
+    install.write_jobs(0, youtube_failing=True)
+
+    res = install.run(UPDATE_SELF_HEAL="0")
+
+    assert res.returncode == 0, res.stderr
+    assert install.exec_calls() == []
+    assert install.compose_calls() == []
+
+
+def test_a_failed_build_sends_an_alert_without_logging_the_address(install):
+    install.push_new_commit()
+
+    with FakeAlerts() as alerts:
+        res = install.run(FAIL_BUILD="1", ALERT_WEBHOOK_URL=alerts.url)
+
+    assert res.returncode == 1
+    assert len(alerts.posts) == 1
+    content_type, text = alerts.posts[0]
+    assert content_type.startswith("text/plain")
+    assert text.startswith("Karaoke Studio: The update to ")
+    assert "did not build" in text
+    assert alerts.url not in res.stdout + res.stderr
+
+
+def test_an_update_that_does_not_come_up_sends_an_alert(install):
+    old_sha = _git(install.checkout, "rev-parse", "HEAD")
+    new_sha = install.push_new_commit()
+    install.with_container(new="running unhealthy 0")
+
+    with FakeAlerts() as alerts:
+        res = install.run(UPDATE_HEALTH_WAIT_SEC="1", ALERT_WEBHOOK_URL=alerts.url)
+
+    assert res.returncode == 1
+    assert len(alerts.texts()) == 1
+    text = alerts.texts()[0]
+    assert text.startswith(f"Karaoke Studio: The update to {new_sha[:7]} did not come up (")
+    assert text.endswith(f"); back on {old_sha[:7]}.")
+
+
+def test_the_old_version_not_coming_back_sends_an_alert(install):
+    install.push_new_commit()
+    install.with_container(new="running unhealthy 0", old="running unhealthy 0")
+
+    with FakeAlerts() as alerts:
+        res = install.run(UPDATE_HEALTH_WAIT_SEC="1", ALERT_WEBHOOK_URL=alerts.url)
+
+    assert res.returncode != 0
+    assert any("The server is down" in text for text in alerts.texts())
+
+
+def test_the_alert_address_is_read_from_the_env_file(install):
+    install.push_new_commit()
+    with FakeAlerts() as alerts:
+        (install.checkout / ".env").write_text(f"ALERT_WEBHOOK_URL={alerts.url}\n")
+        env = {key: value for key, value in os.environ.items() if key != "ALERT_WEBHOOK_URL"}
+        full = {
+            **env,
+            **GIT_ENV,
+            "KARAOKE_DATA_DIR": str(install.data),
+            "COMPOSE_CMD": str(install.compose),
+            "DOCKER_CMD": str(install.docker),
+            "UPDATE_SELF_HEAL": "0",
+            "FAIL_BUILD": "1",
+        }
+        res = subprocess.run(
+            ["bash", str(install.checkout / "scripts" / "update_when_idle.sh")],
+            env=full,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    assert res.returncode == 1
+    assert len(alerts.posts) == 1
+
+
+def test_an_alert_that_cannot_be_sent_changes_nothing_else(install):
+    install.push_new_commit()
+
+    res = install.run(ALERT_WEBHOOK_URL="http://127.0.0.1:9/nobody")
+
+    assert res.returncode == 0, res.stderr
     assert install.deployed() == "v2"
