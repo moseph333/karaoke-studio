@@ -467,11 +467,9 @@ class TrackDownloader:
                     "noplaylist": True,
                     "quiet": True,
                     "no_warnings": True,
-                    "extractor_args": {
-                        "youtube": {
-                            "player_client": ["ios", "android", "mweb"],
-                        }
-                    },
+                    # Only the title, artist and length are read: a video YouTube offers
+                    # no stream of to yt-dlp's clients still has them
+                    "ignore_no_formats_error": True,
                 }
                 with yt_dlp.YoutubeDL(ydl_opts_meta) as ydl:
                     meta = ydl.extract_info(url_or_id, download=False)
@@ -531,25 +529,20 @@ class TrackDownloader:
         if progress_hook:
             ydl_opts["progress_hooks"] = [progress_hook]
 
-        client_profiles = [
-            ["ios", "android", "mweb"],
-            ["android"],
-            ["web"],
-        ]
-
         meta = None
         attempt_errors: list[str] = []
         last_err: Exception | None = None
 
         with fresh_download(wav_path):
-            for clients in client_profiles:
-                ydl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+            for clients in YOUTUBE_CLIENT_PROFILES:
+                use_youtube_clients(ydl_opts, clients)
+                profile = clients or "yt-dlp's default clients"
                 try:
-                    logger.info(f"Attempting download with client profile: {clients}")
+                    logger.info(f"Attempting download with client profile: {profile}")
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                         meta = ydl.extract_info(url, download=True)
                         if meta:
-                            logger.info(f"Download succeeded with client profile: {clients}")
+                            logger.info(f"Download succeeded with client profile: {profile}")
                             youtube_health.worked("song")
                             break
                 except Exception as e:
@@ -557,7 +550,7 @@ class TrackDownloader:
                         # The user cancelled, the video is live or too long, or it is a
                         # whole album: trying the next client would only start over
                         raise
-                    err_msg = f"Profile {clients} failed: {e}"
+                    err_msg = f"Profile {profile} failed: {e}"
                     logger.warning(err_msg)
                     attempt_errors.append(err_msg)
                     last_err = e
@@ -748,13 +741,12 @@ class TrackDownloader:
         if progress_hook:
             ydl_opts["progress_hooks"] = [progress_hook]
         youtube = link_site(url) in (None, "youtube")
-        profiles = [["ios", "android", "mweb"], ["android"], ["web"]] if youtube else [None]
+        profiles = YOUTUBE_CLIENT_PROFILES if youtube else (None,)
         errors: list[str] = []
         marker.touch()
         try:
             for clients in profiles:
-                if clients:
-                    ydl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+                use_youtube_clients(ydl_opts, clients)
                 try:
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                         meta = ydl.extract_info(url, download=True)
