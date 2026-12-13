@@ -203,6 +203,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # Who hosts a show, and what guests have asked for lately, are kept in memory
     from backend import show_join
     from backend.services import (
+        alerts,
         show_cheers,
         show_files,
         show_night,
@@ -221,6 +222,9 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_search.forget()
     youtube_health.forget()
     show_join.forget()
+    # A webhook in the shell running the tests must not get their alerts
+    monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
+    alerts.forget()
 
     yield
 
@@ -234,6 +238,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_search.forget()
     youtube_health.forget()
     show_join.forget()
+    alerts.forget()
 
 
 @pytest.fixture
