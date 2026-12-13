@@ -539,6 +539,14 @@ class ShowCheers(BaseModel):
     )
 
 
+class ShowLove(BaseModel):
+    """A guest's love for the song on stage, or their love taken back (`services/show_loves`)."""
+
+    model_config = ConfigDict(extra="ignore")
+    device: str = Field(..., min_length=8, max_length=64, description="The phone loving it")
+    loved: bool = Field(True, description="False takes this phone's love back")
+
+
 class ShowCheersCollect(BaseModel):
     model_config = ConfigDict(extra="ignore")
     host: str = Field(..., min_length=1, max_length=64, description="The screen collecting")

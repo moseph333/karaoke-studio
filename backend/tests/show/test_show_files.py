@@ -13,6 +13,7 @@ from backend.services import (
     show_blocklist,
     show_files,
     show_history,
+    show_loves,
     show_music,
     show_night,
     show_requests,
@@ -58,7 +59,7 @@ def _open_night(title: str = "Friday") -> str:
 
 
 def test_every_show_file_is_one_of_the_names():
-    """The names are what gives a file its daily copy: a seventh must not be left out."""
+    """The names are what gives a file its daily copy: an eighth must not be left out."""
     files = {
         show_night.STATE_FILE_NAME,
         show_history.HISTORY_FILE_NAME,
@@ -66,6 +67,7 @@ def test_every_show_file_is_one_of_the_names():
         show_blocklist.BLOCKLIST_FILE_NAME,
         show_requests.REQUESTS_FILE_NAME,
         show_video_memory.MEMORY_FILE_NAME,
+        show_loves.LOVES_FILE_NAME,
     }
 
     assert set(show_files.NAMES) == files

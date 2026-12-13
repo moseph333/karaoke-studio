@@ -193,12 +193,14 @@ def test_a_phone_gets_the_songs_it_signed_up_for_and_sang_in_the_order_it_sang_t
                 "artist": "Sing King",
                 "kind": "youtube",
                 "at": FRIDAY,
+                "loves": 0,
             },
             {
                 "title": JOLENE["title"],
                 "artist": "Sing King",
                 "kind": "youtube",
                 "at": FRIDAY + 40 * 60,
+                "loves": 0,
             },
         ],
     }
@@ -241,7 +243,13 @@ def test_a_library_song_comes_with_its_artist(host, guest):
     host.sings("Dana", OUR_SONG)
 
     assert _setlist(guest, name="Dana")["songs"] == [
-        {"title": "Neon Skyline", "artist": "The Midnight Static", "kind": "library", "at": FRIDAY}
+        {
+            "title": "Neon Skyline",
+            "artist": "The Midnight Static",
+            "kind": "library",
+            "at": FRIDAY,
+            "loves": 0,
+        }
     ]
 
 
@@ -357,7 +365,7 @@ def test_it_tells_nothing_but_the_songs(host, guest):
 
     assert set(found) == {"night", "singer", "by_name", "songs"}
     assert set(found["night"]) == {"title", "started_at", "ended_at"}
-    assert [set(song) for song in found["songs"]] == [{"title", "artist", "kind", "at"}]
+    assert [set(song) for song in found["songs"]] == [{"title", "artist", "kind", "at", "loves"}]
     assert "Robin" not in str(found)
 
 

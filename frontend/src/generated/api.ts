@@ -1519,14 +1519,71 @@ export interface paths {
          *     move one place `later`, and while the show is moving a rough `wait` in seconds), this phone's
          *     sign-ups the host has not collected yet (`pending`), how many songs a phone may have
          *     waiting (`limit`), whether it is a first-timers night (`first_timers`: a sign-up may then
-         *     say `first`), how many songs of the queue have been sung (`sung`), and whether the
-         *     phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`). Needs the
-         *     venue's code in `X-Join-Code`.
+         *     say `first`), how many songs of the queue have been sung (`sung`), whether the
+         *     phone may cheer the singer who is on (`cheers`, see `POST /api/show/cheers`), and
+         *     whether it loves the song on stage (`now.loved`) or, when the song is its own, how many
+         *     people do (`now.loves`; see `POST /api/show/loves`). Needs the venue's code in
+         *     `X-Join-Code`.
          */
         get: operations["show_line_api_show_line_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/show/loves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The songs a guest loved
+         * @description The songs this phone loved in the room, tonight's and other nights', once they were
+         *     sung: `songs`, the one sung last first, fifty at most, each its `id` (what
+         *     `DELETE /api/show/loves/{id}` takes the love back by), the `singer` (a duet or a group by
+         *     all its names), the song's `title`, `artist` and `kind` (`library` or `youtube`), when
+         *     it ended (`at`) and the name of the `night` it was sung on. 429 past a phone's or an address's share.
+         */
+        get: operations["guest_loves_api_show_loves_get"];
+        put?: never;
+        /**
+         * Love the song on stage, from the phone
+         * @description This phone loves the song somebody is singing now, or takes its love back
+         *     (`loved: false`). A phone loves a song once; the singer is told how many people loved
+         *     it (`now.loves` in the line their phone reads, and `loves` in their setlist), never who.
+         *     Answers the line, as `GET /api/show/line` does, whose `now.loved` says whether this phone
+         *     loves the song on stage. 409 while nobody is singing, and for the phone that signed the
+         *     song up. 429 past a phone's or an address's share, 507 on a full disk.
+         */
+        post: operations["guest_love_api_show_loves_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/show/loves/{love_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a love back, from the phone
+         * @description Takes back this phone's love of a song its list names (`GET /api/show/loves`).
+         *     Answers the list as it is now. Taking back a love the phone does not have changes
+         *     nothing. 429 past a phone's or an address's share, 507 on a full disk.
+         */
+        delete: operations["guest_unlove_api_show_loves__love_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1994,9 +2051,10 @@ export interface paths {
          *     (`started_at`, `ended_at`, seconds since 1970). `songs` are the ones sung from this
          *     phone's sign-ups and, with `name`, the ones sung under that name (capitals and spacing do
          *     not count: a singer who signed up on a paper slip has no phone to be found by), each a
-         *     `title`, an `artist` (a video's is its channel), its `kind` and when it ended (`at`).
-         *     `singer` is the name the last of them was sung under, and `by_name` how many of
-         *     tonight's songs were sung under `name` (0: nobody was called that tonight).
+         *     `title`, an `artist` (a video's is its channel), its `kind`, when it ended (`at`) and how
+         *     many people loved it (`loves`, see `POST /api/show/loves`). `singer` is the name the
+         *     last of them was sung under, and `by_name` how many of tonight's songs were sung under
+         *     `name` (0: nobody was called that tonight).
          *
          *     Tonight is the night the host screen is running, until it starts a new one or twelve
          *     hours pass without a song. A name finds nothing of another night: what it finds was sung
@@ -2153,7 +2211,8 @@ export interface paths {
          *     many `songs` were sung by how many `singers` on how many `nights`, how many were signed
          *     up for `from_phones`, how many were `library` songs and how many karaoke `videos`, the
          *     songs sung most (`top_songs`: `title`, `artist`, `count`, `singers`), the singers who
-         *     sang most (`top_singers`: `singer`, `songs`, `nights`) and each night by itself
+         *     sang most (`top_singers`: `singer`, `songs`, `nights`), the songs guests loved most
+         *     (`top_loved`: `singer`, `title`, `artist`, `loves`, `sung_at`) and each night by itself
          *     (`by_night`: `day`, `name`, `songs`, `singers`, the latest first). `since` is when the
          *     first song was counted here, null when none has been. A night is a day that starts at
          *     six in the morning by the asker's clock (`tz`), so a show that runs past midnight is
@@ -3347,6 +3406,23 @@ export interface components {
              * @description The server's show passphrase
              */
             password: string;
+        };
+        /**
+         * ShowLove
+         * @description A guest's love for the song on stage, or their love taken back (`services/show_loves`).
+         */
+        ShowLove: {
+            /**
+             * Device
+             * @description The phone loving it
+             */
+            device: string;
+            /**
+             * Loved
+             * @description False takes this phone's love back
+             * @default true
+             */
+            loved?: boolean;
         };
         /**
          * ShowMusicAdd
@@ -6487,6 +6563,105 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guest_loves_api_show_loves_get: {
+        parameters: {
+            query: {
+                /** @description The phone asking */
+                device: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guest_love_api_show_loves_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowLove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guest_unlove_api_show_loves__love_id__delete: {
+        parameters: {
+            query: {
+                /** @description The phone asking */
+                device: string;
+            };
+            header?: never;
+            path: {
+                love_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

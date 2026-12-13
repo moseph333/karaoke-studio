@@ -7,7 +7,7 @@ and whether they signed up from a phone. A song the host puts straight back on (
 
 ``summary`` reads them for one room, or for every room (the owner's page), over a stretch of
 nights: how many songs, singers and nights, the songs sung most, the singers who sang most,
-and each night by itself.
+the songs guests loved most (``services/show_loves``), and each night by itself.
 
 **A night is a day that starts at six in the morning**, in the time zone of whoever asks: a
 show that runs past midnight is one night, and the queue's own night (the id a host renews
@@ -27,8 +27,8 @@ import datetime
 import time
 from typing import Any
 
-from backend.services import activity_log
-from backend.services.show_singers import clean_partners
+from backend.services import activity_log, show_loves
+from backend.services.show_singers import clean_partners, join_names
 
 # A night runs from this hour to the same hour the next day, by the asker's clock
 NIGHT_STARTS_AT_HOUR = 6
@@ -181,6 +181,33 @@ def _top_singers(songs: list[dict[str, Any]], tz_minutes: int) -> list[dict[str,
     ]
 
 
+def _top_loved(songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The singings loved most (``services/show_loves``): each the latest singing of its
+    queue entry, since an encore's loves are the first singing's, with how many people loved
+    it. A singing nobody loved is not listed."""
+    counts = show_loves.counts()
+    latest: dict[tuple[str, str], dict[str, Any]] = {}
+    for event in songs:
+        key = (str(event.get("room") or ""), str(event.get("entry") or ""))
+        if counts.get(key):
+            latest[key] = event
+    ranked = sorted(latest.items(), key=lambda item: (-counts[item[0]], -item[1]["t"]))
+    rows = []
+    for key, event in ranked[:TOP]:
+        name, by, kind = _named(event)
+        rows.append(
+            {
+                "singer": join_names(_singers(event)),
+                "title": name,
+                "artist": by or "",
+                "source": kind,
+                "loves": counts[key],
+                "sung_at": event["t"],
+            }
+        )
+    return rows
+
+
 def _by_night(songs: list[dict[str, Any]], tz_minutes: int) -> list[dict[str, Any]]:
     """Each night by itself, the latest first."""
     nights: dict[datetime.date, dict[str, Any]] = {}
@@ -223,7 +250,9 @@ def summary(
     ``tonight`` (the night it is now, as a date), and for the stretch asked for: ``songs``,
     ``singers`` and ``nights`` (how many), ``from_phones`` (songs signed up for from a
     phone), ``library`` and ``videos`` (songs of each kind), ``top_songs`` and
-    ``top_singers`` (the TOP of each), and ``by_night`` (the latest NIGHTS_LISTED nights,
+    ``top_singers`` (the TOP of each), ``top_loved`` (the TOP singings guests loved most,
+    each its ``singer``, ``title``, ``artist``, ``source``, how many ``loves`` and when it
+    was ``sung_at``), and ``by_night`` (the latest NIGHTS_LISTED nights,
     each with its ``day``, ``name``, ``songs``, ``singers`` and when its first and last song
     ended)."""
     tz_minutes = max(-TZ_MAX_MINUTES, min(TZ_MAX_MINUTES, int(tz_minutes)))
@@ -250,6 +279,7 @@ def summary(
         "videos": sum(1 for event in songs if event.get("source") != "library"),
         "top_songs": _top_songs(songs),
         "top_singers": _top_singers(songs, tz_minutes),
+        "top_loved": _top_loved(songs),
         "by_night": by_night[:NIGHTS_LISTED],
     }
 
