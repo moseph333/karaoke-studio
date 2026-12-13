@@ -22,6 +22,10 @@
  * a request for one is refused in words.
  * While somebody sings and the host screen shows cheers (`ShowLine.cheers`), a phone sends
  * the shapes its owner tapped (`sendCheers`, `utils/showCheers`); no name goes with them.
+ * A guest loves the song somebody else is singing (`loveSong`), and finds it again in the
+ * list of songs their phone loved (`readLoved`), tonight's and other nights', where a love
+ * is taken back too (`takeLoveBack`). The singer is told how many people loved their song
+ * (`LineEntry.loves`, and `loves` in their setlist), never who.
  */
 
 import { ConnectionError, noteAnswer, noteNoAnswer } from './connection';
@@ -116,6 +120,10 @@ export interface LineEntry {
   /** The host has put its singer on hold: they were called and were not there. They keep
    *  their place, and the singers behind them are called meanwhile. */
   hold?: boolean;
+  /** Of the song on stage: this phone loves it (`loveSong`). Never of the phone's own. */
+  loved?: boolean;
+  /** Of this phone's own song on stage: how many people love it, once somebody does. */
+  loves?: number;
 }
 
 /** The night as a guest sees it. */
@@ -278,6 +286,10 @@ export function asLine(raw: unknown): ShowLine {
             singer: now.singer,
             title: String(now.title ?? ''),
             ...(now.yours === true ? { yours: true } : {}),
+            ...(now.loved === true ? { loved: true } : {}),
+            ...(typeof now.loves === 'number' && Number.isFinite(now.loves) && now.loves > 0
+              ? { loves: Math.round(now.loves) }
+              : {}),
           }
         : null,
     waiting: entries(value.waiting),
@@ -521,4 +533,76 @@ export async function askForSong(
     song: typeof data?.song === 'string' && data.song ? data.song : song,
     count: typeof data?.count === 'number' && data.count > 0 ? data.count : 1,
   };
+}
+
+/** How many people loved a song, in words: "1 person", "3 people". */
+export const peopleWords = (count: number): string =>
+  count === 1 ? '1 person' : `${count} people`;
+
+/** Loves the song on stage from this phone, or takes the love back (`loved` false), and
+ *  answers the line as it now stands. Refused in words while nobody sings, and for the
+ *  phone's own song. */
+export async function loveSong(code: string, device: string, loved: boolean): Promise<ShowLine> {
+  return asLine(
+    await ask<unknown>(code, '/api/show/loves', {
+      method: 'POST',
+      body: JSON.stringify({ device, loved } satisfies RequestBody<'/api/show/loves', 'post'>),
+    })
+  );
+}
+
+/** A song this phone loved, once it was sung. */
+export interface LovedSong {
+  /** What the love is taken back by; not the song's place in the queue. */
+  id: string;
+  /** Who sang it: a duet or a group by all its names. */
+  singer: string;
+  title: string;
+  /** A library song's artist; a karaoke video's channel. */
+  artist: string;
+  kind: 'library' | 'youtube';
+  /** When it was sung, in seconds since 1970. */
+  at: number;
+  /** The name of the night it was sung on. */
+  night: string;
+}
+
+function asLoved(body: unknown): LovedSong[] {
+  const list = (body as { songs?: unknown } | null)?.songs;
+  if (!Array.isArray(list)) return [];
+  return (list as Array<Record<string, unknown> | null>).flatMap((item) => {
+    const id = typeof item?.id === 'string' ? item.id : '';
+    const title = typeof item?.title === 'string' ? item.title.trim() : '';
+    if (!/^[0-9a-f]{16}$/.test(id) || !title) return [];
+    const words = (value: unknown) => (typeof value === 'string' ? value : '');
+    return [
+      {
+        id,
+        singer: words(item?.singer),
+        title,
+        artist: words(item?.artist),
+        kind: item?.kind === 'library' ? 'library' : 'youtube',
+        at: typeof item?.at === 'number' && item.at > 0 ? item.at : 0,
+        night: words(item?.night),
+      },
+    ];
+  });
+}
+
+/** The songs this phone loved, once they were sung, the one sung last first. A venue whose
+ *  server is from before loves answers none. */
+export async function readLoved(code: string, device: string): Promise<LovedSong[]> {
+  return asLoved(await ask<unknown>(code, `/api/show/loves?device=${encodeURIComponent(device)}`));
+}
+
+/** Takes back this phone's love of a song its list names, and answers the list as it now
+ *  stands. */
+export async function takeLoveBack(code: string, device: string, id: string): Promise<LovedSong[]> {
+  return asLoved(
+    await ask<unknown>(
+      code,
+      `/api/show/loves/${encodeURIComponent(id)}?device=${encodeURIComponent(device)}`,
+      { method: 'DELETE' }
+    )
+  );
 }
