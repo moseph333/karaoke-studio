@@ -164,6 +164,28 @@ def test_failing_says_whether_any_kind_is_failing():
     assert youtube_health.failing() is False
 
 
+def test_the_home_screen_is_told_whether_downloads_and_searches_fail(client):
+    assert client.get("/api/youtube/status").json() == {
+        "downloads_failing": False,
+        "search_failing": False,
+    }
+    for video_id in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"):
+        youtube_health.failed("song", video_id, FORBIDDEN)
+
+    assert youtube_health.is_failing("song") is True
+    assert youtube_health.is_failing("search") is False
+    assert client.get("/api/youtube/status").json() == {
+        "downloads_failing": True,
+        "search_failing": False,
+    }
+    youtube_health.worked("song")
+    assert client.get("/api/youtube/status").json()["downloads_failing"] is False
+
+
+def test_the_youtube_status_needs_a_sign_in(unauth_client):
+    assert unauth_client.get("/api/youtube/status").status_code == 401
+
+
 # --- The installed yt-dlp -----------------------------------------------------------------
 
 
