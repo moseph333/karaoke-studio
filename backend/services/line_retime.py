@@ -25,6 +25,7 @@ from typing import Any
 from backend.services import lyric_check
 from backend.services.line_realign import line_words
 from backend.services.lyric_check import HeardSpan, HeardUnit
+from backend.services.lyric_language import song_language
 from backend.services.lyric_sync import (
     LOW_CONFIDENCE,
     NeuralAlignmentFailed,
@@ -174,13 +175,14 @@ def retime_weak_lines(
             round(span.end + HEARD_MARGIN_SEC, 3),
         )
     request, asked = [], {}
+    language = song_language(lines)
     for i, (lo, hi) in windows.items():
         line = lines[i]
         words = line_words(line)
         normalized = romaji_spelling(line)
         by_romaji = bool(normalized)
         if not by_romaji:
-            normalized = [normalize_for_mms(w) for w in words]
+            normalized = [normalize_for_mms(w, language) for w in words]
         if not words or not any(normalized):
             continue
         asked[i] = (by_romaji, sum(1 for w in normalized if w))

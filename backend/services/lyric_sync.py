@@ -38,6 +38,7 @@ from typing import Any
 
 from backend.services import alignment_config, emission_cache, lyric_anchors
 from backend.services.aligner import enforce_monotonic_words
+from backend.services.lyric_language import song_language
 from backend.services.lyric_tokenize import normalize_for_mms, tokenize_lyric_text
 from backend.services.process_watchdog import ProcessWatchdog, duration_text, quietly, worker_env
 from backend.services.sync_confidence import (
@@ -805,6 +806,7 @@ def sync_lyrics(
     anchor_plan: lyric_anchors.AnchorPlan | None = None
     placed: dict[int, tuple[dict, str, float | None]] = {}
     romaji_lines: set[int] = set()
+    language = song_language(sources)
 
     if effective == "ctc" and dsp_lines:
         request_lines = []
@@ -818,7 +820,7 @@ def sync_lyrics(
                 romaji_lines.add(i)
             else:
                 normalized = [
-                    normalize_for_mms(str(w.get("word") or ""))
+                    normalize_for_mms(str(w.get("word") or ""), language)
                     for w in line.get("words") or []
                     if isinstance(w, dict)
                 ]

@@ -35,6 +35,7 @@ from backend.schemas import (
 )
 from backend.services import remote_song_loop, song_loops, vocal_parts
 from backend.services.line_realign import LineRealignError, realign_line
+from backend.services.lyric_language import song_language
 from backend.update_drain import ensure_not_draining
 
 logger = logging.getLogger("karaoke_backend")
@@ -271,6 +272,7 @@ def realign_one_line(project_id: str, req: RealignLineRequest):
             next_start=req.next_start,
             engine=req.engine,
             search_window=req.search_window,
+            language=song_language(proj.get("lines")),
         )
     except LineRealignError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
