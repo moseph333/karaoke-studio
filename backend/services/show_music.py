@@ -62,7 +62,7 @@ import yt_dlp
 
 from backend import config
 from backend.services import show_files, show_videos, youtube_health
-from backend.services.downloader import refuse_unsuitable
+from backend.services.downloader import refuse_unsuitable, use_youtube_clients
 from backend.services.media_links import UnusableLink
 from backend.services.song_lookup import SongInfo, SongNotFound, find_on_youtube
 
@@ -684,10 +684,7 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
     }
     errors: list[str] = []
     for clients in show_videos.CLIENT_PROFILES:
-        if clients is None:
-            options.pop("extractor_args", None)
-        else:
-            options["extractor_args"] = {"youtube": {"player_client": clients}}
+        use_youtube_clients(options, clients)
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
