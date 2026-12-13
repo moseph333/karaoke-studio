@@ -2,6 +2,10 @@
 
 Hand-written highlights of recent releases. Every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+## What's new in 2.30
+
+- **Run a show, where a host looks first.** Somebody who came to host a karaoke night finds **Run a show** in a row of its own right under the home screen's headline, **Running karaoke tonight?**, before the song search, on a phone as on a computer. It used to be a small button beside **Refresh** at the foot of the page. The home screen's tour starts there too. See [A karaoke night](FEATURES.md#a-karaoke-night).
+
 ## What's new in 2.29
 
 - **Lyrics of another version.** When a song's lyrics hold a verse the recording does not sing, or the recording sings a passage the lyrics do not hold (a live take, a radio edit, a remix), the song's **check-up** says which lines and where, with **Try other lyrics**. The host screen's library marks such a song too, so the host knows before its words go up.
