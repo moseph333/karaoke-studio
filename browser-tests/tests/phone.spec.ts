@@ -94,6 +94,16 @@ test.describe('on a phone @phone', () => {
     expect(await smallFields(page)).toEqual([]);
   });
 
+  test('Run a show is on the first screen, whole, for a host who came to run one', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(headline(page)).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Run a show' })).toBeInViewport({ ratio: 1 });
+    expect(await sidewaysOverflow(page)).toBe(0);
+  });
+
   test('the header stays at the top while the page scrolls', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: SONG.title, exact: true })).toBeVisible();

@@ -484,9 +484,9 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
       expect(hero.className).toMatch(/ks-display/);
       expect(hero.className).toMatch(/text-\[clamp\(/);
 
-      // The intake band under it is one column on phones (no side padding of its own) and
-      // two from lg up
-      const intakeBand = hero.closest('section')?.nextElementSibling;
+      // The intake band (under the headline and the Run a show row) is one column on phones
+      // (no side padding of its own) and two from lg up
+      const intakeBand = screen.getByRole('search').closest('section');
       expect(intakeBand?.className).toMatch(/\bgrid\b/);
       expect(intakeBand?.className).not.toMatch(/(^|\s)px-/);
       expect(intakeBand?.className).toMatch(/lg:grid-cols-/);
