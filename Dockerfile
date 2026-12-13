@@ -69,12 +69,15 @@ RUN mkdir -p /models/torch /models/hf /models/audio-separator /models/mms_fa \
 # dependency layer above is reused for as long as requirements.txt stays the same, which
 # froze yt-dlp at whatever was newest the day that layer was first built. This layer is
 # built again whenever YTDLP_REFRESH changes (scripts/update_when_idle.sh passes the day),
-# takes a few seconds, and keeps the copy it has when PyPI cannot be reached
+# takes a few seconds, and keeps the copy it has when PyPI cannot be reached. The extras
+# bring Deno and the challenge solver of the same yt-dlp release: without a JavaScript
+# runtime yt-dlp reads YouTube with one client only, and that way of reading is going away
 ARG YTDLP_REFRESH=
 RUN echo "yt-dlp as of ${YTDLP_REFRESH:-the dependency layer}" \
-    && (pip install --no-cache-dir --upgrade yt-dlp \
+    && (pip install --no-cache-dir --upgrade "yt-dlp[default,deno]" \
         || echo "yt-dlp could not be upgraded; keeping the installed copy") \
-    && python -c "import yt_dlp.version as v; print('yt-dlp', v.__version__)"
+    && python -c "import yt_dlp.version as v; print('yt-dlp', v.__version__)" \
+    && deno --version
 
 # Copy application source
 COPY backend /app/backend
