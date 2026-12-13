@@ -123,12 +123,19 @@ def is_section_heading(line: str) -> bool:
     return bool(_SECTION_HEADING.match(line or ""))
 
 
-# Credit lines that lyric files put before the words ("作词 : Someone", "Composed by: ..."):
+# Credit lines that lyric files put before the words ("作词 : Someone", "Composed by: ...",
+# "Letra y música: ..."):
 # never sung, and timed at 0:00 they would pull the song's timing toward the start
 _CREDIT_LINE = re.compile(
     r"^\s*(?:作词|作詞|作曲|编曲|編曲|词|詞|曲|制作人|製作人|监制|監製|混音|母带|"
     r"lyrics?\s+by|words\s+by|written\s+by|composed\s+by|music\s+by|produced\s+by|"
-    r"arranged\s+by|mixed\s+by|mastered\s+by)\s*[:\uff1a]",
+    r"arranged\s+by|mixed\s+by|mastered\s+by|"
+    # Spanish and Portuguese: "Letra y música: ...", "Compositores: ...", "Produção: ..."
+    r"letra(?:\s+[ye]\s+m[u\u00fa]sica)?|m[u\u00fa]sica(?:\s+[ye]\s+letra)?|"
+    r"compositor(?:es|as?)?|composi[c\u00e7][a\u00e3]o|autor(?:es|as?)?|"
+    r"product(?:or|ora|ores)|produt(?:or|ora|ores)|producci[o\u00f3]n|produ[c\u00e7][a\u00e3]o|"
+    r"arreglos?|arranjos?|"
+    r"(?:escrit[oa]|compuest[oa]|compost[oa]|producid[oa]|produzid[oa])\s+por)\s*[:\uff1a]",
     re.IGNORECASE,
 )
 
