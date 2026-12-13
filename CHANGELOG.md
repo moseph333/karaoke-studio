@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.30.0](https://github.com/moseph333/karaoke-studio/compare/v2.29.0...v2.30.0) (2026-12-13)
+
+
+### Features
+
+* add a daily YouTube and lyrics check (backend.tools.canary) ([82b06ff](https://github.com/moseph333/karaoke-studio/commit/82b06ff2c414c36710de71132f69f916797442a5))
+* add GET /api/youtube/status for the home screen ([c954d1a](https://github.com/moseph333/karaoke-studio/commit/c954d1aade6f9351f4c61b34c0d189251408c0a3))
+* add optional phone alerts through ALERT_WEBHOOK_URL ([2dc9367](https://github.com/moseph333/karaoke-studio/commit/2dc9367d6162aa35ca341d3b32ac98084e384594))
+* alert when YouTube stops and starts answering ([afa8d2f](https://github.com/moseph333/karaoke-studio/commit/afa8d2fb3f6531f17e3671cbca44b3e40cdc538a))
+* **guide:** start the home screen's tour at run a show ([902161d](https://github.com/moseph333/karaoke-studio/commit/902161de943e58a8df808d44b1f8e78e6b6bb2b1))
+* **home:** put run a show in a row of its own under the headline ([5859245](https://github.com/moseph333/karaoke-studio/commit/5859245d053e824deb827ec1bac2da3fca6f342a))
+* **lyrics:** guess a song's language from its lyric words ([14e3d2d](https://github.com/moseph333/karaoke-studio/commit/14e3d2dde50ecad80327d3b646de8b33c2b8c3ec))
+* offer Fast, an audio file and the demo song on the failed screen ([20f5613](https://github.com/moseph333/karaoke-studio/commit/20f56137d41d0d54097d5a18ca4fa6b97d096c05))
+* refresh yt-dlp and run the daily check between updates ([5781e26](https://github.com/moseph333/karaoke-studio/commit/5781e265d2622bbd4fd863d6ea7956fd8a47b046))
+* **show:** let guests love the song on stage ([d28eff7](https://github.com/moseph333/karaoke-studio/commit/d28eff738b2bdd88863a93dd8e3251fc95eddf3a))
+* **show:** love the song on stage from a guest's phone ([6821ec4](https://github.com/moseph333/karaoke-studio/commit/6821ec4e030fb5f9dd2858fde7cb5d4d3300a8a1))
+* **show:** show loved counts under the setlist and in show stats ([fa73946](https://github.com/moseph333/karaoke-studio/commit/fa739462f6c9c1cf31fe1b22d2d8269e48079c73))
+* skip a cloud GPU that did not answer for 30 minutes ([562b71a](https://github.com/moseph333/karaoke-studio/commit/562b71a38ee01ef62978d2aee5cf8d7874ec6545))
+* start songs a server restart cut off again ([1a91152](https://github.com/moseph333/karaoke-studio/commit/1a91152dccfa689713ec8d837a3040acbf078384))
+* warn on the home screen while YouTube downloads fail ([e1b1672](https://github.com/moseph333/karaoke-studio/commit/e1b1672ef968d3f3baeee03cfd341f78f120af72))
+
+
+### Bug Fixes
+
+* **alignment:** count syllables by the song's language ([e3ab03f](https://github.com/moseph333/karaoke-studio/commit/e3ab03f313c33ed95b55e0b1ee66f6adb04e6126))
+* **alignment:** spell numbers in the song's language ([8de98bd](https://github.com/moseph333/karaoke-studio/commit/8de98bd29cbc2ef78799da8946671cbb21f553be))
+* **downloader:** read YouTube with yt-dlp's own clients first ([68f78ab](https://github.com/moseph333/karaoke-studio/commit/68f78abaa6a3ff715a86c0ba04f342803d27ea25))
+* **lyrics:** drop Spanish and Portuguese credit lines from lyrics ([d76ebe8](https://github.com/moseph333/karaoke-studio/commit/d76ebe81c0068e304c9d714bf7f627b1b785ce19))
+* **lyrics:** ignore accents when matching a fuller lyric source ([160645c](https://github.com/moseph333/karaoke-studio/commit/160645cb10f9e823df7631123759cc31a2e77a37))
+* **lyrics:** look up fan re-uploads by the song's name, without "REMASTERED" or "(original by …)" ([7b674c8](https://github.com/moseph333/karaoke-studio/commit/7b674c8e52ccfc8605917bd0f44e94783d70bef5))
+* **lyrics:** strip Spanish and Portuguese words from song titles ([515c254](https://github.com/moseph333/karaoke-studio/commit/515c25409b301409b819db04a5a8734e19abcaad))
+
 ## [2.29.0](https://github.com/moseph333/karaoke-studio/compare/v2.28.0...v2.29.0) (2026-12-12)
 
 
