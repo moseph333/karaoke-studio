@@ -28,7 +28,7 @@ The image includes the ML extras (build with `--build-arg INSTALL_ML_EXTRAS=0` f
 docker compose --profile tunnel up -d
 ```
 
-**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (set `YTDLP_UPGRADE=0` in its environment to leave it alone). yt-dlp is installed with Deno, the JavaScript runtime it solves YouTube's challenges in, and the solver of the same release (`yt-dlp[default,deno]` in `backend/requirements.txt`, and in both upgrades): without one, yt-dlp reads YouTube with a single client, a way it calls deprecated. Deno comes from PyPI, so nothing else needs installing. The Server stats page says which yt-dlp is installed and whether YouTube still answers.
+**Keep yt-dlp new.** Everything taken from YouTube goes through yt-dlp, and YouTube changes under it every few weeks: a copy a few months old still searches and then stops downloading. Docker reuses the layer that installs the Python packages for as long as `backend/requirements.txt` stays the same, so a plain rebuild keeps the yt-dlp of the day that layer was first built. The image therefore installs the newest yt-dlp in a layer of its own, which is built again whenever the build argument `YTDLP_REFRESH` changes: `YTDLP_REFRESH=$(date +%F) docker compose build` (`scripts/update_when_idle.sh` does this on every update). `./run.sh` upgrades a yt-dlp more than a month old when it starts (set `YTDLP_UPGRADE=0` in its environment to leave it alone). yt-dlp is installed with Deno, the JavaScript runtime it solves YouTube's challenges in, and the solver of the same release (`yt-dlp[default,deno]` in `backend/requirements.txt`, and in both upgrades): without one, yt-dlp reads YouTube with a single client, a way it calls deprecated. Deno comes from PyPI, so nothing else needs installing. The Server stats page says which yt-dlp is installed and whether YouTube still answers. A server updated by `scripts/update_when_idle.sh` also gets a new yt-dlp between commits, and checks YouTube once a day (see [Keeping it working between updates](#keeping-it-working-between-updates)).
 
 ### Updating a shared server
 
@@ -37,6 +37,30 @@ To update a shared instance without cutting off anyone's song import or render, 
 After the restart the script waits for Docker to call the new container healthy (`UPDATE_HEALTH_WAIT_SEC`). If it is not by then, or keeps dying and being restarted, the script prints the container's last log lines, puts the checkout and the old image back, starts the old version again and exits 1. That commit is then left alone until a newer one arrives or `--force` asks for it again, so a version that cannot start takes the server down for a few minutes once, not on every run. An update that comes up removes the image it replaced. Only one update runs at a time: a call made while another is building or waiting leaves it to finish.
 
 When the checkout's origin is on GitHub, the script moves to a new commit only once that commit's CI run has passed. A failed run keeps the install on the version it is running, and a run that is still going is waited for (`UPDATE_CI_WAIT_SEC`), then left for the next call. A commit whose run was seen failed or still going stays held back on later calls that cannot read a result. Otherwise, if there is no result to read (GitHub's API cannot be reached, or the commit has no CI run), the update goes ahead and the log says so. `UPDATE_REQUIRE_CI=0` turns the check off; `--force` does not.
+
+#### Keeping it working between updates
+
+YouTube changes under yt-dlp every few weeks, often while `main` has nothing new, so the script also looks after yt-dlp on the runs where there is nothing to update (`UPDATE_SELF_HEAL=1`, the default):
+
+- **A newer yt-dlp is built in.** Once a day, and on every run while the server says YouTube is failing or the last check failed, it asks the container whether PyPI has a newer yt-dlp. If it has, the script builds the image again with it and restarts the way an update does: never during a karaoke night, after running jobs finish, and back to the old image if the new container does not come up. A refresh to the same yt-dlp is not tried again for `UPDATE_REFRESH_GAP_SEC`. Setting `YTDLP_REFRESH` yourself keeps yt-dlp as it is.
+- **A daily check.** Once a day, and after every update, it runs `python -m backend.tools.canary` in the container: a YouTube search, the download of a 19-second video, and the lyric lookup for a well-known song, from the server's own address. The result goes to `<data dir>/canary.json`. Run it yourself any time with `docker compose exec karaoke-studio python -m backend.tools.canary` (exit 0 passed, 1 failed). Without Docker, run the same command from cron.
+
+`UPDATE_SELF_HEAL=0` turns both off.
+
+#### Phone alerts
+
+Set `ALERT_WEBHOOK_URL` in `.env` to hear about problems on your phone. Nothing is sent while it is empty. It takes either of these:
+
+- **ntfy** (free, no account): install the ntfy app, subscribe to a topic name only you know, and set `ALERT_WEBHOOK_URL=https://ntfy.sh/<your topic>`. Anyone who knows the topic can read it, so pick a long, random name.
+- **Telegram**: make a bot with @BotFather, send it a message, read your chat id from `https://api.telegram.org/bot<token>/getUpdates`, and set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat id>`.
+
+Any other address gets the message as a plain-text POST. The address is never written to a log, since it can hold a bot's token. You then get one line when:
+
+- YouTube searches, song downloads, show video copies or house music downloads fail three times in a row for different songs, and again when they work again (at most once an hour each);
+- the daily check fails, still fails after yt-dlp changed, or passes again;
+- an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
+
+The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update).
 
 ### Manual development setup
 
@@ -109,6 +133,11 @@ cp .env.example .env
 | `SELF_UPDATE` | *(off)* | `1` where a host service applies updates written to `<data dir>/.update_requested` (as on the homelab). The studio then shows an **Update now** toast when GitHub's `main` is ahead of the running build. |
 | `UPDATE_DRAIN_MAX_SEC` | `2700` | How long `scripts/update_when_idle.sh` waits for running jobs before it restarts the server anyway (jobs still running then are interrupted). New jobs stay paused while it waits. A karaoke night that begins during the wait is never interrupted: the pause ends and a later run restarts. |
 | `UPDATE_HEALTH_WAIT_SEC` | `180` | How long `scripts/update_when_idle.sh` waits for Docker to call the updated container healthy before it puts the old version back. `0` skips the check and never goes back. |
+| `UPDATE_SELF_HEAL` | `1` | Between commits, `scripts/update_when_idle.sh` builds in a newer yt-dlp (daily, and while YouTube is failing) and runs the daily YouTube and lyrics check. `0` turns both off. See [Keeping it working between updates](SELF_HOSTING.md#keeping-it-working-between-updates). |
+| `UPDATE_REFRESH_GAP_SEC` | `21600` | How long the script waits before it tries a refresh to the same yt-dlp again, after one did not build or come up. |
+| `UPDATE_CANARY_TIMEOUT_SEC` | `600` | How long the script lets the daily check, or the question about a newer yt-dlp, run in the container. |
+| `ALERT_WEBHOOK_URL` | *(empty)* | Where alerts go: an ntfy topic (`https://ntfy.sh/<topic>`) or a Telegram bot's `sendMessage` address with its `chat_id`. Empty sends none. See [Phone alerts](SELF_HOSTING.md#phone-alerts). |
+| `CANARY_VIDEO` | *(a 19-second video)* | The YouTube video (an id or a link) the daily check downloads. |
 | `UPDATE_REQUIRE_CI` | `1` | `scripts/update_when_idle.sh` moves to a new commit only once its CI run on GitHub has passed. `0` updates without asking. |
 | `UPDATE_CI_WAIT_SEC` | `900` | How long the script waits for a CI run that is still going before it leaves the update for its next call. |
 | `UPDATE_CI_REPO` | *(from the origin URL)* | The `owner/name` whose CI runs the script reads, for a checkout whose origin is not the GitHub repository. |
