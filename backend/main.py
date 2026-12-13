@@ -1,5 +1,6 @@
 """FastAPI application entry point, mounting API routers, middleware, static media directories, and providing backward-compatible re-exports."""
 
+import asyncio
 import json
 import logging
 import math
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import soundfile as sf
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from backend import config, library_snapshots, update_drain
+from backend import config, intake_restart, library_snapshots, update_drain
 from backend.auth import (
     LOGIN_RATE_LIMIT_LOCK,
     _last_rate_limit_cleanup,
@@ -214,7 +215,20 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         update_drain.start_jobs_heartbeat()
     except Exception:
         logger.exception("Could not start reporting the active job count")
+    # Songs the restart cut off are started again, now that new jobs are accepted. Their
+    # pipelines run as background tasks would after a request, on the event loop's job threads
+    restarts = BackgroundTasks()
+    restart_runner: asyncio.Task | None = None
+    try:
+        restarted = await run_in_threadpool(intake_restart.restart_interrupted, restarts)
+        if restarted:
+            logger.warning(f"Started {len(restarted)} song(s) again that the restart cut off")
+            restart_runner = asyncio.get_running_loop().create_task(restarts())
+    except Exception:
+        logger.exception("Could not start again the songs the restart cut off")
     yield
+    if restart_runner is not None and not restart_runner.done():
+        restart_runner.cancel()
 
 
 # The API reference lives at /api/docs (routers/api_docs.py), behind the passphrase gate like

@@ -152,6 +152,8 @@ def settle_orphaned_intake(proj: dict, active_cancellations: dict) -> bool:
     proj["error"] = INTERRUPTED_BY_RESTART
     proj["status_detail"] = f"Error: {INTERRUPTED_BY_RESTART}"
     proj["eta_seconds"] = None
+    # When this process found it cut off: backend.intake_restart starts such a song again
+    proj["interrupted_at"] = int(time.time())
     return True
 
 
