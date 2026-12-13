@@ -6,7 +6,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yt_dlp
 
-from backend.services.downloader import DownloadCancelled, TrackDownloader
+from backend.services.downloader import (
+    YOUTUBE_CLIENT_PROFILES,
+    DownloadCancelled,
+    TrackDownloader,
+)
 
 
 def _download(tmp_path, error):
@@ -42,5 +46,5 @@ def test_a_cancel_wrapped_by_yt_dlp_is_recognised(tmp_path):
 
 def test_a_real_failure_still_tries_every_client(tmp_path):
     attempts, error = _download(tmp_path, RuntimeError("HTTP Error 403"))
-    assert len(attempts) == 3
+    assert len(attempts) == len(YOUTUBE_CLIENT_PROFILES)
     assert "across all client profiles" in str(error)
