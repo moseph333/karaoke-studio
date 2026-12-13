@@ -57,7 +57,8 @@ fi
 
 # 3b. yt-dlp has to keep up with YouTube: a copy a few months old stops downloading. Its
 # version is the day it was released, so one more than a month old is upgraded here
-# (YTDLP_UPGRADE=0 leaves it alone). Without a network the installed copy stays
+# (YTDLP_UPGRADE=0 leaves it alone), with Deno and the challenge solver of the same release
+# (see backend/requirements.txt). Without a network the installed copy stays
 if [ "${YTDLP_UPGRADE:-1}" = "1" ] && "$PYTHON" -c "
 import datetime, sys
 from yt_dlp.version import __version__ as version
@@ -65,7 +66,7 @@ year, month, day = (int(part) for part in version.split('.')[:3])
 sys.exit(0 if (datetime.date.today() - datetime.date(year, month, day)).days > 30 else 1)
 " &> /dev/null; then
     echo "📦 Updating yt-dlp (the installed copy is over a month old, and YouTube changes often)..."
-    "$PYTHON" -m pip install --quiet --upgrade yt-dlp \
+    "$PYTHON" -m pip install --quiet --upgrade "yt-dlp[default,deno]" \
         || echo "⚠️  Could not update yt-dlp; keeping the installed copy."
 fi
 

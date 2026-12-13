@@ -2,7 +2,9 @@ fastapi>=0.110.0
 uvicorn[standard]>=0.28.0
 python-multipart>=0.0.9
 pydantic>=2.6.0
-yt-dlp>=2024.3.10
+# default: the YouTube challenge solver of the same release (yt-dlp-ejs); deno: the
+# JavaScript runtime it runs in, without which yt-dlp reads YouTube with one client only
+yt-dlp[default,deno]>=2024.3.10
 torch>=2.10.0
 torchaudio>=2.10.0
 demucs>=4.1.0
