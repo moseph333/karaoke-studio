@@ -301,6 +301,8 @@ class AudioSeparator:
         started = time.monotonic()
         report = _ProgressReporter(progress_callback)
         remote_down = False
+        # A cloud GPU that did not take a job lately is skipped, unless it is all that is left
+        remembered_down = remote_separation.down_reason() if remote_backend() else None
 
         for plan in chain:
             if cancel_event is not None and cancel_event.is_set():
@@ -311,6 +313,13 @@ class AudioSeparator:
                 reasons.append(_short_reason(plan, "skipped, the cloud GPU is unavailable"))
                 if is_last:
                     raise RuntimeError(f"No separation engine can run: {'; '.join(reasons)}")
+                continue
+            if remembered_down and not is_last and plan.engine == "roformer" and remote_backend():
+                logger.info(f"Skipping {plan.label} for {track_id}: {remembered_down}")
+                reasons.append(
+                    _short_reason(plan, "skipped, the cloud GPU did not answer a song just before")
+                )
+                remote_down = True
                 continue
             ready, why = plan_status(plan)
             if not ready:
@@ -340,7 +349,10 @@ class AudioSeparator:
                 raise
             except RemoteUnavailable as exc:
                 self._purge_work_dirs(target_dir)
-                if (cancel_event is not None and cancel_event.is_set()) or is_last:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise
+                remote_separation.mark_down(str(exc))
+                if is_last:
                     raise
                 logger.warning(f"{plan.label} could not run on the cloud GPU for {track_id}: {exc}")
                 reasons.append(_short_reason(plan, str(exc)))
@@ -379,6 +391,8 @@ class AudioSeparator:
 
         elapsed = time.monotonic() - started
         logger.info(f"Separated {track_id} with {plan.label} in {elapsed:.0f}s")
+        if plan.engine == "roformer" and remote_backend():
+            remote_separation.mark_up()
         separation = {
             "preset": plan.preset,
             "engine": plan.engine,
