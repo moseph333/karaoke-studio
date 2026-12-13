@@ -113,6 +113,7 @@ Models download the first time they are needed, into persistent model folders (D
   ```
 
   Then set `SEPARATION_ALLOW_DOWNLOAD=0`, `ALIGNMENT_ALLOW_DOWNLOAD=0` and `LISTEN_ALLOW_DOWNLOAD=0` so the server never downloads at run time.
+- `GET /api/youtube/status` says whether YouTube song downloads and searches are failing on this server now; the home screen shows a heads-up with an upload and the demo song while downloads fail.
 - `GET /api/capabilities` reports what the server can run right now and why not; the intake picker, the vocal split buttons and the re-align dialogs use it. The studio says the reason in plain words ("the software it needs is not installed"); the route gives it as the server wrote it, with the package or setting that is missing, and so does the sentence's tooltip.
 
 ## Configuration
@@ -153,6 +154,7 @@ cp .env.example .env
 | `PREVIEW_AUDIO_FORMAT` | `wav` | What the studio streams: the WAV master, or `aac` for a 160 kbps `.m4a` copy (about 5 MB instead of 40 MB for a 4-minute song; each new mix takes a few seconds longer). Exports and videos always use the WAV. |
 | `MIX_CACHE_PER_SONG` | `6` | Key and guide mixes kept per song (each about 40 MB for a 4-minute song, plus its `.m4a` copy); the least recently used are deleted first and the current mix is always kept. The vocals practice plays at a changed key count as mixes. Applied after each remix and re-separation, and to every song when the server starts. `0` keeps every mix. |
 | `KARAOKE_DATA_DIR` | `./workspace_data` | Audio, stems, renders and `projects.json` |
+| `INTAKE_RESTART` | `1` | At startup, start again the songs a restart cut off while they were being made (the way **Try again** does; songs from an uploaded file, album songs and songs restarted twice already stay failed). `0` leaves them failed |
 | `MAX_SONG_MINUTES` | `60` | The longest recording a pasted link may download, in minutes. A longer video is refused before anything is downloaded, as is a live stream; `0` lifts the length limit. Uploaded files have their own size limit. |
 | `MAX_ALBUM_MINUTES` | `120` | The longest whole-album recording a pasted link may download to pick songs from, in minutes (kept compressed; each picked song is cut out of it). A longer album is refused before anything is downloaded; `0` lifts the limit. |
 | `SONG_SEARCH_SOURCES` | `deezer,itunes,suggest` | The services the song search asks, comma-separated: `deezer` and `itunes` are the music catalogs the songs come from, `suggest` is YouTube's search suggestions, used to respell a misspelled search. Each search sends the typed words to the ones listed. Deezer is also what **What should I sing?** on the home screen asks for the artwork and previews of the songs it lists and for its chart, when somebody presses it; without `deezer` those songs are listed by name only and there is no chart. `none` turns the catalog search off (and with it a show's grouping of karaoke videos by whose recording they follow): the studio then lists YouTube uploads, as it does when no catalog answers. |
@@ -184,6 +186,7 @@ cp .env.example .env
 | `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |
 | `LISTEN_MODEL` | `large-v3` | The Whisper model the cloud GPU writes a new song's words down with, right after separating it (read by `modal deploy`; weights download once, about 3 GB) |
 | `SEPARATION_REMOTE_QUEUE_SEC` | `300` | Longest wait for a free GPU before falling back to Fast here |
+| `SEPARATION_REMOTE_SKIP_SEC` | `1800` | After the cloud GPU did not take a song (unreachable, or no GPU in time), how long the next songs skip it and use Fast here. It alerts `ALERT_WEBHOOK_URL` once. `0` asks the GPU every time |
 | `SEPARATION_REMOTE_PREWARM` | `1` | Start a cloud GPU when a song's intake begins, so it is up by the time the audio has downloaded |
 
 **Video export**
