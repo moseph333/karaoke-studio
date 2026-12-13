@@ -20,7 +20,10 @@
  * or share (`JoinSetlist`); it stays on the page after the host has closed sign-up.
  * When their song is the next one, the head of the page says so and the phone buzzes
  * (`JoinYourTurn`). While somebody else sings, a bar at the foot of the page cheers them on:
- * shapes to tap, which float up the stage window (`JoinCheer`).
+ * shapes to tap, which float up the stage window (`JoinCheer`). Under "Singing now" a guest
+ * loves the song somebody else is singing (`JoinLove`), and finds it again later among the
+ * songs their phone loved (`JoinLoved`); a singer's own phone shows how many people loved
+ * their song, never who.
  *
  * The name is remembered on the phone for next time. The phone is told apart from others by
  * a random name of its own, which says nothing about it or its owner.
@@ -35,6 +38,8 @@ import { useGuestPageRefresh } from '../../hooks/useGuestPageRefresh';
 import { VideoResults } from '../show-videos/VideoResults';
 import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
+import { JoinLove } from './JoinLove';
+import { JoinLoved } from './JoinLoved';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
@@ -50,6 +55,7 @@ import {
   keptLine,
   lineReadAt,
   loadJoinName,
+  loveSong,
   readLine,
   readSongs,
   readSungHere,
@@ -452,6 +458,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     }
   };
 
+  // How far the night has got: the setlist and the loved songs are read again when it moves
+  const stage = line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null;
   // This phone's own song is the one on stage
   const onStage = !ended && line?.now?.yours === true;
   // Somebody else is singing and the host screen shows cheers: the bar at the foot is up.
@@ -463,6 +471,18 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     if (onStage) setSignedUp(null);
   }, [onStage]);
   const cheer = useCallback((cheers: Cheers) => sendCheers(code, device, cheers), [code, device]);
+  const love = useCallback(
+    async (loved: boolean) => {
+      try {
+        setLine(await loveSong(code, device, loved));
+      } catch (err) {
+        // The song may have ended meanwhile: the line shows what is on now
+        void refresh();
+        throw err;
+      }
+    },
+    [code, device, refresh]
+  );
 
   // A song being taken off the line is still shown, and no longer counts as waiting
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
@@ -523,6 +543,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             {line.now.yours && <span className="font-semibold text-theme-accent"> · You</span>}
           </p>
         )}
+        {line.now && !ended && <JoinLove now={line.now} onLove={love} />}
         {line.waiting.length === 0 ? (
           <p className="text-sm text-theme-text-muted">Nobody is waiting.</p>
         ) : (
@@ -944,12 +965,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         </>
       )}
 
-      <JoinSetlist
-        code={code}
-        device={device}
-        ended={ended}
-        stage={line ? `${line.sung}|${line.now?.singer ?? ''}|${line.now?.title ?? ''}` : null}
-      />
+      <JoinSetlist code={code} device={device} ended={ended} stage={stage} />
+
+      <JoinLoved code={code} device={device} ended={ended} stage={stage} />
 
       {cheering && <JoinCheer singer={cheering} onSend={cheer} />}
     </main>
