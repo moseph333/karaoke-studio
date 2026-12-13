@@ -5,7 +5,7 @@ Hand-written highlights of recent releases. Every change is in [CHANGELOG.md](..
 ## What's new in 2.30
 
 - **Run a show, where a host looks first.** Somebody who came to host a karaoke night finds **Run a show** in a row of its own right under the home screen's headline, **Running karaoke tonight?**, before the song search, on a phone as on a computer. It used to be a small button beside **Refresh** at the foot of the page. The home screen's tour starts there too. See [A karaoke night](FEATURES.md#a-karaoke-night).
-- **YouTube songs download again.** A YouTube link failed with "Requested format is not available" on every try, because the studio asked YouTube for the song as its phone apps, which YouTube no longer serves without a token. Songs and whole albums are now read the way yt-dlp itself chooses, which keeps up with YouTube, and the old ways are only tried after it.
+- **YouTube songs download again.** A YouTube link failed with "Requested format is not available" on every try, because the studio asked YouTube for the song as its phone apps, which YouTube no longer serves without a token. Songs and whole albums are now read the way yt-dlp itself chooses, which keeps up with YouTube, and the old ways are only tried after it. The server now comes with Deno, which yt-dlp needs to read YouTube in all the ways it knows; `./run.sh` and the Docker image install it with yt-dlp.
 
 ## What's new in 2.29
 
