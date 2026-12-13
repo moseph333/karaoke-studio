@@ -163,6 +163,13 @@ export const GUIDE_STOPS: GuideStop[] = [
     body: 'Export makes the video, the subtitle files, the stems and a chord sheet. Help lists what you can do and has a fix for common problems. Search finds any action, song or lyric line.',
   },
   {
+    id: 'home-show',
+    screen: 'home',
+    anchors: ['run-show'],
+    title: 'Run a show',
+    body: 'Hosting a karaoke night? This opens the host screen: a queue of singers, sign-ups from guests’ phones and the lyrics on the TV.',
+  },
+  {
     id: 'home-search',
     screen: 'home',
     anchors: ['home-search', 'intake-mode'],
@@ -279,7 +286,7 @@ export const TOURS: Record<TourId, string[]> = {
     'transport',
     'header-tools',
   ],
-  home: ['home-search', 'intake-mode', 'advanced', 'setlist', 'home-help'],
+  home: ['home-show', 'home-search', 'intake-mode', 'advanced', 'setlist', 'home-help'],
   show: [
     'show-night',
     'show-stage-window',
