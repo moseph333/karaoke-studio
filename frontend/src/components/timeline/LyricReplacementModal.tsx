@@ -38,6 +38,7 @@ import { formatTime } from '../../utils/format';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import { LyricsLimitNote } from '../LyricsLimitNote';
 import type { RequestBody } from '../../apiSchema';
+import { fieldFocus } from '../ui/variants';
 
 /** What each of the server's quality flags means, for the list of LRCLIB versions. */
 const QUALITY_FLAG_LABELS: Record<LyricQualityFlag, string> = {
@@ -48,8 +49,7 @@ const QUALITY_FLAG_LABELS: Record<LyricQualityFlag, string> = {
   crammed_tail: 'Junk at the end',
 };
 
-const fieldCls =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-sm mouse:min-h-[38px]';
+const fieldCls = `w-full min-h-[44px] border border-theme-border bg-transparent px-3 py-2 text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-sm mouse:min-h-[38px]`;
 
 export interface LyricReplacementModalProps {
   isOpen: boolean;
@@ -420,7 +420,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
                   onChange={(e) => setLyricsText(e.target.value)}
                   placeholder="[00:12.34] First lyric line&#10;[00:16.78] Second line&#10;Or paste plain untimed lyrics..."
                   maxLength={TEXT_LIMITS.lyrics}
-                  className="min-h-[160px] w-full resize-y border-2 border-theme-border bg-theme-bg px-3.5 py-2.5 font-mono text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-xs"
+                  className={`min-h-[160px] w-full resize-y border-2 border-theme-border bg-theme-bg px-3.5 py-2.5 font-mono text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-xs`}
                 />
                 <LyricsLimitNote text={lyricsText} />
               </div>

@@ -18,6 +18,7 @@ import { TEXT_LIMITS } from '../utils/textLimits';
 import { ACHIEVEMENTS } from '../utils/achievements';
 import { readAchievements } from '../utils/achievementLog';
 import type { RequestBody } from '../apiSchema';
+import { fieldFocus } from './ui/variants';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -33,8 +34,7 @@ interface AuthModalProps {
   onOpenAchievements?: () => void;
 }
 
-const inputCls =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-sm';
+const inputCls = `w-full min-h-[44px] border border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-sm`;
 const labelCls = 'block text-sm font-semibold text-theme-text';
 
 export const AuthModal: React.FC<AuthModalProps> = ({

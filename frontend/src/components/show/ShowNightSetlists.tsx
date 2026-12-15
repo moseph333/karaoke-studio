@@ -12,6 +12,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { SetlistPicture } from '../setlist/SetlistPicture';
 import { singerKey, singersOfNight, songCount } from '../../utils/setlist';
 import type { PastNight, PastNightSong } from '../../utils/showHistory';
+import { fieldFocus } from '../ui/variants';
 
 export interface ShowNightSetlistsProps {
   night: Pick<PastNight, 'title' | 'startedAt' | 'endedAt'>;
@@ -19,8 +20,7 @@ export interface ShowNightSetlistsProps {
   songs: PastNightSong[];
 }
 
-const selectCls =
-  'w-full max-w-sm min-h-[44px] border border-theme-border bg-theme-bg px-3 py-2 text-base text-theme-text focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:min-h-[36px] mouse:text-sm';
+const selectCls = `w-full max-w-sm min-h-[44px] border border-theme-border bg-theme-bg px-3 py-2 text-base text-theme-text ${fieldFocus} mouse:min-h-[36px] mouse:text-sm`;
 
 export const ShowNightSetlists: React.FC<ShowNightSetlistsProps> = ({ night, songs }) => {
   const singers = useMemo(() => singersOfNight(songs), [songs]);
