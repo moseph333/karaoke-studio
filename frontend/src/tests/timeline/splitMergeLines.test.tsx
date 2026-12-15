@@ -79,6 +79,13 @@ describe('splitting and merging lines', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Expand word timings for line 1' }));
     await user.click(screen.getByTestId('split-after-word-1-6'));
+    // The split button went with the press (its word now ends the line): the focus stays
+    // on that word, not on the page
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.closest('[data-roving-row]')).toHaveAttribute(
+      'data-roving-row',
+      '1.6'
+    );
     const container = screen.getByTestId('timeline-scroll-container');
     expect(within(container).getByText('On a strange planet in a far')).toBeInTheDocument();
     expect(

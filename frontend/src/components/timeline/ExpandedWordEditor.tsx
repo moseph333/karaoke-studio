@@ -11,6 +11,7 @@ import { LyricLine, WordTiming } from '../../types';
 import { cn } from '../../utils/cn';
 import { focusRing } from '../ui/variants';
 import { wordNames } from '../../utils/wordNames';
+import { useFocusKept } from '../../hooks/useFocusKept';
 
 export interface ActiveWordLocation {
   lineId: number;
@@ -132,6 +133,18 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
   onSplitAfterWord,
   tabStop,
 }) => {
+  const keepFocus = useFocusKept();
+  /** Splits the line after a word. The split button leaves with the press (the word is now
+   *  the line's last), so the focus goes to that word's own button, else to the line. */
+  const splitAfter = (wordIndex: number) => {
+    const row = `[data-roving-row="${line.id}.${wordIndex}"] [data-row-item="seek"]`;
+    const lineButton = `[data-roving-row="${line.id}"] [data-row-item="line"]`;
+    keepFocus(
+      () =>
+        document.querySelector<HTMLElement>(row) ?? document.querySelector<HTMLElement>(lineButton)
+    );
+    onSplitAfterWord?.(line.id, wordIndex);
+  };
   /** Names a word's button for the arrow keys, and says whether Tab stops on it. */
   const cardItem = (wordIndex: number, item: string) => ({
     'data-row-item': item,
@@ -194,7 +207,7 @@ export const ExpandedWordEditor: React.FC<ExpandedWordEditorProps> = ({
                 {onSplitAfterWord && wIdx < line.words.length - 1 && (
                   <button
                     type="button"
-                    onClick={() => onSplitAfterWord(line.id, wIdx)}
+                    onClick={() => splitAfter(wIdx)}
                     aria-label={`Split line ${line.id} after word ${wIdx + 1}, ${w.word}`}
                     data-testid={`split-after-word-${line.id}-${wIdx}`}
                     {...cardItem(wIdx, 'split')}
