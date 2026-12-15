@@ -282,7 +282,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
             </span>
           )}
           <div className="min-w-0">
-            <p className="ks-display truncate text-[34px] font-black text-theme-text sm:text-[56px]">
+            <p className="ks-display line-clamp-2 break-words text-[34px] font-black text-theme-text sm:line-clamp-none sm:truncate sm:text-[56px]">
               {project.title || 'Untitled track'}
             </p>
             {project.artist && (

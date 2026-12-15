@@ -182,10 +182,14 @@ describe('Milestone 1 Empirical Challenger Suite (Responsive Layout & Mobile Usa
         expect(screen.getByText(longProjectTitle)).toBeInTheDocument();
       });
 
-      // The title is the card's keyboard-reachable open button and truncates in place
-      const cardTitle = screen.getByText(longProjectTitle);
+      // The title is the card's keyboard-reachable open button and is cut in place: after
+      // two lines on a phone, where one line showed about a dozen letters, and after one
+      // line on a wider screen
+      const titleText = screen.getByText(longProjectTitle);
+      expect(titleText.className).toMatch(/line-clamp-2/);
+      const cardTitle = titleText.closest('button') as HTMLElement;
       expect(cardTitle.tagName).toBe('BUTTON');
-      expect(cardTitle.className).toMatch(/truncate/);
+      expect(cardTitle.className).toMatch(/sm:truncate/);
       expect(cardTitle.className).toMatch(/max-w-full/);
 
       const heading = cardTitle.parentElement;
