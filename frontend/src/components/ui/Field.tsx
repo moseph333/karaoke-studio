@@ -1,8 +1,8 @@
 import React, { cloneElement, isValidElement, useId } from 'react';
 import { cn } from '../../utils/cn';
+import { fieldFocus } from './variants';
 
-export const inputBase =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3 text-base mouse:text-sm text-theme-text placeholder:text-theme-text-muted transition-colors focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus disabled:cursor-not-allowed disabled:opacity-60';
+export const inputBase = `w-full min-h-[44px] border border-theme-border bg-transparent px-3 text-base mouse:text-sm text-theme-text placeholder:text-theme-text-muted transition-colors ${fieldFocus} disabled:cursor-not-allowed disabled:opacity-60`;
 
 export const Input = React.forwardRef<
   HTMLInputElement,

@@ -13,6 +13,7 @@ import { Dialog, DialogFooter, DialogHeader } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
 import type { RequestBody } from '../apiSchema';
+import { fieldFocus } from './ui/variants';
 
 export interface EditMetadataModalProps {
   isOpen: boolean;
@@ -48,8 +49,7 @@ const PART_FIELDS = [
   },
 ] as const;
 
-const inputCls =
-  'w-full min-h-[44px] border border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-focus mouse:text-sm';
+const inputCls = `w-full min-h-[44px] border border-theme-border bg-transparent px-3.5 py-2.5 text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-sm`;
 const labelCls = 'flex items-center gap-1.5 text-xs font-semibold text-theme-text';
 
 export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
