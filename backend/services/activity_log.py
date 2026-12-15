@@ -11,6 +11,8 @@ and ``k`` (its kind):
 - ``song``, ``render``, ``job`` and ``cloud``: a song was made or was not, a video was
   exported, another background job ended, a cloud machine ran for so long
   (``services/server_stats``, the owner's page).
+- ``steps``: what each step of a finished song took (``services/song_eta``, which estimates
+  the time left of later songs from it).
 
 Appending a short line is one write at the end of the file, so nothing is rewritten for an
 event and a crash costs at most the line being written; a line that cannot be read is
