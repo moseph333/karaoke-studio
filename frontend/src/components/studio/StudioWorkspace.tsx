@@ -332,7 +332,9 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onGuideVolumeChange={mix.setGuideVolume}
             onGuideVolumeCommit={mix.commitGuideVolume}
             isRemixing={mix.isRemixing}
-            isMixPending={mix.isPending && !mix.isRemixing}
+            // A change that failed is not on its way: the panel says so in its place
+            isMixPending={mix.isPending && !mix.isRemixing && !mix.failed}
+            mixFailed={mix.failed}
             onRequestRemix={() => void mix.applyNow()}
             onCustomInstrumentalUploaded={onCustomInstrumentalUploaded}
             vocalRange={project.vocal_range}
