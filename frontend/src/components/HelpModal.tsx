@@ -296,7 +296,8 @@ export const HelpModal: React.FC<HelpModalProps> = ({
         onChange={setActiveTab}
         getTabId={(id) => `tab-${id}`}
         className="mb-4 overflow-x-auto"
-        tabClassName="shrink-0 whitespace-nowrap"
+        // The list scrolls sideways, which clips a ring drawn outside a tab: draw it inside
+        tabClassName="shrink-0 whitespace-nowrap focus-visible:ring-inset focus-visible:ring-offset-0"
         items={[
           {
             id: 'shortcuts',
@@ -327,7 +328,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
           id="tabpanel-shortcuts"
           aria-labelledby="tab-shortcuts"
           tabIndex={0}
-          className="space-y-5 focus:outline-none"
+          className={cn('space-y-5', focusRing)}
         >
           <Switch
             checked={characterKeysOn}
@@ -388,7 +389,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
           id="tabpanel-guide"
           aria-labelledby="tab-guide"
           tabIndex={0}
-          className="space-y-5 focus:outline-none"
+          className={cn('space-y-5', focusRing)}
         >
           <section aria-labelledby="help-first-song-heading" className="space-y-2.5">
             <h3
@@ -457,7 +458,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
           id="tabpanel-features"
           aria-labelledby="tab-features"
           tabIndex={0}
-          className="focus:outline-none"
+          className={focusRing}
         >
           <HelpFeatures screen={guideScreen} onShow={onShowFeature} onStartTour={onStartTour} />
         </div>
@@ -469,7 +470,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
           id="tabpanel-fix"
           aria-labelledby="tab-fix"
           tabIndex={0}
-          className="space-y-3 focus:outline-none"
+          className={cn('space-y-3', focusRing)}
         >
           <div>
             <div className="min-w-0 space-y-3">
