@@ -9,7 +9,7 @@
  * never remounts the studio: the timeline keeps its unsaved edits behind the practice panel.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, Mic, Mic2, Repeat } from 'lucide-react';
 import type { ProjectState } from '../types';
 import type { UseStudioAudioReturn } from './useStudioAudio';
@@ -87,6 +87,19 @@ export function usePractice({
     setWanted(!on);
   }, [songId, on, enter]);
   const leave = useCallback(() => setWanted(false), []);
+
+  // Leaving practice takes its panel away, and "Back to the timeline" with it. When the
+  // focus was on something that left, it goes to the song header's Practice button, which
+  // opened the panel and is still there, and not to the page.
+  const wasOn = useRef(on);
+  useLayoutEffect(() => {
+    const left = wasOn.current && !on;
+    wasOn.current = on;
+    if (!left) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused.isConnected) return;
+    document.querySelector<HTMLElement>('[data-guide="practice"]')?.focus({ preventScroll: true });
+  }, [on]);
 
   const mic = useMicPitch({ enabled: on });
   const melody = useMelody({
