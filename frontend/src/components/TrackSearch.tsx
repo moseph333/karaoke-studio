@@ -49,7 +49,8 @@ import { cleanSongRequest, type SongRequest } from '../utils/songRequests';
 export type { UploadTrackParams };
 
 export interface TrackSearchProps {
-  onSelectTrack: (urlOrId: string, customLyrics?: string) => void;
+  /** Starts the song. May answer, once it knows, why the song could not be started. */
+  onSelectTrack: (urlOrId: string, customLyrics?: string) => void | Promise<string | null | void>;
   onUploadTrack?: (params: UploadTrackParams) => Promise<void> | void;
   onOpenProject?: (project: ProjectState) => void;
   isLoading: boolean;
@@ -177,6 +178,15 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   // Asked only once the picker is on screen
   const capabilities = useCapabilities(showAdvanced && Boolean(onSeparationQualityChange));
 
+  // Starts a song, and says under the box why it could not be started when the server
+  // refuses it (a link that is an album, a playlist or a live stream; a full disk)
+  const startSong = (urlOrId: string) => {
+    const started = onSelectTrack(urlOrId, customLyrics.trim() || undefined);
+    void Promise.resolve(started).then((refused) => {
+      if (typeof refused === 'string') setError(refused);
+    });
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
@@ -185,7 +195,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
     // A song link from a supported site starts at once; the server checks it is one song
     if (linkSite(trimmed)) {
       setError(null);
-      onSelectTrack(trimmed, customLyrics.trim() || undefined);
+      startSong(trimmed);
       return;
     }
 
@@ -199,7 +209,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   };
 
   const createFromResult = (result: SearchResult) => {
-    onSelectTrack(result.url, customLyrics.trim() || undefined);
+    startSong(result.url);
     // A song started from a request's own search answers the request
     if (finding && cleanSongRequest(query) === finding.song) {
       void songRequests.remove(finding.id);
@@ -364,6 +374,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   onKeyDown={handleSearchKeyDown}
                   aria-label="Search for a song or artist, or paste a song link"
                   aria-describedby={error ? `${errorId} ${linkHintId}` : linkHintId}
+                  aria-invalid={error ? true : undefined}
                   aria-controls={showResults ? resultsId : showPicks ? picksId : undefined}
                   placeholder="Song, artist or link"
                   autoComplete="off"
@@ -447,7 +458,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   picks={picks}
                   preview={preview}
                   isLoading={isLoading}
-                  onCreate={(result) => onSelectTrack(result.url, customLyrics.trim() || undefined)}
+                  onCreate={(result) => startSong(result.url)}
                   onOpen={openFromResult}
                   onFind={findPick}
                   onReturnFocus={() => searchInputRef.current?.focus({ preventScroll: true })}

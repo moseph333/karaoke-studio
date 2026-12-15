@@ -80,11 +80,16 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
   // `again`: the failed or cancelled song being started again, which keeps its owner and
   // its quality rather than taking this browser's, and the lyrics pasted for it the first
   // time (the server kept them; `retry` asks for them)
+  // Answers why the song could not be started, or null when it was. A song started from the
+  // home screen has its reason said there, under the box the link was typed in (the server
+  // refuses an album, a playlist or a live stream with a few sentences on what to do, which
+  // a notice showed for eight seconds in a corner). A song started again from its failed
+  // screen has no such place, so its reason is still a notice.
   const handleSelectTrack = async (
     urlOrId: string,
     customLyrics?: string,
     again?: Pick<ProjectState, 'created_by' | 'separation_quality'>
-  ) => {
+  ): Promise<string | null> => {
     setLoading(true);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
@@ -112,8 +117,11 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         semitones: 0,
         guide_volume: 0,
       });
+      return null;
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error processing track');
+      const reason = err instanceof Error ? err.message : 'Error processing track';
+      if (again) toast.error(reason);
+      return reason;
     } finally {
       setLoading(false);
     }

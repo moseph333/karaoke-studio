@@ -81,9 +81,30 @@ describe('Disk-full answers reach the user', () => {
       wrapper,
     });
 
-    await act(() => result.current.handleSelectTrack('dQw4w9WgXcQ'));
+    // A song started from the home screen: the reason is answered, and said there under
+    // the search box (tests/intake/intakeErrorByTheField.test.tsx)
+    let refused: string | null = null;
+    await act(async () => {
+      refused = await result.current.handleSelectTrack('dQw4w9WgXcQ');
+    });
 
     expect(fetchSpy).toHaveBeenCalledWith('/api/process', expect.anything());
+    expect(refused).toBe(LOW_DISK);
+    expect(screen.queryByText(LOW_DISK)).not.toBeInTheDocument();
+    expect(setProject).not.toHaveBeenCalled();
+  });
+
+  it('a song started again from its failed screen says why in a notice', async () => {
+    answer(507, { detail: LOW_DISK });
+    const setProject = vi.fn();
+    const { result } = renderHook(() => useTrackIntake({ currentUser: 'Ana', setProject }), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.handleSelectTrack('dQw4w9WgXcQ', undefined, { created_by: 'Ana' });
+    });
+
     expect(await screen.findByText(LOW_DISK)).toBeInTheDocument();
     expect(setProject).not.toHaveBeenCalled();
   });
@@ -95,9 +116,12 @@ describe('Disk-full answers reach the user', () => {
       wrapper,
     });
 
-    await act(() => result.current.handleSelectTrack('dQw4w9WgXcQ'));
+    let refused: string | null = null;
+    await act(async () => {
+      refused = await result.current.handleSelectTrack('dQw4w9WgXcQ');
+    });
 
-    expect(await screen.findByText('Failed to initiate processing')).toBeInTheDocument();
+    expect(refused).toBe('Failed to initiate processing');
   });
 
   it('a background upload on a low disk shows why it was refused', async () => {
