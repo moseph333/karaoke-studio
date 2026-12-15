@@ -101,6 +101,10 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
             ? 'No microphone can be used here. It needs one plugged in, and an https address.'
             : 'Sing into the microphone and see your pitch against the song’s. Nothing you sing leaves this device.';
 
+  // The microphone that was refused, or is not there, is not on: the switch says so, and
+  // pressing it asks again
+  const micOn = mic.wanted && mic.status !== 'refused' && mic.status !== 'unavailable';
+
   const pickLine = (end: 'from' | 'to', value: string) => {
     const index = Number(value);
     if (value === '' || !Number.isInteger(index)) return;
@@ -200,6 +204,8 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
           disabled={!singer.available}
           label="Original singer"
           description={singerNote}
+          // "The singer's track could not be loaded" is heard when it happens
+          announceDescription
           testId="practice-singer-switch"
         />
         <div className="flex min-w-0 flex-col justify-center gap-1 pb-2 @[720px]:pb-0">
@@ -256,10 +262,13 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
 
       <div data-guide="practice-pitch" className={cn(rowCls, 'py-1 @[720px]:items-center')}>
         <Switch
-          checked={mic.wanted}
+          checked={micOn}
           onChange={(wanted) => (wanted ? mic.start() : mic.stop())}
           label="See your pitch"
           description={micNote}
+          // What the microphone did ("Allow it when the browser asks", "was not allowed") is
+          // heard when it happens, not only by whoever looks under the switch
+          announceDescription
           testId="practice-pitch-switch"
         />
         <div className="flex min-w-0 flex-col justify-center gap-1 pb-2 @[720px]:pb-0">
