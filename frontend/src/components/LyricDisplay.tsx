@@ -441,6 +441,29 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
         ]
   );
 
+  // The fullscreen stage covers the page. Everything behind it is set aside (`inert`) while
+  // it does, so Tab stays among the stage's own controls and a screen reader does not read
+  // a page that cannot be seen. Each ancestor's other children are set aside, up to the
+  // body; the notices stay in reach, and whatever was inert already is left as it was.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!isFullscreen || !stage) return;
+    const setAside: Element[] = [];
+    for (
+      let node: Element = stage;
+      node !== document.body && node.parentElement;
+      node = node.parentElement
+    ) {
+      for (const sibling of Array.from(node.parentElement.children)) {
+        if (sibling === node || sibling.hasAttribute('inert')) continue;
+        if (sibling.matches('section[aria-label="Notifications"]')) continue;
+        sibling.setAttribute('inert', '');
+        setAside.push(sibling);
+      }
+    }
+    return () => setAside.forEach((element) => element.removeAttribute('inert'));
+  }, [isFullscreen]);
+
   // Sync state when the user leaves native fullscreen (Esc / F11)
   useEffect(() => {
     const handleFullscreenChange = () => {
