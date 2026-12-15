@@ -11,7 +11,7 @@
  * (`utils/favorites`): it answers at once and goes back if the server does not save it.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Clock,
@@ -45,6 +45,7 @@ import { noteLibrary } from '../../utils/achievementLog';
 import { SONG_FINISHED_EVENT, stillBeingMade } from '../../utils/readyNotice';
 import { formatTime } from '../../utils/format';
 import { useToast } from '../../hooks/useToast';
+import { focusQuietly } from '../../utils/focusIntent';
 
 /** How many songs the library holds, reported after each successful load. */
 export interface LibraryCounts {
@@ -159,7 +160,27 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
     );
   };
 
+  // A deleted song takes its row and the button that opened the question with it. The focus
+  // goes to the song that takes its place in the list (the next one, else the one before),
+  // so the keyboard and the page stay where they were, and a notice says what was deleted.
+  const focusAfterDelete = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusAfterDelete.current;
+    if (id === null) return;
+    focusAfterDelete.current = null;
+    const row = [...document.querySelectorAll<HTMLElement>('[data-song-row]')].find(
+      (el) => el.dataset.songRow === id
+    );
+    focusQuietly(row?.querySelector<HTMLElement>('h4 button'));
+  });
+
   const handleProjectDeleted = (deletedId: string) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-song-row]')];
+    const at = rows.findIndex((el) => el.dataset.songRow === deletedId);
+    const neighbour = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1]);
+    focusAfterDelete.current = neighbour?.dataset.songRow ?? null;
+    const deleted = libraryProjects.find((p) => p.id === deletedId);
+    toast.success(deleted?.title ? `Deleted ${deleted.title}` : 'Song deleted');
     setLibraryProjects((prev) => prev.filter((p) => p.id !== deletedId));
     setDeletingProject(null);
   };
@@ -613,6 +634,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                 return (
                   <li
                     key={p.id}
+                    data-song-row={p.id}
                     aria-busy={opening || undefined}
                     onClick={() => onOpenProject && onOpenProject(p)}
                     // On a phone a song's state drops to a line of its own under the title
