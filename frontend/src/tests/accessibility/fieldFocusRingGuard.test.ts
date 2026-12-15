@@ -25,6 +25,9 @@ const srcRoot = path.join(frontendRoot, 'src');
 /** A 1 px focus ring: `focus:ring-1`, `focus-visible:ring-1`, `focus-within:ring-1`. */
 const THIN_FOCUS_RING = /(?<![\w-])focus(?:-visible|-within)?:ring-1(?![\w-])/g;
 
+/** A focus ring drawn at part strength: `focus-visible:ring-theme-focus/60`. */
+const FAINT_FOCUS_RING = /(?<![\w-])focus(?:-visible|-within)?:ring-theme-focus\/\d+/g;
+
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir).flatMap((name: string) => {
     const full = path.join(dir, name);
@@ -50,6 +53,25 @@ describe('field focus ring guard', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('draws no focus ring at part strength', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source: string = fs.readFileSync(file, 'utf8');
+      for (const match of source.matchAll(FAINT_FOCUS_RING)) {
+        offenders.push(`${relative(file)}: ${match[0]} (use focusRing)`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps the stage’s focus outline at 2px or more on a small stage', () => {
+    const css: string = fs.readFileSync(path.join(srcRoot, 'index.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.ks-word:focus-visible'));
+    expect(rule.slice(0, rule.indexOf('}'))).toContain(
+      'outline: max(2px, calc(var(--u) * 0.3)) solid currentColor'
+    );
   });
 
   it('gives a field the buttons’ ring and lights its border', () => {
