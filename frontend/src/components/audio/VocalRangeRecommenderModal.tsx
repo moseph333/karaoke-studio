@@ -291,12 +291,7 @@ export const VocalRangeRecommenderModal: React.FC<VocalRangeRecommenderModalProp
                   }}
                   title={`Target: ${targetBounds.lowNote}–${targetBounds.highNote}`}
                 >
-                  <span className="truncate tabular-nums text-[9px] font-bold text-theme-text">
-                    {targetBounds.lowNote}
-                  </span>
-                  <span className="truncate tabular-nums text-[9px] font-bold text-theme-text">
-                    {targetBounds.highNote}
-                  </span>
+                  {/* The two notes are written under the meter, at a size that can be read */}
                 </div>
                 {projectedBounds && (
                   <div
