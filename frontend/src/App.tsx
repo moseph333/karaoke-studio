@@ -80,6 +80,7 @@ import {
 } from './utils/appShortcut';
 import type { AudioPlaybackError } from './utils/audioErrors';
 import type { RequestBody } from './apiSchema';
+import { appScreen } from './utils/appScreen';
 
 export const AppContent: React.FC = () => {
   const { toast } = useToast();
@@ -399,7 +400,10 @@ export const AppContent: React.FC = () => {
   // gone; move focus to the new screen's heading so keyboard and screen reader users land
   // at its top instead of on the page body
   const view = !project ? 'library' : isStudioReady ? 'studio' : 'processing';
-  const previousViewRef = useRef(view);
+  // A song being made shows one of four screens (progress, album, failed, cancelled):
+  // each is a change of screen for the focus
+  const shownScreen = appScreen(project);
+  const previousViewRef = useRef(shownScreen);
   const headingFocusPending = useRef(false);
   const focusViewHeading = useCallback(() => {
     const heading = document.querySelector<HTMLElement>('main [data-view-heading]');
@@ -409,10 +413,10 @@ export const AppContent: React.FC = () => {
     focusQuietly(heading);
   }, []);
   useEffect(() => {
-    if (previousViewRef.current === view) return;
-    previousViewRef.current = view;
+    if (previousViewRef.current === shownScreen) return;
+    previousViewRef.current = shownScreen;
     focusViewHeading();
-  }, [view, focusViewHeading]);
+  }, [shownScreen, focusViewHeading]);
   const handleStudioShown = useCallback(() => {
     if (headingFocusPending.current) focusViewHeading();
   }, [focusViewHeading]);
