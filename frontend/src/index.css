@@ -77,6 +77,24 @@
   html {
     color-scheme: dark;
     -webkit-text-size-adjust: 100%;
+    /* The header is pinned to the top of the page and the player to its bottom. When the
+       browser scrolls a control into view (the keyboard's focus moved to it), it stops
+       short of both instead of leaving the control under one of them. --dock-height is set
+       while the player is on screen (TransportDock). */
+    scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: var(--dock-height, 0px);
+  }
+  /* Narrower than the studio's two columns, the tab list is pinned under the header */
+  @media (max-width: 767px) {
+    html {
+      scroll-padding-top: calc(3.5rem + 44px + env(safe-area-inset-top, 0px));
+    }
+  }
+  /* A screen under 500px tall (a phone held sideways) pins neither bar */
+  @media (max-height: 500px) {
+    html {
+      scroll-padding-top: 0px;
+    }
   }
   body {
     font-family: var(--theme-font-body);

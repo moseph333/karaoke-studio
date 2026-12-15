@@ -170,6 +170,38 @@ test.describe('on a phone @phone', () => {
     expect(await sidewaysOverflow(page)).toBe(0);
   });
 
+  test('a control the keyboard moves to is not left under the pinned bars or the player', async ({
+    page,
+  }) => {
+    await openSong(page);
+    await page.getByRole('tablist').first().getByRole('tab', { name: /mix/i }).click();
+    await expect(page.getByRole('region', { name: 'Audio mix' })).toBeVisible();
+
+    // Tab through the Mix & Look panels, which are taller than the screen. After each
+    // press, what is drawn at the middle of the focused control must not be the header,
+    // the tab list or the player, which are pinned over the page
+    const covered: string[] = [];
+    for (let press = 0; press < 45; press += 1) {
+      await page.keyboard.press('Tab');
+      const hidden = await page.evaluate(() => {
+        const pinned = 'header, [role="tablist"], [data-testid="transport-dock"]';
+        const control = document.activeElement as HTMLElement | null;
+        if (!control || control === document.body || control.closest(pinned)) return null;
+        const box = control.getBoundingClientRect();
+        // A visually hidden input stands behind a label; a panel taller than the screen
+        // cannot be shown whole
+        if (box.width <= 1 || box.height <= 1 || box.height > window.innerHeight / 2) return null;
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        if (!hit?.closest(pinned)) return null;
+        const name =
+          control.getAttribute('aria-label') ?? control.textContent?.trim().slice(0, 40) ?? '';
+        return `${name} at ${Math.round(box.y)}-${Math.round(box.bottom)}`;
+      });
+      if (hidden) covered.push(hidden);
+    }
+    expect(covered).toEqual([]);
+  });
+
   test('the host screen of a show fits a phone', async ({ page }) => {
     await page.goto(showAt());
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/host screen/i);
