@@ -217,6 +217,7 @@ export const AlbumTrackPicker: React.FC<AlbumTrackPickerProps> = ({
 
         {unnamed.length > 0 && (
           <p
+            role="status"
             className="text-pretty text-sm font-semibold text-theme-warning"
             data-testid="album-unnamed-hint"
           >
