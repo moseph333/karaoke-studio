@@ -330,6 +330,33 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('keeps the sideways arrows from whatever is behind the menu', () => {
+    render(
+      <Menu
+        label="Line actions"
+        items={[{ id: 'edit', label: 'Edit', onSelect: vi.fn() }]}
+        trigger={(props) => (
+          <button type="button" {...props}>
+            More
+          </button>
+        )}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const menu = screen.getByRole('menu', { name: 'Line actions' });
+    const behind = vi.fn();
+    window.addEventListener('keydown', behind);
+    try {
+      // fireEvent answers false when the key was used up
+      expect(fireEvent.keyDown(menu, { key: 'ArrowLeft' })).toBe(false);
+      expect(fireEvent.keyDown(menu, { key: 'ArrowRight' })).toBe(false);
+      expect(behind).not.toHaveBeenCalled();
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('keydown', behind);
+    }
+  });
+
   it('closes on Escape without selecting', () => {
     const onEdit = vi.fn();
     render(

@@ -27,13 +27,18 @@ export const PlaybackSpeedControl: React.FC<PlaybackSpeedControlProps> = ({
   const selectedIndex = PLAYBACK_SPEEDS.findIndex((r) => Math.abs(playbackRate - r) < 0.01);
 
   const onKeyDown = (e: React.KeyboardEvent, index: number) => {
+    const last = PLAYBACK_SPEEDS.length - 1;
     let next = -1;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp')
-      next = Math.min(PLAYBACK_SPEEDS.length - 1, index + 1);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(last, index + 1);
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = Math.max(0, index - 1);
-    if (next >= 0 && next !== index) {
-      e.preventDefault();
-      e.stopPropagation();
+    if (e.key === 'Home') next = 0;
+    if (e.key === 'End') next = last;
+    if (next < 0) return;
+    // The key is this group's even at either end, where there is no further speed to go
+    // to: left unclaimed, the arrow went on to the song and moved it five seconds
+    e.preventDefault();
+    e.stopPropagation();
+    if (next !== index) {
       onPlaybackRateChange(PLAYBACK_SPEEDS[next]);
       refs.current[next]?.focus();
     }
