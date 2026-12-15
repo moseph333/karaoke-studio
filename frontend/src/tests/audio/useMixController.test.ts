@@ -177,6 +177,17 @@ describe('useMixController', () => {
     expect(result.current.semitones).toBe(5);
     expect(result.current.isPending).toBe(true);
     expect(result.current.isRemixing).toBe(false);
+    // What is shown (key 5) is not what is heard (key 1), and the controller says so
+    expect(result.current.failed).toBe(true);
+
+    // Trying again clears it while the request runs, and for good once it is applied
+    apiSpy.mockImplementation(async () => okResponse());
+    await act(async () => {
+      await result.current.applyNow();
+    });
+    expect(result.current.failed).toBe(false);
+    expect(result.current.appliedSemitones).toBe(5);
+    expect(result.current.isPending).toBe(false);
   });
 
   it('ignores echoes of its own applied values from the project record', async () => {

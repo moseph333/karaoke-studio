@@ -26,6 +26,7 @@ import { Panel } from './ui/Panel';
 import { SeparationInfo, SeparationJob, VocalRangeData } from '../types';
 import { formatSemitones } from '../utils/format';
 import { instrumentalTooLarge } from '../utils/uploadLimits';
+import { Button } from './ui/Button';
 
 export { MASTER_VOLUME_STORAGE_KEY, MASTER_MUTED_STORAGE_KEY };
 export { parseMediaError, type AudioPlaybackError };
@@ -53,6 +54,8 @@ export interface AudioControlsProps {
   isRemixing?: boolean;
   /** True while a requested change waits for its debounced apply. */
   isMixPending?: boolean;
+  /** The last change did not reach the song: what is shown is not what is heard. */
+  mixFailed?: boolean;
   /** Re-render the master mix now (used after replacing the instrumental). */
   onRequestRemix?: () => void;
   /** Standalone mode: initial values and the debounced apply callback. */
@@ -88,6 +91,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   onGuideVolumeCommit,
   isRemixing: isRemixingProp,
   isMixPending,
+  mixFailed,
   onRequestRemix,
   initialSemitones = 0,
   initialGuideVolume = 0.0,
@@ -290,6 +294,20 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
       data-guide="audio-mix"
     >
       <div className="flex flex-col gap-5">
+        {mixFailed && (
+          <div
+            role="alert"
+            data-testid="mix-not-applied"
+            className="flex flex-wrap items-center justify-between gap-2 border-2 border-theme-danger p-3 text-sm text-theme-danger"
+          >
+            <span>The last change was not applied. The song still plays as it was.</span>
+            {onRequestRemix && (
+              <Button size="sm" variant="secondary" onClick={onRequestRemix}>
+                Apply it again
+              </Button>
+            )}
+          </div>
+        )}
         <PitchTranspositionControl
           semitones={semitones}
           onSemitoneChange={(delta) => updateSemitones(semitones + delta)}
