@@ -123,3 +123,25 @@ describe('where each bar rests', () => {
     expect(section?.[1].split(/\s+/)).toEqual(expect.arrayContaining(['contents', 'md:flex']));
   });
 });
+
+describe('what the keyboard moves to stays clear of the bars', () => {
+  // Where a focused control ends up needs a real browser: browser-tests/tests/phone.spec.ts
+  const rulesFor = (media: string | null) => {
+    const source = media ? css.slice(css.indexOf(media)) : css;
+    const html = source.match(/(?:^|[\s}{])html\s*\{([^}]*)\}/g) ?? [];
+    return html.join(' ');
+  };
+
+  it('stops a scroll short of the header and of the player', () => {
+    const page = rulesFor(null);
+    expect(page).toContain('scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0px))');
+    expect(page).toContain('scroll-padding-bottom: var(--dock-height, 0px)');
+  });
+
+  it('allows for the tab list on a narrow screen, and for no pinned bar on a short one', () => {
+    expect(rulesFor('@media (max-width: 767px)')).toContain(
+      'scroll-padding-top: calc(3.5rem + 44px + env(safe-area-inset-top, 0px))'
+    );
+    expect(rulesFor('@media (max-height: 500px)')).toContain('scroll-padding-top: 0px');
+  });
+});
