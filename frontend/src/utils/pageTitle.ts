@@ -28,6 +28,10 @@ export function pageTitle(
       return `Processing failed — ${song} · ${APP_NAME}`;
     case 'cancelled':
       return `Cancelled — ${song} · ${APP_NAME}`;
+    // A recording that turned out to be an album rests on its list of songs: nothing is
+    // being made, so no percent
+    case 'album':
+      return `Pick songs — ${song} · ${APP_NAME}`;
     default: {
       const percent = Math.round(Math.max(0, Math.min(100, project.progress ?? 0)));
       const stage = STAGE_LABELS[project.status] ?? 'Processing';
