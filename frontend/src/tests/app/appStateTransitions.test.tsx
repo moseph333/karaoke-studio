@@ -189,7 +189,8 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
       // 2. Verify timers display correctly formatted strings
       expect(screen.getByTestId('processing-percent')).toHaveTextContent('68%');
       expect(screen.getByText('2:25 so far')).toBeInTheDocument();
-      expect(screen.getByText('About 0:42 left')).toBeInTheDocument();
+      // 42 seconds left, rounded to five
+      expect(screen.getByText('About 0:40 left')).toBeInTheDocument();
 
       // 3. Verify timer container responsive wrapping layout
       const timerRow = screen.getByText('2:25 so far').closest('.justify-between');

@@ -9,7 +9,7 @@
 
 import React from 'react';
 const EXPECTATIONS: string[] = [
-  'Most songs take a few minutes. The estimate above settles once the vocals are being separated.',
+  'Most songs take a few minutes. The time left above is for the whole song, and it is an estimate: it can move as the song goes on.',
   'You do not have to wait here. The song will be in your library when it is done.',
   'It is all automatic, so now and then a lyric is wrong or a line is out of time. The studio marks what to check and has a fix for each.',
 ];
