@@ -6,7 +6,7 @@
  * musician chord sheet and the YouTube metadata kit.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle, AlertTriangle, Download, ExternalLink, Loader2 } from 'lucide-react';
 import { ProjectState, SyncDisplayMode } from '../types';
 import { DEFAULT_STAGE_LOOK_ID, type StageLook } from '../theme/stageLooks';
@@ -57,7 +57,7 @@ export interface ExportModalProps {
     includeCountdown?: boolean;
     includeChords?: boolean;
     syncMode?: SyncDisplayMode;
-  }) => void;
+  }) => void | Promise<unknown>;
   selectedTheme?: StageLook;
   aspectRatio?: '16:9' | '9:16';
   activeSemitones?: number;
@@ -113,7 +113,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const semitones = activeSemitones ?? project?.semitones ?? 0;
 
+  // The render's start is on its way to the server: a second press while it is would ask
+  // for a second render, and be answered with an error about the first
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+
   const handleStartRenderClick = async () => {
+    if (startingRef.current) return;
     if (onStartRender) {
       const renderOptions: {
         includeVisualizer?: boolean;
@@ -130,7 +136,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       if (syncMode || renderSyncMode !== 'word') {
         renderOptions.syncMode = renderSyncMode;
       }
-      onStartRender(renderOptions);
+      startingRef.current = true;
+      setStarting(true);
+      try {
+        await onStartRender(renderOptions);
+      } finally {
+        startingRef.current = false;
+        setStarting(false);
+      }
       return;
     }
 
@@ -416,7 +429,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   position="top"
                   className="w-full sm:w-auto"
                 >
-                  <Button variant="primary" fullWidth="mobile" onClick={handleStartRenderClick}>
+                  <Button
+                    variant="primary"
+                    fullWidth="mobile"
+                    onClick={handleStartRenderClick}
+                    loading={starting}
+                    loadingLabel="Starting…"
+                  >
                     Render 1080p Video
                   </Button>
                 </Tooltip>
