@@ -298,6 +298,15 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
           )}
         </p>
       )}
+      {/* The page asks about the line only while it is on screen, and a locked phone hears
+          nothing: said here, where the guest reads their place, so nobody waits for a buzz
+          that cannot come */}
+      {mine && !mine.hold && !closed && (
+        <p className="text-base text-theme-text-muted" data-testid="join-keep-open">
+          This page tells you when you are next only while it is open on your screen. Listen for
+          your name too.
+        </p>
+      )}
       {problem && (
         <p role="alert" className="text-base text-theme-danger">
           {problem}
