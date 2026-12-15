@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import STEMS_DIR
-from backend.services import remote_separation, vocal_parts
+from backend.services import remote_separation, song_eta, vocal_parts
 from backend.services.process_watchdog import (
     ProcessWatchdog,
     duration_text,
@@ -41,7 +41,6 @@ from backend.services.separation_presets import (
     SeparationPlan,
     demucs_supports_quality_flags,
     downloads_allowed,
-    estimate_seconds,
     fallback_chain,
     model_dir,
     model_label,
@@ -114,13 +113,21 @@ def adopt_provenance(stem_dir: Path, separation: object) -> None:
 
 
 class _ProgressReporter:
-    """Forwards progress updates, dropping exact repeats that arrive in quick succession."""
+    """Forwards progress updates, dropping exact repeats that arrive in quick succession.
+
+    The figure sent with an update is the time left of the whole separation. A plan gives
+    its usual time as it starts (``starts``); an engine's own progress bar (``engine``)
+    counts only up to the bar's end, so the usual time after it (``tail``) is added."""
 
     def __init__(self, callback, min_interval: float = 1.0):
         self.callback = callback
         self.min_interval = min_interval
         self.last: tuple[float | None, str] | None = None
         self.last_time = 0.0
+        self.whole: int | None = None
+        self.tail = 0
+        # When the engine's bar last said how long it had left, and what it said
+        self.bar: tuple[float, float] | None = None
 
     def __call__(self, pct: float | None, detail: str, eta: int | None) -> None:
         if not self.callback:
@@ -130,6 +137,29 @@ class _ProgressReporter:
             return
         self.last, self.last_time = (pct, detail), now
         self.callback(pct, detail, eta)
+
+    def starts(self, whole: int | None, tail: int | None) -> None:
+        """A plan starts: the seconds it usually takes, and how many of them come after its
+        progress bar."""
+        self.whole, self.tail, self.bar = whole, tail or 0, None
+
+    def engine(self, pct: float | None, detail: str, eta: int | None) -> None:
+        """An update read from the engine's own output."""
+        if eta is not None and pct is None:
+            # A bar of the model weights downloading: the separation has yet to start
+            eta = eta + self.whole if self.whole is not None else None
+        elif eta is not None:
+            self.bar = (time.monotonic(), float(eta))
+            eta = eta + self.tail
+        self(pct, detail, eta)
+
+    def after_bar(self, ended: float) -> float | None:
+        """The seconds the plan went on after its bar's last figure ran out; None when the
+        engine showed no bar."""
+        if self.bar is None:
+            return None
+        at, left = self.bar
+        return round(max(0.0, ended - at - left), 1)
 
 
 def _engine_name(plan: SeparationPlan) -> str:
@@ -330,7 +360,15 @@ class AudioSeparator:
                 continue
 
             self._purge_work_dirs(target_dir)
-            eta = estimate_seconds(plan.preset, duration) if duration else None
+            # What this server's own songs took, once it has made a few (song_eta)
+            on_cloud = plan.engine == "roformer" and bool(remote_backend())
+            eta, tail = (
+                song_eta.separation_seconds(plan.preset, on_cloud, duration)
+                if duration
+                else (None, None)
+            )
+            report.starts(eta, tail)
+            plan_started = time.monotonic()
             if reasons:
                 report(5.0, f"Using {plan.label} instead", eta)
             elif plan.engine == "demucs":
@@ -389,7 +427,8 @@ class AudioSeparator:
         if not self._is_valid_stem(vocals_target) or not self._is_valid_stem(instrumental_target):
             raise RuntimeError("Separated stem output files are invalid or empty")
 
-        elapsed = time.monotonic() - started
+        ended = time.monotonic()
+        elapsed = ended - started
         logger.info(f"Separated {track_id} with {plan.label} in {elapsed:.0f}s")
         if plan.engine == "roformer" and remote_backend():
             remote_separation.mark_up()
@@ -408,6 +447,13 @@ class AudioSeparator:
             "vocals_path": str(vocals_target),
             "instrumental_path": str(instrumental_target),
             "separation": separation,
+            # What the plan that ran took by itself, for the estimates of later songs
+            # (song_eta.record); the record above counts the plans tried before it too
+            "timing": {
+                "seconds": round(ended - plan_started, 1),
+                "tail": report.after_bar(ended),
+                "cloud": on_cloud,
+            },
         }
 
     @staticmethod
@@ -536,7 +582,7 @@ class AudioSeparator:
                         raise SeparationCancelled(cancelled_message)
                     update = tracker.feed(line)
                     if update is not None:
-                        report(*update)
+                        report.engine(*update)
             process.wait()
         finally:
             watchdog.halt()
@@ -584,7 +630,7 @@ class AudioSeparator:
         def on_line(line: str) -> None:
             update = tracker.feed(line)
             if update is not None:
-                report(*update)
+                report.engine(*update)
 
         outcome = remote_separation.run_remote(
             plan,
