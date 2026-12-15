@@ -11,6 +11,9 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { usePlaybackSeekListener, usePlaybackValue } from './usePlaybackClock';
 import { lastInputWasKeyboard } from '../utils/inputModality';
 
+/** How long after the last scroll or press a playing song's list follows it again. */
+export const FOLLOW_AGAIN_MS = 2500;
+
 export interface UseTimelineAutoScrollOptions {
   /** Song position; omit to follow the playback clock. */
   currentTime?: number;
@@ -52,6 +55,8 @@ export function useTimelineAutoScroll({
   const programmaticScrollTimeoutRef = useRef<number | null>(null);
   const lastCurrentTimeRef = useRef(currentTime ?? 0);
   const prevIsPlayingRef = useRef(isPlaying);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const lastSizeKeyRef = useRef<string | null>(null);
 
   const clearUserScrollTimeout = useCallback(() => {
@@ -67,20 +72,42 @@ export function useTimelineAutoScroll({
     setIsUserScrolling(false);
   }, [clearUserScrollTimeout]);
 
+  // A while after the last scroll the list follows the song again, but only a song that is
+  // playing: a list scrolled while the song is paused stays where it was put (a seek, or
+  // pressing play, brings it back). It used to return to the line at the playhead after
+  // 2.5 s whatever the song was doing, under somebody reading or fixing a line further on.
+  const followAgainSoon = useCallback(() => {
+    clearUserScrollTimeout();
+    userScrollTimeoutRef.current = window.setTimeout(() => {
+      userScrollTimeoutRef.current = null;
+      if (isPlayingRef.current) resumeAutoScroll();
+    }, FOLLOW_AGAIN_MS);
+  }, [clearUserScrollTimeout, resumeAutoScroll]);
+
   // Keyboard focus inside the list holds auto-scroll: tabbing through the rows while a song
   // plays must not scroll away the row being worked on. Focus that follows a click does not.
+  // A row's menu is drawn outside the list: the focus in it is still at work on that row.
   const [keyboardFocusInside, setKeyboardFocusInside] = useState(false);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const onFocusIn = () => setKeyboardFocusInside(lastInputWasKeyboard());
+    const inAMenu = (node: EventTarget | null) =>
+      node instanceof Element && node.closest('[role="menu"]') !== null;
+    const onFocusIn = (e: FocusEvent) => {
+      if (container.contains(e.target as Node | null)) {
+        setKeyboardFocusInside(lastInputWasKeyboard());
+      } else if (!inAMenu(e.target)) {
+        setKeyboardFocusInside(false);
+      }
+    };
     const onFocusOut = (e: FocusEvent) => {
+      if (inAMenu(e.relatedTarget)) return;
       if (!container.contains(e.relatedTarget as Node | null)) setKeyboardFocusInside(false);
     };
-    container.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusin', onFocusIn);
     container.addEventListener('focusout', onFocusOut);
     return () => {
-      container.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusin', onFocusIn);
       container.removeEventListener('focusout', onFocusOut);
     };
   }, []);
@@ -324,10 +351,7 @@ export function useTimelineAutoScroll({
     }
 
     setIsUserScrolling(true);
-    clearUserScrollTimeout();
-    userScrollTimeoutRef.current = window.setTimeout(() => {
-      resumeAutoScroll();
-    }, 2500);
+    followAgainSoon();
   };
 
   const handleUserScrollInteraction = () => {
@@ -339,10 +363,7 @@ export function useTimelineAutoScroll({
     }
 
     setIsUserScrolling(true);
-    clearUserScrollTimeout();
-    userScrollTimeoutRef.current = window.setTimeout(() => {
-      resumeAutoScroll();
-    }, 2500);
+    followAgainSoon();
   };
 
   return {
