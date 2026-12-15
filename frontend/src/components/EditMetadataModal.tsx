@@ -65,6 +65,9 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const artistInputRef = useRef<HTMLInputElement>(null);
+  /** The field Save found empty; cleared as soon as it is typed in. */
+  const [missing, setMissing] = useState<'title' | 'artist' | null>(null);
 
   // The fields start over when the dialog opens or is handed another song, not on every
   // render: both parents build `project` inline, so its identity changes with each poll
@@ -78,6 +81,7 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
       setArtist(current.artist || '');
       setPartNames(current.part_names ?? {});
       setError(null);
+      setMissing(null);
     }
   }, [projectId, isOpen]);
 
@@ -88,12 +92,16 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
     const cleanTitle = title.trim();
     const cleanArtist = artist.trim();
 
+    // Said under the field that is empty, with the keyboard put there. Save used to be
+    // switched off instead, with nothing to say why
     if (!cleanTitle) {
-      setError('Track title cannot be empty');
+      setMissing('title');
+      titleInputRef.current?.focus();
       return;
     }
     if (!cleanArtist) {
-      setError('Artist name cannot be empty');
+      setMissing('artist');
+      artistInputRef.current?.focus();
       return;
     }
 
@@ -166,7 +174,8 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit}>
+      {/* The dialog says what is missing itself, under the field */}
+      <form onSubmit={handleSubmit} noValidate>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="edit-project-title" className={labelCls}>
@@ -177,12 +186,22 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               id="edit-project-title"
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (missing === 'title') setMissing(null);
+              }}
               placeholder="e.g. Bohemian Rhapsody"
               maxLength={TEXT_LIMITS.title}
               required
+              aria-invalid={missing === 'title' ? true : undefined}
+              aria-describedby={missing === 'title' ? 'edit-project-title-error' : undefined}
               className={inputCls}
             />
+            {missing === 'title' && (
+              <p id="edit-project-title-error" role="alert" className="text-sm text-theme-danger">
+                Give the song a title.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -190,15 +209,26 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               Artist Name
             </label>
             <input
+              ref={artistInputRef}
               id="edit-project-artist"
               type="text"
               value={artist}
-              onChange={(e) => setArtist(e.target.value)}
+              onChange={(e) => {
+                setArtist(e.target.value);
+                if (missing === 'artist') setMissing(null);
+              }}
               placeholder="e.g. Queen"
               maxLength={TEXT_LIMITS.artist}
               required
+              aria-invalid={missing === 'artist' ? true : undefined}
+              aria-describedby={missing === 'artist' ? 'edit-project-artist-error' : undefined}
               className={inputCls}
             />
+            {missing === 'artist' && (
+              <p id="edit-project-artist-error" role="alert" className="text-sm text-theme-danger">
+                Say who the artist is.
+              </p>
+            )}
           </div>
 
           {withParts &&
@@ -228,7 +258,6 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
             type="submit"
             variant="primary"
             fullWidth="mobile"
-            disabled={!title.trim() || !artist.trim()}
             loading={loading}
             loadingLabel="Saving..."
             leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
