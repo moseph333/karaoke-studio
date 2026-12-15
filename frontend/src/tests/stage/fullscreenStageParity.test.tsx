@@ -495,7 +495,8 @@ describe('Milestone M1 Challenger 2: Adversarial & Empirical Verification', () =
 
       const group = screen.getByTestId('export-sync-mode-selector');
       expect(group).toHaveAttribute('role', 'group');
-      expect(group).toHaveAttribute('aria-label', 'Video render synchronization mode');
+      // Named by the words printed beside it
+      expect(group).toHaveAttribute('aria-label', 'Lyrics light up');
 
       const wordBtn = screen.getByTestId('export-sync-mode-word');
       const lineBtn = screen.getByTestId('export-sync-mode-line');

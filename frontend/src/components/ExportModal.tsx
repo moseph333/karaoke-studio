@@ -427,7 +427,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                 <span className="text-sm font-semibold text-theme-text">Lyrics light up</span>
                 <SegmentedControl<SyncDisplayMode>
-                  ariaLabel="Video render synchronization mode"
+                  ariaLabel="Lyrics light up"
                   testId="export-sync-mode-selector"
                   value={renderSyncMode}
                   onChange={handleSyncModeChange}
@@ -511,6 +511,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               />
               {isRenderQuiet && (
                 <p
+                  role="status"
                   data-testid="render-quiet"
                   className="flex items-start gap-2 text-sm font-semibold text-theme-warning"
                 >
