@@ -105,6 +105,12 @@ HOST_FRESH_SEC = 15.0
 # doors being open before the first singer and a break between two, and not a host screen
 # left open overnight
 ACTIVE_AFTER_SEC = 60 * 60
+# Whether a show is on, for an update, asks less of the host screen than being the host does.
+# A browser slows a page's timers once its window is hidden for a few minutes (Chrome wakes
+# a hidden page about once a minute), so a host screen behind the stage window or minimised
+# says it is there far less often than every few seconds while the room is still singing.
+# A host heard from within this long still holds an update back
+HOST_AWAY_SEC = 10 * 60
 QUEUE_MAX = 500
 # Sign-ups the host has not collected yet. A host screen collects them within seconds, so
 # this many waiting means nobody is collecting
@@ -1106,7 +1112,9 @@ def active() -> bool:
 
     So the doors being open counts, with people signing up and house music on before
     anybody sings, and so does a break. A host screen nobody has touched for an hour does
-    not, whatever it still shows."""
+    not, whatever it still shows. "There" is looser here than for being the host
+    (``HOST_AWAY_SEC``, not ``HOST_FRESH_SEC``): a browser that hides the host screen's
+    window slows its heartbeat to about once a minute, and the room is still singing."""
     now = time.time()
     path = str(state_file())
     with _lock:
@@ -1114,7 +1122,7 @@ def active() -> bool:
             host["playing"]
             or now - max(host["sang_at"], _stirred.get((file, room), 0.0)) < ACTIVE_AFTER_SEC
             for (file, room), host in _hosts.items()
-            if file == path and _fresh(host)
+            if file == path and now - host["seen_at"] < HOST_AWAY_SEC
         )
 
 

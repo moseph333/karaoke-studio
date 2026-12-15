@@ -229,9 +229,28 @@ def test_a_night_nobody_hosts_is_not_on_whatever_guests_do(client, monkeypatch):
     show_night.save("bar", 0, title="Friday", turns=True, queue=[], signup={"open": True})
 
     # The host screen was closed: a sign-up from a phone that still has the page open
-    clock[0] += show_night.HOST_FRESH_SEC + 1
+    clock[0] += show_night.HOST_AWAY_SEC + 1
     show_night.sign_up("Ana", {"kind": "youtube", "videoId": "abc", "title": "Dreams"}, "phone-1")
 
+    assert show_night.active() is False
+
+
+def test_a_host_screen_the_browser_slowed_down_keeps_the_show_on(client, monkeypatch):
+    """The host screen's window is hidden behind the stage window or minimised, and the
+    browser wakes it about once a minute: it is no longer heard from every few seconds, and
+    the room is still singing to the video on the TV."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(show_night.time, "time", lambda: clock[0])
+    show_night.heartbeat("bar", playing=True)
+    assert show_night.active() is True
+
+    for _ in range(5):
+        clock[0] += 61
+        assert show_night.active() is True
+        show_night.heartbeat("bar", playing=True)
+
+    # Not heard from at all for longer than a slowed screen takes: the screen was closed
+    clock[0] += show_night.HOST_AWAY_SEC + 1
     assert show_night.active() is False
 
 
@@ -246,7 +265,7 @@ def test_another_rooms_night_does_not_keep_a_quiet_room_on(client, monkeypatch):
     # Somebody saved a night at home and closed the screen: neither room is on
     show_night.heartbeat("home", room="den")
     show_night.save("home", 0, title="Den", turns=True, queue=[], room="den")
-    clock[0] += show_night.HOST_FRESH_SEC + 1
+    clock[0] += show_night.HOST_AWAY_SEC + 1
     show_night.heartbeat("bar")
 
     assert show_night.active() is False
