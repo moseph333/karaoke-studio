@@ -26,6 +26,8 @@ describe('the file picker after its file is removed or replaced', () => {
     expect(screen.queryByText('Artist - Song.mp3')).not.toBeInTheDocument();
     expect(input.files).toHaveLength(0);
     expect(input.value).toBe('');
+    // The button left with the file: the focus is on choosing another, not on the page
+    expect(input).toHaveFocus();
   });
 
   it('holds no file once another one is dropped on the card', async () => {
