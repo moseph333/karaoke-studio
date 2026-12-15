@@ -4,10 +4,12 @@
  *
  * The screen a song is made on: its name, how far along it is as one large numeral over a
  * bar, the step it is on in plain words with the server's detail under it, the time so far
- * and left, the four steps as a numbered line, what to expect of the result, a tip for the
- * wait, what happens when it is ready (`ReadyNoticeControl`) with the demo song to open
- * meanwhile, and a two-step cancel. Nothing is said while things work; a notice appears only
- * when the server has gone quiet or the connection is lost (with Retry). Also renders the
+ * and the time left of the whole song (both counted on between the server's updates; the
+ * time left to the nearest few seconds, see `utils/timeLeft`), the four steps as a numbered line, what to
+ * expect of the result, a tip for the wait, what happens when it is ready
+ * (`ReadyNoticeControl`) with the demo song to open meanwhile, and a two-step cancel. Nothing
+ * is said while things work; a notice appears only when the server has gone quiet or the
+ * connection is lost (with Retry). Also renders the
  * cancelled and failed end states: what happened in plain words (`utils/processingErrors`),
  * the raw error under "Technical details", and a button that starts the song again. A song
  * whose separation failed is started again with Fast, and a failed song also offers an audio
@@ -35,6 +37,9 @@ import {
 } from '../utils/processingErrors';
 import { presetInfo, stemsLabel } from '../utils/quality';
 import { useNow } from '../hooks/useNow';
+import { useSecondsSince } from '../hooks/useSecondsSince';
+import { useTimeLeft } from '../hooks/useTimeLeft';
+import { timeLeftLabel } from '../utils/timeLeft';
 
 export interface PipelineStage {
   id: string;
@@ -119,7 +124,15 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isOpeningDemo = false,
 }) => {
   // Advances the quiet-server check between polls (only while processing)
-  const now = useNow(1000, project.status !== 'cancelled' && project.status !== 'error');
+  const isRunning = project.status !== 'cancelled' && project.status !== 'error';
+  const now = useNow(1000, isRunning);
+  // The server's times are as of its last update, and some steps send none for a minute:
+  // both are counted on from when this page got them
+  const sinceUpdate = useSecondsSince(
+    `${project.id}|${project.heartbeat ?? ''}|${project.eta_seconds ?? ''}|${project.elapsed_seconds ?? ''}`,
+    isRunning
+  );
+  const timeLeft = useTimeLeft(project.eta_seconds, sinceUpdate);
   const isServerQuiet = Boolean(project.heartbeat && now - project.heartbeat > QUIET_AFTER_MS);
   const isReconnecting =
     isReconnectingProp ?? Boolean(project?.status_detail?.toLowerCase().includes('reconnecting'));
@@ -253,8 +266,6 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   }
 
   const status = project?.status || 'queued';
-  const hasEta = project?.eta_seconds !== undefined && project?.eta_seconds !== null;
-
   return (
     <div className="space-y-6 pb-10 font-theme-body">
       {(project.title || project.thumbnail_url) && (
@@ -307,11 +318,16 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
               {project?.status_detail || DEFAULT_DETAIL[status] || 'Working on the song.'}
             </p>
             <div className="flex flex-col justify-between gap-x-8 gap-y-1 text-sm tabular-nums text-theme-text sm:flex-row sm:items-center sm:justify-start">
-              <span>{formatTimer(project?.elapsed_seconds)} so far</span>
               <span>
-                {hasEta
-                  ? `About ${formatTimer(project.eta_seconds ?? 0)} left`
-                  : 'Working out the time left'}
+                {formatTimer(
+                  typeof project.elapsed_seconds === 'number'
+                    ? project.elapsed_seconds + sinceUpdate
+                    : undefined
+                )}{' '}
+                so far
+              </span>
+              <span>
+                {timeLeft === null ? 'Working out the time left' : timeLeftLabel(timeLeft)}
               </span>
               {stemsEngine && (
                 <span className="text-theme-text-muted" data-testid="processing-stems-engine">
