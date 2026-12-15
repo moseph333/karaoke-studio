@@ -44,6 +44,9 @@ const FIELD_TEXT_SHRINKS_BY_WIDTH = new RegExp(
  *  marks and checkboxes inside a taller target; larger ones are fine.) */
 const SHORT_FOR_EVERY_POINTER = /(?<![\w:-])min-h-\[(2[4-9]|3\d|4[0-3])px\]/g;
 
+/** Text set in pixels below the app's smallest size, 13 px (`text-xs`). */
+const TEXT_UNDER_THE_SMALLEST = /(?<![\w-])text-\[(\d+)px\]/g;
+
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir).flatMap((name: string) => {
     const full = path.join(dir, name);
@@ -82,6 +85,17 @@ describe('touch size guard', () => {
       const source: string = fs.readFileSync(file, 'utf8');
       for (const match of source.matchAll(SHORT_FOR_EVERY_POINTER)) {
         offenders.push(`${relative(file)}: ${match[0]} (min-h-[44px] mouse:${match[0]})`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('sets no text smaller than 13px', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source: string = fs.readFileSync(file, 'utf8');
+      for (const match of source.matchAll(TEXT_UNDER_THE_SMALLEST)) {
+        if (Number(match[1]) < 13) offenders.push(`${relative(file)}: ${match[0]} (use text-xs)`);
       }
     }
     expect(offenders).toEqual([]);
