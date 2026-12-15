@@ -329,6 +329,9 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
             <p id={TIMELINE_KEYS_HINT_ID} className="sr-only">
               The arrow keys move between the lines and their controls.
             </p>
+            <p aria-live="polite" className="sr-only">
+              {ed.said}
+            </p>
             {isEmpty ? (
               <TimelineEmptyState
                 onFindLyrics={() => setDialog('replace')}
