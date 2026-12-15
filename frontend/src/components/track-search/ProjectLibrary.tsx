@@ -673,12 +673,17 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     </span>
 
                     <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-5">
-                      <h4 className="ks-display min-w-0 truncate text-[26px] text-theme-text sm:flex-[1.2] sm:text-[36px]">
+                      {/* On a phone the row leaves a title about a dozen capitals, and one line
+                          cut there had no way to be read: it takes two lines. Wider screens
+                          keep one. */}
+                      <h4 className="ks-display min-w-0 text-[26px] text-theme-text sm:flex-[1.2] sm:truncate sm:text-[36px]">
                         <button
                           type="button"
-                          className={cn('max-w-full truncate text-left uppercase', focusRing)}
+                          className={cn('max-w-full text-left uppercase sm:truncate', focusRing)}
                         >
-                          {title}
+                          <span className="line-clamp-2 break-words sm:line-clamp-none sm:inline">
+                            {title}
+                          </span>
                         </button>
                       </h4>
                       <p className="min-w-0 truncate text-sm text-theme-text-muted sm:flex-1 sm:text-base">

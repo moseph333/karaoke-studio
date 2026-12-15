@@ -559,7 +559,11 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
         expect(screen.getByText('A'.repeat(120))).toBeInTheDocument();
       });
 
-      const titleEl = screen.getByText('A'.repeat(120));
+      // The words are cut after two lines on a phone and, in the button, after one line on
+      // a wider screen
+      const titleText = screen.getByText('A'.repeat(120));
+      expect(titleText.className).toMatch(/line-clamp-2/);
+      const titleEl = titleText.closest('button') as HTMLElement;
       expect(titleEl.className).toMatch(/truncate/);
       expect(titleEl.className).toMatch(/max-w-full/);
 

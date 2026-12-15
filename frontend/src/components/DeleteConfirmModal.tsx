@@ -71,11 +71,12 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
 
       <div className="space-y-4">
         <div className="space-y-0.5 border-l-2 border-theme-danger pl-3">
-          <p className="truncate font-theme-heading text-sm font-semibold text-theme-text">
+          {/* Whole, on as many lines as it takes: this is what is about to be deleted */}
+          <p className="break-words font-theme-heading text-sm font-semibold text-theme-text">
             {projectTitle}
           </p>
           {projectArtist && (
-            <p className="truncate text-xs text-theme-text-muted">{projectArtist}</p>
+            <p className="break-words text-xs text-theme-text-muted">{projectArtist}</p>
           )}
         </div>
 
