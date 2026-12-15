@@ -311,9 +311,14 @@ describe('the songs that are listed', () => {
     submit();
 
     expect(within(await songsList()).getAllByRole('listitem')).toHaveLength(5);
-    fireEvent.click(screen.getByRole('button', { name: 'Show 3 more songs' }));
+    const more = screen.getByRole('button', { name: 'Show 3 more songs' });
+    more.focus();
+    fireEvent.click(more);
 
-    expect(within(await songsList()).getAllByRole('listitem')).toHaveLength(8);
+    const rows = within(await songsList()).getAllByRole('listitem');
+    expect(rows).toHaveLength(8);
+    // The button left with its press: the focus is on the first song it brought
+    expect(rows[5]).toContainElement(document.activeElement as HTMLElement);
     expect(screen.queryByRole('button', { name: /more songs?$/ })).not.toBeInTheDocument();
   });
 
@@ -366,11 +371,15 @@ describe('YouTube uploads', () => {
     await songsList();
     expect(requests.videos).toEqual([]);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Search YouTube uploads for “wonderwall oasis”' })
-    );
+    const searchUploads = screen.getByRole('button', {
+      name: 'Search YouTube uploads for “wonderwall oasis”',
+    });
+    searchUploads.focus();
+    fireEvent.click(searchUploads);
 
     const uploads = await screen.findByRole('list', { name: 'YouTube uploads' });
+    // The button left with its press: the focus is on the line that says what was found
+    expect(document.activeElement).toHaveTextContent('YouTube uploads for “wonderwall oasis”');
     expect(requests.videos).toEqual(['wonderwall oasis']);
     expect(within(uploads).getByText('Oasis - Wonderwall (Official Video)')).toBeInTheDocument();
     // The songs stay listed above them
