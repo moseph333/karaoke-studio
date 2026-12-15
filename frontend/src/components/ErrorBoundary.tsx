@@ -47,6 +47,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true, error };
   }
 
+  /** The full screen's heading: the page it replaces took the focus with it. */
+  private headingRef = React.createRef<HTMLHeadingElement>();
+
   public override componentDidUpdate(prevProps: ErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
       this.resetErrorBoundary();
@@ -55,6 +58,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     this.setState({ errorInfo });
+    // The screen that broke is gone and its controls with it: start from this one's heading
+    // (drawn by now, whether the break came on the first draw or a later one)
+    this.headingRef.current?.focus({ preventScroll: true });
     console.error('Uncaught error caught by ErrorBoundary:', error, errorInfo);
     this.props.onError?.(error, errorInfo);
   }
@@ -142,26 +148,28 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     // Full Studio Fallback UI
     return (
-      <div
-        role="alert"
-        aria-live="assertive"
-        className="flex min-h-[100dvh] flex-col justify-center bg-theme-bg p-4 font-theme-body text-theme-text sm:p-8"
-      >
+      <div className="flex min-h-[100dvh] flex-col justify-center bg-theme-bg p-4 font-theme-body text-theme-text sm:p-8">
         <div className="w-full max-w-2xl space-y-6">
-          <div className="space-y-2">
-            <h1 className="ks-display text-[44px] font-black leading-[0.9] text-theme-danger sm:text-[72px]">
+          {/* What happened and what to do, said at once. The raw error and the buttons under
+              it are not part of the announcement: a whole page read out as one alert was */}
+          <div role="alert" className="space-y-2">
+            <h1
+              ref={this.headingRef}
+              tabIndex={-1}
+              className="ks-display text-[44px] font-black leading-[0.9] text-theme-danger focus:outline-none sm:text-[72px]"
+            >
               Karaoke Studio Error
             </h1>
             <p className="max-w-xl border-t-2 border-theme-border pt-4 text-[19px] text-theme-text">
-              An unexpected runtime error occurred while rendering the studio interface. You can
-              attempt state recovery or reload the studio.
+              Something went wrong and the studio stopped. Try again, or reload the page. Songs that
+              were already saved are not affected.
             </p>
           </div>
 
           {/* Error Message Card */}
           <div className="space-y-1 border-l-2 border-theme-danger pl-3">
             <div className="text-sm font-semibold text-theme-text">
-              <span>Runtime Exception</span>
+              <span>What the page reported</span>
             </div>
             <p className="select-all break-all font-mono text-xs text-theme-text-muted">
               {error?.message || 'An unknown error occurred.'}
@@ -180,7 +188,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 focusRing
               )}
             >
-              <span>Technical Details & Stack Trace</span>
+              <span>Technical details</span>
               {showDetails ? (
                 <ChevronUp className="h-4 w-4" aria-hidden="true" />
               ) : (
