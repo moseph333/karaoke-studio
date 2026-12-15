@@ -2,6 +2,10 @@
 
 Hand-written highlights of recent releases. Every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+## What's new in 2.31
+
+- **Updates keep waiting while the host screen is hidden.** A karaoke night holds updates and the daily yt-dlp refresh back while it is on, but the server counted the host screen as closed once it went 15 seconds without word from it. A browser wakes a hidden or minimised window only about once a minute, so a host screen behind the stage window could let a restart through while the room was singing. The host screen now counts as closed only after ten minutes without word. See [A karaoke night](FEATURES.md#a-karaoke-night).
+
 ## What's new in 2.30
 
 - **Run a show, where a host looks first.** Somebody who came to host a karaoke night finds **Run a show** in a row of its own right under the home screen's headline, **Running karaoke tonight?**, before the song search, on a phone as on a computer. It used to be a small button beside **Refresh** at the foot of the page. The home screen's tour starts there too. See [A karaoke night](FEATURES.md#a-karaoke-night).
