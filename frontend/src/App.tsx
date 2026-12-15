@@ -875,6 +875,10 @@ export const AppContent: React.FC = () => {
                 project={project}
                 isReconnecting={isReconnecting}
                 onRetryPolling={retryPolling}
+                onOpenHelpFix={() => {
+                  setHelpTab('fix');
+                  setShowHelpModal(true);
+                }}
                 onCancelProcess={handleCancelProcess}
                 onResetProject={() => {
                   setProject(null);

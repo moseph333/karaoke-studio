@@ -105,6 +105,8 @@ export interface ProcessingViewProps {
   /** Opens the demo song, something to try while this one is made (or after it failed). */
   onTryDemo?: () => void;
   isOpeningDemo?: boolean;
+  /** Opens Help on "Fix a problem", for a failed song whose reason here is not enough. */
+  onOpenHelpFix?: () => void;
 }
 
 const endHeadingCls =
@@ -122,6 +124,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   onUploadFile,
   onTryDemo,
   isOpeningDemo = false,
+  onOpenHelpFix,
 }) => {
   // Advances the quiet-server check between polls (only while processing)
   const isRunning = project.status !== 'cancelled' && project.status !== 'error';
@@ -247,6 +250,12 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         </div>
         {uploadAgain}
         {endActions('Try again')}
+        {/* Help's list of problems and what to do about each was a guess away from here */}
+        {onOpenHelpFix && (
+          <Button variant="ghost" size="sm" onClick={onOpenHelpFix} data-testid="failed-fix-help">
+            Fix a problem: open Help
+          </Button>
+        )}
         <details>
           <summary
             className={cn(
