@@ -10,7 +10,7 @@
  * in the background by the neural aligner when the server has it.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   RefreshCw,
@@ -190,6 +190,41 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
     }
   };
 
+  // New lyrics are timed again from the start, so lines that were timed by hand lose that
+  // work. Pasting, another listing and "Re-query" each did it at one press; with hand-timed
+  // lines in the song they now ask first. ("Re-align current lyrics" keeps those lines.)
+  const handTimed = (currentLines ?? []).filter((line) => line.align_method === 'manual').length;
+  const [asking, setAsking] = useState<{ run: () => void } | null>(null);
+  const agreed = useRef(false);
+  const keepButtonRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking) keepButtonRef.current?.focus();
+    // Back from the question: the keyboard returns to the dialog's own controls
+    else if (wasAsking.current) {
+      bodyRef.current?.querySelector<HTMLElement>('button, textarea, input')?.focus();
+    }
+    wasAsking.current = asking !== null;
+  }, [asking]);
+  /** True when the press must wait for an answer; the handler then returns. */
+  const asksFirst = (run: () => void): boolean => {
+    if (handTimed === 0 || agreed.current) return false;
+    setAsking({ run });
+    return true;
+  };
+  const replaceAfterAll = () => {
+    const run = asking?.run;
+    setAsking(null);
+    if (!run) return;
+    agreed.current = true;
+    try {
+      run();
+    } finally {
+      agreed.current = false;
+    }
+  };
+
   const handlePasteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = lyricsText.trim();
@@ -201,6 +236,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
       setErrorMsg('No active project ID found.');
       return;
     }
+    if (asksFirst(() => void handlePasteSubmit(e))) return;
 
     setIsLoading(true);
     setErrorMsg(null);
@@ -266,6 +302,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
       setErrorMsg('No active project ID found.');
       return;
     }
+    if (asksFirst(() => void handleApplyCandidate(candidate))) return;
 
     setApplyingCandidateId(candidate.id ?? 'selected');
     setIsLoading(true);
@@ -296,6 +333,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
       setErrorMsg('No active project ID found.');
       return;
     }
+    if (asksFirst(() => void handleBlindLrclibSubmit())) return;
 
     setIsLoading(true);
     setErrorMsg(null);
@@ -332,357 +370,388 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
         closeDisabled={isBusy}
       />
 
-      <div className="space-y-4">
-        <SegmentedControl<'paste' | 'lrclib'>
-          ariaLabel="Lyric source"
-          value={activeTab}
-          onChange={(tab) => {
-            setActiveTab(tab);
-            setErrorMsg(null);
-          }}
-          fullWidth
-          tone="neutral"
-          size="sm"
-          options={[
-            {
-              value: 'paste',
-              label: 'Paste Lyrics / LRC',
-              icon: <FileText className="h-4 w-4" aria-hidden="true" />,
-            },
-            {
-              value: 'lrclib',
-              label: 'Re-query LRCLIB',
-              icon: <RefreshCw className="h-4 w-4" aria-hidden="true" />,
-            },
-          ]}
-        />
+      {asking ? (
+        <div className="space-y-4" data-testid="replace-lyrics-question">
+          <p className="text-[19px] font-semibold text-theme-text">
+            Replace all {currentLines?.length ?? 0} lines?
+          </p>
+          <p className="text-base text-theme-text-muted">
+            {handTimed === 1
+              ? 'One of them was timed by hand.'
+              : `${handTimed} of them were timed by hand.`}{' '}
+            New lyrics are timed again from the start, so that work is replaced. To keep it, use
+            Re-align current lyrics instead.
+          </p>
+          <DialogFooter>
+            <Button
+              ref={keepButtonRef}
+              variant="secondary"
+              fullWidth="mobile"
+              onClick={() => setAsking(null)}
+            >
+              Keep these lyrics
+            </Button>
+            <Button variant="destructive" fullWidth="mobile" onClick={replaceAfterAll}>
+              Replace the lyrics
+            </Button>
+          </DialogFooter>
+        </div>
+      ) : (
+        <div ref={bodyRef} className="space-y-4">
+          <SegmentedControl<'paste' | 'lrclib'>
+            ariaLabel="Lyric source"
+            value={activeTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              setErrorMsg(null);
+            }}
+            fullWidth
+            tone="neutral"
+            size="sm"
+            options={[
+              {
+                value: 'paste',
+                label: 'Paste Lyrics / LRC',
+                icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+              },
+              {
+                value: 'lrclib',
+                label: 'Re-query LRCLIB',
+                icon: <RefreshCw className="h-4 w-4" aria-hidden="true" />,
+              },
+            ]}
+          />
 
-        {(canUseNeural || neural || (currentLines?.length ?? 0) > 0) && (
-          <div className="divide-y divide-theme-border-subtle border-b border-theme-border-subtle">
-            {canUseNeural ? (
-              <Checkbox
-                checked={useNeural}
-                onChange={setUseNeural}
-                label="Use the neural aligner"
-                description="More accurate word timing. It runs in the background, so you can keep working."
-                testId="lyric-replacement-neural"
-              />
-            ) : neural && onStartBackground ? (
-              <p className="py-2 text-xs text-theme-text-muted" title={neural.reason ?? undefined}>
-                Aligned by the fast aligner: the neural aligner is not available on this server
-                {neural.reason ? ` (${plainReason(neural.reason)})` : ''}.
-              </p>
-            ) : null}
-            {(currentLines?.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="text-xs text-theme-text-muted">
-                  Keep the current text and re-time every line except those whose words you timed by
-                  hand.
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleRealignCurrent}
-                  disabled={isBusy}
-                  leftIcon={<Timer className="h-3.5 w-3.5" aria-hidden="true" />}
-                >
-                  Re-align current lyrics
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 border border-theme-danger p-3 text-xs text-theme-danger"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {activeTab === 'paste' && (
-          <form onSubmit={handlePasteSubmit}>
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="custom-lyrics-textarea"
-                  className="text-xs font-semibold text-theme-text"
-                >
-                  Lyric Text or LRC Timestamps
-                </label>
-                <textarea
-                  id="custom-lyrics-textarea"
-                  rows={8}
-                  value={lyricsText}
-                  onChange={(e) => setLyricsText(e.target.value)}
-                  placeholder="[00:12.34] First lyric line&#10;[00:16.78] Second line&#10;Or paste plain untimed lyrics..."
-                  maxLength={TEXT_LIMITS.lyrics}
-                  className={`min-h-[160px] w-full resize-y border-2 border-theme-border bg-theme-bg px-3.5 py-2.5 font-mono text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-xs`}
+          {(canUseNeural || neural || (currentLines?.length ?? 0) > 0) && (
+            <div className="divide-y divide-theme-border-subtle border-b border-theme-border-subtle">
+              {canUseNeural ? (
+                <Checkbox
+                  checked={useNeural}
+                  onChange={setUseNeural}
+                  label="Use the neural aligner"
+                  description="More accurate word timing. It runs in the background, so you can keep working."
+                  testId="lyric-replacement-neural"
                 />
-                <LyricsLimitNote text={lyricsText} />
-              </div>
-
-              {pasteInspector && (
-                <div
-                  data-testid="paste-syntax-inspector"
-                  className={cn(
-                    'flex flex-wrap items-center justify-between gap-2 border p-2.5 text-xs',
-                    pasteInspector.className
-                  )}
+              ) : neural && onStartBackground ? (
+                <p
+                  className="py-2 text-xs text-theme-text-muted"
+                  title={neural.reason ?? undefined}
                 >
-                  <div className="flex items-center gap-1.5 font-bold">
-                    {pasteInspector.type === 'synced' ? (
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Info className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    <span>{pasteInspector.text}</span>
-                  </div>
-                  <span className="text-xs opacity-80">{pasteInspector.detail}</span>
-                </div>
-              )}
-
-              <p className="text-xs text-theme-text-muted">
-                Auto-detects LRC timestamps or runs acoustic forced alignment across your existing
-                vocal stem.
-              </p>
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="secondary"
-                fullWidth="mobile"
-                onClick={handleClose}
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                fullWidth="mobile"
-                disabled={!lyricsText.trim()}
-                loading={isLoading}
-                loadingLabel="Aligning Lyrics..."
-                leftIcon={<Timer className="h-4 w-4" aria-hidden="true" />}
-              >
-                Re-align Lyrics
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-
-        {activeTab === 'lrclib' && (
-          <div className="space-y-4">
-            <form onSubmit={handleSearchCandidates} className="space-y-3">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="candidate-track-title"
-                    className="text-xs font-semibold text-theme-text-muted"
-                  >
-                    Track Title
-                  </label>
-                  <input
-                    id="candidate-track-title"
-                    type="text"
-                    value={searchTitle}
-                    onChange={(e) => setSearchTitle(e.target.value)}
-                    placeholder="Track Title"
-                    className={fieldCls}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="candidate-artist-name"
-                    className="text-xs font-semibold text-theme-text-muted"
-                  >
-                    Artist Name
-                  </label>
-                  <input
-                    id="candidate-artist-name"
-                    type="text"
-                    value={searchArtist}
-                    onChange={(e) => setSearchArtist(e.target.value)}
-                    placeholder="Artist Name"
-                    className={fieldCls}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-xs text-theme-text-muted">
-                  Target: <span className="font-bold text-theme-text">{trackTitle}</span> by{' '}
-                  <span className="font-bold text-theme-text">{trackArtist}</span>
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
+                  Aligned by the fast aligner: the neural aligner is not available on this server
+                  {neural.reason ? ` (${plainReason(neural.reason)})` : ''}.
+                </p>
+              ) : null}
+              {(currentLines?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="text-xs text-theme-text-muted">
+                    Keep the current text and re-time every line except those whose words you timed
+                    by hand.
+                  </span>
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={handleBlindLrclibSubmit}
+                    onClick={handleRealignCurrent}
                     disabled={isBusy}
-                    title="Directly re-query LRCLIB using original song metadata"
-                    leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                    leftIcon={<Timer className="h-3.5 w-3.5" aria-hidden="true" />}
                   >
-                    Fetch from LRCLIB
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    disabled={!searchTitle.trim() && !searchArtist.trim()}
-                    loading={isSearching}
-                    loadingLabel="Searching..."
-                    leftIcon={<Search className="h-3.5 w-3.5" aria-hidden="true" />}
-                  >
-                    Search Candidates
+                    Re-align current lyrics
                   </Button>
                 </div>
-              </div>
-            </form>
-
-            <div className="space-y-2.5">
-              {candidates.length === 0 && !isSearching && (
-                <EmptyState
-                  icon={<Music className="h-6 w-6" />}
-                  title="No candidates yet"
-                  description='Click "Search Candidates" above to find alternative lyric versions on LRCLIB.'
-                  className="py-6"
-                />
               )}
-
-              {candidates.map((cand, cIdx) => {
-                const candId = cand.id ?? cIdx;
-                const isExpanded = expandedCandidateId === candId;
-                const isApplying = applyingCandidateId === candId;
-                const hasSynced = Boolean(cand.synced_lyrics && cand.synced_lyrics.trim());
-                const lyricPreview =
-                  cand.synced_lyrics || cand.plain_lyrics || 'No lyrics available';
-
-                return (
-                  <div
-                    key={candId}
-                    data-testid={`lyric-candidate-${cIdx}`}
-                    className="space-y-2 border-b border-theme-border-subtle pb-3"
-                  >
-                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-bold text-theme-text">
-                            {cand.track_name || 'Untitled Track'}
-                          </span>
-                          {hasSynced ? (
-                            <span
-                              data-testid="badge-synced-lrc"
-                              className="border border-theme-success px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-success"
-                            >
-                              [Synced LRC]
-                            </span>
-                          ) : (
-                            <span
-                              data-testid="badge-plain-lyrics"
-                              className="border border-theme-warning px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-warning"
-                            >
-                              [Plain Lyrics]
-                            </span>
-                          )}
-                          {cand.in_use && (
-                            <span
-                              data-testid="badge-in-use"
-                              className="border border-theme-accent px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-text"
-                            >
-                              In use
-                            </span>
-                          )}
-                          {(cand.quality_flags ?? []).map((flag) => (
-                            <span
-                              key={flag}
-                              data-testid={`quality-flag-${flag}`}
-                              className="border border-theme-warning px-1.5 py-0.5 text-xs text-theme-warning"
-                            >
-                              {QUALITY_FLAG_LABELS[flag] ?? flag}
-                            </span>
-                          ))}
-                          {cand.instrumental && (
-                            <span className="border border-theme-accent px-1.5 py-0.5 tabular-nums text-xs text-theme-text">
-                              Instrumental
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-theme-text-muted">
-                          {cand.artist_name || 'Unknown Artist'} •{' '}
-                          {cand.album_name || 'Single / Unknown Album'} •{' '}
-                          <span className="tabular-nums">{formatTime(cand.duration)}</span>
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setExpandedCandidateId(isExpanded ? null : candId)}
-                          aria-expanded={isExpanded}
-                          aria-label={`Toggle line preview for ${cand.track_name}`}
-                          rightIcon={
-                            <ChevronDown
-                              className={cn(
-                                'h-3.5 w-3.5 transition-transform',
-                                isExpanded && 'rotate-180'
-                              )}
-                              aria-hidden="true"
-                            />
-                          }
-                        >
-                          Preview Lines
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => handleApplyCandidate(cand)}
-                          disabled={isLoading || applyingCandidateId !== null}
-                          aria-label={`Apply candidate ${cand.track_name} by ${cand.artist_name}`}
-                          loading={isApplying}
-                          loadingLabel="Applying..."
-                          leftIcon={<Timer className="h-3.5 w-3.5" aria-hidden="true" />}
-                        >
-                          Apply This Candidate
-                        </Button>
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div
-                        data-testid={`candidate-preview-${cIdx}`}
-                        className="mt-2 max-h-40 space-y-1 overflow-y-auto whitespace-pre-wrap border-l-2 border-theme-border-subtle pl-3 font-mono text-xs leading-relaxed text-theme-text"
-                      >
-                        <div className="flex justify-between border-b border-theme-border-subtle pb-1 text-xs font-bold text-theme-text">
-                          <span>Lyric Content Preview</span>
-                          <span>{hasSynced ? 'LRC Timed' : 'Plain Text'}</span>
-                        </div>
-                        <div className="pt-1">{lyricPreview}</div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
             </div>
+          )}
 
-            <DialogFooter>
-              <Button
-                variant="secondary"
-                fullWidth="mobile"
-                onClick={handleClose}
-                disabled={isBusy}
-              >
-                Close
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
-      </div>
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 border border-theme-danger p-3 text-xs text-theme-danger"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {activeTab === 'paste' && (
+            <form onSubmit={handlePasteSubmit}>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="custom-lyrics-textarea"
+                    className="text-xs font-semibold text-theme-text"
+                  >
+                    Lyric Text or LRC Timestamps
+                  </label>
+                  <textarea
+                    id="custom-lyrics-textarea"
+                    rows={8}
+                    value={lyricsText}
+                    onChange={(e) => setLyricsText(e.target.value)}
+                    placeholder="[00:12.34] First lyric line&#10;[00:16.78] Second line&#10;Or paste plain untimed lyrics..."
+                    maxLength={TEXT_LIMITS.lyrics}
+                    className={`min-h-[160px] w-full resize-y border-2 border-theme-border bg-theme-bg px-3.5 py-2.5 font-mono text-base text-theme-text placeholder:text-theme-text-muted ${fieldFocus} mouse:text-xs`}
+                  />
+                  <LyricsLimitNote text={lyricsText} />
+                </div>
+
+                {pasteInspector && (
+                  <div
+                    data-testid="paste-syntax-inspector"
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-2 border p-2.5 text-xs',
+                      pasteInspector.className
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 font-bold">
+                      {pasteInspector.type === 'synced' ? (
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Info className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      <span>{pasteInspector.text}</span>
+                    </div>
+                    <span className="text-xs opacity-80">{pasteInspector.detail}</span>
+                  </div>
+                )}
+
+                <p className="text-xs text-theme-text-muted">
+                  Auto-detects LRC timestamps or runs acoustic forced alignment across your existing
+                  vocal stem.
+                </p>
+              </div>
+
+              <DialogFooter>
+                <Button
+                  variant="secondary"
+                  fullWidth="mobile"
+                  onClick={handleClose}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth="mobile"
+                  disabled={!lyricsText.trim()}
+                  loading={isLoading}
+                  loadingLabel="Aligning Lyrics..."
+                  leftIcon={<Timer className="h-4 w-4" aria-hidden="true" />}
+                >
+                  Re-align Lyrics
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+
+          {activeTab === 'lrclib' && (
+            <div className="space-y-4">
+              <form onSubmit={handleSearchCandidates} className="space-y-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="candidate-track-title"
+                      className="text-xs font-semibold text-theme-text-muted"
+                    >
+                      Track Title
+                    </label>
+                    <input
+                      id="candidate-track-title"
+                      type="text"
+                      value={searchTitle}
+                      onChange={(e) => setSearchTitle(e.target.value)}
+                      placeholder="Track Title"
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="candidate-artist-name"
+                      className="text-xs font-semibold text-theme-text-muted"
+                    >
+                      Artist Name
+                    </label>
+                    <input
+                      id="candidate-artist-name"
+                      type="text"
+                      value={searchArtist}
+                      onChange={(e) => setSearchArtist(e.target.value)}
+                      placeholder="Artist Name"
+                      className={fieldCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-theme-text-muted">
+                    Target: <span className="font-bold text-theme-text">{trackTitle}</span> by{' '}
+                    <span className="font-bold text-theme-text">{trackArtist}</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleBlindLrclibSubmit}
+                      disabled={isBusy}
+                      title="Directly re-query LRCLIB using original song metadata"
+                      leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                    >
+                      Fetch from LRCLIB
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={!searchTitle.trim() && !searchArtist.trim()}
+                      loading={isSearching}
+                      loadingLabel="Searching..."
+                      leftIcon={<Search className="h-3.5 w-3.5" aria-hidden="true" />}
+                    >
+                      Search Candidates
+                    </Button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="space-y-2.5">
+                {candidates.length === 0 && !isSearching && (
+                  <EmptyState
+                    icon={<Music className="h-6 w-6" />}
+                    title="No candidates yet"
+                    description='Click "Search Candidates" above to find alternative lyric versions on LRCLIB.'
+                    className="py-6"
+                  />
+                )}
+
+                {candidates.map((cand, cIdx) => {
+                  const candId = cand.id ?? cIdx;
+                  const isExpanded = expandedCandidateId === candId;
+                  const isApplying = applyingCandidateId === candId;
+                  const hasSynced = Boolean(cand.synced_lyrics && cand.synced_lyrics.trim());
+                  const lyricPreview =
+                    cand.synced_lyrics || cand.plain_lyrics || 'No lyrics available';
+
+                  return (
+                    <div
+                      key={candId}
+                      data-testid={`lyric-candidate-${cIdx}`}
+                      className="space-y-2 border-b border-theme-border-subtle pb-3"
+                    >
+                      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-bold text-theme-text">
+                              {cand.track_name || 'Untitled Track'}
+                            </span>
+                            {hasSynced ? (
+                              <span
+                                data-testid="badge-synced-lrc"
+                                className="border border-theme-success px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-success"
+                              >
+                                [Synced LRC]
+                              </span>
+                            ) : (
+                              <span
+                                data-testid="badge-plain-lyrics"
+                                className="border border-theme-warning px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-warning"
+                              >
+                                [Plain Lyrics]
+                              </span>
+                            )}
+                            {cand.in_use && (
+                              <span
+                                data-testid="badge-in-use"
+                                className="border border-theme-accent px-2 py-0.5 tabular-nums text-xs font-bold tracking-wider text-theme-text"
+                              >
+                                In use
+                              </span>
+                            )}
+                            {(cand.quality_flags ?? []).map((flag) => (
+                              <span
+                                key={flag}
+                                data-testid={`quality-flag-${flag}`}
+                                className="border border-theme-warning px-1.5 py-0.5 text-xs text-theme-warning"
+                              >
+                                {QUALITY_FLAG_LABELS[flag] ?? flag}
+                              </span>
+                            ))}
+                            {cand.instrumental && (
+                              <span className="border border-theme-accent px-1.5 py-0.5 tabular-nums text-xs text-theme-text">
+                                Instrumental
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-theme-text-muted">
+                            {cand.artist_name || 'Unknown Artist'} •{' '}
+                            {cand.album_name || 'Single / Unknown Album'} •{' '}
+                            <span className="tabular-nums">{formatTime(cand.duration)}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setExpandedCandidateId(isExpanded ? null : candId)}
+                            aria-expanded={isExpanded}
+                            aria-label={`Toggle line preview for ${cand.track_name}`}
+                            rightIcon={
+                              <ChevronDown
+                                className={cn(
+                                  'h-3.5 w-3.5 transition-transform',
+                                  isExpanded && 'rotate-180'
+                                )}
+                                aria-hidden="true"
+                              />
+                            }
+                          >
+                            Preview Lines
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleApplyCandidate(cand)}
+                            disabled={isLoading || applyingCandidateId !== null}
+                            aria-label={`Apply candidate ${cand.track_name} by ${cand.artist_name}`}
+                            loading={isApplying}
+                            loadingLabel="Applying..."
+                            leftIcon={<Timer className="h-3.5 w-3.5" aria-hidden="true" />}
+                          >
+                            Apply This Candidate
+                          </Button>
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div
+                          data-testid={`candidate-preview-${cIdx}`}
+                          className="mt-2 max-h-40 space-y-1 overflow-y-auto whitespace-pre-wrap border-l-2 border-theme-border-subtle pl-3 font-mono text-xs leading-relaxed text-theme-text"
+                        >
+                          <div className="flex justify-between border-b border-theme-border-subtle pb-1 text-xs font-bold text-theme-text">
+                            <span>Lyric Content Preview</span>
+                            <span>{hasSynced ? 'LRC Timed' : 'Plain Text'}</span>
+                          </div>
+                          <div className="pt-1">{lyricPreview}</div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <DialogFooter>
+                <Button
+                  variant="secondary"
+                  fullWidth="mobile"
+                  onClick={handleClose}
+                  disabled={isBusy}
+                >
+                  Close
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </div>
+      )}
     </Dialog>
   );
 };
