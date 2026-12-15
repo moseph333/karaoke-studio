@@ -346,8 +346,9 @@
   }
   .ks-row-button:focus-visible,
   .ks-word:focus-visible {
-    outline: calc(var(--u) * 0.3) solid currentColor;
-    outline-offset: calc(var(--u) * 0.3);
+    /* Never thinner than 2px: on a small stage 0.3u is under a pixel */
+    outline: max(2px, calc(var(--u) * 0.3)) solid currentColor;
+    outline-offset: max(2px, calc(var(--u) * 0.3));
   }
   .ks-shape {
     position: absolute;
