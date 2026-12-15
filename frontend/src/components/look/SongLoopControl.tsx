@@ -181,9 +181,8 @@ export const SongLoopControl: React.FC<SongLoopControlProps> = ({
           </div>
           <ProgressBar value={job.progress} label="Song loop progress" size="sm" />
           <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 truncate text-xs text-theme-text-muted" title={job.detail}>
-              {job.detail}
-            </p>
+            {/* Whole, on as many lines as it takes: cut to one, the rest was in a hover title */}
+            <p className="min-w-0 break-words text-xs text-theme-text-muted">{job.detail}</p>
             {onCancel && (
               <Button
                 variant="ghost"

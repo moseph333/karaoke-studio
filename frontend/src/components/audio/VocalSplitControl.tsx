@@ -136,7 +136,15 @@ export const VocalSplitControl: React.FC<VocalSplitControlProps> = ({
         )}
       </div>
 
-      {!split && !active && cannot && (
+      {/* Why Split cannot be pressed just now, in words: a greyed-out button's hover title
+          is never seen on a touch screen or from the keyboard */}
+      {!split && !active && busyReason && (
+        <p className="text-xs text-theme-text-muted" data-testid={`${words.testId}-busy`}>
+          {busyReason}
+        </p>
+      )}
+
+      {!split && !active && !busyReason && cannot && (
         <p
           className="text-xs text-theme-text-muted"
           data-testid={`${words.testId}-unavailable`}
@@ -156,9 +164,8 @@ export const VocalSplitControl: React.FC<VocalSplitControlProps> = ({
           </div>
           <ProgressBar value={job.progress} label={words.progress} size="sm" />
           <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 truncate text-xs text-theme-text-muted" title={job.detail}>
-              {job.detail}
-            </p>
+            {/* Whole, on as many lines as it takes: cut to one, the rest was in a hover title */}
+            <p className="min-w-0 break-words text-xs text-theme-text-muted">{job.detail}</p>
             {onCancel && (
               <Button
                 variant="ghost"
