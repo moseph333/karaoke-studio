@@ -20,6 +20,10 @@ describe('pageTitle', () => {
     expect(pageTitle({ title: 'Neon Rain', status: 'separating', progress: 47.6 })).toBe(
       '48% · Separating — Neon Rain · Karaoke Studio'
     );
+    // An album resting on its list of songs is not being made: no percent
+    expect(pageTitle({ title: 'Greatest Hits', status: 'album', progress: 0 })).toBe(
+      'Pick songs — Greatest Hits · Karaoke Studio'
+    );
     expect(pageTitle({ title: '', status: 'error', progress: 0 })).toBe(
       'Processing failed — Untitled track · Karaoke Studio'
     );
