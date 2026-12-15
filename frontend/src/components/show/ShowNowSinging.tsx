@@ -27,6 +27,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Megaphone, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
 import { LyricDisplay } from '../LyricDisplay';
 import { useFocusKept } from '../../hooks/useFocusKept';
+import { useSongEnded } from '../../hooks/useSongEnded';
 import { PlaybackClockContext, usePlaybackValue } from '../../hooks/usePlaybackClock';
 import { useProjectStageInputs } from '../../hooks/useProjectStageInputs';
 import { StageLeaderIdContext } from '../../hooks/useStageLeader';
@@ -229,7 +230,7 @@ const SongStage: React.FC<{
   );
 };
 
-export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
+const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
   player,
   next,
   held = 0,
@@ -523,5 +524,21 @@ export const ShowNowSinging: React.FC<ShowNowSingingProps> = ({
         )}
       </section>
     </PlaybackClockContext.Provider>
+  );
+};
+
+/**
+ * The panel, and what it says when a song leaves the stage (`useSongEnded`): most songs
+ * end by themselves, and the panel changed under the keyboard without a word.
+ */
+export const ShowNowSinging: React.FC<ShowNowSingingProps> = (props) => {
+  const said = useSongEnded(props.player.current, props.next, NOW_HEADING_ID);
+  return (
+    <>
+      <NowSingingPanel {...props} />
+      <p role="status" className="sr-only" data-testid="show-song-ended">
+        {said}
+      </p>
+    </>
   );
 };
