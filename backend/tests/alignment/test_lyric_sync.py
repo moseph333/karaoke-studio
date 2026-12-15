@@ -473,11 +473,7 @@ def test_pipeline_step_stores_lines_report_and_timing_kind(tmp_path):
     assert proj["lyric_timing"] == "aligned"
     assert proj["sync_report"]["lyric_source"] == "custom"
     assert proj["lines"][0]["align_method"] == "dsp"
-    assert updates[0] == (
-        "aligning",
-        82,
-        "Aligning lyrics to vocal acoustic energy envelopes...",
-        5,
-    )
+    # No figure of its own: the song's estimate counts the step from its usual time
+    assert updates[0] == ("aligning", 82, "Aligning lyrics to vocal acoustic energy envelopes...")
     assert all(82 <= u[1] <= 91 for u in updates)
     assert updates[-1][1:] == (91, "Lyrics aligned")
