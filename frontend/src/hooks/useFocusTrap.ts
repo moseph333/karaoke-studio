@@ -28,6 +28,20 @@ export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   });
 }
 
+/**
+ * The traps that are open, in the order they opened. Only the last one answers the keys:
+ * two dialogs can be open at once (the sign-in question over Export or Help when a session
+ * ends), and with each of them pulling Tab into itself the focus could never settle.
+ */
+const openTraps: symbol[] = [];
+
+/** The notices' buttons, which stay in reach of Tab while a dialog is open. */
+function noticeButtons(): HTMLElement[] {
+  const notices = document.querySelector<HTMLElement>('section[aria-label="Notifications"]');
+  if (!notices || notices.closest('[inert]')) return [];
+  return getFocusableElements(notices);
+}
+
 export interface UseFocusTrapOptions {
   isOpen: boolean;
   onClose?: () => void;
@@ -97,11 +111,27 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
     };
   }, [isOpen, initialFocusRef, triggerRef]);
 
-  // 2. Keyboard event handling: Escape dismissal & Tab cycling
+  // 2. This trap's place among the open ones (its own effect: the key handler below is set
+  // up again whenever onClose changes, which must not move the trap to the top)
+  const trapId = useRef(Symbol('focus-trap'));
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = trapId.current;
+    openTraps.push(id);
+    return () => {
+      const at = openTraps.indexOf(id);
+      if (at >= 0) openTraps.splice(at, 1);
+    };
+  }, [isOpen]);
+
+  // 3. Keyboard event handling: Escape dismissal & Tab cycling
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A dialog under another one leaves the keys to the one on top
+      if (openTraps[openTraps.length - 1] !== trapId.current) return;
+
       if (e.key === 'Escape' && escapeDeactivates) {
         e.preventDefault();
         e.stopPropagation();
@@ -122,17 +152,25 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         const active = document.activeElement;
+        // The round goes through the dialog and then the notices, whose buttons (Undo,
+        // dismiss) would otherwise be out of the keyboard's reach until the dialog closed
+        const notices = noticeButtons();
+        const firstNotice = notices[0];
+        const lastNotice = notices[notices.length - 1];
+        const inNotices = active instanceof HTMLElement && notices.includes(active);
+        const go = (to: HTMLElement) => {
+          e.preventDefault();
+          to.focus();
+        };
 
         if (e.shiftKey) {
-          if (active === first || !container.contains(active)) {
-            e.preventDefault();
-            last.focus();
-          }
+          if (active === first) go(lastNotice ?? last);
+          else if (active === firstNotice) go(last);
+          else if (!inNotices && !container.contains(active)) go(last);
         } else {
-          if (active === last || !container.contains(active)) {
-            e.preventDefault();
-            first.focus();
-          }
+          if (active === last) go(firstNotice ?? first);
+          else if (active === lastNotice) go(first);
+          else if (!inNotices && !container.contains(active)) go(first);
         }
       }
     };
