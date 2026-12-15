@@ -93,8 +93,10 @@ export interface ShowQueueListProps {
   nowHeadingId?: string;
 }
 
-const row =
-  'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2 sm:flex-nowrap';
+// A row wraps at any width: its buttons go under the singer once the name would be left
+// less than 10rem. Held on one line from the `sm` width up, the buttons took their 300 px
+// first and the name got what was left, as little as a few letters.
+const row = 'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-theme-border-subtle py-2';
 const heading = 'ks-display text-[28px] font-black text-theme-text focus:outline-none';
 /** A row takes the focus only when the row that had it has left: it is no tab stop. */
 const rowFocus =
@@ -110,8 +112,9 @@ const SongLine: React.FC<{
   /** The singer is here for the first time, on a first-timers night. */
   first?: boolean;
 }> = ({ entry, note, warning, walkUp, first }) => (
-  <div className="min-w-0 flex-1">
-    <p className="truncate text-base font-semibold text-theme-text">{billedName(entry)}</p>
+  <div className="min-w-0 flex-1 basis-40">
+    {/* Who is next is read from here: whole, on a second line if it must */}
+    <p className="break-words text-base font-semibold text-theme-text">{billedName(entry)}</p>
     {first && (
       <p data-testid="queue-first-timer" className="text-sm font-semibold text-theme-text">
         First time here
