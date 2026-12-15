@@ -221,6 +221,32 @@ describe('the settings', () => {
     await waitFor(() => expect(server.saves).toEqual([{ 'limits.song_minutes': 15 }]));
   });
 
+  it('save nothing while a number is out of range, and put the keyboard on it', async () => {
+    const user = userEvent.setup();
+    await openUnlocked();
+    const minutes = screen.getByRole('spinbutton', { name: 'Longest song, in minutes' });
+
+    // "450" on the way to "4500" is in range, so the change is counted; the field then
+    // shows a number the server would never be sent
+    await user.clear(minutes);
+    await user.type(minutes, '4500');
+    expect(minutes).toHaveValue(4500);
+    expect(minutes).toHaveAttribute('aria-invalid', 'true');
+    expect(minutes).toHaveAccessibleDescription(/Enter a whole number from 0 to 600\./);
+
+    await user.click(saveButton());
+
+    // It used to save 450
+    expect(server.saves).toEqual([]);
+    expect(minutes).toHaveFocus();
+
+    // Put right, it saves what the field shows
+    await user.clear(minutes);
+    await user.type(minutes, '45');
+    await user.click(saveButton());
+    await waitFor(() => expect(server.saves).toEqual([{ 'limits.song_minutes': 45 }]));
+  });
+
   it('drop a change that is undone before saving', async () => {
     const user = userEvent.setup();
     await openUnlocked();

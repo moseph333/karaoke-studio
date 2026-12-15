@@ -59,7 +59,8 @@ const MinutesField: React.FC<{
         step={1}
         value={text}
         disabled={disabled}
-        aria-describedby={describedBy}
+        // The note under an out-of-range number is part of what describes the field
+        aria-describedby={valid ? describedBy : `${describedBy} ${id}-error`}
         aria-invalid={!valid}
         className="w-32 tabular-nums"
         onChange={(event) => {
@@ -69,7 +70,7 @@ const MinutesField: React.FC<{
         }}
       />
       {!valid && (
-        <p role="alert" className="text-sm text-theme-danger">
+        <p id={`${id}-error`} role="alert" className="text-sm text-theme-danger">
           Enter a whole number from 0 to {max}.
         </p>
       )}
