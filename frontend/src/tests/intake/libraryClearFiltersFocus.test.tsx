@@ -46,7 +46,7 @@ describe('clearing the library’s search and filter', () => {
     const search = await open();
     await user.type(search, 'city');
 
-    await user.click(screen.getByRole('button', { name: 'Clear search query' }));
+    await user.click(screen.getByRole('button', { name: 'Clear library search' }));
 
     expect(search).toHaveValue('');
     expect(search).toHaveFocus();

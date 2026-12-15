@@ -92,7 +92,7 @@ describe('filtering the library', () => {
     const shown = await open();
     await user.type(screen.getByRole('textbox', { name: 'Search project library' }), 'city');
 
-    await user.click(screen.getByRole('button', { name: 'Clear search query' }));
+    await user.click(screen.getByRole('button', { name: 'Clear library search' }));
 
     expect(shown).toHaveTextContent('Showing all 3 songs');
     expect(shown).toHaveClass('sr-only');

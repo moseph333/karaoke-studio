@@ -179,7 +179,7 @@ describe('ProjectLibrary Search, Filter, and Sort (R5)', () => {
     await user.type(searchInput, 'hotel');
     expect(screen.queryByText('Imagine')).not.toBeInTheDocument();
 
-    const clearBtn = screen.getByLabelText('Clear search query');
+    const clearBtn = screen.getByLabelText('Clear library search');
     await user.click(clearBtn);
 
     expect(searchInput).toHaveValue('');
