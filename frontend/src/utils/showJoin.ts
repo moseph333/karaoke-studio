@@ -216,13 +216,30 @@ export class JoinError extends Error {
 }
 
 const AWAY = 'Cannot reach the venue’s server. Check your connection and try again.';
+const SLOW =
+  'The venue’s server is taking too long to answer. Check your connection and try again.';
+
+/**
+ * How long a guest's request may go unanswered. A bar's Wi-Fi drops requests without
+ * refusing them, and a browser then waits for minutes: "Signing up" span that long, with
+ * the button switched off and nothing to press. A search of YouTube through the server can
+ * take several seconds, so the limit is well above that.
+ */
+export const GUEST_ANSWER_MS = 30_000;
 
 async function ask<T>(code: string, path: string, init: RequestInit = {}): Promise<T> {
   const sentAt = performance.now();
+  const limit = new AbortController();
+  let tooSlow = false;
+  const timer = setTimeout(() => {
+    tooSlow = true;
+    limit.abort();
+  }, GUEST_ANSWER_MS);
   let res: Response;
   try {
     res = await fetch(path, {
       ...init,
+      signal: limit.signal,
       // No cookies: a guest's page holds no sign-in, and must not send a studio's
       credentials: 'omit',
       headers: {
@@ -231,9 +248,15 @@ async function ask<T>(code: string, path: string, init: RequestInit = {}): Promi
       },
     });
   } catch (err) {
+    if (tooSlow) {
+      noteNoAnswer();
+      throw new JoinError(SLOW);
+    }
     if (!(err instanceof TypeError)) throw err;
     noteNoAnswer();
     throw new JoinError(new ConnectionError(err).message || AWAY);
+  } finally {
+    clearTimeout(timer);
   }
   if (res.status === 502 || res.status === 504) noteNoAnswer();
   else noteAnswer(sentAt);
