@@ -16,6 +16,7 @@ import { Spinner } from '../ui/Spinner';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { moveBetweenResults } from '../../utils/resultListKeys';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { SkeletonRows, SongResultRow, type AnyResult } from './SongResultRow';
 
 /** Songs listed before "Show more". */
@@ -42,6 +43,13 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
     const { query, phase, songs, corrected, catalog, videosPhase, videos, videosQuery } = search;
     const [showAll, setShowAll] = useState(false);
     const listRef = useRef<HTMLElement | null>(null);
+    // "Show more", "Search YouTube uploads" and both "… again" buttons leave with their own
+    // press: the focus goes to what the press brought, not to the page
+    const keepFocus = useFocusKept();
+    const find = (selector: string) => () =>
+      listRef.current?.querySelector<HTMLElement>(selector) ?? null;
+    const toSongsStatus = find('[data-results-status="songs"]');
+    const toUploadsStatus = find('[data-results-status="uploads"]');
     const headingId = useId();
 
     // A new search starts from the short list again
@@ -102,8 +110,11 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
             </h2>
             <p
               role="status"
+              tabIndex={-1}
+              data-results-status="songs"
               className={cn(
                 'flex items-center gap-2 text-sm text-theme-text-muted',
+                focusRing,
                 quietStatus && 'sr-only'
               )}
             >
@@ -134,7 +145,10 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
             <span>Search failed. Check the connection and try again.</span>
             <button
               type="button"
-              onClick={search.submit}
+              onClick={() => {
+                keepFocus(toSongsStatus);
+                search.submit();
+              }}
               className={cn(
                 'ks-display flex min-h-[36px] items-center gap-1.5 border border-theme-danger px-3 text-[20px]',
                 focusRing
@@ -166,7 +180,13 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
         {hiddenSongs > 0 && (
           <button
             type="button"
-            onClick={() => setShowAll(true)}
+            onClick={() => {
+              // The first of the songs the press brings
+              keepFocus(
+                find(`ul[aria-label="Songs"] > li:nth-child(${shownSongs.length + 1}) button`)
+              );
+              setShowAll(true);
+            }}
             className={cn(
               'ks-display flex min-h-[44px] w-full items-center justify-center text-[20px] text-theme-text-muted transition-colors hover:text-theme-text',
               focusRing
@@ -186,7 +206,10 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
             </p>
             <button
               type="button"
-              onClick={search.searchVideos}
+              onClick={() => {
+                keepFocus(toUploadsStatus);
+                search.searchVideos();
+              }}
               aria-label={`Search YouTube uploads for “${corrected ?? query}”`}
               className={cn(
                 'ks-display flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse',
@@ -203,7 +226,12 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
           <div className="space-y-2">
             <p
               role="status"
-              className="ks-display flex items-center gap-2 text-[22px] text-theme-text"
+              tabIndex={-1}
+              data-results-status="uploads"
+              className={cn(
+                'ks-display flex items-center gap-2 text-[22px] text-theme-text',
+                focusRing
+              )}
             >
               {videosPhase === 'searching' && <Spinner className="h-3.5 w-3.5" />}
               {videosPhase === 'searching'
@@ -224,7 +252,10 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
             {videosPhase === 'error' && (
               <button
                 type="button"
-                onClick={search.searchVideos}
+                onClick={() => {
+                  keepFocus(toUploadsStatus);
+                  search.searchVideos();
+                }}
                 className={cn(
                   'ks-display flex min-h-[44px] items-center gap-1.5 border border-theme-border px-3 text-[20px] text-theme-text',
                   focusRing
