@@ -740,7 +740,7 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                 {...rowItem(`word-${wIdx}`)}
                 className={cn(
                   // The word being sung is lit; the others are plain words to click
-                  'inline-flex min-h-[34px] cursor-pointer items-center px-1.5 font-theme-body text-sm transition-colors mouse:min-h-[28px]',
+                  'inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-theme-body text-sm transition-colors mouse:min-h-[28px]',
                   isWordActive
                     ? 'bg-theme-accent font-bold text-theme-accent-text'
                     : 'text-theme-text-muted hover:text-theme-text',

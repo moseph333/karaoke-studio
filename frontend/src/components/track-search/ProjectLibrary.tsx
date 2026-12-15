@@ -469,7 +469,11 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search library by title, artist, or creator..."
             aria-label="Search project library"
-            className={cn(controlCls, 'w-full py-2 pl-9 pr-9 placeholder:text-theme-text-muted')}
+            className={cn(
+              controlCls,
+              // Room for the clear button, which is wider for a finger
+              'w-full py-2 pl-9 pr-11 placeholder:text-theme-text-muted mouse:pr-9'
+            )}
           />
           {searchQuery && (
             <button
@@ -477,7 +481,8 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
               onClick={clearSearch}
               aria-label="Clear search query"
               className={cn(
-                'absolute right-1.5 top-1/2 flex min-h-[28px] min-w-[28px] -translate-y-1/2 items-center justify-center p-1 text-theme-text-muted transition-colors hover:text-theme-text',
+                // A fingertip's 44 px, flush with the field's end; smaller under a mouse
+                'absolute right-0 top-1/2 flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center p-1 text-theme-text-muted transition-colors hover:text-theme-text mouse:right-1.5 mouse:min-h-[28px] mouse:min-w-[28px]',
                 focusRing
               )}
             >

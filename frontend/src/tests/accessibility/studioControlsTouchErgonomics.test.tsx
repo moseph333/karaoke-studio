@@ -219,11 +219,11 @@ describe('Milestone 2 Empirical Challenger Suite (Studio Dashboard & Mobile Touc
       const wordsContainer = screen.getByTestId('timeline-words-line-1');
       expect(wordsContainer).toHaveClass('flex', 'flex-wrap', 'gap-x-1');
 
-      // Word chips have min-h-[34px] touch area
+      // Word chips are a fingertip tall on a touch screen (28px under a mouse)
       const chips = within(wordsContainer).getAllByRole('button');
       expect(chips.length).toBe(9);
       chips.forEach((chip) => {
-        expect(chip).toHaveClass('min-h-[34px]');
+        expect(chip).toHaveClass('min-h-[44px]');
       });
     });
   });

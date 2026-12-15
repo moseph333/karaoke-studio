@@ -111,7 +111,7 @@ export const BatchOffsetModal: React.FC<BatchOffsetModalProps> = ({
                     onClick={() => setDeltaInput(preset.toString())}
                     aria-pressed={active}
                     className={cn(
-                      'min-h-[36px] border px-2.5 py-1 tabular-nums text-xs font-medium transition-colors',
+                      'min-h-[44px] border px-2.5 py-1 tabular-nums text-xs font-medium transition-colors mouse:min-h-[36px]',
                       active
                         ? 'border-theme-accent text-theme-text'
                         : 'border-theme-border-subtle bg-theme-surface-raised text-theme-text-muted hover:text-theme-text',

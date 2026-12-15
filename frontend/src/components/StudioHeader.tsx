@@ -123,7 +123,7 @@ const StudioHeaderView: React.FC<StudioHeaderProps> = ({
                 data-testid="header-reopen-export-modal"
                 onClick={onOpenExportModal || onStartRender}
                 className={cn(
-                  'min-h-[36px] px-1 text-sm font-semibold text-theme-text underline underline-offset-4',
+                  'min-h-[44px] px-1 text-sm font-semibold text-theme-text underline underline-offset-4 mouse:min-h-[36px]',
                   focusRing
                 )}
                 aria-label="View background video rendering progress"
