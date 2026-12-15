@@ -37,6 +37,7 @@ import { useFirstSongGuide } from './hooks/useFirstSongGuide';
 import { useGuideActions } from './hooks/useGuideActions';
 import { isUploadedSong, retryInput } from './utils/processingErrors';
 import type { HelpTab } from './utils/guideActions';
+import { helpOpeningTab } from './utils/guideActions';
 import type { GuideRequest } from './utils/guideStops';
 import { useToast } from './hooks/useToast';
 import { useUpdatePrompt } from './hooks/useUpdatePrompt';
@@ -96,10 +97,11 @@ export const AppContent: React.FC = () => {
   const [showStudioDeleteModal, setShowStudioDeleteModal] = useState(false);
   const [showStudioEditModal, setShowStudioEditModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  // Help opens on its shortcut list, except from guidance that points at "Fix a problem"
-  const [helpTab, setHelpTab] = useState<HelpTab>('shortcuts');
+  // Help opens on its shortcut list (on what the studio can do, where there is no keyboard),
+  // except from guidance that points at "Fix a problem"
+  const [helpTab, setHelpTab] = useState<HelpTab>(helpOpeningTab);
   const toggleHelp = useCallback(() => {
-    setHelpTab('shortcuts');
+    setHelpTab(helpOpeningTab());
     setShowHelpModal((prev) => !prev);
   }, []);
   const [showCheckup, setShowCheckup] = useState(false);

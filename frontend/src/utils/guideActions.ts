@@ -40,3 +40,14 @@ export const GUIDE_ACTION_LABELS: Record<GuideAction, string> = {
 
 /** The Help dialog's tabs. */
 export type HelpTab = 'shortcuts' | 'features' | 'guide' | 'fix';
+
+/**
+ * The tab Help opens on from its button. A keyboard gets the shortcut list; a touch screen
+ * has no keys to press, so it gets what the studio can do (the list of fixes was four tabs
+ * along, off the edge of a phone).
+ */
+export function helpOpeningTab(): HelpTab {
+  const touch =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches === true;
+  return touch ? 'features' : 'shortcuts';
+}
