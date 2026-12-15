@@ -327,9 +327,19 @@ def estimate_cpu_seconds(preset: str, duration_seconds: float) -> int:
     return int(max(1.0, duration_seconds) * factor)
 
 
+def estimate_remote_seconds(preset: str, duration_seconds: float) -> int:
+    """The same on the cloud GPU, waiting for one and moving the audio included. A preset the
+    cloud does not run (Fast) is estimated here."""
+    if preset not in REMOTE_REALTIME_FACTORS:
+        return estimate_cpu_seconds(preset, duration_seconds)
+    factor = REMOTE_REALTIME_FACTORS[preset]
+    return int(REMOTE_OVERHEAD_SECONDS + max(1.0, duration_seconds) * factor)
+
+
 def estimate_seconds(preset: str, duration_seconds: float) -> int:
-    """Expected separation time, on the cloud GPU for RoFormer presets when one is set up."""
-    if preset in REMOTE_REALTIME_FACTORS and remote_backend():
-        factor = REMOTE_REALTIME_FACTORS[preset]
-        return int(REMOTE_OVERHEAD_SECONDS + max(1.0, duration_seconds) * factor)
+    """Expected separation time, on the cloud GPU for RoFormer presets when one is set up.
+    These are fixed figures: services/song_eta corrects them by what this server's own
+    songs took."""
+    if remote_backend():
+        return estimate_remote_seconds(preset, duration_seconds)
     return estimate_cpu_seconds(preset, duration_seconds)
