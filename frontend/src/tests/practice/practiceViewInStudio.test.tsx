@@ -89,9 +89,14 @@ describe('practice in the studio', () => {
   it('comes back to the timeline from the panel', async () => {
     await openSong();
     fireEvent.click(practiceButton());
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the timeline' }));
+    const back = screen.getByRole('button', { name: 'Back to the timeline' });
+    back.focus();
+    fireEvent.click(back);
     expect(panel()).toBeNull();
     expect(timeline()).not.toHaveAttribute('hidden');
+    // The button went with the panel: the focus is on the header's Practice button, which
+    // opened it, and not on the page
+    expect(practiceButton()).toHaveFocus();
   });
 
   it('keeps an unsaved timeline edit through practice', async () => {
