@@ -149,6 +149,45 @@ describe('Milestone 2 Challenger 2: Adversarial Studio Interaction, Timeline Sta
       expect(activeWord10).toHaveTextContent('WordC_10');
     });
 
+    it('stays where it was scrolled while the song is paused, until the song plays', () => {
+      vi.useFakeTimers();
+      try {
+        const editor = (isPlaying: boolean) => (
+          <LyricTimelineEditor
+            lines={multiScreenLines}
+            currentTime={31.0}
+            duration={120.0}
+            isPlaying={isPlaying}
+            onSeek={vi.fn()}
+            onSaveLines={vi.fn()}
+          />
+        );
+        const { rerender } = render(editor(false));
+        const container = screen.getByTestId('timeline-scroll-container');
+
+        // Somebody scrolls on to read or fix a line further down, with the song paused
+        act(() => {
+          fireEvent.wheel(container);
+          container.scrollTop = 10;
+          fireEvent.scroll(container);
+        });
+        expect(screen.getByText(/Auto-scroll paused/i)).toBeInTheDocument();
+
+        // The list used to go back to the line at the playhead after 2.5 s
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        expect(container.scrollTop).toBe(10);
+        expect(screen.getByText(/Auto-scroll paused/i)).toBeInTheDocument();
+
+        // Playing the song is what brings the list back to it
+        rerender(editor(true));
+        expect(screen.queryByText(/Auto-scroll paused/i)).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('yields auto-scrolling on manual user scroll and cleanly resumes via timeout, seek, and return to active pos', () => {
       vi.useFakeTimers();
       try {

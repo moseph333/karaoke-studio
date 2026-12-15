@@ -45,6 +45,35 @@ const renderPlayingEditor = () => {
 };
 
 describe('timeline auto-scroll and keyboard focus', () => {
+  it('keeps holding while the focus is in a row’s menu, which is drawn outside the list', () => {
+    const { clock, scrollTo } = renderPlayingEditor();
+    act(() => clock.setTime(11));
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    item.textContent = 'Merge with next line';
+    menu.append(item);
+    document.body.append(menu);
+    try {
+      fireEvent.keyDown(document, { key: 'Tab' });
+      act(() => screen.getByRole('button', { name: 'Delete line 4' }).focus());
+      const scrollsBefore = scrollTo.mock.calls.length;
+
+      // The row's menu opens and takes the focus: still at work on that row
+      act(() => item.focus());
+      expect(screen.getByText(/Auto-scroll paused/i)).toBeInTheDocument();
+      act(() => clock.setTime(36));
+      expect(scrollTo).toHaveBeenCalledTimes(scrollsBefore);
+
+      // From the menu to somewhere else on the page: the list follows the song again
+      act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+      expect(screen.queryByText(/Auto-scroll paused/i)).not.toBeInTheDocument();
+    } finally {
+      menu.remove();
+    }
+  });
+
   it('holds while keyboard focus is inside the list, and resumes when it leaves', () => {
     const { clock, scrollTo } = renderPlayingEditor();
     act(() => clock.setTime(11));
