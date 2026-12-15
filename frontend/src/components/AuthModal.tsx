@@ -19,6 +19,7 @@ import { ACHIEVEMENTS } from '../utils/achievements';
 import { readAchievements } from '../utils/achievementLog';
 import type { RequestBody } from '../apiSchema';
 import { fieldFocus } from './ui/variants';
+import { tooManyTries } from '../utils/tooManyTries';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -115,7 +116,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(await readApiError(res, 'Incorrect passphrase. Please try again.'));
+        throw new Error(
+          tooManyTries(res) ?? (await readApiError(res, 'Incorrect passphrase. Please try again.'))
+        );
       }
 
       const data = await res.json();

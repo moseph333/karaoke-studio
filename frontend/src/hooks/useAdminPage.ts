@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, readApiError } from '../api';
 import { adminHeaders, clearAdminToken, setAdminToken } from '../utils/adminSession';
 import type { RequestBody } from '../apiSchema';
+import { tooManyTries } from '../utils/tooManyTries';
 
 /** loading: asking the server · off: it has no admin passphrase · locked: the passphrase is
  * needed · ready: the page's data is shown · failed: the server could not be asked. */
@@ -90,7 +91,11 @@ export function useAdminPage<T>(open: boolean, source: AdminPageSource<T>) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ password } satisfies RequestBody<'/api/admin/login', 'post'>),
         });
-        if (!res.ok) throw new Error(await readApiError(res, 'Incorrect admin passphrase'));
+        if (!res.ok) {
+          throw new Error(
+            tooManyTries(res) ?? (await readApiError(res, 'Incorrect admin passphrase'))
+          );
+        }
         const body = (await res.json()) as { token?: string };
         if (!body.token) throw new Error('The server did not unlock this page');
         setAdminToken(body.token);
