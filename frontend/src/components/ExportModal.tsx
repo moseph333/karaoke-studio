@@ -6,7 +6,7 @@
  * musician chord sheet and the YouTube metadata kit.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { AlertCircle, AlertTriangle, Download, ExternalLink, Loader2 } from 'lucide-react';
 import { ProjectState, SyncDisplayMode } from '../types';
 import { DEFAULT_STAGE_LOOK_ID, type StageLook } from '../theme/stageLooks';
@@ -268,6 +268,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const isError = project.render_status === 'error' && !renderAgain;
   const isIdle = !isRendering && !isCompleted && !isError;
   const replacingVideo = renderAgain && project.render_status === 'completed';
+
+  // The video section shows one of four states, and each has buttons of its own: starting a
+  // render, cancelling it, "Try again" and "Render again" all take away the button that was
+  // pressed, and a render that ends takes away its Cancel. When the focus was on a control
+  // that left, it goes to the section's heading, which says the new state.
+  const videoHeadingRef = useRef<HTMLHeadingElement>(null);
+  const videoState = isRendering
+    ? 'rendering'
+    : isCompleted
+      ? 'ready'
+      : isError
+        ? 'failed'
+        : 'idle';
+  const shownVideoState = useRef(videoState);
+  useLayoutEffect(() => {
+    if (shownVideoState.current === videoState) return;
+    shownVideoState.current = videoState;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused.isConnected) return;
+    videoHeadingRef.current?.focus({ preventScroll: true });
+  }, [videoState]);
   const selectedFormat: VideoFormat = aspectRatio === '9:16' ? '9:16' : '16:9';
   // The latest video's format; legacy projects without videos_by_aspect don't record it
   const latestVideoFormat = project.video_url
@@ -338,7 +359,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         {/* 1. Karaoke video */}
         <section aria-labelledby="export-video-heading" className={EXPORT_SECTION}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h3 id="export-video-heading" className={EXPORT_HEADING}>
+            <h3
+              id="export-video-heading"
+              ref={videoHeadingRef}
+              tabIndex={-1}
+              className={cn(EXPORT_HEADING, 'focus:outline-none')}
+            >
               {isRendering
                 ? 'Rendering the video'
                 : isCompleted
