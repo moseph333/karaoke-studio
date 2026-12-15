@@ -88,6 +88,8 @@ describe('Backing vocals row in the Mix panel', () => {
     const button = screen.getByRole('button', { name: 'Split lead and backing vocals' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('title', 'Wait for the video render to finish first');
+    // Printed as well: a hover title is never seen on a touch screen or from the keyboard
+    expect(screen.getByText('Wait for the video render to finish first')).toBeVisible();
 
     rerender(
       <VocalSplitControl

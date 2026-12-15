@@ -73,6 +73,8 @@ describe('Stems row in the Mix panel', () => {
     rerender(<StemQualityControl onImprove={onImprove} busyReason="Wait for the lyrics" />);
     expect(screen.getByTestId('stem-quality-label')).toHaveTextContent('Fast · Demucs');
     expect(screen.getByRole('button', { name: 'Improve stem separation' })).toBeDisabled();
+    // Why it cannot be pressed is printed, not left to a hover title
+    expect(screen.getByTestId('stem-quality-busy')).toHaveTextContent('Wait for the lyrics');
   });
 
   it('shows a running re-separation with its progress, and cancels it', async () => {
