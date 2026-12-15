@@ -150,6 +150,8 @@ export const StageFloatingControls: React.FC<StageFloatingControlsProps> = ({
         max={1}
         step={0.05}
         onChange={onVolumeChange}
+        // Said as a share of full volume, not as a number between 0 and 1
+        valueText={(v) => `${Math.round(v * 100)}%`}
         className="w-16 sm:w-24"
       />
     </div>
