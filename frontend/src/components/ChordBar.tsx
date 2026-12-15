@@ -15,6 +15,7 @@ import { cn } from '../utils/cn';
 import { isImeKeyEvent } from '../utils/imeComposition';
 import { formatTime } from '../utils/format';
 import { focusRing } from './ui/variants';
+import { useFocusKept } from '../hooks/useFocusKept';
 
 export interface ChordBarProps {
   chords?: ChordSegment[];
@@ -42,6 +43,7 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   // The chord being edited, kept while playback moves on to later chords (the editor used to
   // close, and drop what was typed, as soon as its chord stopped being the active one)
   const [editing, setEditing] = useState<{ index: number; start: number } | null>(null);
+  const keepFocus = useFocusKept();
   const [editValue, setEditValue] = useState('');
 
   // Transposing parses each chord symbol: do it when the chords or the key change, not on
@@ -94,15 +96,22 @@ export const ChordBar: React.FC<ChordBarProps> = ({
     setEditValue(currentChord);
   };
 
+  // The field and its two buttons leave when an edit ends: the focus goes back to the
+  // pencil that opened it
+  const backToPencil = () =>
+    keepFocus(() => document.querySelector<HTMLElement>('[data-testid="edit-active-chord-btn"]'));
+
   const handleSaveEdit = () => {
     if (editingIndex >= 0 && editValue.trim() && onEditChord) {
       onEditChord(editingIndex, editValue.trim());
     }
+    backToPencil();
     setEditing(null);
     setEditValue('');
   };
 
   const handleCancelEdit = () => {
+    backToPencil();
     setEditing(null);
     setEditValue('');
   };
@@ -128,8 +137,16 @@ export const ChordBar: React.FC<ChordBarProps> = ({
             onChange={(e) => setEditValue(e.target.value)}
             onKeyDown={(e) => {
               if (isImeKeyEvent(e)) return;
-              if (e.key === 'Enter') handleSaveEdit();
-              if (e.key === 'Escape') handleCancelEdit();
+              // The key is used up here: the focus moves to the pencil while it is still
+              // down, and the same press must not open the editor again
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSaveEdit();
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                handleCancelEdit();
+              }
             }}
             className="min-h-[44px] w-16 border border-white/30 bg-black/60 px-2 py-1 text-center text-base font-bold text-white focus:border-theme-accent focus:outline-none focus:ring-2 focus:ring-theme-focus/60"
             autoFocus
