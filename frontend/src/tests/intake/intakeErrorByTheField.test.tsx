@@ -47,6 +47,40 @@ describe('where an intake error is said', () => {
     expect(box).toHaveAccessibleDescription(/^Type a title/);
   });
 
+  it('puts what the server said about a link it refused under the search box too', async () => {
+    const user = userEvent.setup();
+    const reason =
+      'That YouTube link is a playlist, not one song. Open the song itself and paste its link.';
+    // The app answers why the song could not be started once the server has spoken
+    const onSelectTrack = vi.fn().mockResolvedValue(reason);
+    render(<TrackSearch onSelectTrack={onSelectTrack} isLoading={false} currentUser="Friend" />);
+
+    const box = screen.getByRole('textbox', { name: /Search for a song or artist/ });
+    await user.type(box, 'https://www.youtube.com/playlist?list=PL1234567890{Enter}');
+
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent(reason);
+    expect(box.closest('form')?.nextElementSibling).toBe(error);
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription(new RegExp(`^${reason.slice(0, 30)}`));
+    // What was typed is still there to correct
+    expect(box).toHaveValue('https://www.youtube.com/playlist?list=PL1234567890');
+
+    await user.type(box, 'x');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(box).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('says nothing under the box when the song starts', async () => {
+    const user = userEvent.setup();
+    const onSelectTrack = vi.fn().mockResolvedValue(null);
+    render(<TrackSearch onSelectTrack={onSelectTrack} isLoading={false} currentUser="Friend" />);
+    const box = screen.getByRole('textbox', { name: /Search for a song or artist/ });
+    await user.type(box, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ{Enter}');
+    expect(onSelectTrack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('puts an upload’s error under the upload’s own button', async () => {
     const user = userEvent.setup();
     render(
