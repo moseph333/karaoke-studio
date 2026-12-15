@@ -205,6 +205,11 @@ export const Menu: React.FC<MenuProps> = ({
       e.preventDefault();
       e.stopPropagation();
       focusItem(enabledIndices[enabledIndices.length - 1]);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Nothing to do sideways in a menu, and nothing behind it may take the key: the
+      // song's own shortcut moved it five seconds from an open menu
+      e.preventDefault();
+      e.stopPropagation();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
