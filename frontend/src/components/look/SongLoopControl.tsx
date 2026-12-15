@@ -15,6 +15,7 @@ import type { SongLoop, SongLoopCapability, SongLoopJob } from '../../types';
 import { isJobActive } from '../../utils/jobs';
 import { plainReason } from '../../utils/serverReason';
 import { Button } from '../ui/Button';
+import { InlineConfirm } from '../ui/InlineConfirm';
 import { Textarea } from '../ui/Field';
 import { ProgressBar } from '../ui/Progress';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -145,16 +146,27 @@ export const SongLoopControl: React.FC<SongLoopControlProps> = ({
               {loop ? 'Make again' : 'Make a loop'}
             </Button>
           )}
+          {/* Asked first: a loop takes minutes on the cloud to make again, and one press
+              used to delete it */}
           {loop && onRemove && (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={onRemove}
-              aria-label="Remove song loop"
-            >
-              Remove
-            </Button>
+            <InlineConfirm
+              message="Remove this loop? Making it again takes a few minutes."
+              confirmLabel="Remove the loop"
+              keepLabel="Keep the loop"
+              onConfirm={onRemove}
+              renderTrigger={(trigger) => (
+                <Button
+                  ref={trigger.ref}
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={trigger.onClick}
+                  aria-label="Remove song loop"
+                >
+                  Remove
+                </Button>
+              )}
+            />
           )}
         </div>
       )}

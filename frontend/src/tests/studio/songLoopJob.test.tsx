@@ -151,7 +151,19 @@ describe('Song loop control', () => {
     await user.click(screen.getByRole('button', { name: 'Make again' }));
     expect(onMake).toHaveBeenCalledWith('A field of wheat', undefined);
 
+    // A loop takes minutes to make again: Remove asks first, with the keyboard on keeping it
     await user.click(screen.getByRole('button', { name: 'Remove song loop' }));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Remove this loop? Making it again takes a few minutes.')
+    ).toBeVisible();
+    const keep = screen.getByRole('button', { name: 'Keep the loop' });
+    expect(keep).toHaveFocus();
+    await user.click(keep);
+    expect(onRemove).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Remove song loop' }));
+    await user.click(screen.getByRole('button', { name: 'Remove the loop' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
 
     // The new loop brings the scene it was drawn from
