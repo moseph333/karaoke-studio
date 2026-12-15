@@ -54,13 +54,17 @@ export const Slider: React.FC<SliderProps> = ({
   onBlur,
   ...forwarded
 }) => {
-  const lastCommitted = useRef<number>(value);
+  // Whether the thumb was moved since the last commit. A release, a key coming up or the
+  // focus leaving commits only then: Tab passing through the slider used to commit the
+  // value it happened to show (a song's position, moved back by up to a second each time),
+  // and a move back to the value it was mounted with was never committed at all.
+  const moved = useRef(false);
   const clamped = Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
   const fill = max > min ? ((clamped - min) / (max - min)) * 100 : 0;
 
   const commit = (v: number) => {
-    if (!onChangeEnd || v === lastCommitted.current) return;
-    lastCommitted.current = v;
+    if (!onChangeEnd || !moved.current) return;
+    moved.current = false;
     onChangeEnd(v);
   };
 
@@ -79,7 +83,9 @@ export const Slider: React.FC<SliderProps> = ({
       data-testid={testId}
       onChange={(e) => {
         const v = parseFloat(e.target.value);
-        if (Number.isFinite(v)) onChange(v);
+        if (!Number.isFinite(v)) return;
+        moved.current = true;
+        onChange(v);
       }}
       onPointerUp={(e) => commit(parseFloat((e.target as HTMLInputElement).value))}
       onKeyUp={(e) => commit(parseFloat((e.target as HTMLInputElement).value))}
