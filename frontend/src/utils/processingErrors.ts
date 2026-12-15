@@ -106,6 +106,13 @@ const RULES: { test: RegExp; summary: string; advice: string; uploadAdvice?: str
     advice: `Pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
+    // What the studio itself says when the server stops answering for a song it was
+    // following (it was deleted, or the server started again without it)
+    test: /server no longer has this song/i,
+    summary: 'The server no longer has this song.',
+    advice: 'Go back to the library and open it again. If it is not there, add it again.',
+  },
+  {
     test: /no space left|disk (is )?(almost )?full|not enough (free )?(disk )?space/i,
     summary: 'The server ran out of disk space.',
     advice: 'Delete songs you no longer need from the library, then try again.',

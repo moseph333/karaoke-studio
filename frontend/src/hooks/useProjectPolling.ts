@@ -225,7 +225,7 @@ export function useProjectPolling(
                 ...prev,
                 status: 'error',
                 error:
-                  'Session timed out or server reloaded. Go back to the library and open the song again.',
+                  'The server no longer has this song. Go back to the library and open the song again.',
               }
             : null
         );

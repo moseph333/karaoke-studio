@@ -34,6 +34,11 @@ afterEach(() => {
 describe('explainProcessingError', () => {
   it.each([
     ['Interrupted by a server restart', /server restarted/],
+    // What the studio says of a song the server stopped answering for: not a failed download
+    [
+      'The server no longer has this song. Go back to the library and open the song again.',
+      /no longer has this song/,
+    ],
     ['ERROR: [youtube] abc: Video unavailable. This video is private', /is private/],
     ['ERROR: [youtube] abc: Sign in to confirm your age', /sign-in/],
     ['ERROR: [youtube] abc: Sign in to confirm you’re not a bot', /sign-in/],
