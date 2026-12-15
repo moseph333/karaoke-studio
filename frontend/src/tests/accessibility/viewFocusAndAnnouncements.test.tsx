@@ -9,6 +9,7 @@ import { RenderProgressAnnouncer } from '../../components/RenderProgressAnnounce
 import { Dialog } from '../../components/ui/Dialog';
 import { pageTitle } from '../../utils/pageTitle';
 import { ProjectState } from '../../types';
+import { appScreen } from '../../utils/appScreen';
 
 describe('pageTitle', () => {
   it('names the open song, with its progress while it is processed', () => {
@@ -181,6 +182,57 @@ describe('switching screens in the app', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /Turn Any Song Into Karaoke/i })
     ).toHaveFocus();
+  });
+});
+
+describe('the screens of a song being made', () => {
+  it('counts the album picker and both endings as screens of their own', () => {
+    expect(appScreen(null)).toBe('library');
+    expect(appScreen({ status: 'ready' })).toBe('studio');
+    expect(appScreen({ status: 'separating' })).toBe('processing');
+    expect(appScreen({ status: 'album' })).toBe('album');
+    expect(appScreen({ status: 'error' })).toBe('failed');
+    expect(appScreen({ status: 'cancelled' })).toBe('cancelled');
+  });
+
+  it('moves the focus to the failed screen’s heading when a song fails', async () => {
+    const making: ProjectState = {
+      id: 'fails',
+      title: 'Doomed Song',
+      artist: 'Band',
+      status: 'separating',
+      progress: 40,
+      lines: [],
+      semitones: 0,
+      guide_volume: 0,
+    };
+    let asked = 0;
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      let body: unknown = {};
+      if (url.toString().includes('/api/project/fails')) {
+        asked += 1;
+        body = asked > 1 ? { ...making, status: 'error', error: 'It broke' } : making;
+      }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    window.history.replaceState(null, '', '/?project=fails');
+    render(<App />);
+
+    const cancel = await screen.findByRole('button', { name: /cancel/i });
+    cancel.focus();
+
+    // The progress screen, and the Cancel button with it, gives way to the failed screen
+    const failed = await screen.findByRole(
+      'heading',
+      { level: 1, name: /failed/i },
+      { timeout: 5000 }
+    );
+    await waitFor(() => expect(failed).toHaveFocus());
+    window.history.replaceState(null, '', '/');
   });
 });
 
