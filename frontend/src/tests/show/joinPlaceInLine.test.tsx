@@ -144,6 +144,10 @@ describe('how long the wait is', () => {
     expect(await screen.findByTestId('join-place')).toHaveTextContent(
       'You are 2nd in the line. About 15 minutes to go.'
     );
+    // And that the page can only tell them while it is on screen
+    expect(screen.getByTestId('join-keep-open')).toHaveTextContent(
+      'This page tells you when you are next only while it is open on your screen. Listen for your name too.'
+    );
   });
 
   it('is left out where the venue gives none: the show is not moving', async () => {

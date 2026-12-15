@@ -65,6 +65,18 @@ export const JoinYourTurn: React.FC<JoinYourTurnProps> = ({ line, onTurn }) => {
     }
   }, [moment, kind, aloud]);
 
+  // The tab's title says it too, for a guest who has another tab or app in front: the title
+  // is what the tab strip and the app switcher show
+  const head = words?.head ?? null;
+  useEffect(() => {
+    if (!head) return;
+    const before = document.title;
+    document.title = `${head} · ${before}`;
+    return () => {
+      document.title = before;
+    };
+  }, [head]);
+
   if (!turn || !words) return null;
   return (
     <section
