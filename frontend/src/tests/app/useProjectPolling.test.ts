@@ -314,7 +314,7 @@ describe('useProjectPolling', () => {
     }
 
     expect(result.current.project?.status).toBe('error');
-    expect(result.current.project?.error).toContain('Session timed out or server reloaded');
+    expect(result.current.project?.error).toContain('The server no longer has this song');
   });
 
   it('cleans up polling intervals on unmount', () => {
