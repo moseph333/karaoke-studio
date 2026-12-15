@@ -49,6 +49,8 @@ export interface UseMixControllerReturn {
   /** Requested levels of the vocal parts and singers; empty when none are set. */
   vocalLevels: VocalLevels;
   isRemixing: boolean;
+  /** The last change was refused or did not arrive: the song still plays as it was. */
+  failed: boolean;
   isPending: boolean;
   setSemitones: (semitones: number) => void;
   stepSemitones: (delta: number) => void;
@@ -88,6 +90,7 @@ export function useMixController({
   const [vocalLevels, setVocalLevelsState] = useState(() => cleanVocalLevels(initialVocalLevels));
   const [appliedLevelsKey, setAppliedLevelsKey] = useState(initialLevelsKey);
   const [isRemixing, setIsRemixing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   // A newly opened song shows its own key and guide level from its first frame. Adjusting the
   // state while rendering (React's pattern for state that follows a prop) never commits a frame
@@ -155,6 +158,7 @@ export function useMixController({
     setVocalLevelsState(levels);
     setAppliedLevelsKey(initialLevelsKey);
     setIsRemixing(false);
+    setFailed(false);
   }, [projectId, initialSemitones, initialGuideVolume, initialLevelsKey]);
 
   useEffect(
@@ -178,6 +182,7 @@ export function useMixController({
       abortRef.current = controller;
       const seq = ++seqRef.current;
       setIsRemixing(true);
+      setFailed(false);
       try {
         const res = await apiFetch(`/api/project/${projectId}/mix`, {
           method: 'POST',
@@ -213,7 +218,12 @@ export function useMixController({
         return true;
       } catch (err) {
         if ((err as { name?: string })?.name === 'AbortError') return false;
-        if (seq === seqRef.current) callbacksRef.current.onError?.(err);
+        if (seq === seqRef.current) {
+          // The requested key and levels stay as asked for, so this says they are not what
+          // is heard, and the panel offers to try again
+          setFailed(true);
+          callbacksRef.current.onError?.(err);
+        }
         return false;
       } finally {
         if (seq === seqRef.current) {
@@ -290,6 +300,7 @@ export function useMixController({
       appliedGuideVolume,
       vocalLevels,
       isRemixing,
+      failed,
       isPending:
         semitones !== appliedSemitones ||
         guideVolume !== appliedGuideVolume ||
@@ -312,6 +323,7 @@ export function useMixController({
       requestedLevelsKey,
       appliedLevelsKey,
       isRemixing,
+      failed,
       setSemitones,
       stepSemitones,
       resetSemitones,
