@@ -47,7 +47,7 @@ describe('Milestone 2 Challenger 2: Adversarial Studio Interaction, Timeline Sta
   // Challenge 1: Timeline Interaction & Auto-Scroll Under 2-Row Mobile Layout
   // =========================================================================
   describe('Challenge 1: Timeline Interaction & Auto-Scroll Under 2-Row Mobile Layout', () => {
-    it('renders 2-row mobile layout per line card with touch-friendly nudge targets (>=40px) and word chips (>=34px)', () => {
+    it('renders 2-row mobile layout per line card with touch-friendly nudge targets (>=40px) and word chips (44px)', () => {
       render(
         <LyricTimelineEditor
           lines={multiScreenLines}
@@ -89,11 +89,11 @@ describe('Milestone 2 Challenger 2: Adversarial Studio Interaction, Timeline Sta
         expectTouchTarget(btn, 40);
       }
 
-      // Word stream chips must have >=34px height
+      // Word chips are a fingertip tall on a touch screen (28px under a mouse)
       const wordChip = screen.getByRole('button', {
         name: /jump to word WordA_1 in timeline/i,
       });
-      expect(wordChip).toHaveClass('min-h-[34px]');
+      expect(wordChip).toHaveClass('min-h-[44px]');
       expect(wordChip).toHaveClass('px-1.5');
     });
 

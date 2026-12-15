@@ -120,7 +120,7 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
             }}
             aria-label="Clear search results"
             className={cn(
-              'flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 px-2 py-1 text-sm text-theme-text-muted transition-colors hover:text-theme-text',
+              'flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 px-2 py-1 text-sm text-theme-text-muted transition-colors hover:text-theme-text mouse:min-h-[32px]',
               focusRing
             )}
           >
@@ -136,7 +136,7 @@ export const SongSearchResults = React.forwardRef<HTMLElement, SongSearchResults
               type="button"
               onClick={search.submit}
               className={cn(
-                'ks-display flex min-h-[36px] items-center gap-1.5 border border-theme-danger px-3 text-[20px]',
+                'ks-display flex min-h-[44px] items-center gap-1.5 border border-theme-danger px-3 text-[20px] mouse:min-h-[36px]',
                 focusRing
               )}
             >
