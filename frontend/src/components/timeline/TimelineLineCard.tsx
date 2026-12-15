@@ -232,7 +232,17 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
     >
       <div className="flex flex-col gap-1.5 @[720px]:flex-row @[720px]:items-center @[720px]:gap-2">
         {isEditing ? (
-          <div className="flex min-h-[44px] w-full items-center gap-1.5 overflow-hidden @[720px]:flex-1">
+          <div
+            className="flex min-h-[44px] w-full items-center gap-1.5 overflow-hidden @[720px]:flex-1"
+            // The edit is kept when the focus leaves the field and its two buttons, not when
+            // it moves between them: Tab from the field lands on Commit, which must still
+            // be there
+            onBlur={(e) => {
+              if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))
+                return;
+              onCommitEditing(line.id, editingText);
+            }}
+          >
             <span className="shrink-0 text-xs tabular-nums text-theme-text-muted">{timeRange}</span>
             <input
               ref={editInputRef}
@@ -249,7 +259,6 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
                   refocusEditButton();
                 }
               }}
-              onBlur={() => onCommitEditing(line.id, editingText)}
               aria-label={`Edit text for line ${line.id}`}
               data-testid={`line-text-input-${line.id}`}
               className="min-h-[44px] min-w-0 flex-1 border border-theme-accent bg-theme-bg px-2.5 py-1.5 text-base font-semibold text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-focus mouse:text-sm mouse:min-h-[36px]"

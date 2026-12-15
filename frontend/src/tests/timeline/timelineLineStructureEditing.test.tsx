@@ -561,6 +561,31 @@ describe('Milestone 3 Challenger 2: Adversarial LyricTimelineEditor & Line Struc
       expect(screen.getByTestId('dirty-indicator')).toBeInTheDocument();
     });
 
+    it('keeps the edit open while Tab moves from the field to its buttons', async () => {
+      const user = userEvent.setup();
+      render(<LyricTimelineEditor {...defaultProps} />);
+
+      await user.click(screen.getByTestId('edit-line-text-1'));
+      const input = screen.getByRole('textbox', { name: /edit text for line 1/i });
+      await user.clear(input);
+      await user.type(input, 'Kept by the button');
+
+      // Tab lands on Commit: the field's blur used to close the editor under it, which
+      // left the focus on the page
+      await user.tab();
+      expect(screen.getByTestId('commit-edit-1')).toHaveFocus();
+      expect(screen.getByRole('textbox', { name: /edit text for line 1/i })).toBeInTheDocument();
+      await user.tab();
+      expect(screen.getByTestId('cancel-edit-1')).toHaveFocus();
+
+      // Leaving the field and its buttons keeps the edit, as leaving the field did
+      await user.tab();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      const line1 = screen.getByTestId('timeline-line-1');
+      expect(within(line1).getByText('Kept by the button')).toBeInTheDocument();
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
     it('prevents blur-commit collision when clicking cancel button on mousedown', async () => {
       const user = userEvent.setup();
       render(<LyricTimelineEditor {...defaultProps} />);
