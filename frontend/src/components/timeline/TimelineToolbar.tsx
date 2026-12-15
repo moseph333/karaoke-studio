@@ -111,8 +111,8 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
       <div data-guide="timeline-tools" className="flex flex-wrap items-center justify-end gap-1">
         <IconButton
           data-testid="undo-lyrics-btn"
-          label="Undo lyric change (Ctrl+Z)"
-          tooltip="Undo lyric change (Ctrl+Z)"
+          label={`Undo lyric change (${modKeyLabel()}+Z)`}
+          tooltip={`Undo lyric change (${modKeyLabel()}+Z)`}
           icon={<Undo2 className="h-4 w-4" />}
           size="sm"
           onClick={onUndo}
@@ -120,8 +120,8 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
         />
         <IconButton
           data-testid="redo-lyrics-btn"
-          label="Redo lyric change (Ctrl+Y)"
-          tooltip="Redo lyric change (Ctrl+Y)"
+          label={`Redo lyric change (${modKeyLabel()}+Y)`}
+          tooltip={`Redo lyric change (${modKeyLabel()}+Y)`}
           icon={<Redo2 className="h-4 w-4" />}
           size="sm"
           onClick={onRedo}
