@@ -82,6 +82,14 @@ export const StemQualityControl: React.FC<StemQualityControlProps> = ({
         )}
       </div>
 
+      {/* Why Improve cannot be pressed just now, in words: a greyed-out button's hover title
+          is never seen on a touch screen or from the keyboard */}
+      {!active && busyReason && (
+        <p className="text-xs text-theme-text-muted" data-testid="stem-quality-busy">
+          {busyReason}
+        </p>
+      )}
+
       {active && job && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs">
@@ -94,9 +102,8 @@ export const StemQualityControl: React.FC<StemQualityControlProps> = ({
           </div>
           <ProgressBar value={job.progress} label="Stem re-separation progress" size="sm" />
           <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 truncate text-xs text-theme-text-muted" title={job.detail}>
-              {job.detail}
-            </p>
+            {/* Whole, on as many lines as it takes: cut to one, the rest was in a hover title */}
+            <p className="min-w-0 break-words text-xs text-theme-text-muted">{job.detail}</p>
             {onCancel && (
               <Button
                 variant="ghost"
