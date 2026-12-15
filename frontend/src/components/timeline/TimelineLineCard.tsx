@@ -352,6 +352,8 @@ export const TimelineLineCard = React.memo(function TimelineLineCard({
               }}
               // What the row shows, in the order it shows it, then what pressing it does
               aria-label={`${timeRange} ${line.text}: jump to this line`}
+              // The line being sung is lit in yellow; this says so without the colour
+              aria-current={isCurrentlyActive ? 'true' : undefined}
               {...rowItem('line')}
               aria-describedby={
                 [

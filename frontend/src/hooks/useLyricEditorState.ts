@@ -67,6 +67,8 @@ export function useLyricEditorState({
   const [editingLineId, setEditingLineId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState<string>('');
   const [lineToDelete, setLineToDelete] = useState<LyricLine | null>(null);
+  /** What an edit did, for somebody who cannot see the row's times change. */
+  const [said, setSaid] = useState('');
   const editInputRef = useRef<HTMLInputElement>(null);
 
   const recordTapCursorSnapshotRef = useRef<() => void>(() => {});
@@ -213,6 +215,8 @@ export function useLyricEditorState({
         const minStart = Math.min(l.start_time, ...l.words.map((w) => w.start_time));
         const eff = offset < 0 ? Math.max(offset, -minStart) : offset;
         const start = sanitizeTimestamp(l.start_time + eff);
+        // The row shows its new times; a screen reader on the nudge button hears them here
+        setSaid(`Line ${lineId} now starts at ${start.toFixed(2)} seconds`);
         const end = Math.max(start, sanitizeTimestamp(l.end_time + eff));
         const words = l.words.map((w) => ({
           ...w,
@@ -581,6 +585,7 @@ export function useLyricEditorState({
     handleUndo,
     handleRedo,
     nudgeLine,
+    said,
     nudgeWordBoundary,
     nudgeWord,
     updateWordTiming,
