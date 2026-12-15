@@ -105,18 +105,21 @@ const StageBackgroundView: React.FC<StageBackgroundProps> = ({
   const reducedMotion = usePrefersReducedMotion();
   const t = reducedMotion ? 0 : time;
 
-  // An uploaded background video loops forever; with reduced motion it holds still
+  // An uploaded background video (or a song's loop) moves while the song plays, like every
+  // other background, and holds still while it is paused: it used to loop on behind a
+  // paused song with nothing to stop it. With reduced motion it never moves.
   const videoRef = useRef<HTMLVideoElement>(null);
   const videoUrl = media?.kind === 'video' ? media.url : undefined;
+  const videoMoves = isPlaying && !reducedMotion;
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !videoUrl) return;
-    if (reducedMotion) {
-      video.pause();
-    } else {
+    if (videoMoves) {
       video.play()?.catch(() => {});
+    } else {
+      video.pause();
     }
-  }, [reducedMotion, videoUrl]);
+  }, [videoMoves, videoUrl]);
   const kind = media ? 'custom' : style === 'custom' ? 'artwork' : style;
   const isArt = kind === 'artwork' || kind === 'drift';
   const artworkAvailable = useImageAvailable(isArt ? artworkUrl : undefined);
@@ -221,7 +224,7 @@ const StageBackgroundView: React.FC<StageBackgroundProps> = ({
             className="absolute inset-0 h-full w-full object-cover"
             style={mediaStyle}
             src={media.url}
-            autoPlay={!reducedMotion}
+            autoPlay={videoMoves}
             muted
             loop
             playsInline
