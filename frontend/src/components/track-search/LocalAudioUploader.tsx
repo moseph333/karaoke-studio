@@ -14,6 +14,7 @@ import { apiFetch, readApiError } from '../../api';
 import { cn } from '../../utils/cn';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import { fieldFocus, focusRing } from '../ui/variants';
+import { useFocusKept } from '../../hooks/useFocusKept';
 
 export interface UploadTrackParams {
   file: File;
@@ -88,6 +89,7 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [uploadingTrack, setUploadingTrack] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const keepFocus = useFocusKept();
   // A file input reports no change when the file it already holds is picked again, so it
   // is emptied whenever the selection stops coming from it
   const clearFileInput = () => {
@@ -263,6 +265,8 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    // This button leaves with the file: the focus goes to choosing one
+                    keepFocus(() => fileInputRef.current);
                     setSelectedFile(null);
                     clearFileInput();
                     setTrackTitle('');
