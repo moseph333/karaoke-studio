@@ -3,7 +3,9 @@
 Understands tqdm bars from Demucs and audio-separator, model-weight download bars, and the
 JSON events emitted by backend.workers.roformer_worker. With several passes (the "best"
 ensemble runs one model after another) the restarting bars become one monotonic overall
-percentage; a single pass reports the engine's own percentage unchanged.
+percentage; a single pass reports the engine's own percentage unchanged. The eta is the time
+left of the whole separation: a bar's own figure counts its pass alone, so the passes still
+to come are added at the length the bar gives the pass it is on.
 
 Lines that carry no progress are kept (the last few) so failures can quote them.
 Detail text deliberately avoids words the UI uses to recognise later pipeline stages.
@@ -15,6 +17,7 @@ from collections import deque
 
 _PCT = re.compile(r"(\d{1,3}(?:\.\d+)?)%")
 _ETA = re.compile(r"<\s*(?:(\d+):)?(\d+):(\d{2})")
+_ELAPSED = re.compile(r"\[\s*(?:(\d+):)?(\d+):(\d{2})\s*<")
 _COUNT = re.compile(r"\|\s*([\d.]+)\s*([kKMGT]?i?B)?\s*/\s*([\d.]+)\s*([kKMGT]?i?B)?")
 _DOWNLOAD_HINT = re.compile(r"download|[kMG]i?B/s|\b[kMG]i?B\b", re.IGNORECASE)
 
@@ -27,6 +30,16 @@ def parse_eta_seconds(line: str) -> int | None:
     match = _ETA.search(line)
     if not match:
         return None
+    return _clock_seconds(match)
+
+
+def parse_elapsed_seconds(line: str) -> int | None:
+    """The time a tqdm bar has run so far, from the same "[elapsed<remaining" block."""
+    match = _ELAPSED.search(line)
+    return _clock_seconds(match) if match else None
+
+
+def _clock_seconds(match: re.Match[str]) -> int:
     hours = int(match.group(1) or 0)
     return hours * 3600 + int(match.group(2)) * 60 + int(match.group(3))
 
@@ -58,6 +71,14 @@ class ProgressTracker:
         if self.passes > 1 and self._last_pass_pct is not None and pct + 40 < self._last_pass_pct:
             self.pass_index = min(self.passes - 1, self.pass_index + 1)
         self._last_pass_pct = pct
+
+    def _with_later_passes(self, eta: int | None, text: str) -> int | None:
+        """A bar's remaining time plus the passes after it, each taken to last as long as
+        the bar says its own pass does (what it has run plus what it has left)."""
+        later = self.passes - 1 - self.pass_index
+        if eta is None or later <= 0:
+            return eta
+        return eta + later * ((parse_elapsed_seconds(text) or 0) + eta)
 
     def _pass_suffix(self) -> str:
         return f" (model {self.pass_index + 1} of {self.passes})" if self.passes > 1 else ""
@@ -94,6 +115,7 @@ class ProgressTracker:
         self._advance_pass_if_restarted(pct)
         overall = self._overall(pct)
         self.last_overall = overall
+        eta = self._with_later_passes(eta, text)
 
         count = _COUNT.search(text)
         if count and self.count_unit == "seconds":

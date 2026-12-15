@@ -24,7 +24,11 @@ from backend.services import separation_presets as presets
 from backend.services import separator as separator_mod
 from backend.services import vocal_parts
 from backend.services.process_watchdog import PROJECT_ROOT
-from backend.services.separation_progress import ProgressTracker, parse_eta_seconds
+from backend.services.separation_progress import (
+    ProgressTracker,
+    parse_elapsed_seconds,
+    parse_eta_seconds,
+)
 from backend.services.separator import AudioSeparator, SeparationCancelled
 from backend.workers import roformer_worker as worker
 
@@ -165,6 +169,22 @@ def test_restarting_bars_become_one_monotonic_percentage():
     updates = [tracker.feed(line) for line in lines]
     assert [u[0] for u in updates] == [25.0, 50.0, 50.0, 75.0, 100.0]
     assert updates[3][1] == "RoFormer: chunk 5/10 (model 2 of 2) (50%)"
+
+
+def test_the_time_left_counts_the_passes_still_to_come():
+    tracker = ProgressTracker(passes=2, engine_label="RoFormer", count_unit="chunks")
+    # Half of the first model done in 30 s: 30 s of it left, and a second model of a minute
+    assert tracker.feed(" 50%|█| 5/10 [00:30<00:30]")[2] == 90
+    assert tracker.feed("100%|█| 10/10 [01:00<00:00]")[2] == 60
+    tracker.feed("  0%| | 0/10 [00:00<?]")
+    # The last model's bar is the whole of what is left
+    assert tracker.feed(" 50%|█| 5/10 [00:40<00:40]")[2] == 40
+    assert tracker.feed("100%|█| 10/10 [01:20<00:00]")[2] == 0
+
+    single = ProgressTracker()
+    assert single.feed(" 50%|█| 5/10 [00:30<00:30]")[2] == 30
+    assert parse_elapsed_seconds("[1:02:03<1:04:05, 2.10s/it]") == 3723
+    assert parse_elapsed_seconds("100%|█| 4/4") is None
 
 
 def test_worker_events_drive_passes_downloads_and_errors():
