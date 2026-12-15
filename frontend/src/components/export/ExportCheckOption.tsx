@@ -35,7 +35,9 @@ export const ExportCheckOption: React.FC<ExportCheckOptionProps> = ({
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none grid h-5 w-5 place-items-center border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-theme-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-theme-bg',
+          // The ring is a shadow, which Windows contrast themes do not draw: the see-through
+          // outline is what they show in its place
+          'pointer-events-none grid h-5 w-5 place-items-center border-2 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-theme-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-theme-bg',
           checked
             ? 'border-theme-accent bg-theme-accent text-theme-accent-text'
             : 'border-theme-border'
