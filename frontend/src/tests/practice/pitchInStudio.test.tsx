@@ -131,7 +131,12 @@ describe('seeing your pitch in the studio', () => {
     await openPractice();
     await switchOn();
 
-    expect(screen.getByText(/was not allowed to use the microphone/)).toBeVisible();
+    const note = screen.getByText(/was not allowed to use the microphone/);
+    expect(note).toBeVisible();
+    // Said when it happens, not only shown under the switch
+    expect(note).toHaveAttribute('aria-live', 'polite');
+    // A microphone that was refused is not on, and the switch says so: pressing it asks again
+    expect(pitchSwitch()).toHaveAttribute('aria-checked', 'false');
     expect(lane()).toBeInTheDocument();
     await waitFor(() => expect(melodyRequests()).toHaveLength(1));
   });
@@ -142,6 +147,7 @@ describe('seeing your pitch in the studio', () => {
     await openPractice();
     await switchOn();
     expect(screen.getByText(/No microphone can be used here/)).toBeVisible();
+    expect(pitchSwitch()).toHaveAttribute('aria-checked', 'false');
   });
 
   it('says so when the song has no melody to show', async () => {

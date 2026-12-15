@@ -10,6 +10,12 @@ export interface SwitchProps {
   onChange: (checked: boolean) => void;
   label: React.ReactNode;
   description?: React.ReactNode;
+  /**
+   * Says the description aloud when it changes. For a switch whose description reports what
+   * turning it on did ("Waiting for the microphone", "The browser was not allowed…"): a
+   * description is read with the switch's name, and not again when its words change.
+   */
+  announceDescription?: boolean;
   disabled?: boolean;
   testId?: string;
   className?: string;
@@ -20,6 +26,7 @@ export const Switch: React.FC<SwitchProps> = ({
   onChange,
   label,
   description,
+  announceDescription = false,
   disabled = false,
   testId,
   className,
@@ -33,7 +40,11 @@ export const Switch: React.FC<SwitchProps> = ({
           {label}
         </span>
         {description && (
-          <span id={descriptionId} className="block text-xs text-theme-text-muted">
+          <span
+            id={descriptionId}
+            aria-live={announceDescription ? 'polite' : undefined}
+            className="block text-xs text-theme-text-muted"
+          >
             {description}
           </span>
         )}
