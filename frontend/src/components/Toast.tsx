@@ -7,8 +7,9 @@
  * assertive one for errors.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Toast, ToastType } from '../types';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { Button } from './ui/Button';
@@ -119,33 +120,57 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
   toasts,
   onDismiss,
   side = 'end',
-}) => (
-  <section
-    aria-label="Notifications"
-    data-side={side}
-    className={`pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-height,env(safe-area-inset-bottom,0px))+1rem)] z-[60] flex flex-col items-center gap-2.5 px-4 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm sm:items-end sm:px-0 ${corner[side]} ${listSide[side]}`}
-  >
-    <div
-      aria-live="polite"
-      aria-relevant="additions text"
-      className={`${liveList} ${listSide[side]}`}
+}) => {
+  const regionRef = useRef<HTMLElement>(null);
+  /** What had the focus before the keyboard came to the notices. */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const keepFocus = useFocusKept();
+  // A notice put away from the keyboard takes its own buttons with it: the focus goes to the
+  // next notice, else back to where it came from, never to the page. A notice that leaves
+  // by itself moves nothing (its clock stops while the focus is in it)
+  const dismiss = (id: string, acted?: boolean) => {
+    if (regionRef.current?.contains(document.activeElement)) {
+      keepFocus(
+        () =>
+          regionRef.current?.querySelector<HTMLElement>('button') ??
+          (cameFrom.current?.isConnected ? cameFrom.current : null)
+      );
+    }
+    onDismiss(id, acted);
+  };
+  return (
+    <section
+      ref={regionRef}
+      onFocus={(e) => {
+        const from = e.relatedTarget;
+        if (from instanceof HTMLElement && !e.currentTarget.contains(from)) cameFrom.current = from;
+      }}
+      aria-label="Notifications"
+      data-side={side}
+      className={`pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-height,env(safe-area-inset-bottom,0px))+1rem)] z-[60] flex flex-col items-center gap-2.5 px-4 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm sm:items-end sm:px-0 ${corner[side]} ${listSide[side]}`}
     >
-      {toasts
-        .filter((toast) => toast.type !== 'error')
-        .map((toast) => (
-          <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
-        ))}
-    </div>
-    <div
-      aria-live="assertive"
-      aria-relevant="additions text"
-      className={`${liveList} ${listSide[side]}`}
-    >
-      {toasts
-        .filter((toast) => toast.type === 'error')
-        .map((toast) => (
-          <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
-        ))}
-    </div>
-  </section>
-);
+      <div
+        aria-live="polite"
+        aria-relevant="additions text"
+        className={`${liveList} ${listSide[side]}`}
+      >
+        {toasts
+          .filter((toast) => toast.type !== 'error')
+          .map((toast) => (
+            <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
+          ))}
+      </div>
+      <div
+        aria-live="assertive"
+        aria-relevant="additions text"
+        className={`${liveList} ${listSide[side]}`}
+      >
+        {toasts
+          .filter((toast) => toast.type === 'error')
+          .map((toast) => (
+            <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
+          ))}
+      </div>
+    </section>
+  );
+};

@@ -140,6 +140,40 @@ describe('Toast Component & ToastProvider', () => {
     expect(onDismiss).toHaveBeenCalledWith('toast-dismiss-me');
   });
 
+  it('returns the keyboard to where it came from when a notice is put away', async () => {
+    const user = userEvent.setup();
+    const Notices = () => {
+      const [toasts, setToasts] = React.useState<Toast[]>([
+        { id: 'a', message: 'First', type: 'info', duration: 0, createdAt: Date.now() },
+        { id: 'b', message: 'Second', type: 'info', duration: 0, createdAt: Date.now() },
+      ]);
+      return (
+        <>
+          <button type="button">Save</button>
+          <ToastContainer
+            toasts={toasts}
+            onDismiss={(id) => setToasts((all) => all.filter((toast) => toast.id !== id))}
+          />
+        </>
+      );
+    };
+    render(<Notices />);
+    screen.getByRole('button', { name: 'Save' }).focus();
+    await user.tab();
+    const [first] = screen.getAllByRole('button', { name: 'Dismiss notification' });
+    expect(first).toHaveFocus();
+
+    // Another notice is left: the focus moves to it
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText('First')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dismiss notification' })).toHaveFocus();
+
+    // The last one: back to the button the keyboard came from, not to the page
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText('Second')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
+
   it('runs its action and then dismisses itself', async () => {
     const user = userEvent.setup();
     const onDismiss = vi.fn();
