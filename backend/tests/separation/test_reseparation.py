@@ -140,11 +140,11 @@ def test_pipeline_separates_at_the_project_quality_and_records_provenance(monkey
     )
 
     assert calls == [("p1", "best", 100.0)]
+    # No figure of its own: the song's estimate counts the step from its usual time
     assert statuses[0] == (
         "separating",
         35,
         "Preparing Best · RoFormer ensemble stem separation...",
-        640,
     )
     assert statuses[1][:3] == ("separating", 52, "Mel-Band RoFormer: chunk 5/10 (50%)")
     proj = main_mod.projects["p1"]

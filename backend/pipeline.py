@@ -24,10 +24,13 @@ from backend.project_store import (
     save_projects_throttled,
 )
 from backend.services import (
+    alignment_config,
+    emission_cache,
     intake_lyrics,
     local_listening,
     lyric_choice,
     remote_separation,
+    song_eta,
     vocal_parts,
 )
 from backend.services.album_audio import file_chapters
@@ -37,7 +40,6 @@ from backend.services.lyric_sync import sync_lyrics
 from backend.services.separation_presets import (
     PRESET_LABELS,
     configured_preset,
-    estimate_seconds,
     normalize_preset,
     offered_preset,
 )
@@ -78,14 +80,12 @@ def separate_project_stems(
     records the stems and how they were made on the project, and returns the stem paths."""
     proj = get_project_or_404(project_id)
     quality = project_preset(proj)
-    update_pipe(
-        "separating",
-        35,
-        f"Preparing {PRESET_LABELS[quality]} stem separation...",
-        max(15, estimate_seconds(quality, duration)),
-    )
+    song_eta.tell(update_pipe, length=duration)
+    update_pipe("separating", 35, f"Preparing {PRESET_LABELS[quality]} stem separation...")
 
     def sep_cb(pct, detail, eta_s):
+        # eta_s is the time left of the separation, where the separator knows it: the usual
+        # time of the plan it starts (another one after a fallback), then its progress bar
         pipe_progress = int(35 + ((pct or 0.0) * 0.35))
         update_pipe("separating", pipe_progress, detail, eta_s=eta_s)
 
@@ -115,7 +115,34 @@ def separate_project_stems(
         else:
             proj.pop("vocal_splits", None)
         save_projects()
+    # For the steps still to come, and for what is written down of this song's steps
+    song_eta.tell(
+        update_pipe,
+        separation=stems.get("timing"),
+        preset=str((stems.get("separation") or {}).get("preset") or quality),
+        listens=listens_here(stems["vocals_path"]),
+        emission=_has_emission(stems["vocals_path"]),
+    )
     return stems
+
+
+def listens_here(vocals_path: str) -> bool:
+    """Whether this server will write down what is sung in these vocals: it can, the owner
+    lets it, and nothing has (a cloud separation sends a transcript with the stems)."""
+    ready, _ = local_listening.status()
+    return bool(ready) and not lyric_choice.was_heard(vocals_path)
+
+
+def _has_emission(vocals_path: str) -> bool:
+    """Whether the neural aligner's pass over these vocals is kept already (it came with
+    the stems from the cloud GPU, or an earlier run made it), so timing skips the model."""
+    try:
+        if not Path(vocals_path).is_file():
+            return False
+        kept = emission_cache.path_for(vocals_path)
+        return kept is not None and kept.is_file()
+    except Exception:
+        return False
 
 
 def warm_separation_gpu(main_mod, project_id: str) -> None:
@@ -185,8 +212,7 @@ def listen_to_vocals(vocals_path: str, update_pipe, cancel_event=None) -> None:
     """Has this server write down what is sung in the new vocals (progress 72-76) when the
     cloud did not, and the owner lets it (local_listening). Best effort: a song without a
     transcript is made as before."""
-    ready, _ = local_listening.status()
-    if not ready or lyric_choice.was_heard(vocals_path):
+    if not listens_here(vocals_path):
         return
     update_pipe("fetching_lyrics", 72, "Listening to the words that are sung...")
 
@@ -288,7 +314,7 @@ def sync_project_lyrics(
     project_id: str, vocals_path: str, lyric_data: dict, update_pipe, cancel_event
 ) -> None:
     """Times a pipeline's lyrics (progress 82-91) and stores lines, report and timing kind."""
-    update_pipe("aligning", 82, "Aligning lyrics to vocal acoustic energy envelopes...", 5)
+    update_pipe("aligning", 82, "Aligning lyrics to vocal acoustic energy envelopes...")
     last = [82]
 
     def on_progress(pct, detail):
@@ -303,6 +329,7 @@ def sync_project_lyrics(
         progress=on_progress,
         cancel_event=cancel_event,
     )
+    song_eta.tell(update_pipe, engine=result.report.get("engine"))
     # Corrected where the report shows how (repeats the lyric file left out, for one)
     lines, report = review(vocals_path, result.lines, result.report, cancel_event=cancel_event)
     # How the lyrics were chosen, beside how well they match what is sung
@@ -322,18 +349,98 @@ def sync_project_lyrics(
         save_projects()
 
 
-def _progress_updater(project_id: str, cancel_event: threading.Event, started: float):
+def _starting_facts(project_id: str, first_status: str) -> song_eta.Facts:
+    """What is known of a song as its pipeline starts, for its estimate: how it arrives,
+    its length when the project has one, and which preset, listening and timing engine the
+    server's settings will most likely give it."""
+    import backend.main as main_mod
+
+    proj = find_project(project_id) or {}
+    track = proj.get("album_track") if isinstance(proj.get("album_track"), dict) else None
+    via = "album" if track else "upload" if first_status == "processing" else "link"
+    try:
+        length = float(track["end"]) - float(track["start"]) if track else float(proj["duration"])
+    except (KeyError, TypeError, ValueError):
+        length = None
+    quality = project_preset(proj)
+    preset, cloud = song_eta.plan_ahead(quality)
+    has_cached = getattr(main_mod.separator, "has_cached_stems", None)
+    return song_eta.Facts(
+        length=length if length and length > 0 else None,
+        via=via,
+        preset=preset,
+        cloud=cloud,
+        cached=bool(
+            callable(has_cached) and has_cached(proj.get("track_id") or project_id, quality)
+        ),
+        # A cloud separation sends back what it heard and the neural aligner's pass
+        listens=bool(local_listening.status()[0]) and not cloud,
+        engine=alignment_config.effective_engine()[0],
+        emission=cloud,
+    )
+
+
+class _PipeProgress:
     """The pipeline's progress callback: puts status, progress and timing on the project.
 
     A new status is saved at once; progress within a status is saved at most once a second,
-    since the studio polls it from memory."""
+    since the studio polls it from memory.
 
-    def update_pipe(status: str, progress: int, detail: str, eta_s: int | None = None):
-        if cancel_event.is_set():
+    ``eta_seconds`` is the time left of the whole song (services/song_eta): ``eta_s`` is
+    what the step itself says it has left, when it knows, and the steps still to come are
+    added at what they usually take here. A step that passes no ``eta_s`` is counted down
+    from its usual time, so every update writes a figure of its own. ``know`` corrects what
+    the estimate goes by as the pipeline learns it (the song's length, the stems that
+    ran). When the song is ready, what each step took is written down for later songs."""
+
+    def __init__(self, project_id: str, cancel_event: threading.Event, started: float):
+        self.project_id = project_id
+        self.cancel_event = cancel_event
+        self.started = started
+        self._clock: song_eta.SongClock | None = None
+        self._learned: dict = {}
+        self._separation: dict | None = None
+
+    def know(self, separation: dict | None = None, **facts) -> None:
+        """Something learned of the song. ``separation`` is what the separator timed of the
+        plan that ran, kept for the song's record."""
+        if isinstance(separation, dict):
+            self._separation = separation
+            facts = {**facts, "cloud": bool(separation.get("cloud")), "cached": False}
+        if self._clock is None:
+            self._learned.update(facts)  # before the first update: kept for it
+        else:
+            self._clock.estimate.know(**facts)
+
+    def _seconds_left(self, status: str, eta_s: float | None) -> float | None:
+        """The song's time left for this update; the step's own figure, as before there was
+        an estimate, should the estimate fail."""
+        try:
+            if self._clock is None:
+                estimate = song_eta.SongEstimate(_starting_facts(self.project_id, status))
+                estimate.know(**self._learned)
+                self._clock = song_eta.SongClock(estimate)
+            left = self._clock.left(status, eta_s)
+            if status == "ready":
+                song_eta.record(
+                    self.project_id,
+                    self._clock.estimate.facts,
+                    self._clock.took(),
+                    self._separation,
+                )
+            return eta_s if left is None else left
+        except Exception:
+            logger.debug(f"Could not estimate the time left of {self.project_id}", exc_info=True)
+            return eta_s
+
+    def __call__(self, status: str, progress: int, detail: str, eta_s: float | None = None):
+        if self.cancel_event.is_set():
             raise RuntimeError("Processing cancelled by user")
+        # Worked out before the lock: the first one reads the history of earlier songs
+        left = self._seconds_left(status, eta_s)
         # Under the lock, so a status poll never copies the project halfway through an update
         with PROJECTS_LOCK:
-            proj = find_project(project_id)
+            proj = find_project(self.project_id)
             if not proj:
                 return
             status_changed = proj.get("status") != status
@@ -341,15 +448,18 @@ def _progress_updater(project_id: str, cancel_event: threading.Event, started: f
             proj["progress"] = progress
             proj["status_detail"] = detail
             proj["heartbeat"] = int(time.time() * 1000)
-            proj["elapsed_seconds"] = int(time.time() - started)
-            if eta_s is not None:
-                proj["eta_seconds"] = eta_s
+            proj["elapsed_seconds"] = int(time.time() - self.started)
+            if left is not None:
+                proj["eta_seconds"] = left
         if status_changed:
             save_projects()
         else:
             save_projects_throttled()
 
-    return update_pipe
+
+def _progress_updater(project_id: str, cancel_event: threading.Event, started: float):
+    """The pipeline's progress callback for a song (see _PipeProgress)."""
+    return _PipeProgress(project_id, cancel_event, started)
 
 
 def _restarted(main_mod, project_id: str, cancel_event: threading.Event) -> bool:
@@ -407,7 +517,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
         # Step 1: Download Audio and Metadata. A cloud GPU is asked for meanwhile, so it is
         # up by the time the stems are separated.
-        update_pipe("downloading", 10, "Fetching audio track and metadata...", 15)
+        update_pipe("downloading", 10, "Fetching audio track and metadata...")
         warm_separation_gpu(main_mod, project_id)
 
         last_dl_tick = 0.0
@@ -425,6 +535,10 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
                 speed = d.get("speed")
                 speed_str = f" • {speed / (1024 * 1024):.1f} MB/s" if speed else ""
                 eta = d.get("eta")
+                # The song's length, as soon as yt-dlp knows it: the steps to come go by it
+                length = (d.get("info_dict") or {}).get("duration")
+                if isinstance(length, int | float) and length > 0:
+                    song_eta.tell(update_pipe, length=float(length))
                 pipe_progress = int(10 + (pct * 0.25))
                 warm_separation_gpu(main_mod, project_id)  # keeps the GPU up while it lasts
                 update_pipe(
@@ -482,7 +596,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
         analyze_project_stems(main_mod, project_id, stems, cancel_event, "pipeline")
 
         # Step 3: Fetch Lyrics
-        update_pipe("fetching_lyrics", 72, "Retrieving lyrics from LRCLIB...", 5)
+        update_pipe("fetching_lyrics", 72, "Retrieving lyrics from LRCLIB...")
         lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
@@ -506,7 +620,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
         sync_project_lyrics(project_id, stems["vocals_path"], lyric_data, update_pipe, cancel_event)
 
         # Step 5: Mix Initial Master
-        update_pipe("mixing", 92, "Mixing initial master playback...", 3)
+        update_pipe("mixing", 92, "Mixing initial master playback...")
         master_path = main_mod.audio_mixer.mix_and_shift(
             instrumental_path=stems["instrumental_path"],
             vocals_path=stems["vocals_path"],
@@ -730,7 +844,7 @@ def run_local_pipeline(
         analyze_project_stems(main_mod, project_id, stems, cancel_event, "local pipeline")
 
         # Step 3: Fetch / Process Lyrics
-        update_pipe("fetching_lyrics", 72, "Processing song lyrics...", 5)
+        update_pipe("fetching_lyrics", 72, "Processing song lyrics...")
         lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
@@ -754,7 +868,7 @@ def run_local_pipeline(
         sync_project_lyrics(project_id, stems["vocals_path"], lyric_data, update_pipe, cancel_event)
 
         # Step 5: Mix Initial Master
-        update_pipe("mixing", 92, "Mixing initial master playback...", 3)
+        update_pipe("mixing", 92, "Mixing initial master playback...")
         master_path = main_mod.audio_mixer.mix_and_shift(
             instrumental_path=stems["instrumental_path"],
             vocals_path=stems["vocals_path"],

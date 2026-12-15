@@ -21,7 +21,7 @@ from typing import Any
 
 from backend.config import DOWNLOADS_DIR
 from backend.project_store import PROJECTS_LOCK, get_project_or_404, save_projects
-from backend.services import album_audio, album_tracks
+from backend.services import album_audio, album_tracks, song_eta
 from backend.services.album_tracks import AlbumTrack
 from backend.services.downloader import album_audio_path, track_artist
 from backend.services.lyrics import LyricsNormalizer
@@ -127,6 +127,8 @@ def open_link_album(
             f"That album recording is {int(duration // 60)} minutes long. "
             f"The longest album this server downloads is {int(limit // 60)} minutes."
         )
+    # The time left is the album's download and listing from here on, not a song's steps
+    song_eta.tell(update_pipe, album=True, length=duration)
     update_pipe(
         "downloading", 12, "This link is a whole album. Downloading it to find its songs..."
     )
@@ -226,7 +228,7 @@ def song_audio(main_mod, project_id: str, progress_hook, update_pipe) -> dict[st
     the album cut out as the song's WAV, with the album's cover and the song's own title."""
     proj = get_project_or_404(project_id)
     track = dict(proj["album_track"])
-    update_pipe("downloading", 15, "Cutting the song out of the album...", 10)
+    update_pipe("downloading", 15, "Cutting the song out of the album...")
     source = _album_source(main_mod, track, progress_hook)
     target = _downloads(main_mod) / f"{project_id}.wav"
     length = album_audio.cut_song(source, float(track["start"]), float(track["end"]), target)
