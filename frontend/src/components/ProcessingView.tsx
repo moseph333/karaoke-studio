@@ -384,6 +384,8 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         )}
         {isServerQuiet && (
           <p
+            // Said when it appears; not role="status", which is the step's own on this screen
+            aria-live="polite"
             data-testid="processing-server-quiet"
             className="flex items-start gap-2 text-sm font-semibold text-theme-warning"
           >

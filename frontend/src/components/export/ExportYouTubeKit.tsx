@@ -125,6 +125,11 @@ export const ExportYouTubeKit: React.FC<ExportYouTubeKitProps> = ({
       <h3 id="export-youtube-kit-heading" className={EXPORT_HEADING}>
         Upload to YouTube
       </h3>
+      {/* A copy button's words change for two seconds, which a screen reader on the button
+          does not hear: the outcome is said here */}
+      <p aria-live="polite" className="sr-only" data-testid="youtube-kit-said">
+        {copiedField ? 'Copied' : failedField ? 'The browser blocked the copy' : ''}
+      </p>
       <p className={stepHintCls}>
         The upload happens on YouTube; nothing is sent from here. These steps give you everything to
         paste.
