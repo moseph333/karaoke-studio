@@ -454,7 +454,8 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
             <button
               type="button"
               onClick={clearSearch}
-              aria-label="Clear search query"
+              // Not the song search's name: both buttons can be on the home screen at once
+              aria-label="Clear library search"
               className={cn(
                 'absolute right-1.5 top-1/2 flex min-h-[28px] min-w-[28px] -translate-y-1/2 items-center justify-center p-1 text-theme-text-muted transition-colors hover:text-theme-text',
                 focusRing
