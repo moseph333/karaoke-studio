@@ -22,7 +22,7 @@ import soundfile as sf
 from backend.services import remote_separation as remote_mod
 from backend.services import separation_presets as presets
 from backend.services import separator as separator_mod
-from backend.services import vocal_parts
+from backend.services import song_eta, vocal_parts
 from backend.services.process_watchdog import PROJECT_ROOT
 from backend.services.separation_progress import (
     ProgressTracker,
@@ -30,6 +30,7 @@ from backend.services.separation_progress import (
     parse_eta_seconds,
 )
 from backend.services.separator import AudioSeparator, SeparationCancelled
+from backend.services.song_eta import Facts
 from backend.workers import roformer_worker as worker
 
 BALANCED_MODEL = presets.DEFAULT_BALANCED_MODEL
@@ -670,7 +671,11 @@ def test_balanced_runs_the_roformer_worker(tmp_path, engines):
     assert abs(info["separated_at"] - time.time()) < 60
 
     assert reports[0] == (5.0, "Starting Balanced · Mel-Band RoFormer…", 160)
-    assert (50.0, "Mel-Band RoFormer: chunk 5/10 (50%)", 1) in reports
+    # The bar's own second, and the three a separation here takes after its bar
+    assert (50.0, "Mel-Band RoFormer: chunk 5/10 (50%)", 4) in reports
+    # What the plan took by itself, for the estimates of later songs
+    timing = result["timing"]
+    assert timing["cloud"] is False and timing["seconds"] >= 0 and timing["tail"] >= 0
     assert reports[-1] == (100.0, "Stems ready", None)
     assert all(_stage_words_ok(detail) for _, detail, _ in reports)
 
@@ -986,7 +991,10 @@ def test_cloud_gpu_runs_balanced_with_no_local_worker(tmp_path, cloud, engines):
     details = [detail for _, detail, _ in reports]
     assert "Waiting for a cloud GPU for Balanced · Mel-Band RoFormer…" in details
     assert "Balanced · Mel-Band RoFormer is running on a cloud GPU…" in details
-    assert (50.0, "Mel-Band RoFormer: chunk 5/10 (50%)", 1) in reports
+    # The bar's own second, and what the cloud does after it (10 s + 100 s x 0.05): it
+    # listens to the new vocals and sends the stems back
+    assert (50.0, "Mel-Band RoFormer: chunk 5/10 (50%)", 16) in reports
+    assert result["timing"]["cloud"] is True
     assert reports[-1] == (100.0, "Stems ready", None)
     assert all(_stage_words_ok(detail) for detail in details)
 
@@ -1023,6 +1031,41 @@ def test_a_job_stopped_by_the_gpu_functions_own_limit_does_not_blame_the_servers
     assert "the cloud GPU stopped it at its own time limit" in reason
     assert "SEPARATION_REMOTE_TIMEOUT_SEC" in reason
     assert "2 hours" not in reason and "(SEPARATION_TIMEOUT_SEC)" not in reason
+
+
+def test_a_fallback_gives_the_time_left_of_the_plan_that_runs(tmp_path, cloud, engines):
+    cloud.mode = "unavailable"
+    # This server's Fast took twice the built-in figure for its last three songs
+    for _ in range(3):
+        song_eta.record(
+            "earlier", Facts(length=100.0, preset="fast"), {}, {"seconds": 70.0, "cloud": False}
+        )
+
+    result, reports = _separate(tmp_path, "best")
+
+    starts = [r for r in reports if r[1].startswith(("Starting", "Using"))]
+    assert starts == [
+        (5.0, "Starting Best · RoFormer ensemble…", 70),  # the cloud: 30 s + 100 s x 0.4
+        (5.0, "Using Fast · Demucs instead", 70),  # here: twice 100 s x 0.35
+    ]
+    # What is written down is the plan that ran, without the wait for the GPU before it
+    assert result["timing"]["cloud"] is False
+
+
+def test_the_separator_goes_by_what_the_songs_made_here_took(tmp_path, engines):
+    # Balanced took half the built-in 160 s here, nine seconds of it after the bar
+    for _ in range(3):
+        song_eta.record(
+            "earlier",
+            Facts(length=100.0, preset="balanced"),
+            {},
+            {"seconds": 80.0, "tail": 9.0, "cloud": False},
+        )
+
+    _, reports = _separate(tmp_path, "balanced")
+
+    assert reports[0] == (5.0, "Starting Balanced · Mel-Band RoFormer…", 80)
+    assert (50.0, "Mel-Band RoFormer: chunk 5/10 (50%)", 10) in reports
 
 
 def test_an_unreachable_cloud_gpu_skips_the_other_cloud_presets(tmp_path, cloud, engines):
