@@ -84,6 +84,17 @@ export const ServerSettingsDialog: React.FC<ServerSettingsDialogProps> = ({
 
   const handleSave = async () => {
     if (!changes || busy) return;
+    // A number out of range stays in its field as typed, while the draft still holds the last
+    // number that was in range ("450" on the way to "4500"). Saving then kept a number the
+    // field did not show. Nothing is saved while a field is marked wrong: the keyboard goes
+    // to it, and its note says what it takes.
+    const wrong = document.querySelector<HTMLElement>(
+      '[data-testid="server-settings-dialog"] [aria-invalid="true"]'
+    );
+    if (wrong) {
+      wrong.focus();
+      return;
+    }
     if (await save(draft)) {
       setDraft({});
       toast.success('Server settings saved');
