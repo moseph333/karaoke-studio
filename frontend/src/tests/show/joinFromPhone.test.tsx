@@ -730,6 +730,48 @@ describe('taking a song back', () => {
   });
 });
 
+describe('a code that opens nothing', () => {
+  it('says the page opens by itself, and takes the code again without the address bar', async () => {
+    const state = venue();
+    state.refuse = { status: 401, detail: 'Sign-up is not open.' };
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/', assign });
+    render(<JoinApp code="K7Q2M9XE" />);
+
+    const said = await screen.findByTestId('join-ended');
+    expect(said).toHaveTextContent('this page opens by itself');
+    // Not "scan the code again": a guest who typed it has nothing to scan
+    expect(said).not.toHaveTextContent('scan the code on the screen again');
+
+    // The code they typed, to be put right
+    const field = screen.getByLabelText('The code on the screen');
+    expect(field).toHaveValue('K7Q2M9XE');
+    const typing = user();
+    await typing.clear(field);
+    await typing.type(field, 'k7q2-m9xd');
+    await typing.click(screen.getByRole('button', { name: 'Use this code' }));
+
+    expect(assign).toHaveBeenCalledWith('/?join=K7Q2M9XD');
+  });
+
+  it('says what a code looks like when what was typed is not one', async () => {
+    const state = venue();
+    state.refuse = { status: 401, detail: 'Sign-up is not open.' };
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/', assign });
+    render(<JoinApp code="K7Q2M9XE" />);
+    const field = await screen.findByLabelText('The code on the screen');
+    const typing = user();
+    await typing.clear(field);
+    await typing.type(field, '??');
+
+    await typing.click(screen.getByRole('button', { name: 'Use this code' }));
+
+    expect(screen.getByText('A code is letters and digits, eight of them.')).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
 describe('a song the host did not keep', () => {
   it('takes "You are signed up" down with it: nothing is signed up any more', async () => {
     const state = venue();

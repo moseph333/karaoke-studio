@@ -40,6 +40,7 @@ import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
 import { JoinLove } from './JoinLove';
 import { JoinLoved } from './JoinLoved';
+import { JoinNotOpen } from './JoinNotOpen';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
@@ -94,8 +95,6 @@ const TABS: Array<{ id: SongTab; label: string }> = [
   { id: 'songs', label: 'The venue’s songs' },
 ];
 
-const NOT_IN_USE =
-  'Sign-up is not open with this code right now. When the host opens it, scan the code on the screen again.';
 // To a phone with a song in the line: closing sign-up takes nobody off it
 const CLOSED_WITH_SONGS =
   'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.';
@@ -632,9 +631,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )}
         </>
       ) : ended ? (
-        <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
-          {NOT_IN_USE}
-        </p>
+        <JoinNotOpen code={code} />
       ) : (
         <>
           {away && (
