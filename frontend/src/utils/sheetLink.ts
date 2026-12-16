@@ -4,6 +4,8 @@
  * to decide what to mount, and should load nothing else of the sheet to do it.
  */
 
+import { agreeToLeave } from './agreedLeave';
+
 export const SHEET_PARAM = 'sheet';
 
 // A song's id is a video id, "<site>-<id>", "local_…", "demo-song" or "<album>-tNN"
@@ -30,7 +32,12 @@ export function songUrl(songId: string, location: Place = window.location): stri
 /** The id of the palette command that opens the open song's sheet (asks about unsaved edits). */
 export const OPEN_SHEET_COMMAND = 'sheet-open';
 
-/** Leaves the studio for a song's sheet, in this window (a page of its own, see `main.tsx`). */
-export function openSheet(songId: string): void {
+/**
+ * Leaves the studio for a song's sheet, in this window (a page of its own, see `main.tsx`).
+ * `agreed` is for a caller that has already asked about unsaved lyric edits and was told to
+ * go: the browser then does not ask a second time.
+ */
+export function openSheet(songId: string, { agreed = false }: { agreed?: boolean } = {}): void {
+  if (agreed) agreeToLeave();
   window.location.assign(sheetUrl(songId));
 }

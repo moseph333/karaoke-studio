@@ -477,7 +477,7 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
         // The sheet is a page of its own and shows the lyrics as they are saved
         const question =
           'You have unsaved lyric edits, and the sheet shows the saved lyrics. Discard the edits and open the sheet?';
-        if (confirmDiscard(question)) openSheet(project.id);
+        if (confirmDiscard(question)) openSheet(project.id, { agreed: true });
       },
     });
     add({
