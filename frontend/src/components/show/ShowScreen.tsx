@@ -293,7 +293,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     }
     return Array.from(ids);
   }, [queue]);
-  const { videos, fetchCopy } = useShowVideos(videoIds);
+  const { videos, fetchCopy, copiesFailing } = useShowVideos(videoIds);
   // The stage looks as the studio saved them
   const theme = useVisualTheme(undefined, { persist: true });
   // The address guests sign up at goes on the TV's cards while the host shows it there.
@@ -1133,6 +1133,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         </div>
         <div className="flex min-w-0 flex-col gap-10">
           {welcome && twoColumns && welcomeLine}
+          {copiesFailing && (
+            // Said once, where the next song is picked, not once for each singer it fails
+            <p
+              role="status"
+              data-testid="show-copies-failing"
+              className="border-b-2 border-theme-border pb-4 text-base text-theme-warning"
+            >
+              YouTube is not letting this server copy videos right now. A video that says
+              &ldquo;Needs a copy first&rdquo; will not play: pick one with no note on its row, or a
+              library song.
+            </p>
+          )}
           <ShowAddSinger
             onAdd={(singer, source, drawn, partners) =>
               joinSinger(singer, source, drawn, undefined, partners)

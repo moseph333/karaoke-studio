@@ -175,6 +175,9 @@ const VIDEO_GONE = 'That video is gone or private. Pick another upload of the so
 const VIDEO_FAILED = 'That video could not be played. Pick another upload of the song.';
 const NO_COPIES =
   'That video only plays on YouTube itself, and this server keeps no copies. Pick another upload.';
+/** YouTube refuses this server copy after copy (`ShowVideoInfo.copies_failing`). */
+export const COPIES_FAILING =
+  'YouTube is not letting this server copy videos right now, so this one cannot be played. Pick a video with no note on its row, or a library song.';
 
 export function useShowPlayer({
   queue,
@@ -708,6 +711,9 @@ export function useShowPlayer({
     else if (mode === 'failed') {
       trouble = { kind: 'failed', message: info && !info.downloads ? NO_COPIES : VIDEO_FAILED };
       if (info?.status === 'failed' && info.error) trouble.message = info.error;
+      // Not this video's fault: every copy fails tonight, and another upload from the
+      // same channels would too
+      if (info?.status === 'failed' && info.copies_failing) trouble.message = COPIES_FAILING;
     } else if (mode === 'copy') trouble = { kind: 'fetching', progress: info?.progress ?? 0 };
     else if (!stage.isOpen) trouble = { kind: 'no-stage' };
     else if (videoOnStage.status === 'blocked') trouble = { kind: 'blocked' };

@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
+import { onCopiesFailing } from '../utils/showVideos';
 
 export interface ShowVideoInfo {
   embeddable: boolean | null;
@@ -28,6 +29,8 @@ export interface ShowVideoInfo {
   error: string | null;
   /** Whether this server keeps copies at all. */
   downloads: boolean;
+  /** YouTube has refused this server copy after copy (the server's `youtube_health`). */
+  copies_failing?: boolean;
   /** What this studio remembers of the video, as the server says it (`utils/showVideos`'s
    *  `asHere` reads it). */
   here?: unknown;
@@ -109,6 +112,9 @@ export interface UseShowVideos {
   videos: Record<string, ShowVideoInfo>;
   /** Asks the server to keep a copy of the video (a video found blocked while playing). */
   fetchCopy: (videoId: string) => void;
+  /** YouTube is refusing this server copies tonight, as the latest answer about a video or
+   *  the latest search said: one line for the host, in place of a failure per singer. */
+  copiesFailing: boolean;
 }
 
 export function useShowVideos(videoIds: string[]): UseShowVideos {
@@ -124,8 +130,13 @@ export function useShowVideos(videoIds: string[]): UseShowVideos {
     };
   }, []);
 
+  const [copiesFailing, setCopiesFailing] = useState(false);
+  // A search says how copies stand too, before anything is queued
+  useEffect(() => onCopiesFailing(setCopiesFailing), []);
+
   const merge = useCallback((videoId: string, info: ShowVideoInfo | null) => {
     if (!info || !alive.current) return;
+    if (typeof info.copies_failing === 'boolean') setCopiesFailing(info.copies_failing);
     setVideos((all) => {
       // A fetch's answer does not ask YouTube again: keep what is known of the video
       const known = all[videoId];
@@ -212,5 +223,5 @@ export function useShowVideos(videoIds: string[]): UseShowVideos {
     return () => clearInterval(timer);
   }, [fetching, merge, fetchCopy]);
 
-  return { videos, fetchCopy };
+  return { videos, fetchCopy, copiesFailing };
 }

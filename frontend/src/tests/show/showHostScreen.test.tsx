@@ -244,6 +244,77 @@ describe('what a night needs first, said before it goes wrong', () => {
   });
 });
 
+describe('a night YouTube refuses the server', () => {
+  /** Answers the video search in the test's own way. */
+  function searchAnswers(answer: () => Response) {
+    const rest = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input) === '/api/show/videos/search' ? answer() : rest(input, init)
+    );
+  }
+  const search = (host: Screen) => {
+    fireEvent.change(host.getByLabelText('Song, artist or a YouTube link'), {
+      target: { value: 'dancing queen' },
+    });
+    fireEvent.click(host.getByRole('button', { name: 'Search' }));
+  };
+
+  it('says it is YouTube and what still works, not to try again', async () => {
+    const said =
+      'YouTube is not answering this server right now, so videos cannot be searched. Songs from the Library still play, and so does a pasted YouTube link.';
+    searchAnswers(() => json({ detail: said }, 502));
+    const host = openHost();
+
+    search(host);
+
+    expect(await host.findByRole('alert')).toHaveTextContent(said);
+    expect(host.queryByText(/The search did not answer/)).toBeNull();
+  });
+
+  it('still says the search did not answer when the server says no more than that', async () => {
+    searchAnswers(() => json({}, 502));
+    const host = openHost();
+
+    search(host);
+
+    expect(await host.findByRole('alert')).toHaveTextContent('The search did not answer.');
+  });
+
+  it('says once, where the song is picked, that copies are failing', async () => {
+    searchAnswers(() => json({ results, copies_failing: true }));
+    const host = openHost();
+    expect(host.queryByTestId('show-copies-failing')).toBeNull();
+
+    search(host);
+
+    expect(await host.findByTestId('show-copies-failing')).toHaveTextContent(
+      'YouTube is not letting this server copy videos right now.'
+    );
+  });
+
+  it('tells the singer’s host it is not the video’s fault', async () => {
+    const failed = {
+      embeddable: false,
+      status: 'failed',
+      error: 'That video could not be downloaded. Pick another upload of the song.',
+      copies_failing: true,
+    } as const;
+    server.videos[SINGKING] = videoInfo(failed);
+    server.onFetch = failed;
+    const host = openHost();
+    await addVideo(host, 'Alex', results[1].title);
+
+    fireEvent.click(await host.findByRole('button', { name: 'Start the song' }));
+
+    const now = within(host.getByRole('region', { name: 'Now singing' }));
+    expect(await now.findByRole('alert')).toHaveTextContent(
+      'YouTube is not letting this server copy videos right now, so this one cannot be played.'
+    );
+    // Another upload from the same channels would fail the same way
+    expect(now.queryByText(/Pick another upload of the song/)).toBeNull();
+  });
+});
+
 describe('adding a singer', () => {
   it('searches YouTube for a karaoke video of the song and queues the one picked', async () => {
     const host = openHost();

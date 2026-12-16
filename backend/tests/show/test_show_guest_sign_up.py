@@ -258,6 +258,25 @@ def test_a_guest_asks_for_more_videos(guest, monkeypatch):
     assert asked == [show_search.MORE_RESULTS]
 
 
+def test_a_guest_is_told_what_to_do_when_youtube_refuses_the_server(guest, monkeypatch):
+    from backend.services import youtube_health
+
+    def search(query, limit=5):
+        raise RuntimeError("HTTP Error 429: Too Many Requests")
+
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", search)
+    for words in ("dancing queen", "shallow", "jolene"):
+        youtube_health.failed("search", words, "HTTP Error 429")
+
+    res = guest.post("/api/show/search", json={"query": "valerie", "device": PHONE})
+
+    assert res.status_code == 502
+    said = res.json()["detail"]
+    assert said.startswith("YouTube is not answering this server right now")
+    # A guest has no Library tab and pastes no links: their way on is the songs made here
+    assert "songs made here" in said and "host" in said
+
+
 def test_a_search_youtube_did_not_answer_is_not_an_empty_list(guest, monkeypatch):
     def search(query, limit=5):
         raise RuntimeError("HTTP Error 429: Too Many Requests")

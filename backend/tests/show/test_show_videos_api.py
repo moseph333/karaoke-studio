@@ -47,8 +47,19 @@ def test_a_video_nobody_has_asked_about_has_no_copy(client):
         "url": None,
         "error": None,
         "downloads": True,
+        "copies_failing": False,
         "here": None,
     }
+
+
+def test_the_host_screen_is_told_when_youtube_refuses_copy_after_copy(client):
+    from backend.services import youtube_health
+
+    for video in ("firstvideo1", "secondvide2", "thirdvideo3"):
+        youtube_health.failed("video", video, "HTTP Error 403: Forbidden")
+
+    # Said with every video's answer: one line on the screen, not a failure per singer
+    assert client.get(f"/api/show/videos/{VIDEO_ID}").json()["copies_failing"] is True
 
 
 @pytest.mark.parametrize(

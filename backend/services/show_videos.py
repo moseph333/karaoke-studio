@@ -256,6 +256,9 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
         "url": file_url(video_id) if ready else None,
         "error": error,
         "downloads": downloads_enabled(),
+        # YouTube has refused copy after copy (``youtube_health``): the host screen says so
+        # once, in place of "pick another upload" for each singer in turn
+        "copies_failing": youtube_health.is_failing("video"),
         "here": show_video_memory.known([video_id]).get(video_id),
     }
 
