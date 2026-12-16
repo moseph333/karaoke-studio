@@ -3,10 +3,10 @@
  * address, and how sign-ups are handled.
  *
  * A guest scans the code, types their name and picks their song. What happens next is the
- * venue's choice: each sign-up waits for the host to add it (the moment a singer hands over
- * their ticket, where the venue uses tickets), or joins the queue by itself. The code stays
- * the same from night to night, so it can be printed on the venue's slips; "New code"
- * replaces it when it has got about.
+ * venue's choice: each sign-up joins the queue by itself, which a new room starts with, or
+ * waits for the host to add it (the moment a singer hands over their ticket, where the
+ * venue uses tickets). The code stays the same from night to night, so it can be printed
+ * on the venue's slips; "New code" replaces it when it has got about.
  *
  * The host also says how many songs one phone may have waiting at once, and calls last
  * call (`ShowLastCall`): from then, or from a few minutes on, phones take no new songs.

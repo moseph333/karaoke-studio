@@ -66,7 +66,7 @@ export interface ShowSignupSettings {
 
 export const DEFAULT_SIGNUP: ShowSignupSettings = {
   open: false,
-  auto: false,
+  auto: true,
   on_stage: true,
   code: '',
   limit: PHONE_SONGS.default,

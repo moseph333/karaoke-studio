@@ -616,6 +616,11 @@ describe('more than one show on a server', () => {
 });
 
 describe('sign-ups from phones', () => {
+  // A venue that adds each singer itself, which most of these are about: a room nobody has
+  // set up adds sign-ups by themselves (the tests that say so set it back)
+  beforeEach(() => {
+    server.night.signup.auto = false;
+  });
   const openSignUp = async () => {
     openHostScreen();
     await hostScreen();
@@ -774,7 +779,27 @@ describe('sign-ups from phones', () => {
     expect(screen.queryByText('Dana signed up by phone')).not.toBeInTheDocument();
   });
 
-  it('join by themselves where the venue wants no ticket, by turns', async () => {
+  it('join by themselves in a room nobody has set up, by turns', async () => {
+    // The server's own start for a room: nobody at a night at home adds each singer
+    server.night.signup.auto = true;
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    await openSignUp();
+    expect(
+      screen.getByRole('switch', { name: /Add sign-ups to the queue by themselves/ })
+    ).toHaveAttribute('aria-checked', 'true');
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', VIDEO);
+
+    await pass(HOST_BEAT_MS + 50);
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(3));
+    expect(waitingSingers()).toEqual(['Ana', 'Dana', 'Eli']);
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    await waitFor(() => expect(server.night.inbox).toHaveLength(0));
+    expect(last(server.saves)).toMatchObject({ signup: { open: true, auto: true } });
+  });
+
+  it('join by themselves once a venue that added each singer switches that on', async () => {
     localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
     await openSignUp();
     await user().click(
@@ -937,6 +962,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('drops a sign-up that was waiting for the host from the list', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
@@ -954,6 +980,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('takes off a sign-up the host added in the moment before hearing it was gone', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));

@@ -14,7 +14,15 @@ import { readFileSync } from 'node:fs';
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES } from './support/servers';
-import { expect, openFold, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import {
+  expect,
+  holdSignUps,
+  openFold,
+  ownRoom,
+  showAt,
+  sidewaysOverflow,
+  test,
+} from './support/fixtures';
 
 // A guest without the code, and a second host, are refused on purpose
 test.use({ baseURL: LOCKED.url, expectedProblems: /\b401\b|\b403\b|\b409\b/ });
@@ -33,11 +41,14 @@ async function openHostScreen(context: BrowserContext, room: string, passphrase:
   return page;
 }
 
-/** Opens sign-up on a host screen and answers the address in its QR. */
-async function openSignUp(host: Page): Promise<string> {
+/** Opens sign-up on a host screen and answers the address in its QR. The host adds each
+ *  singer, as most of these tests have it, unless `held` is false: then the room is as a
+ *  new one starts, and sign-ups join the queue by themselves. */
+async function openSignUp(host: Page, held = true): Promise<string> {
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = host.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
+  if (held) await holdSignUps(host);
   return (await code.getAttribute('data-qr-value')) as string;
 }
 
@@ -78,6 +89,36 @@ test('a guest signs up from a phone and the host adds them @everywhere', async (
 
   // The phone finds its place by itself
   await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+
+  await pocket.close();
+  await bar.close();
+});
+
+test('in a new room a guest who signs up is in the line without the host @everywhere', async ({
+  browser,
+}) => {
+  const bar = await device(browser);
+  const host = await openHostScreen(bar, ownRoom(), PASSPHRASES.show);
+  const address = await openSignUp(host, false);
+  await expect(
+    host.getByRole('switch', { name: /Add sign-ups to the queue by themselves/ })
+  ).toBeChecked();
+
+  const pocket = await device(browser, { viewport: { width: 390, height: 780 } });
+  const guest = await pocket.newPage();
+  await guest.goto(address);
+  await signUpFromPhone(guest, 'Dana', 'Harbor Lights');
+
+  // Nobody at the computer pressed anything: the singer is in the queue, and no list of
+  // sign-ups waits above it
+  await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana', {
+    timeout: 15_000,
+  });
+  await expect(host.getByTestId('show-signups')).toHaveCount(0);
+  // The phone sends nobody to the host, and finds its place
+  await expect(guest.getByTestId('join-place')).toHaveText('You are next.', { timeout: 15_000 });
+  await expect(guest.getByText('Now tell the host')).toHaveCount(0);
+  expect(await sidewaysOverflow(guest)).toBe(0);
 
   await pocket.close();
   await bar.close();

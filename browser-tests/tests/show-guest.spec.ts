@@ -7,7 +7,7 @@
 import type { Browser, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { OPEN } from './support/servers';
-import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, holdSignUps, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const PHONE = { width: 390, height: 780 };
 
@@ -21,6 +21,8 @@ async function hostAndPhone(
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = host.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
+  // The host adds each singer here: these tests press Add
+  await holdSignUps(host);
   const address = (await code.getAttribute('data-qr-value')) as string;
   const pocket = await browser.newContext({ baseURL: OPEN.url, viewport: PHONE });
   return { guest: await pocket.newPage(), address };

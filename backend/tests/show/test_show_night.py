@@ -40,7 +40,7 @@ def test_a_night_nobody_has_saved_is_empty_and_closed(client):
     assert night["turns"] is True
     assert night["signup"] == {
         "open": False,
-        "auto": False,
+        "auto": True,
         "on_stage": True,
         "code": "",
         "limit": 3,
