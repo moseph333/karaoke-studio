@@ -76,7 +76,8 @@ describe('reading the sheet', () => {
     expect(screen.getByTestId('sheet-romaji')).toHaveTextContent('daun za abenyu');
     expect(screen.getByTestId('sheet-intro')).toHaveTextContent('IntroC');
     expect(screen.getByTestId('sheet-break')).toHaveTextContent('BreakFmaj7G');
-    expect(document.title).toBe('City Lights: chords and lyrics');
+    // Set by an effect once the sheet is drawn
+    await waitFor(() => expect(document.title).toBe('City Lights: chords and lyrics'));
   });
 
   it('asks for the song as it is set in Audio mix: plain chords, no key, no capo', async () => {
