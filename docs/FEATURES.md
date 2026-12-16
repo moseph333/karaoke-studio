@@ -67,7 +67,7 @@ The levels are part of the song like its key: videos are rendered with them, a m
 
 ## Timeline editor
 
-50-step undo and redo, live tap-to-sync (<kbd>T</kbd>), batch offsets, ±0.2 s and ±0.05 s nudges, an expandable per-word editor, splitting a line after any word and merging it with the next, inline text and chord editing, and duet parts (Singer 1, Singer 2, Both). New songs whose vocals clearly hold two voices get their parts by voice, **Duet parts → By Voice** assigns them later, and the parts can be given names in the track details, which the stage shows.
+50-step undo and redo, live tap-to-sync (<kbd>T</kbd>), batch offsets, ±0.2 s and ±0.05 s nudges, an expandable per-word editor, splitting a line after any word and merging it with the next, inline text and chord editing, and duet parts (Singer 1, Singer 2, Both). A new song always starts with one singer: one singer with a much higher chorus can sound like two voices, so parts are never assigned by themselves. **Duet parts → By Voice** assigns them when asked, and the parts can be given names in the track details, which the stage shows.
 
 ## Practice
 

@@ -6,8 +6,11 @@ small voice print: its median pitch, how much of it is pitched rather than spoke
 and how bright it is. Two clusters of those prints that are clearly apart, in pitch above all,
 are two voices; the one singing more becomes Singer 1 and the other Singer 2.
 
-The test is strict on purpose: a wrong split is worse than none, so one voice, similar voices
-or too few lines leave every line as it was.
+The prints are measured against the song's own spread, so they say how far apart its lines
+fall into two groups, not whose voice each is: one singer with a chorus a fifth above the
+verse falls into two groups as clearly as a rapper and a singer do. So nothing here assigns
+a part by itself. A new song is listened to (``hear_voice_parts``) and what was heard is kept
+for the studio's check-up to offer; the lines change only when somebody applies it.
 """
 
 import logging
@@ -173,22 +176,14 @@ def detect_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> 
     return VoiceParts(True, confidence=score, parts=parts, reason=f"{gap:.1f} semitones apart")
 
 
-def assign_voice_parts(
-    vocals_path: str | Path, lines: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], VoiceParts]:
-    """The lines with their parts set by voice, when two voices are found and nobody has
-    assigned parts yet (every line still Singer 1); otherwise the lines unchanged."""
+def hear_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> VoiceParts:
+    """What a new song's vocals hold, for the studio to offer: two voices and each line's
+    part, or not. No line is changed here. A song whose parts somebody assigned is not
+    listened to, and a stem that cannot be judged answers "not found"."""
     if any(str(line.get("singer") or "singer1") != "singer1" for line in lines):
-        return lines, VoiceParts(False, reason="parts already assigned")
+        return VoiceParts(False, reason="parts already assigned")
     try:
-        found = detect_voice_parts(vocals_path, lines)
+        return detect_voice_parts(vocals_path, lines)
     except Exception as e:  # best effort: a song is never held back by this
         logger.warning(f"Voice part detection failed: {e}")
-        return lines, VoiceParts(False, reason="detection failed")
-    if not found.detected:
-        return lines, found
-    out = [
-        {**line, "singer": found.parts[i]} if found.parts.get(i) == "singer2" else line
-        for i, line in enumerate(lines)
-    ]
-    return out, found
+        return VoiceParts(False, reason="detection failed")
