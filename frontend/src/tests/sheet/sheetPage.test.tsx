@@ -406,6 +406,48 @@ describe('fixing the chords by hand', () => {
     });
   });
 
+  it('takes up chords changed somewhere else when the page is come back to', async () => {
+    // The sheet left open in one tab while the studio, in another, fixed a chord: the next
+    // change here was built on the chords this page had read, and saved over the other
+    const server = await openFixing();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
+    const drawn = server.asked.length;
+
+    server.chords = server.chords.map((c) => (c.start === 20 ? { ...c, chord: 'Am' } : c));
+    fireEvent.focus(window);
+
+    expect(
+      await screen.findByText(
+        'The chords were changed somewhere else. The sheet shows them as they are now.'
+      )
+    ).toBeInTheDocument();
+    await waitFor(() => expect(server.asked.length).toBe(drawn + 1));
+    // An Undo would put back the chords from before the other change
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'C: change this chord' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('The chord'), { target: { value: 'C6' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await waitFor(() => expect(server.saved).toHaveLength(2));
+    expect(shape(server.saved[1])).toContain('Am@20-27');
+  });
+
+  it('says nothing on coming back to chords nobody else changed', async () => {
+    const server = await openFixing();
+    const drawn = server.asked.length;
+
+    fireEvent.focus(window);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(screen.getByTestId('sheet-said')).toHaveTextContent('');
+    expect(server.asked.length).toBe(drawn);
+  });
+
   it('can still undo a change after an Undo that could not be saved', async () => {
     const server = await openFixing();
     const undo = screen.getByRole('button', { name: 'Undo' });

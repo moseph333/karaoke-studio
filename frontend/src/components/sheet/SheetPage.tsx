@@ -158,6 +158,42 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   }, [fixing, stored, songId]);
 
   const savingRef = useRef(false);
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
+
+  // Every save sends the whole list, so chords changed somewhere else since this page read
+  // them (the studio in another tab) would be saved over. Coming back to the page reads
+  // them again; when they differ the sheet is drawn anew, and the undo steps, which hold
+  // whole lists from before that change, are dropped.
+  useEffect(() => {
+    if (!fixing) return;
+    const lookAgain = () => {
+      const had = storedRef.current;
+      if (!had || savingRef.current || document.visibilityState === 'hidden') return;
+      apiFetch(`/api/project/${encodeURIComponent(songId)}/chords`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          // Not when this page changed them meanwhile: its own are the newer ones
+          if (!Array.isArray(data?.chords) || storedRef.current !== had || savingRef.current)
+            return;
+          if (JSON.stringify(data.chords) === JSON.stringify(had)) return;
+          setStored(data.chords as ChordSegment[]);
+          setUndo([]);
+          setPressed(null);
+          setReload((n) => n + 1);
+          setSaid('The chords were changed somewhere else. The sheet shows them as they are now.');
+        })
+        .catch(() => {
+          // Not reachable just now: the next save says so
+        });
+    };
+    window.addEventListener('focus', lookAgain);
+    document.addEventListener('visibilitychange', lookAgain);
+    return () => {
+      window.removeEventListener('focus', lookAgain);
+      document.removeEventListener('visibilitychange', lookAgain);
+    };
+  }, [fixing, songId]);
   const save = useCallback(
     // `previous` is what the change replaced, kept as an undo step; an Undo passes none,
     // and its own step is dropped only once it is saved, so a failed Undo can be tried again
