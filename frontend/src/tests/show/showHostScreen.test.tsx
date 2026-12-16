@@ -75,6 +75,8 @@ interface Server {
   videos: Record<string, ShowVideoInfo>;
   /** What a video's entry becomes once its copy is asked for. */
   onFetch: Partial<ShowVideoInfo>;
+  /** The status the server refuses a copy with, while it does. */
+  refuseFetch?: number;
   calls: { method: string; url: string; body: string }[];
 }
 
@@ -105,6 +107,9 @@ beforeEach(() => {
       const video = url.match(/^\/api\/show\/videos\/([^/]+)(\/fetch)?$/);
       if (video) {
         const id = video[1];
+        if (video[2] && server.refuseFetch) {
+          return json({ detail: 'The server said no, in its own words.' }, server.refuseFetch);
+        }
         if (video[2]) server.videos[id] = { ...videoInfo(server.videos[id]), ...server.onFetch };
         return json(server.videos[id] ?? videoInfo());
       }
@@ -288,6 +293,52 @@ describe('adding a singer', () => {
     await addVideo(host, 'Alex', results[1].title);
 
     await waitFor(() => expect(called('POST', `/api/show/videos/${SINGKING}/fetch`)).toBe(true));
+    expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
+  });
+
+  it('says a copy the server would not start has failed, in a host’s words', async () => {
+    server.refuseFetch = 507;
+    const host = openHost();
+
+    await addVideo(host, 'Alex', results[1].title);
+
+    // The row no longer says a copy is on its way when none is
+    expect(await host.findByText('Cannot be played. Pick another video')).toBeInTheDocument();
+    expect(host.queryByText('Fetching a copy')).toBeNull();
+
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+    const said = await host.findByRole('alert');
+    expect(said).toHaveTextContent('This server is out of room');
+    // The studio's own full-disk words tell the reader to delete songs: not a host's to do
+    expect(said).not.toHaveTextContent('in its own words');
+    expect(host.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('says so when the request for a copy never reached the server', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/fetch')) throw new TypeError('Failed to fetch');
+      return answer(input, init);
+    });
+    const host = openHost();
+
+    await addVideo(host, 'Alex', results[1].title);
+
+    expect(await host.findByText('Cannot be played. Pick another video')).toBeInTheDocument();
+  });
+
+  it('asks for the copy again when the server has forgotten the one it was fetching', async () => {
+    const host = openHost();
+    await addVideo(host, 'Alex', results[1].title);
+    expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
+    const asked = () =>
+      server.calls.filter((call) => call.url === `/api/show/videos/${SINGKING}/fetch`).length;
+    expect(asked()).toBe(1);
+
+    // The server restarted: its jobs are in memory, so it knows of no copy
+    server.videos[SINGKING] = videoInfo({ embeddable: false });
+
+    await waitFor(() => expect(asked()).toBe(2), { timeout: 4000 });
     expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
   });
 
