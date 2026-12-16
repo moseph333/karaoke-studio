@@ -607,3 +607,37 @@ def test_the_line_a_change_answers_says_whether_to_cheer_like_any_other(client, 
     assert _line(guest)["cheers"] is True
     assert _later(guest, mine).json()["line"]["cheers"] is True
     assert _change(guest, mine, source=JOLENE).json()["line"]["cheers"] is True
+
+
+# --- Whether the singing has begun --------------------------------------------------------
+
+
+def test_a_line_nobody_has_sung_through_is_not_moving(client, guest):
+    """Doors open, house music on: the first to sign up is first in the line, not "up"."""
+    client.post("/api/show/host", json={"host": "bar"})
+
+    assert "moving" not in guest.get(f"/api/show/line?device={PHONE}").json()
+
+
+def test_the_line_is_moving_while_a_song_is_on_and_for_a_while_after(client, guest, monkeypatch):
+    client.post("/api/show/host", json={"host": "bar", "playing": True})
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["moving"] is True
+
+    # Between two singers
+    client.post("/api/show/host", json={"host": "bar", "playing": False})
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["moving"] is True
+
+    # A long break is a night that has yet to start again
+    later = show_night.time.time() + show_night.MOVING_AFTER_SONG_SEC + 1
+    monkeypatch.setattr(show_night.time, "time", lambda: later)
+    assert "moving" not in guest.get(f"/api/show/line?device={PHONE}").json()
+
+
+def test_a_host_screen_that_misses_a_few_heartbeats_has_not_stopped_the_night(
+    client, guest, monkeypatch
+):
+    client.post("/api/show/host", json={"host": "bar", "playing": True})
+    later = show_night.time.time() + show_night.HOST_FRESH_SEC + 5
+    monkeypatch.setattr(show_night.time, "time", lambda: later)
+
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["moving"] is True

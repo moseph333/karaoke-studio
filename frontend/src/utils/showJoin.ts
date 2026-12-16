@@ -180,6 +180,8 @@ export interface ShowLine {
   /** Somebody is singing and the host screen shows cheers: a shape tapped now floats up
    *  the stage window. */
   cheers: boolean;
+  /** The singing has begun: a song is on, or one was within the last minutes. */
+  moving?: boolean;
   /** Songs of this phone's that the host did not keep, until the phone signs up again:
    *  said in words, since a song that only vanishes reads as a fault of the page. */
   gone?: GoneSong[];
@@ -188,8 +190,10 @@ export interface ShowLine {
 /** This phone's turn, when its song is the next to be sung or the one being sung. */
 export interface YourTurn {
   /** `next`: after the singer who is on. `up`: nobody is on, and the stage is calling.
+   *  `first`: nobody is on and nobody has sung yet (or not for a while), so the song is
+   *  first in a line that is not moving: the host calls when the singing starts.
    *  `on`: this phone's song is the one on stage. */
-  kind: 'next' | 'up' | 'on';
+  kind: 'next' | 'up' | 'first' | 'on';
   /** The song this phone signed up for. */
   song: string;
   /** Who is singing now, when somebody is. */
@@ -214,9 +218,9 @@ export function yourTurn(line: ShowLine | null): YourTurn | null {
   const first = line?.waiting.find((entry) => !entry.hold);
   if (!line || !first?.yours || first.leaving) return null;
   const key = first.id ?? first.title;
-  return line.now
-    ? { kind: 'next', song: first.title, after: line.now.singer, key }
-    : { kind: 'up', song: first.title, key };
+  if (line.now) return { kind: 'next', song: first.title, after: line.now.singer, key };
+  // Doors open and nobody singing yet: first in the line is not yet "head for the stage"
+  return { kind: line.moving ? 'up' : 'first', song: first.title, key };
 }
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
@@ -357,6 +361,7 @@ export function asLine(raw: unknown): ShowLine {
         : null,
     sung: typeof value.sung === 'number' ? value.sung : 0,
     cheers: value.cheers === true,
+    ...(value.moving === true ? { moving: true } : {}),
     gone: Array.isArray(value.gone)
       ? value.gone
           .filter(

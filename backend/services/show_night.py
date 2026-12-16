@@ -1096,7 +1096,8 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     ``hold`` (called, and not there) says so: they keep their place, and the ones behind
     them are called meanwhile. ``gone`` lists this phone's songs that the host did not
     keep, each with ``why`` (``_gone``), until the phone signs up again; it is left out
-    while there are none."""
+    while there are none. ``moving`` is there, and true, while the singing has begun: a
+    song is on, or one was within ``MOVING_AFTER_SONG_SEC``."""
     # Here, not at the top: show_remote reads this module. And before the lock is taken:
     # it has a lock of its own
     from backend.services import show_remote
@@ -1114,6 +1115,15 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             host["playing"] or time.time() - host["sang_at"] < MOVING_AFTER_SONG_SEC
         )
         ahead = show_wait.waits(night["queue"], left) if moving and theirs else {}
+        # Whether the singing has begun, as steadily as it can be said: a host screen that
+        # misses a few heartbeats has not stopped the night. A phone first in a line nobody
+        # is singing through is "first", not "up": the doors may have opened half an hour
+        # before the first song
+        seen = _hosts.get((str(state_file()), room))
+        singing = seen is not None and (
+            (seen["playing"] and time.time() - seen["seen_at"] < HOST_AWAY_SEC)
+            or time.time() - seen["sang_at"] < MOVING_AFTER_SONG_SEC
+        )
 
         def own(entry: dict[str, Any]) -> dict[str, Any]:
             # Only the phone's own: an id is what a song is taken back or changed by
@@ -1166,6 +1176,8 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "first_timers": night["signup"]["first_timers"],
             # Seconds left of the host's last call, 0 once it is over: no new songs then
             **({} if (last_call := _last_call(night)) is None else {"last_call": last_call}),
+            # The singing has begun (a song is on, or one was within the last minutes)
+            **({"moving": True} if singing else {}),
             # This phone's songs the host did not keep, and why, until it signs up again
             **(
                 {"gone": [{"title": g["title"], "why": g["why"]} for g in mine_gone]}
