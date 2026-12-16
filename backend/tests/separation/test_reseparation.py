@@ -296,6 +296,17 @@ def test_reseparation_swaps_in_new_stems_and_refreshes_the_song(client, song):
     assert "rs1_reseparate" not in main_mod.active_cancellations
 
 
+def test_reseparation_forgets_the_voices_heard_on_the_old_vocals(client, song):
+    """What a new song's vocals sounded like (two voices or one) was judged on the stem that
+    is being replaced, so the check-up's offer goes with it. Lines are not re-timed here."""
+    song["proj"]["voice_parts"] = {"detected": True, "lines_singer2": 4, "applied": False}
+    res = client.post("/api/project/rs1/reseparate", json={"quality": "Best"})
+    assert res.status_code == 202
+    proj = client.get("/api/project/rs1").json()
+    assert proj["separation_job"]["status"] == "done"
+    assert proj.get("voice_parts") is None
+
+
 def test_reseparation_streams_the_aac_preview_when_enabled(client, song, monkeypatch):
     from backend import config, master_audio
 

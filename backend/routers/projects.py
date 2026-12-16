@@ -763,6 +763,7 @@ def get_voice_parts(project_id: str):
 # What an in-request re-alignment writes on a song (store_aligned_lines and the route)
 REALIGNED_FIELDS = (
     "lines",
+    "voice_parts",
     "duration",
     "youtube_package",
     "lyric_timing",
