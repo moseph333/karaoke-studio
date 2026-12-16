@@ -63,6 +63,10 @@ export interface FakeShowServer {
   };
   /** The host screen that has the show, as the server knows it. */
   host: string | null;
+  /** Whether that screen said a song was on stage when it was last heard from, and how many
+   *  seconds ago that was: what a screen that is not the host is told. */
+  hostPlaying: boolean;
+  hostQuiet: number;
   /** While true no request is answered: the venue's connection is down. */
   away: boolean;
   /** Every save the server took, in order. */
@@ -139,12 +143,14 @@ export function installFakeShowServer(
       wheel: 'videos',
       queue: [],
       saved_at: 0,
-      signup: { open: false, auto: false, on_stage: true, code: '' },
+      signup: { open: false, auto: true, on_stage: true, code: '' },
       inbox: [],
       cancels: [],
       changes: [],
     },
     host: null,
+    hostPlaying: false,
+    hostQuiet: 0,
     away: false,
     saves: [],
     beats: [],
@@ -302,6 +308,8 @@ export function installFakeShowServer(
         }
         return json({
           host_here: here,
+          // What a screen that is not the host is told of the one that is
+          ...(here ? {} : { host_playing: server.hostPlaying, host_quiet: server.hostQuiet }),
           rev: server.night.rev,
           signup: server.night.signup,
           inbox: server.night.inbox,

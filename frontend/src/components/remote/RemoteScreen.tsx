@@ -286,7 +286,9 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               >
                 <p>
                   No host screen is running the show, so nothing can be started from here. Open the
-                  show on the karaoke computer: this phone steers that screen.
+                  show on the karaoke computer: this phone steers that screen. If a song is still
+                  playing in the room, leave it be: this phone steers again as soon as that screen
+                  answers.
                 </p>
                 <a
                   href={roomUrl(room, window.location)}
@@ -310,6 +312,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               walkUp={night.hostOn ? (night.status?.walkUp ?? null) : null}
               onFinish={(entry) => offStage(entry, 'end')}
               onSkip={(entry) => offStage(entry, 'skip')}
+              hostAway={!night.hostOn}
             />
             <ShowUndo step={undo.step} undone={undo.undone} onUndo={undo.takeBack} />
 

@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { billedName, type ShowEntry, type ShowSource } from '../../utils/showQueue';
 import {
+  searchProblem,
   searchShowVideos,
   searchWordsFor,
   videoSource,
@@ -22,8 +23,6 @@ import {
 import { VideoResults } from '../show-videos/VideoResults';
 import { Button, Field, Input, Spinner } from '../ui';
 import { Dialog, DialogHeader } from '../ui/Dialog';
-
-const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowPickVideoProps {
   /** The singer whose video is being replaced; null keeps the dialog closed. */
@@ -58,10 +57,10 @@ export const ShowPickVideo: React.FC<ShowPickVideoProps> = ({ entry, onPick, onC
         const found = await searchShowVideos(asked);
         // The one that cannot be played is not offered again
         if (mine === run.current) setVideos(found.filter((video) => video.id !== playing));
-      } catch {
+      } catch (error) {
         if (mine === run.current) {
           setVideos(null);
-          setProblem(SEARCH_AWAY);
+          setProblem(searchProblem(error));
         }
       } finally {
         if (mine === run.current) setSearching(false);

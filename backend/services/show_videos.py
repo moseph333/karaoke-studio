@@ -57,8 +57,15 @@ EMBED_KNOWN_TTL_SEC = 3600.0
 EMBED_UNKNOWN_TTL_SEC = 60.0
 EMBED_CACHE_ENTRIES = 512
 FAILED_KEPT = 256
-# One fetch at a time: each is a download and an FFmpeg remux
-FETCH_SEMAPHORE = threading.Semaphore(1)
+# A download that has sent nothing for this long is dropped by yt-dlp, which then tries the
+# next client; one still running after FETCH_MAX_SEC is cut. A copy is a few minutes of
+# 720p and takes about a minute: a download past these is hung or crawling, and the singer
+# it is for is better served by "Pick another video" than by a bar that never fills
+SOCKET_TIMEOUT_SEC = 20
+FETCH_MAX_SEC = 300.0
+FETCH_SLOW_DETAIL = (
+    "That video took too long to download. Try again, or pick another upload of the song."
+)
 # H.264 with AAC where YouTube has them (every browser plays that), else the best picture up
 # to the height limit, else whatever there is
 VIDEO_FORMAT = (
@@ -73,6 +80,14 @@ FETCH_FAILED_DETAIL = "That video could not be downloaded. Pick another upload o
 _lock = threading.RLock()
 # video id -> {"status": "fetching" | "failed", "progress": 0..100, "error": str | None}
 _jobs: dict[str, dict[str, Any]] = {}
+# One fetch at a time: each is a download and an FFmpeg remux. The ones waiting for their
+# turn (only jobs that are really waiting: a fetch that was claimed and never ran must not
+# hold the line up), and the one whose turn it is. Whose turn comes next is decided when a
+# turn ends (``_next_up``), not when the fetch was asked for
+_turns = threading.Condition()
+_line: list[str] = []
+# Holds the one video being fetched now, or nothing
+_at_work: list[str] = []
 # video id -> (asked at, what YouTube said: see listing)
 _embeddable: dict[str, tuple[float, dict[str, Any]]] = {}
 
@@ -241,6 +256,9 @@ def status(video_id: str, *, check_embed: bool = True) -> dict[str, Any]:
         "url": file_url(video_id) if ready else None,
         "error": error,
         "downloads": downloads_enabled(),
+        # YouTube has refused copy after copy (``youtube_health``): the host screen says so
+        # once, in place of "pick another upload" for each singer in turn
+        "copies_failing": youtube_health.is_failing("video"),
         "here": show_video_memory.known([video_id]).get(video_id),
     }
 
@@ -255,6 +273,48 @@ def claim_fetch(video_id: str) -> bool:
             return False
         _jobs[video_id] = {"status": "fetching", "progress": 0, "error": None}
         return True
+
+
+class TookTooLong(Exception):
+    """A download was still running after FETCH_MAX_SEC."""
+
+
+def _next_up() -> str | None:
+    """The waiting fetch whose turn is next: the video a singer needs soonest (the one on
+    stage, then the line as it stands, ``show_night.videos_by_need``), else the one asked
+    for first, such as a host's preview. Call with ``_turns`` held."""
+    if not _line:
+        return None
+    try:
+        # At call time: the night's module reaches the library, which this one must not need
+        from backend.services import show_night
+
+        needed = show_night.videos_by_need()
+    except Exception:
+        logger.exception("Could not read which show videos are needed first")
+        needed = []
+    return next((video for video in needed if video in _line), _line[0])
+
+
+def _take_turn(video_id: str) -> None:
+    """Waits until it is this fetch's turn."""
+    with _turns:
+        if video_id not in _line:
+            _line.append(video_id)
+        while _at_work or _next_up() != video_id:
+            # Woken when a turn ends; the timeout only covers a line that changed meanwhile
+            _turns.wait(timeout=5.0)
+        _line.remove(video_id)
+        _at_work.append(video_id)
+
+
+def _end_turn(video_id: str) -> None:
+    with _turns:
+        if video_id in _line:
+            _line.remove(video_id)
+        if video_id in _at_work:
+            _at_work.remove(video_id)
+        _turns.notify_all()
 
 
 def _set_progress(video_id: str, percent: float) -> None:
@@ -275,8 +335,11 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
     RuntimeError when no YouTube client could download it."""
     folder = videos_dir()
     target = folder / f"{video_id}.fetch.mp4"
+    began = time.monotonic()
 
     def hook(event: dict[str, Any]) -> None:
+        if time.monotonic() - began > FETCH_MAX_SEC:
+            raise TookTooLong(video_id)
         total = event.get("total_bytes") or event.get("total_bytes_estimate")
         if event.get("status") == "downloading" and total:
             on_progress(100.0 * float(event.get("downloaded_bytes") or 0) / float(total))
@@ -292,6 +355,10 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
         # Checked on the metadata, before anything downloads
         "match_filter": refuse_unsuitable,
         "progress_hooks": [hook],
+        # A connection that goes quiet is given up on, and not tried ten times over
+        "socket_timeout": SOCKET_TIMEOUT_SEC,
+        "retries": 2,
+        "fragment_retries": 2,
     }
     errors: list[str] = []
     for clients in CLIENT_PROFILES:
@@ -299,9 +366,14 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
-        except UnusableLink:
+        except (UnusableLink, TookTooLong):
+            _remove_partials(video_id)
             raise
         except Exception as exc:
+            if time.monotonic() - began > FETCH_MAX_SEC:
+                # Out of time between clients too: the next one would start from nothing
+                _remove_partials(video_id)
+                raise TookTooLong(video_id) from exc
             errors.append(f"{clients or 'default clients'}: {exc}")
             _remove_partials(video_id)
             continue
@@ -373,19 +445,24 @@ def run_fetch(video_id: str) -> None:
     key = f"{video_id}{CANCEL_SUFFIX}"
     event = main_mod.active_cancellations.get(key)
     try:
-        with FETCH_SEMAPHORE:
-            if not has_copy(video_id):
-                finished = download_video(video_id, lambda pct: _set_progress(video_id, pct))
-                os.replace(finished, video_file(video_id))
-                evict(keep=video_id)
+        _take_turn(video_id)
+        if not has_copy(video_id):
+            finished = download_video(video_id, lambda pct: _set_progress(video_id, pct))
+            os.replace(finished, video_file(video_id))
+            evict(keep=video_id)
         with _lock:
             _jobs.pop(video_id, None)
     except UnusableLink as exc:
         _note_failed(video_id, str(exc))
+    except TookTooLong:
+        logger.warning(f"Fetching show video {video_id} was cut after {FETCH_MAX_SEC:.0f} s")
+        youtube_health.failed("video", video_id, "the download took too long")
+        _note_failed(video_id, FETCH_SLOW_DETAIL)
     except Exception:
         logger.exception(f"Fetching show video {video_id} failed")
         _note_failed(video_id, FETCH_FAILED_DETAIL)
     finally:
+        _end_turn(video_id)
         _remove_partials(video_id)
         if event is not None:
             release_cancel_event(main_mod.active_cancellations, key, event)
@@ -396,3 +473,7 @@ def reset() -> None:
     with _lock:
         _jobs.clear()
         _embeddable.clear()
+    with _turns:
+        _line.clear()
+        _at_work.clear()
+        _turns.notify_all()

@@ -51,7 +51,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
+import { BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
 import { isInputElement, isModalActive } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
@@ -74,6 +74,7 @@ import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { useShowUpdatePrompt } from '../../hooks/useShowUpdatePrompt';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard';
 import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
 import { useToastsAtStart } from '../../hooks/useToastSide';
@@ -152,6 +153,9 @@ import { ShowQueueList } from './ShowQueueList';
 import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
+import { ShowLeave } from './ShowLeave';
+import { ShowNoServer } from './ShowNoServer';
+import { ShowPhoneNote } from './ShowPhoneNote';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
 import { ShowThemePicker } from './ShowThemePicker';
@@ -160,6 +164,7 @@ import { ShowStats } from './ShowStats';
 import { ShowHelp } from './ShowHelp';
 import { GuideTour } from '../guide/GuideTour';
 import { ShowWelcome } from './ShowWelcome';
+import { PHONE_SCREEN, markPhoneNoteRead, phoneNoteWanted } from '../../utils/showPhoneNote';
 import { markShowWelcomed, showWelcomeWanted } from '../../utils/showWelcome';
 import { useFocusKept } from '../../hooks/useFocusKept';
 
@@ -195,6 +200,8 @@ export interface ShowScreenProps {
   /** Whether the screen offers the way back to the songs. A show-only sign-in has none: the
    *  library and the studio would not answer it. */
   canLeave?: boolean;
+  /** The server asks nobody for a passphrase, so the phone remote opens without one. */
+  openToAll?: boolean;
   /** Goes up each time the host signs in while the screen is open (`useShowAuth`): what the
    *  ended sign-in refused is tried again. */
   session?: number;
@@ -219,6 +226,7 @@ const JUMP_TARGETS: readonly ShowJumpTarget[] = [
 
 export const ShowScreen: React.FC<ShowScreenProps> = ({
   canLeave = true,
+  openToAll = false,
   session = 0,
   night = null,
   signedOut = false,
@@ -254,6 +262,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const endTour = useCallback(() => setTouring(false), []);
   // Offered once to a host new to this screen, in this browser
   const [welcome, setWelcome] = useState(showWelcomeWanted);
+  // On a phone the screen says first that a show runs from a computer (`ShowPhoneNote`)
+  const onPhone = useMediaQuery(PHONE_SCREEN);
+  const [phoneNote, setPhoneNote] = useState(phoneNoteWanted);
   // Two columns from the `lg` width: there the line sits over Add a singer, so the queue
   // stays in sight on a laptop; in one column it is the first thing on the screen
   const twoColumns = useMediaQuery('(min-width: 1024px)');
@@ -287,7 +298,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     }
     return Array.from(ids);
   }, [queue]);
-  const { videos, fetchCopy } = useShowVideos(videoIds);
+  const { videos, fetchCopy, copiesFailing } = useShowVideos(videoIds);
   // The stage looks as the studio saved them
   const theme = useVisualTheme(undefined, { persist: true });
   // The address guests sign up at goes on the TV's cards while the host shows it there.
@@ -384,6 +395,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     interlude: applause.scene ?? roulette.scene,
   });
   const { stage, current, project, audio, audioEvents } = player;
+  // Leaving the page stops the room's song: the browser asks first while one is on
+  const allowLeave = useLeaveGuard(current !== null);
   stageLink.current = stage;
   useEffect(() => setStageOpen(stage.isOpen), [stage.isOpen]);
   useScreenWakeLock(player.isPlaying);
@@ -923,13 +936,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         {worn && <ThemeBulbs theme={worn} className="px-2 pt-2" />}
         <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3 sm:px-8">
           {canLeave && (
-            <a
-              href={window.location.pathname}
-              className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-theme-text-muted hover:text-theme-text focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-focus"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to the songs
-            </a>
+            <ShowLeave
+              singing={current ? billedName(current) : null}
+              onLeave={() => {
+                allowLeave();
+                window.location.assign(window.location.pathname);
+              }}
+            />
           )}
           <div data-guide="show-night" className="min-w-[12rem] flex-1 sm:max-w-sm">
             <label htmlFor={titleId} className="block text-sm font-semibold text-theme-text">
@@ -1024,6 +1037,15 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       <main className="mx-auto grid w-full max-w-screen-2xl flex-1 gap-x-10 gap-y-10 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <h1 className="sr-only">{title}: host screen</h1>
         <div className="flex min-w-0 flex-col gap-10">
+          {onPhone && phoneNote && (
+            <ShowPhoneNote
+              room={room}
+              onDismiss={() => {
+                markPhoneNoteRead();
+                setPhoneNote(false);
+              }}
+            />
+          )}
           {welcome && !twoColumns && welcomeLine}
           {oldQueue && (
             <div
@@ -1118,6 +1140,18 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         </div>
         <div className="flex min-w-0 flex-col gap-10">
           {welcome && twoColumns && welcomeLine}
+          {copiesFailing && (
+            // Said once, where the next song is picked, not once for each singer it fails
+            <p
+              role="status"
+              data-testid="show-copies-failing"
+              className="border-b-2 border-theme-border pb-4 text-base text-theme-warning"
+            >
+              YouTube is not letting this server copy videos right now. A video that says
+              &ldquo;Needs a copy first&rdquo; will not play: pick one with no note on its row, or a
+              library song.
+            </p>
+          )}
           <ShowAddSinger
             onAdd={(singer, source, drawn, partners) =>
               joinSinger(singer, source, drawn, undefined, partners)
@@ -1138,6 +1172,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               behind={sync.behind}
             />
           )}
+          {night && !sync.enabled && <ShowNoServer differs={night.differs} />}
           {stage.canOpen && (
             <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
           )}
@@ -1186,7 +1221,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           </ShowFold>
           {sync.enabled && (
             <ShowFold fold={folds.remote}>
-              <ShowRemotePanel room={room} connected={sync.remoteOn} />
+              <ShowRemotePanel room={room} connected={sync.remoteOn} openToAll={openToAll} />
             </ShowFold>
           )}
           <ShowFold fold={folds['past-nights']}>

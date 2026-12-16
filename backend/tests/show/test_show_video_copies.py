@@ -3,6 +3,8 @@ which copies go when the folder passes its size limit."""
 
 import copy
 import os
+import threading
+import time
 from typing import ClassVar
 
 import pytest
@@ -118,6 +120,48 @@ def test_progress_is_reported_from_the_bytes_downloaded(ytdl):
     hook({"status": "finished", "downloaded_bytes": 1000, "total_bytes": 1000})
 
     assert seen == [25.0, 50.0]
+
+
+def test_a_connection_that_goes_quiet_is_given_up_on(ytdl):
+    show_videos.download_video(VIDEO_ID, lambda percent: None)
+
+    # Without a timeout yt-dlp waits on a silent connection for as long as it stays open
+    assert ytdl.attempts[0]["socket_timeout"] == show_videos.SOCKET_TIMEOUT_SEC
+    assert ytdl.attempts[0]["retries"] <= 2
+
+
+def test_a_download_that_is_still_running_after_its_time_is_cut(ytdl, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(show_videos.time, "monotonic", lambda: clock[0])
+
+    def crawl(self, url, download=False):
+        hook = self.options["progress_hooks"][0]
+        hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 1000})
+        clock[0] += show_videos.FETCH_MAX_SEC + 1
+        hook({"status": "downloading", "downloaded_bytes": 20, "total_bytes": 1000})
+
+    monkeypatch.setattr(ytdl, "extract_info", crawl)
+
+    with pytest.raises(show_videos.TookTooLong):
+        show_videos.download_video(VIDEO_ID, lambda percent: None)
+
+    # Not tried again with the next client: that would be five more minutes
+    assert len(ytdl.attempts) == 1
+
+
+def test_a_fetch_that_was_cut_says_so_and_can_be_tried_again(ytdl, monkeypatch):
+    def cut(video_id, on_progress):
+        raise show_videos.TookTooLong(video_id)
+
+    monkeypatch.setattr(show_videos, "download_video", cut)
+    assert show_videos.claim_fetch(VIDEO_ID)
+
+    show_videos.run_fetch(VIDEO_ID)
+
+    said = show_videos.status(VIDEO_ID, check_embed=False)
+    assert said["status"] == "failed"
+    assert said["error"] == show_videos.FETCH_SLOW_DETAIL
+    assert show_videos.claim_fetch(VIDEO_ID)
 
 
 def _copy(video_id: str, megabytes: int, age_sec: int) -> None:
@@ -298,3 +342,89 @@ def test_a_copy_goes_again_once_its_song_has_been_sung(client, monkeypatch):
     _night([_singer("sungalready", "done")])
 
     assert show_videos.evict() == ["sungalready"]
+
+
+# --- Whose copy is fetched first ------------------------------------------------------------
+
+
+def test_the_videos_are_needed_in_the_order_their_singers_sing(client):
+    _night(
+        [
+            _singer("sungalready", "done"),
+            _singer("secondsong1"),
+            _singer("onstagesong", "playing"),
+            _singer("thirdsong11"),
+        ]
+    )
+    _night([_singer("patiofirst1"), _singer("patiosecond")], room="patio")
+
+    # On stage first, then each room's next singer before any room's later ones
+    assert show_night.videos_by_need()[0] == "onstagesong"
+    assert set(show_night.videos_by_need()[1:3]) == {"secondsong1", "patiofirst1"}
+    assert set(show_night.videos_by_need()[3:]) == {"thirdsong11", "patiosecond"}
+
+
+def test_the_copy_for_the_singer_on_stage_is_fetched_before_the_others(client, monkeypatch):
+    """Five singers queued at once ask for five copies; the fourth is then called up."""
+    fetched: list[str] = []
+    first_started = threading.Event()
+    let_first_finish = threading.Event()
+
+    def download(video_id, on_progress):
+        fetched.append(video_id)
+        if len(fetched) == 1:
+            first_started.set()
+            assert let_first_finish.wait(10)
+        target = show_videos.videos_dir() / f"{video_id}.fetch.mp4"
+        target.write_bytes(b"mp4-bytes")
+        return target
+
+    monkeypatch.setattr(show_videos, "download_video", download)
+    videos = ["firstsong11", "secondsong1", "thirdsong11", "fourthsong1"]
+    saved = show_night.save(
+        "bar", 0, title="Friday", turns=True, queue=[_singer(video) for video in videos]
+    )
+    jobs = []
+    for video in videos:
+        assert show_videos.claim_fetch(video)
+        job = threading.Thread(target=show_videos.run_fetch, args=(video,))
+        job.start()
+        jobs.append(job)
+        if video == videos[0]:
+            assert first_started.wait(10)
+    deadline = time.monotonic() + 10
+    while len(show_videos._line) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert show_videos._line == videos[1:]
+
+    # While the first copy downloads, the host starts the fourth singer
+    show_night.save(
+        "bar",
+        saved["rev"],
+        title="Friday",
+        turns=True,
+        queue=[_singer(v, "playing" if v == "fourthsong1" else "waiting") for v in videos],
+    )
+    let_first_finish.set()
+    for job in jobs:
+        job.join(10)
+
+    assert fetched == ["firstsong11", "fourthsong1", "secondsong1", "thirdsong11"]
+
+
+def test_a_fetch_nobody_in_a_queue_waits_for_takes_its_turn_as_asked(client, monkeypatch):
+    # A host's preview of a video: in no night's queue
+    fetched: list[str] = []
+
+    def download(video_id, on_progress):
+        fetched.append(video_id)
+        target = show_videos.videos_dir() / f"{video_id}.fetch.mp4"
+        target.write_bytes(b"mp4-bytes")
+        return target
+
+    monkeypatch.setattr(show_videos, "download_video", download)
+    for video in ("previewone1", "previewtwo2"):
+        assert show_videos.claim_fetch(video)
+        show_videos.run_fetch(video)
+
+    assert fetched == ["previewone1", "previewtwo2"]

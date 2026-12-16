@@ -24,7 +24,16 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Megaphone, Pause, Play, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
+import {
+  Check,
+  Megaphone,
+  MonitorUp,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Volume2,
+} from 'lucide-react';
 import { LyricDisplay } from '../LyricDisplay';
 import { useFocusKept } from '../../hooks/useFocusKept';
 import { useSongEnded } from '../../hooks/useSongEnded';
@@ -153,9 +162,16 @@ export const ShowTroubleNote: React.FC<{
       <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
         <p>
           This video only plays on YouTube itself, so the server is fetching a copy. It starts when
-          the copy is ready.
+          the copy is ready, which takes about a minute.
         </p>
         <ProgressBar value={trouble.progress} label="Fetching a copy of the video" />
+        {/* Not the lit action: waiting is the plan. But a singer is at the microphone, and
+            Skip must not be the only way out */}
+        {onPickVideo && (
+          <Button variant="secondary" className="min-h-[44px] self-start" onClick={onPickVideo}>
+            Pick another video
+          </Button>
+        )}
       </div>
     );
   }
@@ -240,6 +256,25 @@ const SongStage: React.FC<{
   );
 };
 
+/** With no stage window open the room sees nothing of a song: said where the song is
+ *  started and while it plays, with the button that opens one. A video says so itself
+ *  (`ShowTroubleNote`), since it cannot play at all without. */
+const NoStageHint: React.FC<{ words: string; button: string; onOpenStage: () => void }> = ({
+  words,
+  button,
+  onOpenStage,
+}) => (
+  <div
+    data-testid="show-no-stage-hint"
+    className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-theme-text"
+  >
+    <p>{words}</p>
+    <Button variant="secondary" className="min-h-[44px]" onClick={onOpenStage}>
+      {button}
+    </Button>
+  </div>
+);
+
 const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
   player,
   next,
@@ -256,6 +291,8 @@ const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
   walkUp = null,
 }) => {
   const { current, project, trouble } = player;
+  // This computer could show the room the song, and no window does
+  const noStage = player.stage.canOpen && !player.stage.isOpen;
   const keepFocus = useFocusKept();
   // The button pressed is about to go: the heading of what replaces it takes the focus
   const here = <Args extends unknown[]>(act: (...args: Args) => void) => {
@@ -368,12 +405,40 @@ const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
               </>
             )}
           </>
+        ) : held > 0 ? (
+          <p className="text-lg text-theme-text-muted">
+            Everybody waiting is on hold. End a hold in the queue when its singer is back, or add a
+            singer.
+          </p>
+        ) : noStage ? (
+          // The first thing a night needs, said before anybody is at the microphone
+          <>
+            <p className="max-w-2xl text-lg text-theme-text-muted">
+              First open the stage window and move it to the TV, which has to be this
+              computer&rsquo;s second screen. Then add a singer and their song, and start them from
+              here.
+            </p>
+            <Button
+              variant="primary"
+              size="lg"
+              className="min-h-[44px] self-start"
+              leftIcon={<MonitorUp className="h-5 w-5" aria-hidden="true" />}
+              onClick={onOpenStage}
+            >
+              Open the stage window
+            </Button>
+          </>
         ) : (
           <p className="text-lg text-theme-text-muted">
-            {held > 0
-              ? 'Everybody waiting is on hold. End a hold in the queue when its singer is back, or add a singer.'
-              : 'Add a singer and their song, then start them from here.'}
+            Add a singer and their song, then start them from here.
           </p>
+        )}
+        {next && noStage && (
+          <NoStageHint
+            words="No stage window is open: the room would see nothing on the TV."
+            button="Open it first"
+            onOpenStage={onOpenStage}
+          />
         )}
         {onWalkOnChange && (
           <Switch
@@ -433,6 +498,13 @@ const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
                   ? () => onPickVideo(current)
                   : undefined
               }
+            />
+          )}
+          {project && noStage && (
+            <NoStageHint
+              words="No stage window is open: the room sees the lyrics on this screen only."
+              button="Open it now"
+              onOpenStage={onOpenStage}
             />
           )}
           {player.countingIn && (

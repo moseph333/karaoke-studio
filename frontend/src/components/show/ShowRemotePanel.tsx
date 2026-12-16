@@ -19,9 +19,15 @@ export interface ShowRemotePanelProps {
   room: string;
   /** A remote is open somewhere: the host is running the show from a phone. */
   connected: boolean;
+  /** This server asks nobody for a passphrase: the phone opens straight in. */
+  openToAll?: boolean;
 }
 
-export const ShowRemotePanel: React.FC<ShowRemotePanelProps> = ({ room, connected }) => {
+export const ShowRemotePanel: React.FC<ShowRemotePanelProps> = ({
+  room,
+  connected,
+  openToAll = false,
+}) => {
   const [shown, setShown] = useState(false);
   const url = remoteUrl(room, window.location);
   return (
@@ -71,9 +77,10 @@ export const ShowRemotePanel: React.FC<ShowRemotePanelProps> = ({ room, connecte
                 >
                   {joinUrlShown(url)}
                 </p>
-                <p className="text-sm text-theme-text-muted">
-                  It asks for the passphrase this screen was opened with. It is for whoever runs the
-                  show, not for guests.
+                <p data-testid="show-remote-who" className="text-sm text-theme-text-muted">
+                  {openToAll
+                    ? 'This studio has no passphrase, so the phone opens straight in: anybody with this address can steer the show. It is for whoever runs the show, not for guests.'
+                    : 'It asks for the passphrase this screen was opened with. It is for whoever runs the show, not for guests.'}
                 </p>
               </div>
             </div>

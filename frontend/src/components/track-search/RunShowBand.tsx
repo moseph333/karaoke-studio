@@ -3,7 +3,8 @@
  *
  * The home screen's way into a karaoke night, for somebody who came to host one rather than
  * to make a song: a row of its own right under the headline, before the song search, so it
- * is on the first screen of a phone as well as a computer. "Run a show" used to be a small
+ * is on the first screen of a phone as well as a computer (where it says that a show runs
+ * from a computer: the host screen it opens is not built for a phone). "Run a show" used to be a small
  * grey button beside Refresh at the foot of the page, under the search, the songs asked for
  * and "How it works", where a host looking for it did not find it.
  *
@@ -42,9 +43,16 @@ export const RunShowBand: React.FC<RunShowBandProps> = ({ onRunShow = openShow, 
         >
           Running karaoke tonight?
         </h2>
-        {/* Where there is room, what the host screen does; a phone gets to the button sooner */}
+        {/* Where there is room, what the host screen does. A phone is told the one thing it
+            must know before pressing: the host screen is for the computer beside the TV */}
         <p className="mt-1.5 hidden max-w-[60ch] text-pretty text-base text-theme-text-muted sm:block">
           Queue the singers, let guests sign up from their phones and put the lyrics on the TV.
+        </p>
+        <p
+          data-testid="run-show-on-a-phone"
+          className="mt-1.5 text-pretty text-sm text-theme-text-muted sm:hidden"
+        >
+          A show runs from a computer, with the TV as its second screen.
         </p>
       </div>
       <Button

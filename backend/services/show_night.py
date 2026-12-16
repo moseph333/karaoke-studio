@@ -17,9 +17,9 @@ and a way in for people who are not the host:
   heartbeat says it again.
 - **Sign-ups from phones.** A guest does not change the queue. Their name and song go to an
   inbox the host screen collects with its heartbeat. The host adds each to the queue by its
-  own rule (singers take turns), by hand once the singer has handed over their ticket, or
-  by itself where the venue wants no ticket (``signup.auto``), and acknowledges it
-  (``take``). The host opens and closes sign-up; a guest needs the venue's code
+  own rule (singers take turns), by itself (``signup.auto``, which a room nobody has saved
+  starts with) or by hand where the venue adds each singer as they come up, and
+  acknowledges it (``take``). The host opens and closes sign-up; a guest needs the venue's code
   (``code_matches``), which is in the QR the host shows. The code stays the same from night
   to night, so it can be printed on the venue's paper slips and photocopied; the host asks
   for a new one when the old one has got about.
@@ -252,15 +252,15 @@ def _empty() -> dict[str, Any]:
         "wheel": DEFAULT_WHEEL,
         "queue": [],
         "saved_at": 0,
-        # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
-        # over) unless the venue lets them straight in; the code is made when first needed.
+        # Closed until the host opens it; sign-ups join the line by themselves unless the
+        # venue adds each singer itself (``auto`` off); the code is made when first needed.
         # ``limit`` is how many songs one phone may have waiting; ``closes_at`` is when last
         # call ends by this server's clock, 0 while the host has called none.
         # ``first_timers`` is a first-timers night: a phone may say it is its singer's first
         # time singing here
         "signup": {
             "open": False,
-            "auto": False,
+            "auto": True,
             "on_stage": True,
             "code": "",
             "limit": WAITING_PER_DEVICE,
@@ -326,6 +326,10 @@ def _as_night(stored: Any) -> dict[str, Any]:
         night["saved_at"] = saved_at
     signup = stored.get("signup")
     if isinstance(signup, dict):
+        # A room saved before new rooms added sign-ups by themselves held them for the
+        # host, and so does one whose file does not say: only a room nobody has saved
+        # starts with the empty night's
+        night["signup"]["auto"] = False
         for key in SIGNUP_SWITCHES:
             if isinstance(signup.get(key), bool):
                 night["signup"][key] = signup[key]
@@ -468,10 +472,40 @@ def _host(room: str) -> dict[str, Any] | None:
     return _fresh(_hosts.get((str(state_file()), room)))
 
 
+def _holder(room: str) -> dict[str, Any] | None:
+    """The screen the room's night belongs to: the host that is there now, or one that went
+    quiet with a song on stage, for ``HOST_AWAY_SEC``. A song lasts minutes and a host
+    screen's word seconds: a wifi stall, a lid closed for a moment or a browser that slowed
+    a covered window must not hand the room to a screen that happens to be waiting, because
+    the song stops in front of the room when its host is told to step aside. Such a room is
+    taken only by a screen that says so (``take``); a host that went quiet between songs
+    gives the show up after ``HOST_FRESH_SEC`` as it always did."""
+    host = _hosts.get((str(state_file()), room))
+    if host is None:
+        return None
+    quiet = time.time() - host["seen_at"]
+    if quiet < HOST_FRESH_SEC or (host["playing"] and quiet < HOST_AWAY_SEC):
+        return host
+    return None
+
+
 def _is_host(room: str, host_id: str) -> bool:
     """Whether this screen may write the room's night: it is the host, or nobody is."""
-    host = _host(room)
-    return host is None or host["id"] == host_id
+    holder = _holder(room)
+    return holder is None or holder["id"] == host_id
+
+
+def _held_by(room: str) -> dict[str, Any]:
+    """What a screen that is not the host is told of the one that is: whether a song was on
+    stage when it last said so (``host_playing``) and how many seconds ago that was
+    (``host_quiet``), so the screen can say what taking the show would stop."""
+    holder = _holder(room)
+    if holder is None:
+        return {"host_playing": False, "host_quiet": 0}
+    return {
+        "host_playing": bool(holder["playing"]),
+        "host_quiet": max(0, int(time.time() - holder["seen_at"])),
+    }
 
 
 def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
@@ -525,8 +559,10 @@ def heartbeat(
     host_id: str, *, playing: bool = False, take: bool = False, room: str = MAIN_ROOM
 ) -> dict[str, Any]:
     """A host screen says it is there, and whether a song is on. It becomes the host when
-    nobody is, or when it takes the show (``take``) from the screen that has it. Answers
-    whether it is the host (``host_here``), the night's revision, the sign-ups waiting to be
+    nobody is (``_holder``: a host that went quiet in mid-song still is, for a while), or
+    when it takes the show (``take``) from the screen that has it. Answers whether it is
+    the host (``host_here``; a screen that is not is also told ``host_playing`` and
+    ``host_quiet``, ``_held_by``), the night's revision, the sign-ups waiting to be
     collected (``inbox``), the ids of the ones their singers took back (``cancels``) and
     what singers asked to change about their own songs (``changes``: each an ``id``, the
     queue ``entry`` it is for and its ``kind``, ``song`` with the new ``source`` or
@@ -535,8 +571,10 @@ def heartbeat(
         if take or _is_host(room, host_id):
             _touch(room, host_id, playing)
         night = _night(room)
+        here = _is_host(room, host_id)
         return {
-            "host_here": _is_host(room, host_id),
+            "host_here": here,
+            **({} if here else _held_by(room)),
             "night": night["night"],
             "rev": night["rev"],
             "signup": _signup_told(night),
@@ -1099,6 +1137,36 @@ def queued_videos() -> set[str]:
             sources += [signup["source"] for signup in night["inbox"]]
             videos.update(s["videoId"] for s in sources if s.get("kind") == "youtube")
     return videos
+
+
+def videos_by_need() -> list[str]:
+    """The YouTube videos of every room's queue in the order their singers need them: the
+    ones on stage, then the waiting ones as they stand in line, each room's next singer
+    before any room's second. What the copies are fetched in the order of
+    (``show_videos``): a singer at the microphone must not wait for the copies of people
+    who sing in half an hour. Reads memory only."""
+    since = time.time() - QUEUED_VIDEOS_SEC
+    on_stage: list[str] = []
+    waiting: list[tuple[int, str]] = []
+    with _lock:
+        for night in _all_rooms().values():
+            if night["saved_at"] < since:
+                continue
+            place = 0
+            for entry in night["queue"]:
+                source = entry["source"]
+                if entry["status"] not in ("waiting", "playing"):
+                    continue
+                if entry["status"] == "waiting":
+                    place += 1
+                if source.get("kind") != "youtube":
+                    continue
+                if entry["status"] == "playing":
+                    on_stage.append(source["videoId"])
+                else:
+                    waiting.append((place, source["videoId"]))
+    ordered = on_stage + [video for _, video in sorted(waiting, key=lambda item: item[0])]
+    return list(dict.fromkeys(ordered))
 
 
 # --- For the updater ----------------------------------------------------------------------
