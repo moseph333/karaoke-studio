@@ -361,6 +361,11 @@ def transpose_chord_progression(
 FLAT_MAJOR_KEYS = (5, 10, 3, 8, 1, 6)
 FLAT_MINOR_KEYS = (2, 7, 0, 5, 10, 3)
 
+# The two keys without sharps or flats take each black key's usual name there: the flats
+# a fifth or more below the tonic, the sharps above it (Bb in both; Ab in C, G# in A minor)
+_C_MAJOR_SCALE = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+_A_MINOR_SCALE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]
+
 _KEY_NAME = re.compile(r"^\s*([A-Ga-g])([#b♯♭]?)\s*(.*)$")
 
 
@@ -401,6 +406,50 @@ def shown_key(key: Any, semitones: int = 0) -> str | None:
     if read is None:
         return None
     return key_name((read[0] + semitones) % 12, read[1])
+
+
+def _scale_of_key(key: Any) -> tuple[list[str], bool] | None:
+    """The twelve note names a key is written with, and whether it is one of the two keys
+    without sharps or flats; None when the key is not known."""
+    read = read_key(key)
+    if read is None:
+        return None
+    if read == (0, False):
+        return _C_MAJOR_SCALE, True
+    if read == (9, True):
+        return _A_MINOR_SCALE, True
+    flats = FLAT_MINOR_KEYS if read[1] else FLAT_MAJOR_KEYS
+    return (FLAT_SCALE if read[0] in flats else SHARP_SCALE), False
+
+
+def respell_chord(chord: str, key: Any) -> str:
+    """The same chord with its notes named as `key` names them: A# is Bb in F major, Bb is
+    A# in B major. The detector names every root from the sharp scale, and a song is not
+    moved for that to need mending. Without a key, and for "N" or text that is no chord,
+    the chord comes back as it is; in C major and A minor a bass note keeps its name (the
+    G# under E/G# is the chord's own third)."""
+    scale = _scale_of_key(key)
+    parsed = parse_chord_symbol(chord) if isinstance(chord, str) else None
+    if scale is None or parsed is None:
+        return chord
+    names, plain_key = scale
+    root, quality, bass = parsed
+    if "/" in chord and (not bass or bass.upper() not in NOTE_TO_PITCH_CLASS):
+        return chord  # a slash with no note after it: not ours to rewrite
+    new_root = names[NOTE_TO_PITCH_CLASS[root.upper()]]
+    if not bass:
+        return f"{new_root}{quality}"
+    if not plain_key:
+        bass = names[NOTE_TO_PITCH_CLASS[bass.upper()]]
+    return f"{new_root}{quality}/{bass}"
+
+
+def write_chord(chord: str, semitones: int, key: Any) -> str:
+    """A stored chord as it is written for a song moved by `semitones`, where `key` is the
+    key it then sounds in (``shown_key``). Every place that shows a chord uses this, so the
+    stage, the video and the sheet agree, moved or not."""
+    moved = transpose_chord(chord, semitones, key=key) if semitones else chord
+    return respell_chord(moved, key)
 
 
 class ChordDetector:

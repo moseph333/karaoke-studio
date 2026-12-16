@@ -397,6 +397,11 @@ export function projectKeySignature(key: string | null | undefined, semitones: n
 const FLAT_MAJOR_KEYS: readonly number[] = [5, 10, 3, 8, 1, 6];
 const FLAT_MINOR_KEYS: readonly number[] = [2, 7, 0, 5, 10, 3];
 
+// The two keys without sharps or flats take each black key's usual name there: the flats
+// a fifth or more below the tonic, the sharps above it (Bb in both; Ab in C, G# in A minor)
+const C_MAJOR_SCALE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const A_MINOR_SCALE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+
 const KEY_NAME = /^\s*([A-Ga-g])([#b♯♭]?)\s*(.*)$/;
 
 export interface ReadKey {
@@ -443,4 +448,44 @@ export function spellKey(name: unknown): string | null {
 export function shownKey(key: unknown, semitones: number = 0): string | null {
   const read = readKey(key);
   return read ? keyName(read.pitchClass + semitones, read.minor) : null;
+}
+
+function scaleOfKey(key: unknown): { names: readonly string[]; plainKey: boolean } | null {
+  const read = readKey(key);
+  if (!read) return null;
+  if (read.pitchClass === 0 && !read.minor) return { names: C_MAJOR_SCALE, plainKey: true };
+  if (read.pitchClass === 9 && read.minor) return { names: A_MINOR_SCALE, plainKey: true };
+  const flats = read.minor ? FLAT_MINOR_KEYS : FLAT_MAJOR_KEYS;
+  return { names: flats.includes(read.pitchClass) ? FLAT_SCALE : SHARP_SCALE, plainKey: false };
+}
+
+/**
+ * The same chord with its notes named as `key` names them: A# is Bb in F major, Bb is A# in
+ * B major. Without a key, and for "N" or text that is no chord, the chord comes back as it
+ * is; in C major and A minor a bass note keeps its name (the G# under E/G# is the chord's own
+ * third).
+ */
+export function respellChord(chord: string, key: unknown): string {
+  const scale = scaleOfKey(key);
+  const parsed = typeof chord === 'string' ? parseChordSymbol(chord) : null;
+  if (!scale || !parsed) return chord;
+  const { root, quality } = parsed;
+  let bass = parsed.bass;
+  // A slash with no note after it: not ours to rewrite
+  if (chord.includes('/') && !(bass && bass.toUpperCase() in NOTE_TO_PITCH_CLASS)) return chord;
+  const newRoot = scale.names[NOTE_TO_PITCH_CLASS[root.toUpperCase()]];
+  if (!bass) return `${newRoot}${quality}`;
+  if (!scale.plainKey) bass = scale.names[NOTE_TO_PITCH_CLASS[bass.toUpperCase()]];
+  return `${newRoot}${quality}/${bass}`;
+}
+
+/**
+ * A stored chord as it is written for a song moved by `semitones`, where `key` is the key it
+ * then sounds in (`shownKey`). Every place that shows a chord uses this, so the stage, the
+ * video and the sheet agree, moved or not.
+ */
+export function writeChord(chord: string, semitones: number, key: unknown): string {
+  const keyText = typeof key === 'string' ? key : null;
+  const moved = semitones ? transposeChord(chord, semitones, keyText) : chord;
+  return respellChord(moved, key);
 }

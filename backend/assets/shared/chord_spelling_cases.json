@@ -1,0 +1,146 @@
+[
+  {
+    "name": "a song in B flat as the detector names it, not moved",
+    "key": "A# Major",
+    "semitones": 0,
+    "shown_key": "Bb Major",
+    "chords": ["A#", "F", "Gm", "D#", "Cm7", "N"],
+    "written": ["Bb", "F", "Gm", "Eb", "Cm7", "N"]
+  },
+  {
+    "name": "F major has one flat",
+    "key": "F Major",
+    "semitones": 0,
+    "shown_key": "F Major",
+    "chords": ["F", "A#", "C7", "Dm", "A#maj7"],
+    "written": ["F", "Bb", "C7", "Dm", "Bbmaj7"]
+  },
+  {
+    "name": "A flat major stored under its sharp name",
+    "key": "G# Major",
+    "semitones": 0,
+    "shown_key": "Ab Major",
+    "chords": ["G#", "C#maj7", "D#", "Fm", "A#m"],
+    "written": ["Ab", "Dbmaj7", "Eb", "Fm", "Bbm"]
+  },
+  {
+    "name": "C minor is a flat key",
+    "key": "C Minor",
+    "semitones": 0,
+    "shown_key": "C Minor",
+    "chords": ["Cm", "G#", "D#", "A#", "Fm"],
+    "written": ["Cm", "Ab", "Eb", "Bb", "Fm"]
+  },
+  {
+    "name": "E flat minor stored under its sharp name",
+    "key": "D# Minor",
+    "semitones": 0,
+    "shown_key": "Eb Minor",
+    "chords": ["D#m", "B", "F#", "C#"],
+    "written": ["Ebm", "B", "Gb", "Db"]
+  },
+  {
+    "name": "a sharp key keeps its sharps and mends a typed flat",
+    "key": "E Major",
+    "semitones": 0,
+    "shown_key": "E Major",
+    "chords": ["E", "Abm", "Dbm", "B", "A"],
+    "written": ["E", "G#m", "C#m", "B", "A"]
+  },
+  {
+    "name": "G sharp minor keeps its name",
+    "key": "G# Minor",
+    "semitones": 0,
+    "shown_key": "G# Minor",
+    "chords": ["G#m", "E", "B", "F#", "D#m"],
+    "written": ["G#m", "E", "B", "F#", "D#m"]
+  },
+  {
+    "name": "C major, not moved: borrowed chords take their usual names",
+    "key": "C Major",
+    "semitones": 0,
+    "shown_key": "C Major",
+    "chords": ["C", "A#", "G#", "D#", "F#", "C#", "E/G#"],
+    "written": ["C", "Bb", "Ab", "Eb", "F#", "Db", "E/G#"]
+  },
+  {
+    "name": "A minor, not moved: sharps above the tonic, B flat below",
+    "key": "A Minor",
+    "semitones": 0,
+    "shown_key": "A Minor",
+    "chords": ["Am", "G#", "A#", "E/G#", "F#m7", "D#"],
+    "written": ["Am", "G#", "Bb", "E/G#", "F#m7", "D#"]
+  },
+  {
+    "name": "C major moved up three",
+    "key": "C Major",
+    "semitones": 3,
+    "shown_key": "Eb Major",
+    "chords": ["C", "G", "Am", "F"],
+    "written": ["Eb", "Bb", "Cm", "Ab"]
+  },
+  {
+    "name": "C major moved down two",
+    "key": "C Major",
+    "semitones": -2,
+    "shown_key": "Bb Major",
+    "chords": ["C", "G", "Am", "F"],
+    "written": ["Bb", "F", "Gm", "Eb"]
+  },
+  {
+    "name": "A major moved up one",
+    "key": "A Major",
+    "semitones": 1,
+    "shown_key": "Bb Major",
+    "chords": ["A", "F#m", "D", "E"],
+    "written": ["Bb", "Gm", "Eb", "F"]
+  },
+  {
+    "name": "D major moved down two lands in C major",
+    "key": "D Major",
+    "semitones": -2,
+    "shown_key": "C Major",
+    "chords": ["D", "C", "G", "Bm"],
+    "written": ["C", "Bb", "F", "Am"]
+  },
+  {
+    "name": "B flat moved an octave is still B flat",
+    "key": "A# Major",
+    "semitones": 12,
+    "shown_key": "Bb Major",
+    "chords": ["A#", "D#", "F"],
+    "written": ["Bb", "Eb", "F"]
+  },
+  {
+    "name": "slash chords in a flat key",
+    "key": "D# Major",
+    "semitones": 0,
+    "shown_key": "Eb Major",
+    "chords": ["D#/G", "G#/C", "A#7/D", "Cm/A#"],
+    "written": ["Eb/G", "Ab/C", "Bb7/D", "Cm/Bb"]
+  },
+  {
+    "name": "no key, not moved: every name stays as it is",
+    "key": "Unknown",
+    "semitones": 0,
+    "shown_key": null,
+    "chords": ["A#", "Bb", "C", "N"],
+    "written": ["A#", "Bb", "C", "N"]
+  },
+  {
+    "name": "no key, moved: each chord keeps its own kind of accidental",
+    "key": null,
+    "semitones": 1,
+    "shown_key": null,
+    "chords": ["A", "Bb", "C#m", "G"],
+    "written": ["A#", "B", "Dm", "G#"]
+  },
+  {
+    "name": "what is not a chord is left alone",
+    "key": "F Major",
+    "semitones": 0,
+    "shown_key": "F Major",
+    "chords": ["N", "N.C.", "xyz", "C/", "C/xyz"],
+    "written": ["N", "N.C.", "xyz", "C/", "C/xyz"]
+  }
+]
