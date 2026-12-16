@@ -18,7 +18,12 @@ import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown, slipsUrl } from '../../utils/showJoin';
-import { PHONE_SONGS, cleanPhoneSongs, type ShowSignupSettings } from '../../utils/showNight';
+import {
+  CLOSING_SIGNUP_NOTE,
+  PHONE_SONGS,
+  cleanPhoneSongs,
+  type ShowSignupSettings,
+} from '../../utils/showNight';
 import { ShowLastCall } from './ShowLastCall';
 
 export interface ShowSignUpPanelProps {
@@ -65,6 +70,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
         checked={signup.open}
         onChange={(open) => onChange({ open })}
         label="Take sign-ups by phone"
+        description={signup.open ? CLOSING_SIGNUP_NOTE : undefined}
         testId="show-signup-open"
       />
       {signup.open && !url && (

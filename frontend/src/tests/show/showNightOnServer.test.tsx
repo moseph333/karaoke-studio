@@ -602,6 +602,22 @@ describe('sign-ups from phones', () => {
     await pass(SAVE_DELAY_MS + 50);
   };
 
+  it('says on the switch what turning it off costs, and what the host more likely means', async () => {
+    openHostScreen();
+    await hostScreen();
+    const taking = screen.getByRole('switch', { name: 'Take sign-ups by phone' });
+    // Nothing to lose yet
+    expect(taking).not.toHaveAccessibleDescription();
+
+    await user().click(taking);
+    await pass(SAVE_DELAY_MS + 50);
+
+    // Off, every phone stops following the line: read with the switch's name
+    expect(taking).toHaveAccessibleDescription(
+      'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.'
+    );
+  });
+
   it('opening sign-up shows the venue’s code as a QR and an address', async () => {
     openHostScreen();
     await hostScreen();

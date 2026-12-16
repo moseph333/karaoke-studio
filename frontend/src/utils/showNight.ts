@@ -354,6 +354,14 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
 }
 
 /**
+ * What the switch that takes sign-ups by phone says of itself while it is on. Turning it
+ * off closes the code, and with it every phone's view of the line, its place in it and its
+ * way to take a song back: a host who only wanted no more new songs meant Last call.
+ */
+export const CLOSING_SIGNUP_NOTE =
+  'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.';
+
+/**
  * What "Start a new night" asks before it clears the queue, which has no undo. Sign-ups
  * from phones that nobody has added are cleared with it: it says how many, since the host
  * who opens the screen on the night sees an old queue above and may not look at them.
