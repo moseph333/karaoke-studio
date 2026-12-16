@@ -77,7 +77,7 @@ const Trouble: React.FC<{ trouble: HostTrouble; onRetry: () => void }> = ({ trou
       <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
         <p>
           This video only plays on YouTube itself, so the server is fetching a copy. It starts when
-          the copy is ready.
+          the copy is ready, which takes about a minute.
         </p>
         <ProgressBar value={trouble.progress} label="Fetching a copy of the video" />
       </div>

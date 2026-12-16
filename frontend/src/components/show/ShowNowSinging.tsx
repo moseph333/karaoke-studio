@@ -153,9 +153,16 @@ export const ShowTroubleNote: React.FC<{
       <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
         <p>
           This video only plays on YouTube itself, so the server is fetching a copy. It starts when
-          the copy is ready.
+          the copy is ready, which takes about a minute.
         </p>
         <ProgressBar value={trouble.progress} label="Fetching a copy of the video" />
+        {/* Not the lit action: waiting is the plan. But a singer is at the microphone, and
+            Skip must not be the only way out */}
+        {onPickVideo && (
+          <Button variant="secondary" className="min-h-[44px] self-start" onClick={onPickVideo}>
+            Pick another video
+          </Button>
+        )}
       </div>
     );
   }
