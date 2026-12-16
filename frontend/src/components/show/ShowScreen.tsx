@@ -147,6 +147,7 @@ import { ShowFold } from './ShowFold';
 import { ShowJump, type ShowJumpTarget } from './ShowJump';
 import { ShowMostSung } from './ShowMostSung';
 import { ShowPastNights } from './ShowPastNights';
+import { ShowPickVideo } from './ShowPickVideo';
 import { ShowQueueList } from './ShowQueueList';
 import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
@@ -160,6 +161,7 @@ import { ShowHelp } from './ShowHelp';
 import { GuideTour } from '../guide/GuideTour';
 import { ShowWelcome } from './ShowWelcome';
 import { markShowWelcomed, showWelcomeWanted } from '../../utils/showWelcome';
+import { useFocusKept } from '../../hooks/useFocusKept';
 
 const POPUP_BLOCKED = 'The browser blocked the stage window. Allow pop-ups for this site.';
 /** A toast with Undo stays this long: the host is usually looking at the room. */
@@ -408,6 +410,44 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // and the host can undo it. Only a song that is still waiting: one on stage, sung or
   // taken off stays as it is. Each change is read against the queue the one before it left
   const { forgetPlace: forgetPlaceOf } = player;
+
+  // Another video for a singer whose video cannot be played: the singer keeps their place.
+  // Somebody waiting sings to the new one when their turn comes (and the change can be
+  // taken back for a while); the singer on stage starts over with it at once.
+  const [pickingFor, setPickingFor] = useState<ShowEntry | null>(null);
+  const { start: startSong } = player;
+  const keepFocusAfterPick = useFocusKept();
+  const pickVideo = useCallback(
+    (entry: ShowEntry, source: ShowSource) => {
+      setPickingFor(null);
+      // The button that opened the search stood under the warning, which goes with the old
+      // video: the focus goes to the singer's row, or to Now singing for the one on stage
+      keepFocusAfterPick(
+        () =>
+          document.querySelector<HTMLElement>(`[data-queue-entry="${entry.id}"]`) ??
+          document.getElementById(NOW_HEADING_ID)
+      );
+      const now = queueNow.current.find((e) => e.id === entry.id);
+      if (!now) return;
+      const before = now.source;
+      const onStage = now.status === 'playing';
+      const action = { type: 'swap', id: now.id, source, stage: onStage } as const;
+      if (showQueueReducer(queueNow.current, action) === queueNow.current) return;
+      dispatch(action);
+      // A place kept in the old video is no place in the new one
+      forgetPlaceOf(now.id);
+      if (onStage) {
+        // From the top, with no count-in: the singer is at the microphone already
+        startSong({ ...now, source }, 0);
+        return;
+      }
+      toast.show(`${billedName(now)} now sings to “${source.title}”`, 'info', UNDO_MS, {
+        label: 'Undo',
+        onClick: () => dispatch({ type: 'swap', id: now.id, source: before }),
+      });
+    },
+    [dispatch, forgetPlaceOf, keepFocusAfterPick, startSong, toast]
+  );
   const changed = useCallback(
     (changes: ShowChange[]) => {
       let line = queueNow.current;
@@ -1031,6 +1071,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               onOpenStage={openStage}
               onFinish={endSong}
               onSkip={skipSong}
+              onPickVideo={setPickingFor}
               nextNote={nextUp ? noteFor(nextUp) : null}
               walkOn={walkOn}
               onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
@@ -1058,6 +1099,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onMove={(id, by) => dispatch({ type: 'move', id, by })}
             onPlace={(id, at) => dispatch({ type: 'place', id, at })}
             onRemove={takeOff}
+            onPickVideo={setPickingFor}
             onHold={hold}
             onAgain={goAgain}
             turns={turns}
@@ -1160,6 +1202,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           </ShowFold>
         </div>
       </main>
+      <ShowPickVideo entry={pickingFor} onPick={pickVideo} onClose={() => setPickingFor(null)} />
 
       {sync.enabled && (
         <ShowStats

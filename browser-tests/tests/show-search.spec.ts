@@ -234,3 +234,59 @@ test('a guest tells a song’s videos apart on a phone @phone', async ({ page, c
   await page.getByRole('button', { name: `Pick the video ${LONG.title}` }).click();
   await expect(page.getByTestId('join-picked')).toContainText(LONG.title);
 });
+
+test('the host picks another video for a singer whose video cannot be played', async ({ page }) => {
+  await page.route('**/api/show/videos/search', (route) =>
+    route.fulfill({ json: { results: RESULTS } })
+  );
+  // YouTube will not embed the first one, and this server keeps no copies: it cannot play.
+  // The others play in YouTube's own player
+  await page.route(/\/api\/show\/videos\/[A-Za-z0-9_-]{11}$/, (route) => {
+    const id = route.request().url().split('/').pop();
+    return route.fulfill({
+      json: {
+        video_id: id,
+        embeddable: id !== SING_KING.id,
+        title: null,
+        channel: null,
+        status: 'none',
+        progress: 0,
+        url: null,
+        error: null,
+        downloads: false,
+      },
+    });
+  });
+  await page.goto(showAt());
+  await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+  await page.getByRole('textbox', { name: 'Song, artist or a YouTube link' }).fill('dancing queen');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: `Add the video ${SING_KING.title}` }).click();
+
+  // The row says what is wrong and offers what it asks for
+  const pick = page.getByRole('button', { name: 'Pick another video for Dana' });
+  await expect(pick).toBeVisible();
+  await expect(page.getByText('Only plays on YouTube itself. Pick another video')).toBeVisible();
+  await pick.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Pick another video' });
+  await expect(dialog).toBeVisible();
+  // The song's words are filled in and looked up at once; the one that cannot play is left out
+  await expect(dialog.getByRole('textbox')).not.toHaveValue('');
+  await expect(dialog.getByTestId('show-pick-video-said')).toHaveText('3 videos to pick from');
+  await expect(
+    dialog.getByRole('button', { name: `Pick the video ${SING_KING.title}` })
+  ).toHaveCount(0);
+  expect(await sidewaysOverflow(page)).toBe(0);
+  expect(await violations(page)).toEqual([]);
+
+  await dialog.getByRole('button', { name: `Pick the video ${DUET.title}` }).click();
+
+  // Dana keeps her place and sings to the video picked; the warning is gone with the old one
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`Dana now sings to “${DUET.title}”`)).toBeVisible();
+  await expect(pick).toHaveCount(0);
+  await expect(page.getByText('Only plays on YouTube itself. Pick another video')).toHaveCount(0);
+  // The keyboard is not left on the page
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+});

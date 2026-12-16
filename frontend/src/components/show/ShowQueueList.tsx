@@ -46,6 +46,7 @@ import { useFocusKept } from '../../hooks/useFocusKept';
 import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
 import { cn } from '../../utils/cn';
+import { focusRing } from '../ui/variants';
 import { ordinal } from '../../utils/format';
 import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlocklist';
 import { billedName, calledEntries, type ShowEntry } from '../../utils/showQueue';
@@ -65,6 +66,8 @@ export interface ShowQueueListProps {
   /** A singer's row was dropped at a place in the queue; 0 is the head of the line. */
   onPlace: (id: string, at: number) => void;
   onRemove: (id: string) => void;
+  /** Opens the search for another video, for a waiting singer whose video cannot be played. */
+  onPickVideo?: (entry: ShowEntry) => void;
   /** Puts a waiting singer who is not there on hold, or ends that; without it the rows have
    *  no button for it. */
   onHold?: (id: string, on: boolean) => void;
@@ -111,7 +114,9 @@ const SongLine: React.FC<{
   walkUp?: string | null;
   /** The singer is here for the first time, on a first-timers night. */
   first?: boolean;
-}> = ({ entry, note, warning, walkUp, first }) => (
+  /** Opens the search for another video, where the note says this one cannot be played. */
+  onPickVideo?: () => void;
+}> = ({ entry, note, warning, walkUp, first, onPickVideo }) => (
   <div className="min-w-0 flex-1 basis-40">
     {/* Who is next is read from here: whole, on a second line if it must */}
     <p className="break-words text-base font-semibold text-theme-text">{billedName(entry)}</p>
@@ -141,6 +146,21 @@ const SongLine: React.FC<{
       </p>
     )}
     {note && <p className="text-sm text-theme-warning">{note}</p>}
+    {/* The note says to pick another video: this is what picks one */}
+    {onPickVideo && note?.includes('Pick another video') && (
+      <button
+        type="button"
+        onClick={onPickVideo}
+        aria-label={`Pick another video for ${billedName(entry)}`}
+        data-testid="queue-pick-video"
+        className={cn(
+          'inline-flex min-h-[44px] items-center text-sm font-semibold text-theme-text underline underline-offset-4 mouse:min-h-[32px]',
+          focusRing
+        )}
+      >
+        Pick another video
+      </button>
+    )}
     {warning && (
       <p
         data-testid="queue-warning"
@@ -165,6 +185,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   blocked = [],
   busy,
   onStart,
+  onPickVideo,
   onMove,
   onPlace,
   onRemove,
@@ -286,6 +307,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
             {waiting.map((entry, index) => (
               <li
                 key={entry.id}
+                data-queue-entry={entry.id}
                 {...rowProps(entry.id, index)}
                 className={cn(
                   row,
@@ -315,6 +337,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   warning={refusedNote(blocked, entry)}
                   walkUp={walkUpOf?.(entry)}
                   first={firstOf(entry)}
+                  onPickVideo={onPickVideo ? () => onPickVideo(entry) : undefined}
                 />
                 <div className="flex shrink-0 items-center gap-1">
                   {!busy && (
