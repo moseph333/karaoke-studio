@@ -9,7 +9,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChordSegment } from '../types';
-import { NO_CHORD_VALUES, respellChord, spellKey, transposeChord } from '../utils/chords';
+import { NO_CHORD_VALUES, shownKey, writeChord } from '../utils/chords';
 import { Edit2, Check, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { isImeKeyEvent } from '../utils/imeComposition';
@@ -46,14 +46,12 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   const keepFocus = useFocusKept();
   const [editValue, setEditValue] = useState('');
 
-  // Transposing parses each chord symbol: do it when the chords or the key change, not on
-  // every animation frame of the stage. A song that is not moved has its chords named as
-  // its key names them (B flat, not A sharp, in F major)
+  // Each chord as it is written for the key the song sounds in now (`keyHint` is the song's
+  // own key): the names the video and the sheet show. Writing a chord parses its symbol: do
+  // it when the chords or the key change, not on every animation frame of the stage
   const transposed = useMemo(() => {
-    const ownKey = spellKey(keyHint);
-    return chords.map((c) =>
-      semitones ? transposeChord(c.chord, semitones, keyHint) : respellChord(c.chord, ownKey)
-    );
+    const soundsIn = shownKey(keyHint, semitones);
+    return chords.map((c) => writeChord(c.chord, semitones, soundsIn));
   }, [chords, semitones, keyHint]);
 
   if (!visible) return null;

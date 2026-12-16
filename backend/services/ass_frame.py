@@ -245,16 +245,11 @@ def chord_style(style: LookStyle) -> str:
 def chord_events(
     chords: list[dict[str, Any]] | None, semitones: int = 0, key: str | None = None
 ) -> list[str]:
-    """One event per chord, transposed with the song. A song that is not moved has its
-    chords named as its key names them (B flat, not A sharp, in F major)."""
-    from backend.services.chord_detector import (
-        NO_CHORD_VALUES,
-        respell_chord,
-        spell_key,
-        transpose_chord,
-    )
+    """One event per chord, written for the key the song sounds in once it is moved by
+    `semitones` from `key` (its own key): the names the stage and the sheet show."""
+    from backend.services.chord_detector import NO_CHORD_VALUES, shown_key, write_chord
 
-    own_key = spell_key(key)
+    sounds_in = shown_key(key, semitones)
     events: list[str] = []
     for seg in chords if isinstance(chords, list) else []:
         if not isinstance(seg, dict):
@@ -266,12 +261,10 @@ def chord_events(
         end = safe_time(seg.get("end") if "end" in seg else seg.get("end_time"), start + 1.0)
         if end <= start:
             end = start + 0.1
-        name = respell_chord(raw, own_key)
-        if semitones:
-            try:
-                name = transpose_chord(raw, semitones, key=key)
-            except Exception:
-                name = raw
+        try:
+            name = write_chord(raw, semitones, sounds_in)
+        except Exception:
+            name = raw
         events.append(
             event(LAYER_CHORD, start, end, "Chord", "chord", f"{{\\an8}}{escape_ass_text(name)}")
         )

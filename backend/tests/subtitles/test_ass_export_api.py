@@ -219,7 +219,9 @@ class TestExportAssEndpointAdversarial:
                 "sync_mode": "line",
                 "include_countdown": "false",
                 "include_chords": "true",
-                "semitones": "1",  # C -> C#, G7 -> G#7, F#m -> Gm
+                # C, G7 and F#m read as C major; up one that is D flat major, so the
+                # video writes Db, Ab7 and Gm, as the stage and the sheet do
+                "semitones": "1",
             },
             headers=auth_header,
         )
@@ -231,8 +233,8 @@ class TestExportAssEndpointAdversarial:
         dialogues = parse_ass_dialogues(body)
         chord_dialogues = [d for d in dialogues if d.get("Layer") == "2"]
         assert len(chord_dialogues) == 3
-        assert "C#" in chord_dialogues[0]["Text"]
-        assert "G#7" in chord_dialogues[1]["Text"]
+        assert "Db" in chord_dialogues[0]["Text"]
+        assert "Ab7" in chord_dialogues[1]["Text"]
 
     def test_export_line_mode_vertical_9_16(self, client, auth_header):
         """Export in 9:16 layout in line mode sets vertical PlayRes and zero \\kf."""

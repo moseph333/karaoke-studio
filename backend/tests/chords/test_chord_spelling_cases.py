@@ -25,11 +25,8 @@ def test_a_chord_is_written_as_the_shared_cases_say(case):
     assert written == case["written"]
 
 
-UNMOVED = [case for case in CASES if case["semitones"] == 0]
-
-
-@pytest.mark.parametrize("case", UNMOVED, ids=[case["name"] for case in UNMOVED])
-def test_the_video_writes_an_unmoved_songs_chords_as_the_shared_cases_say(case):
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_the_video_writes_the_chords_as_the_shared_cases_say(case):
     chords = [
         {"start": float(i), "end": float(i + 1), "chord": chord}
         for i, chord in enumerate(case["chords"])

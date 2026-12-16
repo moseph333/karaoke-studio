@@ -14,9 +14,7 @@ function segments(names: readonly string[]): ChordSegment[] {
 }
 
 describe('the chord bar writes chords for the key the song sounds in', () => {
-  // A song that is not moved; a moved one is the next fix's
-  const unmoved = cases.filter((c) => c.semitones === 0);
-  it.each(unmoved.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+  it.each(cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
     // Every chord is upcoming at once: playback stands just before the first one
     render(
       <ChordBar

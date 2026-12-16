@@ -496,7 +496,7 @@ def _detected_chords(project_id: str, force: bool = False) -> list[dict]:
 def get_project_chords(project_id: str, semitones: int = 0):
     """Returns the project's chord progression, detecting it from the instrumental (without
     re-separating) if it has none yet. Optionally transposed by `semitones`."""
-    from backend.services.chord_detector import project_key_signature, transpose_chord_progression
+    from backend.services.chord_detector import shown_key, write_chord
 
     if not (-12 <= semitones <= 12):
         raise HTTPException(
@@ -508,8 +508,15 @@ def get_project_chords(project_id: str, semitones: int = 0):
     chords = _detected_chords(project_id)
     key = estimated_key(proj)
     if semitones != 0:
-        target_key = project_key_signature(key, semitones) if key else None
-        chords = transpose_chord_progression(chords, semitones=semitones, key=target_key)
+        # As the stage, the video and the sheet write them. Unmoved, the chords come as
+        # they are stored: that is what an edit sends back
+        sounds_in = shown_key(key, semitones)
+        chords = [
+            {**c, "chord": write_chord(c["chord"], semitones, sounds_in)}
+            if isinstance(c.get("chord"), str)
+            else dict(c)
+            for c in chords
+        ]
     return ProjectChordsResponse(
         project_id=proj.get("id", project_id),
         chords=chords,
