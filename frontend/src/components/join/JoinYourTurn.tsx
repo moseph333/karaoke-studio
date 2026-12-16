@@ -5,6 +5,9 @@
  *
  * - **Next**: somebody else is singing and this phone's song follows theirs.
  * - **Up**: nobody is on, so this phone's song is the one the stage window calls.
+ * - **First**: the same, in a night nobody is singing through yet (the doors have opened,
+ *   or a long break): the song is first in the line, and the host calls when the singing
+ *   starts. Said without "head for the stage", which was half an hour early.
  * - **On**: this phone's song is the one on stage. Said, and not buzzed: its singer is
  *   holding a microphone, not a phone.
  *
@@ -16,10 +19,12 @@
 import React, { useEffect, useRef } from 'react';
 import { yourTurn, type ShowLine, type YourTurn } from '../../utils/showJoin';
 
-/** One long buzz for "next", three short ones for "up", none for a song that is on. */
+/** One long buzz for "next" and "first", three short ones for "up", none for a song that
+ *  is on. */
 const BUZZ: Record<YourTurn['kind'], number[]> = {
   next: [300],
   up: [200, 120, 200, 120, 200],
+  first: [300],
   on: [],
 };
 
@@ -27,6 +32,12 @@ const BUZZ: Record<YourTurn['kind'], number[]> = {
 function turnWords(turn: YourTurn): { head: string; more: string } {
   if (turn.kind === 'on') {
     return { head: 'You are on', more: 'This is your song. The stage is yours.' };
+  }
+  if (turn.kind === 'first') {
+    return {
+      head: 'You are first',
+      more: 'Your song is first in the line. The host calls you when the singing starts.',
+    };
   }
   return turn.kind === 'up'
     ? {

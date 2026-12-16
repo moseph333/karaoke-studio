@@ -57,6 +57,10 @@ EMBED_KNOWN_TTL_SEC = 3600.0
 EMBED_UNKNOWN_TTL_SEC = 60.0
 EMBED_CACHE_ENTRIES = 512
 FAILED_KEPT = 256
+# How long one failed fetch counts against a video in a search (``stage``). A download that
+# failed once is often a hiccup; marked "cannot play here" for as long as the server runs,
+# a popular video was lost to the host's list and to every guest for days
+FAILED_COUNTS_SEC = 10 * 60.0
 # A download that has sent nothing for this long is dropped by yt-dlp, which then tries the
 # next client; one still running after FETCH_MAX_SEC is cut. A copy is a few minutes of
 # 720p and takes about a minute: a download past these is hung or crawling, and the singer
@@ -209,8 +213,9 @@ def stage(video_id: str) -> str | None:
     """How the video would reach the stage, for a search to say before it is picked:
     ``"embed"`` (YouTube's player plays it), ``"copied"`` (it does not, and the server has a
     copy), ``"copy"`` (it does not, and a copy has to be fetched first), ``"never"`` (it does
-    not, and this server keeps no copies or could not fetch this one), None when YouTube
-    could not be asked. A video with a copy is not asked about."""
+    not, and this server keeps no copies or could not fetch this one within the last
+    ``FAILED_COUNTS_SEC``), None when YouTube could not be asked. A video with a copy is not
+    asked about."""
     if has_copy(video_id):
         return "copied"
     embeds = embeddable(video_id)
@@ -221,8 +226,25 @@ def stage(video_id: str) -> str | None:
     if not downloads_enabled():
         return "never"
     with _lock:
-        failed = (_jobs.get(video_id) or {}).get("status") == "failed"
+        job = _jobs.get(video_id) or {}
+        failed = (
+            job.get("status") == "failed"
+            and time.time() - float(job.get("at") or 0.0) < FAILED_COUNTS_SEC
+        )
     return "never" if failed else "copy"
+
+
+def known_unplayable(video_id: str) -> bool:
+    """Whether the video is known not to play here (``stage`` would say ``"never"``), from
+    what is remembered alone: nothing is asked of YouTube, so it can be asked while a guest
+    signs up. A video nothing is remembered of is not known to be unplayable."""
+    if has_copy(video_id):
+        return False
+    with _lock:
+        cached = _embeddable.get(video_id)
+    if not cached or cached[1].get("embeddable") is not False:
+        return False
+    return stage(video_id) == "never"
 
 
 def file_url(video_id: str) -> str:
@@ -432,7 +454,7 @@ def _note_failed(video_id: str, error: str) -> None:
         failed = [vid for vid, job in _jobs.items() if job.get("status") == "failed"]
         for oldest in failed[: max(0, len(failed) - FAILED_KEPT + 1)]:
             del _jobs[oldest]
-        _jobs[video_id] = {"status": "failed", "progress": 0, "error": error}
+        _jobs[video_id] = {"status": "failed", "progress": 0, "error": error, "at": time.time()}
 
 
 def run_fetch(video_id: str) -> None:

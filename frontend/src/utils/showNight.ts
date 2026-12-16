@@ -370,6 +370,27 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
   return { ok: false, reason: away ? 'offline' : 'error', night: null };
 }
 
+/**
+ * What the switch that takes sign-ups by phone says of itself while it is on. Turning it
+ * off closes the code, and with it every phone's view of the line, its place in it and its
+ * way to take a song back: a host who only wanted no more new songs meant Last call.
+ */
+export const CLOSING_SIGNUP_NOTE =
+  'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.';
+
+/**
+ * What "Start a new night" asks before it clears the queue, which has no undo. Sign-ups
+ * from phones that nobody has added are cleared with it: it says how many, since the host
+ * who opens the screen on the night sees an old queue above and may not look at them.
+ */
+export function newNightQuestion(signUps: number): string {
+  const cleared = 'Start a new night? Everybody waiting and everybody who has sung is cleared';
+  if (signUps <= 0) return `${cleared}.`;
+  return signUps === 1
+    ? `${cleared}, and so is the sign-up from a phone that nobody has added. That phone is told.`
+    : `${cleared}, and so are the ${signUps} sign-ups from phones that nobody has added. Those phones are told.`;
+}
+
 /** Says this screen is there; `take` takes the show from the screen that has it. Null when
  *  the server could not be asked. */
 export async function hostBeat(
@@ -434,12 +455,14 @@ export async function collectCheers(hostId: string): Promise<Cheers | null> {
   }
 }
 
-/** Tells the server these sign-ups are dealt with (`ids`), and that this screen has heard
- *  these were taken back by their singers (`heard`). False when it could not be told. */
+/** Tells the server these sign-ups are dealt with (`ids`), which of them the host turned
+ *  away (`away`: their phones are told so), and that this screen has heard these were taken
+ *  back by their singers (`heard`). False when it could not be told. */
 export async function takeSignups(
   hostId: string,
   ids: string[],
-  heard: string[] = []
+  heard: string[] = [],
+  away: string[] = []
 ): Promise<boolean> {
   if (ids.length === 0 && heard.length === 0) return true;
   try {
@@ -451,6 +474,7 @@ export async function takeSignups(
         room: showRoom(),
         ids,
         ...(heard.length > 0 ? { heard } : {}),
+        ...(away.length > 0 ? { away } : {}),
       } satisfies RequestBody<'/api/show/signups/taken', 'post'>),
     });
     return res.ok;
