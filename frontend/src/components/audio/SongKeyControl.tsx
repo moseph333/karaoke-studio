@@ -1,13 +1,16 @@
 /**
  * The key the song is in, under the key steppers: the key the studio read from the chords
- * (with a word when it is not sure), a list to set it by hand, and the key the song plays in
- * once it is moved.
+ * (with a word when it is not sure), a list to set it by hand, the key the song plays in once
+ * it is moved, and the button that detects the chords again.
  */
 
 import React, { useId } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { keyName, shownKey } from '../../utils/chords';
 import { keyInWords, type SongKey } from '../../utils/songKey';
-import { fieldFocus } from '../ui/variants';
+import { InlineConfirm } from '../ui/InlineConfirm';
+import { Spinner } from '../ui/Spinner';
+import { fieldFocus, focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 
 export interface SongKeyControlProps {
@@ -15,6 +18,9 @@ export interface SongKeyControlProps {
   semitones: number;
   /** Sets the key by hand; null takes the choice back. Without it the key is only shown. */
   onChooseKey?: (key: string | null) => void;
+  /** Detects the chords again from the recording. Without it the button is not shown. */
+  onDetectChords?: () => void;
+  detectingChords?: boolean;
 }
 
 /** Every key, a major and its minor for each note, as a player writes them. */
@@ -33,9 +39,11 @@ export const SongKeyControl: React.FC<SongKeyControlProps> = ({
   songKey,
   semitones,
   onChooseKey,
+  onDetectChords,
+  detectingChords = false,
 }) => {
   const selectId = useId();
-  if (!songKey && !onChooseKey) return null;
+  if (!songKey && !onChooseKey && !onDetectChords) return null;
   const now = songKey && semitones ? shownKey(songKey.name, semitones) : null;
   const chosen = songKey?.source === 'chosen';
 
@@ -66,30 +74,61 @@ export const SongKeyControl: React.FC<SongKeyControlProps> = ({
         )}
       </p>
 
-      {onChooseKey && (
+      {(onChooseKey || onDetectChords) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="flex min-w-0 items-center gap-2">
-            <label htmlFor={selectId} className="text-sm text-theme-text-muted">
-              The song's key
-            </label>
-            <select
-              id={selectId}
-              data-testid="song-key-select"
-              value={chosen && songKey ? songKey.name : ''}
-              onChange={(e) => onChooseKey(e.target.value || null)}
-              className={cn(
-                'min-h-[44px] border border-theme-border bg-theme-bg px-2 text-base text-theme-text mouse:min-h-[32px] mouse:text-sm',
-                fieldFocus
+          {onChooseKey && (
+            <span className="flex min-w-0 items-center gap-2">
+              <label htmlFor={selectId} className="text-sm text-theme-text-muted">
+                The song's key
+              </label>
+              <select
+                id={selectId}
+                data-testid="song-key-select"
+                value={chosen && songKey ? songKey.name : ''}
+                onChange={(e) => onChooseKey(e.target.value || null)}
+                className={cn(
+                  'min-h-[44px] border border-theme-border bg-theme-bg px-2 text-base text-theme-text mouse:min-h-[32px] mouse:text-sm',
+                  fieldFocus
+                )}
+              >
+                <option value="">As the studio reads it</option>
+                {KEYS.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
+
+          {onDetectChords && (
+            <InlineConfirm
+              message="Detect the chords again? They replace the chords this song has, changed by hand or not."
+              confirmLabel="Detect again"
+              keepLabel="Keep these chords"
+              onConfirm={onDetectChords}
+              renderTrigger={({ ref, onClick }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  onClick={onClick}
+                  disabled={detectingChords}
+                  data-testid="detect-chords-again"
+                  className={cn(
+                    'inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-theme-text-muted transition-colors hover:text-theme-text disabled:cursor-not-allowed disabled:opacity-50 mouse:min-h-[32px]',
+                    focusRing
+                  )}
+                >
+                  {detectingChords ? (
+                    <Spinner className="h-3.5 w-3.5" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {detectingChords ? 'Detecting the chords…' : 'Detect the chords again'}
+                </button>
               )}
-            >
-              <option value="">As the studio reads it</option>
-              {KEYS.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </span>
+            />
+          )}
         </div>
       )}
     </div>

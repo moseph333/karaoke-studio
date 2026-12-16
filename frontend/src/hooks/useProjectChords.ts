@@ -153,6 +153,42 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
     [project?.chords, pushSnapshot, handleSaveChords, setLocalChords]
   );
 
+  // Detect the chords again from the instrumental (songs made before the detector changed
+  // keep their old chords until somebody asks). The chords replaced go on the undo history
+  const [detectingChords, setDetectingChords] = useState(false);
+  const detectingRef = useRef(false);
+  const handleDetectChords = useCallback(async () => {
+    const id = project?.id;
+    if (!id || detectingRef.current) return;
+    const before = project?.chords ?? [];
+    detectingRef.current = true;
+    setDetectingChords(true);
+    try {
+      const res = await apiFetch(`/api/project/${id}/chords/detect`, { method: 'POST' });
+      if (!res.ok) throw new Error(await readApiError(res, 'The chords could not be detected'));
+      const data = await res.json().catch(() => null);
+      const found = Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : null;
+      if (!found) throw new Error('The chords could not be detected');
+      if (before.length > 0) pushSnapshot(before);
+      localChordsRef.current = found;
+      // Only onto the song that was asked about: another may be open by now
+      setProject((prev) => (prev && prev.id === id ? { ...prev, chords: found } : prev));
+      chordHistoryRef.current?.updateBaseline(found);
+      const named = found.filter((c) => c.chord !== 'N').length;
+      toast.success(
+        named === 0
+          ? 'No chords were found in this song'
+          : `Detected the chords again: ${named} chord${named === 1 ? '' : 's'}`
+      );
+    } catch (err: unknown) {
+      console.error('Failed to detect chords:', err);
+      toast.error(err instanceof Error ? err.message : 'The chords could not be detected');
+    } finally {
+      detectingRef.current = false;
+      setDetectingChords(false);
+    }
+  }, [project?.id, project?.chords, pushSnapshot, setProject, toast]);
+
   // The key set by hand (null takes the choice back, and the chords say again)
   const handleChooseKey = useCallback(
     async (key: string | null) => {
@@ -181,6 +217,8 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
     chordHistory,
     handleSaveChords,
     handleEditChord,
+    handleDetectChords,
+    detectingChords,
     handleChooseKey,
   };
 }

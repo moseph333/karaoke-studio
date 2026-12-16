@@ -27,6 +27,9 @@ export interface PitchTranspositionControlProps {
   songKey?: SongKey | null;
   /** Sets the song's key by hand (null takes the choice back). */
   onChooseKey?: (key: string | null) => void;
+  /** Detects the song's chords again. */
+  onDetectChords?: () => void;
+  detectingChords?: boolean;
   onOpenRecommender?: () => void;
   onAnalyzeVocalRange?: () => void;
   isAnalyzingRange?: boolean;
@@ -59,6 +62,8 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
   vocalRange,
   songKey,
   onChooseKey,
+  onDetectChords,
+  detectingChords,
   onOpenRecommender,
   onAnalyzeVocalRange,
   isAnalyzingRange = false,
@@ -200,7 +205,13 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
           <span className="text-theme-text-muted">Range unanalyzed</span>
         )}
       </div>
-      <SongKeyControl songKey={songKey} semitones={semitones} onChooseKey={onChooseKey} />
+      <SongKeyControl
+        songKey={songKey}
+        semitones={semitones}
+        onChooseKey={onChooseKey}
+        onDetectChords={onDetectChords}
+        detectingChords={detectingChords}
+      />
     </div>
   );
 };

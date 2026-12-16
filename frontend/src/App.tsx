@@ -423,11 +423,12 @@ export const AppContent: React.FC = () => {
     if (headingFocusPending.current) focusViewHeading();
   }, [focusViewHeading]);
 
-  const { chordHistory, handleEditChord, handleChooseKey } = useProjectChords({
-    project,
-    setProject,
-    isStudioReady,
-  });
+  const { chordHistory, handleEditChord, handleDetectChords, detectingChords, handleChooseKey } =
+    useProjectChords({
+      project,
+      setProject,
+      isStudioReady,
+    });
   useVocalRangeBackfill({ project, setProject });
   const waveform = useWaveformPeaksState(project?.id, isStudioReady, project?.master_audio_url);
   const intake = useTrackIntake({ currentUser, setProject });
@@ -778,6 +779,7 @@ export const AppContent: React.FC = () => {
     onSignOut: canSignOut ? handlers.signOut : undefined,
     onOpenDemoSong: openDemoSong,
     onOpenAchievements: openAchievements,
+    onDetectChords: () => void handleDetectChords(),
   });
 
   const guideScreen = view === 'studio' ? 'studio' : view === 'library' ? 'home' : null;
@@ -944,6 +946,8 @@ export const AppContent: React.FC = () => {
                   onSaveLines={handlers.saveLines}
                   onEditChord={handleEditChord}
                   onChooseKey={(key) => void handleChooseKey(key)}
+                  onDetectChords={() => void handleDetectChords()}
+                  detectingChords={detectingChords}
                   onOpenEditModal={handlers.openEditModal}
                   onOpenDeleteModal={handlers.openDeleteModal}
                   onOpenCheckup={handlers.openCheckup}

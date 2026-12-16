@@ -42,6 +42,9 @@ export interface StudioWorkspaceProps {
   onEditChord: (index: number, chord: string) => void;
   /** Sets the song's key by hand (null takes the choice back). */
   onChooseKey?: (key: string | null) => void;
+  /** Detects the song's chords again. */
+  onDetectChords?: () => void;
+  detectingChords?: boolean;
   onOpenEditModal: () => void;
   onOpenDeleteModal: () => void;
   /** Opens the song check-up from the header's status badges. */
@@ -80,6 +83,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   onSaveLines,
   onEditChord,
   onChooseKey,
+  onDetectChords,
+  detectingChords,
   onOpenEditModal,
   onOpenDeleteModal,
   onOpenCheckup,
@@ -350,6 +355,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             vocalRange={project.vocal_range}
             songKey={songKey}
             onChooseKey={onChooseKey}
+            onDetectChords={onDetectChords}
+            detectingChords={detectingChords}
             separation={project.separation}
             separationJob={project.separation_job}
             onImproveStems={quality?.openReseparate}

@@ -71,6 +71,9 @@ export interface AudioControlsProps {
   songKey?: SongKey | null;
   /** Sets the song's key by hand (null takes the choice back). */
   onChooseKey?: (key: string | null) => void;
+  /** Detects the song's chords again. */
+  onDetectChords?: () => void;
+  detectingChords?: boolean;
   onAnalyzeVocalRange?: () => void | Promise<void>;
   isAnalyzingRange?: boolean;
   /** Stems: how they were made, and re-making them (shown when onImproveStems is set). */
@@ -106,6 +109,8 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   vocalRange: propVocalRange,
   songKey,
   onChooseKey,
+  onDetectChords,
+  detectingChords,
   onAnalyzeVocalRange: propOnAnalyze,
   isAnalyzingRange: propIsAnalyzing,
   separation,
@@ -322,6 +327,8 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
           vocalRange={activeVocalRange}
           songKey={songKey}
           onChooseKey={onChooseKey}
+          onDetectChords={onDetectChords}
+          detectingChords={detectingChords}
           onOpenRecommender={() => setIsRecommenderOpen(true)}
           onAnalyzeVocalRange={handleAnalyzeVocalRange}
           isAnalyzingRange={activeIsAnalyzing}
