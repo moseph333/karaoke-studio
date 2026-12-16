@@ -596,12 +596,8 @@ export interface paths {
         };
         /**
          * Export Project Chord Sheet
-         * @description Export project lyric lines and chords as a downloadable Chord & Lyric Sheet in Markdown.
-         *
-         *     Transposes chords across [-12, +12] with circle-of-fifths key projection,
-         *     aligns chord symbols above corresponding lyric lines and words, emits clean
-         *     [Instrumental] blocks for non-vocal sections, and encodes compliant RFC 5987 /
-         *     RFC 6266 Content-Disposition headers.
+         * @description The same sheet as a plain-text download: no time tags and no markup, chords over
+         *     their words in a typeface whose letters are all one width.
          */
         get: operations["export_project_chord_sheet_api_project__project_id__export_chord_sheet_get"];
         put?: never;
@@ -944,6 +940,28 @@ export interface paths {
         put?: never;
         /** Cancel Reseparation */
         post: operations["cancel_reseparation_api_project__project_id__reseparate_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/{project_id}/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A song's chord and lyric sheet: sections, lines, each chord over its word
+         * @description The sheet the sheet page draws (`/?sheet=<id>`): the song's lines in stanzas, each
+         *     word with the chords that start on it, the breaks with the chords played through
+         *     them, the key the sheet is written in and a capo that would give open shapes.
+         */
+        get: operations["get_project_sheet_api_project__project_id__sheet_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3148,6 +3166,176 @@ export interface components {
              */
             query: string;
         };
+        /** SheetCapo */
+        SheetCapo: {
+            /** Capo */
+            capo: number;
+            /** Chords */
+            chords: string[];
+            /** Key */
+            key: string | null;
+        };
+        /**
+         * SheetChord
+         * @description A chord on the sheet, and the stored chords it stands for.
+         */
+        SheetChord: {
+            /**
+             * Carried
+             * @description It began before the line it opens (still sounding)
+             * @default false
+             */
+            carried: boolean;
+            /**
+             * Indexes
+             * @description Indexes into the song's stored chords of the chords this one stands for
+             */
+            indexes: number[];
+            /**
+             * Name
+             * @description The chord as the sheet writes it
+             */
+            name: string;
+        };
+        /** SheetKey */
+        SheetKey: {
+            /**
+             * Name
+             * @description The key the sheet is written in
+             */
+            name: string;
+            /**
+             * Own
+             * @description The song's own key
+             */
+            own: string;
+            /**
+             * Shapes
+             * @description With a capo: the key of the shapes the hands play
+             */
+            shapes: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "chosen" | "chords" | "vocals";
+            /** Sure */
+            sure: boolean;
+        };
+        /** SheetLine */
+        SheetLine: {
+            /**
+             * Added
+             * @description 'repeat' or 'heard' for a line the studio added
+             */
+            added: string | null;
+            /**
+             * Part
+             * @description Who sings from this line on, where the singer changes
+             */
+            part: string | null;
+            /** Romaji */
+            romaji: string | null;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+            /** Words */
+            words: components["schemas"]["SheetWord"][];
+        };
+        /**
+         * SheetResponse
+         * @description A song's chord and lyric sheet (`services/sheet.build`).
+         */
+        SheetResponse: {
+            /**
+             * About
+             * @description The key, the move and the capo in words
+             */
+            about: string | null;
+            /**
+             * Artist
+             * @default
+             */
+            artist: string;
+            /**
+             * Capo
+             * @default 0
+             */
+            capo: number;
+            capo_suggestion: components["schemas"]["SheetCapo"] | null;
+            /**
+             * Has Chords
+             * @default false
+             */
+            has_chords: boolean;
+            /** Id */
+            id: string | null;
+            key: components["schemas"]["SheetKey"] | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "plain" | "full" | "none";
+            /** Sections */
+            sections: components["schemas"]["SheetSection"][];
+            /**
+             * Semitones
+             * @description How far the sheet is moved from the song's own key
+             */
+            semitones: number;
+            /**
+             * Song Semitones
+             * @description The key set in Audio mix
+             * @default 0
+             */
+            song_semitones: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * SheetSection
+         * @description A stanza ("lines"), the music around the singing ("intro", "break", "outro") or, for
+         *     a song without lyrics, a row of its chords ("chords").
+         */
+        SheetSection: {
+            /** Chords */
+            chords: components["schemas"]["SheetChord"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "lines" | "intro" | "break" | "outro" | "chords";
+            /** Lines */
+            lines: components["schemas"]["SheetLine"][];
+            /**
+             * Seconds
+             * @description How long an intro, break or outro is
+             */
+            seconds: number | null;
+            /** Start */
+            start: number | null;
+        };
+        /**
+         * SheetWord
+         * @description A word of a line, with the chords that start on it.
+         */
+        SheetWord: {
+            /** Chords */
+            chords: components["schemas"]["SheetChord"][];
+            /**
+             * Space
+             * @description Whether a space follows the word in the line
+             */
+            space: boolean;
+            /**
+             * Start
+             * @description When the word is sung, in seconds
+             */
+            start: number;
+            /** Text */
+            text: string;
+        };
         /** ShowBlockCreate */
         ShowBlockCreate: {
             /**
@@ -5115,8 +5303,12 @@ export interface operations {
     export_project_chord_sheet_api_project__project_id__export_chord_sheet_get: {
         parameters: {
             query?: {
-                /** @description Semitone transposition offset in [-12, +12] */
-                semitones?: number;
+                /** @description How far the sheet is moved from the song's own key, in semitones (default: the key set in Audio mix) */
+                semitones?: number | null;
+                /** @description The fret a guitar's capo is on */
+                capo?: number;
+                /** @description plain: the detector's sevenths taken off; full: as stored; none: lyrics only */
+                chords?: string;
             };
             header?: never;
             path: {
@@ -5676,6 +5868,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_sheet_api_project__project_id__sheet_get: {
+        parameters: {
+            query?: {
+                /** @description How far the sheet is moved from the song's own key, in semitones (default: the key set in Audio mix) */
+                semitones?: number | null;
+                /** @description The fret a guitar's capo is on */
+                capo?: number;
+                /** @description plain: the detector's sevenths taken off; full: as stored; none: lyrics only */
+                chords?: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetResponse"];
                 };
             };
             /** @description Validation Error */

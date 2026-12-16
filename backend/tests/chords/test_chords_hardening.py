@@ -41,7 +41,6 @@ import backend.main as main_mod
 from backend import config
 from backend.main import PROJECTS_LOCK, app, load_projects, projects, save_projects
 from backend.project_store import PROJECTS_STORE_FILE
-from backend.routers.exports import generate_chord_sheet
 from backend.schemas import ChordSegmentSchema, ChordsUpdateRequest
 from backend.services.chord_detector import (
     CHORD_QUALITIES,
@@ -801,7 +800,7 @@ class TestValidationAndExportAdversarial:
 
         res = client.get(f"/api/project/{pid}/export/chord-sheet?semitones=3")
         assert res.status_code == 200
-        assert "text/markdown" in res.headers["content-type"]
+        assert "text/plain" in res.headers["content-type"]
         cd = res.headers["content-disposition"]
         assert "attachment" in cd
         assert "filename*=" in cd  # RFC 5987 UTF-8 encoded filename
@@ -809,7 +808,7 @@ class TestValidationAndExportAdversarial:
         body = res.text
         assert "Mélodie Français" in body
         assert "Chanteur Étoile" in body
-        assert "[Instrumental]" in body  # Intro block
+        assert "Intro: Eb" in body  # C, up three, played before the first line
         # Transposition +3 semitones: C -> Eb (or D#), Am -> Cm
         assert "Cm" in body
 
