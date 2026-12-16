@@ -342,6 +342,30 @@ describe('adding a singer', () => {
     expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
   });
 
+  it('asks the server for the copy again when Try again is pressed', async () => {
+    const failed = { status: 'failed', error: 'The download failed.' } as const;
+    server.videos[SINGKING] = videoInfo({ embeddable: false, ...failed });
+    server.onFetch = failed;
+    const { host } = openBoth();
+    await addVideo(host, 'Alex', results[1].title);
+    const asked = () =>
+      server.calls.filter((call) => call.url === `/api/show/videos/${SINGKING}/fetch`).length;
+
+    // Starting the singer is a new try too: the failure may be ten minutes old
+    fireEvent.click(await host.findByRole('button', { name: 'Start the song' }));
+    await waitFor(() => expect(asked()).toBe(1));
+    expect(await host.findByRole('alert')).toHaveTextContent('The download failed.');
+
+    fireEvent.click(host.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(asked()).toBe(2));
+
+    // This time the server takes it
+    server.onFetch = { status: 'fetching', progress: 10, error: null };
+    fireEvent.click(host.getByRole('button', { name: 'Try again' }));
+    expect(await host.findByText(/the server is fetching a copy/)).toBeInTheDocument();
+    expect(host.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   it('fetches nothing for a video YouTube will embed', async () => {
     const host = openHost();
 

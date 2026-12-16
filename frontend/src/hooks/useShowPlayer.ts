@@ -247,8 +247,26 @@ export function useShowPlayer({
     []
   );
 
-  const latest = useRef({ currentId, video, fetchCopy, dispatch, volume, counting: false });
-  latest.current = { currentId, video, fetchCopy, dispatch, volume, counting: counting !== null };
+  const latest = useRef({
+    currentId,
+    video,
+    videos,
+    foundBlocked,
+    fetchCopy,
+    dispatch,
+    volume,
+    counting: false,
+  });
+  latest.current = {
+    currentId,
+    video,
+    videos,
+    foundBlocked,
+    fetchCopy,
+    dispatch,
+    volume,
+    counting: counting !== null,
+  };
 
   /** Where the entry on stage is now: a video's last report, a library song's element. */
   const placeNow = useCallback((): { time: number; duration: number } | null => {
@@ -416,10 +434,24 @@ export function useShowPlayer({
   const countsInRef = useRef(countsIn);
   countsInRef.current = countsIn;
 
+  /** Asks for the copy an entry's video plays from when none is on its way: one that failed
+   *  (the server takes a new try, and nothing else would ask), or one nobody asked for. */
+  const askForCopy = useCallback((entry: ShowEntry) => {
+    if (entry.source.kind !== 'youtube') return;
+    const { videoId } = entry.source;
+    const info = latest.current.videos[videoId];
+    if (info && !info.downloads) return;
+    const how = videoMode(info, latest.current.foundBlocked.has(videoId));
+    if (how === 'failed' || (how === 'copy' && info?.status !== 'fetching')) {
+      latest.current.fetchCopy(videoId);
+    }
+  }, []);
+
   const start = useCallback(
     (entry: ShowEntry, at?: number) => {
       audioRef.current?.pause();
       setSongFailure(null);
+      askForCopy(entry);
       // From the top, or another singer's song: the place that was kept is no use now
       if (at === undefined || loadShowResume()?.entryId !== entry.id) saveShowResume(null);
       setResume(null);
@@ -455,10 +487,11 @@ export function useShowPlayer({
         if (pendingPlay.current && ready) playSong();
       }, WALK_ON_MS);
     },
-    [audioRef, dispatch, begin, playSong, stopCount]
+    [audioRef, dispatch, begin, playSong, stopCount, askForCopy]
   );
 
-  // A song that failed part-way goes on from where it was
+  // A song that failed part-way goes on from where it was, and a copy that failed is asked
+  // for again (`askForCopy`): pressing this is the only way a host has to say "once more"
   const retry = useCallback(() => {
     if (current) start(current, resumePlace(loadShowResume(), current.id) ?? undefined);
   }, [current, start]);
