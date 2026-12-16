@@ -503,8 +503,9 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
               ) : (
                 <>
                   <span className="font-semibold text-theme-text">No second voice stands out.</span>{' '}
-                  The lines sound like one singer, or voices too alike to tell apart. Try
-                  Alternating or Range instead.
+                  The lines sound like one singer, voices too alike to tell apart, or a second voice
+                  on only a few lines. Try Alternating or Range, or set those lines with the singer
+                  chip.
                 </>
               )}
             </div>

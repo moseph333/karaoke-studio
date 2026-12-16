@@ -30,9 +30,14 @@ MIN_LINE_SEC = 0.6
 MIN_ACTIVE_FRAMES = 4
 # Two clusters count as two voices only when they are this well apart (mean silhouette),
 # their median pitches this many semitones apart, and each holds at least this many lines
-MIN_SILHOUETTE = 0.35
+# and this share of the lines that gave a print. Measured on real stems: songs with one lead
+# singer whose second group held a real share of the lines scored up to 0.483, and the least
+# clear of two real singers scored 0.502. One song scored 0.52 to 0.57 on five or six lines
+# of 45 an octave down (the pitch tracker slipping, or a low harmony): the share stops that
+MIN_SILHOUETTE = 0.5
 MIN_PITCH_GAP_SEMITONES = 4.0
-MIN_LINES_PER_VOICE = 2
+MIN_LINES_PER_VOICE = 3
+MIN_VOICE_SHARE = 0.15
 # Pitch matters most when telling voices apart
 FEATURE_WEIGHTS = np.array([1.5, 1.0, 1.0])
 
@@ -153,7 +158,7 @@ def detect_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> 
     x = (raw - raw.mean(axis=0)) / np.where(spread > 1e-9, spread, 1.0) * FEATURE_WEIGHTS
     labels = _kmeans_2(x)
     sizes = [int((labels == k).sum()) for k in (0, 1)]
-    if min(sizes) < MIN_LINES_PER_VOICE:
+    if min(sizes) < max(MIN_LINES_PER_VOICE, MIN_VOICE_SHARE * len(order)):
         return VoiceParts(False, reason="one voice")
     gap = (
         abs(
