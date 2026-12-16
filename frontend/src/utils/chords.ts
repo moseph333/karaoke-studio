@@ -392,3 +392,55 @@ export function projectKeySignature(key: string | null | undefined, semitones: n
   const newRoot = preferFlat ? FLAT_SCALE[newPc] : SHARP_SCALE[newPc];
   return `${newRoot}${mode}`.trim();
 }
+
+// Pitch classes of the keys written with flats (as projectKeySignature writes them)
+const FLAT_MAJOR_KEYS: readonly number[] = [5, 10, 3, 8, 1, 6];
+const FLAT_MINOR_KEYS: readonly number[] = [2, 7, 0, 5, 10, 3];
+
+const KEY_NAME = /^\s*([A-Ga-g])([#b♯♭]?)\s*(.*)$/;
+
+export interface ReadKey {
+  pitchClass: number;
+  minor: boolean;
+}
+
+/**
+ * The pitch class and mode of a key's name ("A# Major", "Bb", "f# minor", "Am"); null for no
+ * key at all ("Unknown", an empty value, anything that is not a key). Same rule as read_key
+ * in backend/services/chord_detector.py; both suites run chord_spelling_cases.json.
+ */
+export function readKey(name: unknown): ReadKey | null {
+  const match = typeof name === 'string' ? KEY_NAME.exec(name) : null;
+  if (!match) return null;
+  const accidental = match[2];
+  const shift = accidental === '#' || accidental === '♯' ? 1 : accidental ? -1 : 0;
+  const pitchClass = (NOTE_TO_PITCH_CLASS[match[1].toUpperCase()] + shift + 12) % 12;
+  const mode = match[3].trim().toLowerCase();
+  if (mode === '' || mode === 'major' || mode === 'maj') return { pitchClass, minor: false };
+  if (mode === 'minor' || mode === 'min' || mode === 'm') return { pitchClass, minor: true };
+  return null;
+}
+
+/** A key's name as a player writes it: flats in the flat keys ("Bb Major", "C Minor"). */
+export function keyName(pitchClass: number, minor: boolean): string {
+  const pc = ((pitchClass % 12) + 12) % 12;
+  const flats = minor ? FLAT_MINOR_KEYS : FLAT_MAJOR_KEYS;
+  const scale = flats.includes(pc) ? FLAT_SCALE : SHARP_SCALE;
+  return `${scale[pc]} ${minor ? 'Minor' : 'Major'}`;
+}
+
+/** A stored key's name as a player writes it ("A# Major" is "Bb Major"); null for no key. */
+export function spellKey(name: unknown): string | null {
+  const key = readKey(name);
+  return key ? keyName(key.pitchClass, key.minor) : null;
+}
+
+/**
+ * The key a song in `key` sounds in once it is moved by `semitones`, as a player writes it;
+ * null when the song's key is not known. This is the one key the stage, the video and the
+ * sheet write a moved song's chords for.
+ */
+export function shownKey(key: unknown, semitones: number = 0): string | null {
+  const read = readKey(key);
+  return read ? keyName(read.pitchClass + semitones, read.minor) : null;
+}

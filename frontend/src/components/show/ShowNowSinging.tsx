@@ -42,6 +42,7 @@ import { Button, ProgressBar, Slider, Switch } from '../ui';
 import { ShowRouletteCall } from './ShowRouletteCall';
 import { ShowStageMonitor } from './ShowStageMonitor';
 import { ShowVideoVerdict } from './ShowVideoVerdict';
+import { songKey } from '../../utils/songKey';
 
 export interface ShowNowSingingProps {
   player: UseShowPlayer;
@@ -233,7 +234,7 @@ const SongStage: React.FC<{
       chords={project.chords}
       showChordBar={theme.showChordBar}
       onToggleChordBar={theme.toggleChordBar}
-      keyHint={project.vocal_range?.estimated_key}
+      keyHint={songKey(project)?.name}
       syncMode={theme.syncMode}
       onSyncModeChange={theme.setSyncMode}
     />

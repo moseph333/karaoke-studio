@@ -357,6 +357,52 @@ def transpose_chord_progression(
     return result
 
 
+# Pitch classes of the keys written with flats (as project_key_signature writes them)
+FLAT_MAJOR_KEYS = (5, 10, 3, 8, 1, 6)
+FLAT_MINOR_KEYS = (2, 7, 0, 5, 10, 3)
+
+_KEY_NAME = re.compile(r"^\s*([A-Ga-g])([#b♯♭]?)\s*(.*)$")
+
+
+def read_key(name: Any) -> tuple[int, bool] | None:
+    """(pitch class, minor?) of a key's name ("A# Major", "Bb", "f# minor", "Am"); None for
+    no key at all ("Unknown", an empty value, anything that is not a key)."""
+    match = _KEY_NAME.match(name) if isinstance(name, str) else None
+    if not match:
+        return None
+    letter, accidental, mode = match.group(1).upper(), match.group(2), match.group(3)
+    shift = 1 if accidental in ("#", "♯") else -1 if accidental else 0
+    mode = mode.strip().lower()
+    if mode in ("", "major", "maj"):
+        return (NOTE_TO_PITCH_CLASS[letter] + shift) % 12, False
+    if mode in ("minor", "min", "m"):
+        return (NOTE_TO_PITCH_CLASS[letter] + shift) % 12, True
+    return None
+
+
+def key_name(pitch_class: int, minor: bool) -> str:
+    """A key's name as a player writes it: flats in the flat keys ("Bb Major", "C Minor")."""
+    flats = FLAT_MINOR_KEYS if minor else FLAT_MAJOR_KEYS
+    scale = FLAT_SCALE if pitch_class % 12 in flats else SHARP_SCALE
+    return f"{scale[pitch_class % 12]} {'Minor' if minor else 'Major'}"
+
+
+def spell_key(name: Any) -> str | None:
+    """A stored key's name as a player writes it ("A# Major" is "Bb Major"); None for no key."""
+    key = read_key(name)
+    return key_name(*key) if key else None
+
+
+def shown_key(key: Any, semitones: int = 0) -> str | None:
+    """The key a song in `key` sounds in once it is moved by `semitones`, as a player
+    writes it; None when the song's key is not known. This is the one key the stage, the
+    video and the sheet write a moved song's chords for."""
+    read = read_key(key)
+    if read is None:
+        return None
+    return key_name((read[0] + semitones) % 12, read[1])
+
+
 class ChordDetector:
     """CPU-bound harmonic chord progression detector using STFT and Chroma filterbank."""
 

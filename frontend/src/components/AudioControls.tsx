@@ -25,6 +25,7 @@ import { StemQualityControl } from './quality/StemQualityControl';
 import { Panel } from './ui/Panel';
 import { SeparationInfo, SeparationJob, VocalRangeData } from '../types';
 import { formatSemitones } from '../utils/format';
+import type { SongKey } from '../utils/songKey';
 import { instrumentalTooLarge } from '../utils/uploadLimits';
 import { Button } from './ui/Button';
 
@@ -66,6 +67,8 @@ export interface AudioControlsProps {
   onCustomInstrumentalUploaded?: (url: string) => void;
   // Vocal range & Smart key recommender
   vocalRange?: VocalRangeData | null;
+  /** The key the song is in (`utils/songKey`). */
+  songKey?: SongKey | null;
   onAnalyzeVocalRange?: () => void | Promise<void>;
   isAnalyzingRange?: boolean;
   /** Stems: how they were made, and re-making them (shown when onImproveStems is set). */
@@ -99,6 +102,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   mixDebounceMs = STANDALONE_DEBOUNCE_MS,
   onCustomInstrumentalUploaded,
   vocalRange: propVocalRange,
+  songKey,
   onAnalyzeVocalRange: propOnAnalyze,
   isAnalyzingRange: propIsAnalyzing,
   separation,
@@ -313,6 +317,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
           onSemitoneChange={(delta) => updateSemitones(semitones + delta)}
           onResetPitch={() => updateSemitones(0)}
           vocalRange={activeVocalRange}
+          songKey={songKey}
           onOpenRecommender={() => setIsRecommenderOpen(true)}
           onAnalyzeVocalRange={handleAnalyzeVocalRange}
           isAnalyzingRange={activeIsAnalyzing}
@@ -352,6 +357,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
         isOpen={isRecommenderOpen}
         onClose={() => setIsRecommenderOpen(false)}
         vocalRange={activeVocalRange}
+        songKey={songKey}
         currentSemitones={semitones}
         onApplyTransposition={handleApplyTransposition}
         onAnalyzeVocalRange={handleAnalyzeVocalRange}

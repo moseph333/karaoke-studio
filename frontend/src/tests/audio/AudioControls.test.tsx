@@ -266,10 +266,36 @@ describe('AudioControls (Mix inspector)', () => {
       render(<AudioControls {...defaultProps} vocalRange={mockVocalRange} />);
 
       expect(screen.getByText(/C#3–E4/i)).toBeInTheDocument();
-      expect(screen.getByText(/C# Minor/i)).toBeInTheDocument();
+      // The melody's guess at the key is no longer shown beside the range: the key is the
+      // song's (utils/songKey), on a line of its own
+      expect(screen.queryByText(/C# Minor/i)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('song-key')).not.toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: /suggest a key for my voice/i })
       ).toBeInTheDocument();
+    });
+
+    it('says the key the song is in, and the key it plays in once moved', () => {
+      const { rerender } = render(
+        <AudioControls
+          {...defaultProps}
+          songKey={{ name: 'Bb Major', source: 'chords', sure: true }}
+        />
+      );
+      expect(screen.getByTestId('song-key')).toHaveTextContent(
+        'The song is in B flat major (read from the chords).'
+      );
+
+      rerender(
+        <AudioControls
+          {...defaultProps}
+          semitones={2}
+          songKey={{ name: 'Bb Major', source: 'chords', sure: false }}
+        />
+      );
+      expect(screen.getByTestId('song-key')).toHaveTextContent(
+        'The song is in B flat major (read from the chords, not sure). It now plays in C major.'
+      );
     });
 
     it('opens Smart Key Recommender modal when button is clicked', async () => {
