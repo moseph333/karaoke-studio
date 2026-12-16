@@ -1101,6 +1101,36 @@ def queued_videos() -> set[str]:
     return videos
 
 
+def videos_by_need() -> list[str]:
+    """The YouTube videos of every room's queue in the order their singers need them: the
+    ones on stage, then the waiting ones as they stand in line, each room's next singer
+    before any room's second. What the copies are fetched in the order of
+    (``show_videos``): a singer at the microphone must not wait for the copies of people
+    who sing in half an hour. Reads memory only."""
+    since = time.time() - QUEUED_VIDEOS_SEC
+    on_stage: list[str] = []
+    waiting: list[tuple[int, str]] = []
+    with _lock:
+        for night in _all_rooms().values():
+            if night["saved_at"] < since:
+                continue
+            place = 0
+            for entry in night["queue"]:
+                source = entry["source"]
+                if entry["status"] not in ("waiting", "playing"):
+                    continue
+                if entry["status"] == "waiting":
+                    place += 1
+                if source.get("kind") != "youtube":
+                    continue
+                if entry["status"] == "playing":
+                    on_stage.append(source["videoId"])
+                else:
+                    waiting.append((place, source["videoId"]))
+    ordered = on_stage + [video for _, video in sorted(waiting, key=lambda item: item[0])]
+    return list(dict.fromkeys(ordered))
+
+
 # --- For the updater ----------------------------------------------------------------------
 
 
