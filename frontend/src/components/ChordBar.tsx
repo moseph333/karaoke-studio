@@ -102,9 +102,13 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   const backToPencil = () =>
     keepFocus(() => document.querySelector<HTMLElement>('[data-testid="edit-active-chord-btn"]'));
 
+  // The field holds the chord as it is shown, in the key the song sounds in now, so what is
+  // typed is a chord of that key too: it is stored moved back to the song's own key
   const handleSaveEdit = () => {
-    if (editingIndex >= 0 && editValue.trim() && onEditChord) {
-      onEditChord(editingIndex, editValue.trim());
+    const typed = editValue.trim();
+    if (editingIndex >= 0 && typed && onEditChord) {
+      const stored = semitones ? writeChord(typed, -semitones, shownKey(keyHint)) : typed;
+      onEditChord(editingIndex, stored);
     }
     backToPencil();
     setEditing(null);
@@ -191,7 +195,7 @@ export const ChordBar: React.FC<ChordBarProps> = ({
               type="button"
               data-testid="edit-active-chord-btn"
               aria-label={`Edit chord ${activeChordDisplay}`}
-              onClick={() => handleStartEdit(activeIndex, activeSegment.chord)}
+              onClick={() => handleStartEdit(activeIndex, transposed[activeIndex])}
               className={cn(
                 'ml-1 flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white',
                 focusRing
