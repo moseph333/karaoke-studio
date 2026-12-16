@@ -73,6 +73,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | The backing track sounds thin or watery | **Improve** at a better quality, or **Replace** the instrumental with a real one. |
 | I asked for Best and got Fast | The better model could not run (cloud GPU busy or unreachable, model not installed, too little memory). The check-up says why; **Improve** again later. |
 | It is a duet, but every line has one colour | **Duet parts → By Voice**; if it finds one voice, use Alternating or set lines with the singer chip. |
+| It is not a duet, but lines have two colours | **Duet parts → Make it one singer**, then save. Older songs were split whenever the vocals sounded like two voices. |
 | I want my duet partner's voice left in | Give each line its singer (**Duet parts**), then **Lead by singer → By singer** in Audio mix: your part down, your partner's up. For a man and a woman who sing at the same time, **Male / female** there and **Split**. |
 | The song is too high or too low | Shift the key in Audio mix, or press **Suggest a key for my voice**. |
 | The search does not list my song, or lists another version | Add the artist to the title, or type a line of the lyrics; small typos are fine. Tell versions apart by the album, the year, the length and the badge (Live, Remix, Edit), and tap the artwork to hear 30 seconds. **Show more songs** lists the matches after the first five. **Search YouTube uploads**, under the songs, lists videos of a recording the catalogs do not have; or paste a link, or upload the audio. |

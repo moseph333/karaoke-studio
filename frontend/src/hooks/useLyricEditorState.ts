@@ -561,7 +561,8 @@ export function useLyricEditorState({
       }
 
       setEditableLines(updated);
-      toast.success('Duet parts assigned');
+      const oneSinger = updated.every((line) => (line.singer ?? 'singer1') === 'singer1');
+      toast.success(oneSinger ? 'Every line is Singer 1 again' : 'Duet parts assigned');
     },
     [editableLines, pushSnapshot, setEditableLines, toast]
   );

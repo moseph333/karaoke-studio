@@ -57,6 +57,11 @@ const TOOL_COMMANDS: Partial<
     timeline: true,
     busy: () => 'Open a song first to assign its parts',
   },
+  'one-singer': {
+    id: 'lyrics-one-singer',
+    timeline: true,
+    busy: () => 'Every line already has one singer.',
+  },
   'realign-all': {
     id: 'lyrics-realign-all',
     timeline: true,

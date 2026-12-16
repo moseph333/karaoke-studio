@@ -70,6 +70,7 @@ describe('guide actions that open a timeline tool', () => {
     ['offset', 'lyrics-offset'],
     ['duet', 'lyrics-duet'],
     ['parts-by-voice', 'lyrics-duet-voice'],
+    ['one-singer', 'lyrics-one-singer'],
     ['realign-all', 'lyrics-realign-all'],
   ] as const)('%s selects the timeline tab, then opens the tool', async (action, command) => {
     const order = setup(action, song([line]), [command]);
@@ -81,6 +82,12 @@ describe('guide actions that open a timeline tool', () => {
     const order = setup('improve-stems', song([line]), ['stems-improve']);
     await userEvent.click(screen.getByRole('button', { name: 'Go' }));
     expect(order).toEqual(['close', 'run:stems-improve']);
+  });
+
+  it('says a song with one singer has nothing to set back', async () => {
+    setup('one-singer', song([line]), []);
+    await userEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(await screen.findByText('Every line already has one singer.')).toBeInTheDocument();
   });
 
   it('says a song without lyrics has nothing to re-time', async () => {
