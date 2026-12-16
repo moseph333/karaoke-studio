@@ -105,6 +105,10 @@ HOST_FRESH_SEC = 15.0
 # doors being open before the first singer and a break between two, and not a host screen
 # left open overnight
 ACTIVE_AFTER_SEC = 60 * 60
+# A guest's phone is told that no host screen is running only once none has been heard from
+# for this long: a wifi blip, or a covered host window whose browser lets it speak about
+# once a minute, must not flash "the host's screen is not running" across the room
+GUEST_HOST_AWAY_SEC = 90.0
 # Whether a show is on, for an update, asks less of the host screen than being the host does.
 # A browser slows a page's timers once its window is hidden for a few minutes (Chrome wakes
 # a hidden page about once a minute), so a host screen behind the stage window or minimised
@@ -1097,7 +1101,9 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     them are called meanwhile. ``gone`` lists this phone's songs that the host did not
     keep, each with ``why`` (``_gone``), until the phone signs up again; it is left out
     while there are none. ``moving`` is there, and true, while the singing has begun: a
-    song is on, or one was within ``MOVING_AFTER_SONG_SEC``."""
+    song is on, or one was within ``MOVING_AFTER_SONG_SEC``. ``host_away`` is there, and
+    true, once no host screen has been heard from for ``GUEST_HOST_AWAY_SEC``: unlike
+    ``host_on``, which a few missed heartbeats turn off, it is for telling a guest."""
     # Here, not at the top: show_remote reads this module. And before the lock is taken:
     # it has a lock of its own
     from backend.services import show_remote
@@ -1176,6 +1182,13 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "first_timers": night["signup"]["first_timers"],
             # Seconds left of the host's last call, 0 once it is over: no new songs then
             **({} if (last_call := _last_call(night)) is None else {"last_call": last_call}),
+            # No host screen has been heard from for a while (or since the server started):
+            # a sign-up is kept, and nobody is there to add it yet
+            **(
+                {"host_away": True}
+                if seen is None or time.time() - seen["seen_at"] > GUEST_HOST_AWAY_SEC
+                else {}
+            ),
             # The singing has begun (a song is on, or one was within the last minutes)
             **({"moving": True} if singing else {}),
             # This phone's songs the host did not keep, and why, until it signs up again

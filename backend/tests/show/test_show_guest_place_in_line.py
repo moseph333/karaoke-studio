@@ -641,3 +641,34 @@ def test_a_host_screen_that_misses_a_few_heartbeats_has_not_stopped_the_night(
     monkeypatch.setattr(show_night.time, "time", lambda: later)
 
     assert guest.get(f"/api/show/line?device={PHONE}").json()["moving"] is True
+
+
+# --- Whether a host screen is there, as a guest is told -----------------------------------
+
+
+def test_a_guest_is_told_when_no_host_screen_has_been_heard_from(client, guest, monkeypatch):
+    # The night was saved by a host screen, which has since closed
+    assert "host_away" not in guest.get(f"/api/show/line?device={PHONE}").json()
+
+    later = show_night.time.time() + show_night.GUEST_HOST_AWAY_SEC + 1
+    monkeypatch.setattr(show_night.time, "time", lambda: later)
+
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["host_away"] is True
+
+
+def test_a_host_screen_that_is_only_late_is_not_said_to_be_gone(client, guest, monkeypatch):
+    """host_on goes false after a few missed heartbeats; a covered host window speaks about
+    once a minute. Neither is a host who has left."""
+    later = show_night.time.time() + show_night.HOST_FRESH_SEC + 30
+    monkeypatch.setattr(show_night.time, "time", lambda: later)
+
+    line = guest.get(f"/api/show/line?device={PHONE}").json()
+
+    assert line["host_on"] is False
+    assert "host_away" not in line
+
+
+def test_a_server_that_has_heard_from_no_host_says_so(client, guest):
+    show_night.forget_hosts()
+
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["host_away"] is True

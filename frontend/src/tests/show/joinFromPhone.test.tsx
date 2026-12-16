@@ -730,6 +730,42 @@ describe('taking a song back', () => {
   });
 });
 
+describe('a night whose host screen is not running', () => {
+  const away = (state: ReturnType<typeof venue>, is: boolean) => {
+    (state.line as { host_away?: boolean }).host_away = is;
+  };
+
+  it('says so before a song is signed up for, once two looks in a row say it', async () => {
+    const state = venue();
+    away(state, true);
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    // One look may fall right after the venue's server restarted
+    expect(screen.queryByTestId('join-host-away')).toBeNull();
+
+    await nextLook();
+
+    expect(await screen.findByTestId('join-host-away')).toHaveTextContent(
+      'The host’s screen is not running right now. A song you sign up for is kept'
+    );
+    expect(screen.getByTestId('join-said')).toHaveTextContent('The host’s screen is not running');
+  });
+
+  it('takes the notice down when the host is back', async () => {
+    const state = venue();
+    away(state, true);
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await nextLook();
+    await screen.findByTestId('join-host-away');
+
+    away(state, false);
+    await nextLook();
+
+    await waitFor(() => expect(screen.queryByTestId('join-host-away')).toBeNull());
+  });
+});
+
 describe('a code that opens nothing', () => {
   it('says the page opens by itself, and takes the code again without the address bar', async () => {
     const state = venue();

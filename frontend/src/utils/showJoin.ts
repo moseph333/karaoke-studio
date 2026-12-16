@@ -182,6 +182,9 @@ export interface ShowLine {
   cheers: boolean;
   /** The singing has begun: a song is on, or one was within the last minutes. */
   moving?: boolean;
+  /** No host screen has been heard from for a while: a sign-up is kept, and nobody is
+   *  there to add it yet. Steadier than `hostOn`, which a few missed heartbeats turn off. */
+  hostAway?: boolean;
   /** Songs of this phone's that the host did not keep, until the phone signs up again:
    *  said in words, since a song that only vanishes reads as a fault of the page. */
   gone?: GoneSong[];
@@ -362,6 +365,7 @@ export function asLine(raw: unknown): ShowLine {
     sung: typeof value.sung === 'number' ? value.sung : 0,
     cheers: value.cheers === true,
     ...(value.moving === true ? { moving: true } : {}),
+    ...(value.host_away === true ? { hostAway: true } : {}),
     gone: Array.isArray(value.gone)
       ? value.gone
           .filter(
