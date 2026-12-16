@@ -1028,6 +1028,19 @@
             "description": "Optional updated artist name (max 300 chars)",
             "title": "Artist"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The key the song is in, set by hand (e.g. 'Bb Major', 'F# Minor'); it wins over the key read from the chords. An empty value takes the choice back",
+            "title": "Key"
+          },
           "part_names": {
             "anyOf": [
               {
@@ -3956,7 +3969,7 @@
         ]
       },
       "patch": {
-        "description": "Updates a project's title, artist and/or singer part names.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
         "operationId": "update_project_metadata_api_project__project_id__patch",
         "parameters": [
           {
@@ -5141,7 +5154,7 @@
     },
     "/api/project/{project_id}/metadata": {
       "post": {
-        "description": "Updates a project's title, artist and/or singer part names.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
         "operationId": "update_project_metadata_api_project__project_id__metadata_post",
         "parameters": [
           {

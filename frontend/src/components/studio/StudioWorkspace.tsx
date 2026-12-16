@@ -40,6 +40,8 @@ export interface StudioWorkspaceProps {
   onLyricsDirtyChange: (isDirty: boolean) => void;
   onSaveLines: (lines: LyricLine[]) => Promise<void>;
   onEditChord: (index: number, chord: string) => void;
+  /** Sets the song's key by hand (null takes the choice back). */
+  onChooseKey?: (key: string | null) => void;
   onOpenEditModal: () => void;
   onOpenDeleteModal: () => void;
   /** Opens the song check-up from the header's status badges. */
@@ -77,6 +79,7 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   onLyricsDirtyChange,
   onSaveLines,
   onEditChord,
+  onChooseKey,
   onOpenEditModal,
   onOpenDeleteModal,
   onOpenCheckup,
@@ -346,6 +349,7 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onCustomInstrumentalUploaded={onCustomInstrumentalUploaded}
             vocalRange={project.vocal_range}
             songKey={songKey}
+            onChooseKey={onChooseKey}
             separation={project.separation}
             separationJob={project.separation_job}
             onImproveStems={quality?.openReseparate}

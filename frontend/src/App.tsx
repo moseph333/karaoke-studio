@@ -423,7 +423,7 @@ export const AppContent: React.FC = () => {
     if (headingFocusPending.current) focusViewHeading();
   }, [focusViewHeading]);
 
-  const { chordHistory, handleEditChord } = useProjectChords({
+  const { chordHistory, handleEditChord, handleChooseKey } = useProjectChords({
     project,
     setProject,
     isStudioReady,
@@ -943,6 +943,7 @@ export const AppContent: React.FC = () => {
                   onLyricsDirtyChange={setIsLyricsDirty}
                   onSaveLines={handlers.saveLines}
                   onEditChord={handleEditChord}
+                  onChooseKey={(key) => void handleChooseKey(key)}
                   onOpenEditModal={handlers.openEditModal}
                   onOpenDeleteModal={handlers.openDeleteModal}
                   onOpenCheckup={handlers.openCheckup}

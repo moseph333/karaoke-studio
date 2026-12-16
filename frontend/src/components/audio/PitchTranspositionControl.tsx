@@ -25,6 +25,8 @@ export interface PitchTranspositionControlProps {
   vocalRange?: VocalRangeData | null;
   /** The key the song is in (`utils/songKey`), shown under the steppers. */
   songKey?: SongKey | null;
+  /** Sets the song's key by hand (null takes the choice back). */
+  onChooseKey?: (key: string | null) => void;
   onOpenRecommender?: () => void;
   onAnalyzeVocalRange?: () => void;
   isAnalyzingRange?: boolean;
@@ -56,6 +58,7 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
   onResetPitch,
   vocalRange,
   songKey,
+  onChooseKey,
   onOpenRecommender,
   onAnalyzeVocalRange,
   isAnalyzingRange = false,
@@ -197,7 +200,7 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
           <span className="text-theme-text-muted">Range unanalyzed</span>
         )}
       </div>
-      <SongKeyControl songKey={songKey} semitones={semitones} />
+      <SongKeyControl songKey={songKey} semitones={semitones} onChooseKey={onChooseKey} />
     </div>
   );
 };

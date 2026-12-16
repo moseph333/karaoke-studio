@@ -69,6 +69,8 @@ export interface AudioControlsProps {
   vocalRange?: VocalRangeData | null;
   /** The key the song is in (`utils/songKey`). */
   songKey?: SongKey | null;
+  /** Sets the song's key by hand (null takes the choice back). */
+  onChooseKey?: (key: string | null) => void;
   onAnalyzeVocalRange?: () => void | Promise<void>;
   isAnalyzingRange?: boolean;
   /** Stems: how they were made, and re-making them (shown when onImproveStems is set). */
@@ -103,6 +105,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   onCustomInstrumentalUploaded,
   vocalRange: propVocalRange,
   songKey,
+  onChooseKey,
   onAnalyzeVocalRange: propOnAnalyze,
   isAnalyzingRange: propIsAnalyzing,
   separation,
@@ -318,6 +321,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
           onResetPitch={() => updateSemitones(0)}
           vocalRange={activeVocalRange}
           songKey={songKey}
+          onChooseKey={onChooseKey}
           onOpenRecommender={() => setIsRecommenderOpen(true)}
           onAnalyzeVocalRange={handleAnalyzeVocalRange}
           isAnalyzingRange={activeIsAnalyzing}

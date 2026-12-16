@@ -153,5 +153,34 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
     [project?.chords, pushSnapshot, handleSaveChords, setLocalChords]
   );
 
-  return { chordHistory, handleSaveChords, handleEditChord };
+  // The key set by hand (null takes the choice back, and the chords say again)
+  const handleChooseKey = useCallback(
+    async (key: string | null) => {
+      const id = project?.id;
+      if (!id) return;
+      try {
+        const res = await apiFetch(`/api/project/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: key ?? '' } satisfies RequestBody<
+            '/api/project/{project_id}',
+            'patch'
+          >),
+        });
+        if (!res.ok) throw new Error(await readApiError(res, 'The key could not be saved'));
+        setProject((prev) => (prev && prev.id === id ? { ...prev, chosen_key: key } : prev));
+      } catch (err: unknown) {
+        console.error('Failed to save the key:', err);
+        toast.error(err instanceof Error ? err.message : 'The key could not be saved');
+      }
+    },
+    [project?.id, setProject, toast]
+  );
+
+  return {
+    chordHistory,
+    handleSaveChords,
+    handleEditChord,
+    handleChooseKey,
+  };
 }
