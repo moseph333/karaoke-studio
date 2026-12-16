@@ -143,6 +143,10 @@ export interface ShowNight {
 /** What a heartbeat brings back. */
 export interface HostBeat {
   hostHere: boolean;
+  /** For a screen that is not the host: whether the one that is said a song was on stage
+   *  when it was last heard from, and how many seconds ago that was. */
+  hostPlaying: boolean;
+  hostQuiet: number;
   rev: number | null;
   signup: ShowSignupSettings | null;
   inbox: ShowSignup[];
@@ -375,6 +379,8 @@ export async function hostBeat(
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     return {
       hostHere: data.host_here !== false,
+      hostPlaying: data.host_playing === true,
+      hostQuiet: typeof data.host_quiet === 'number' ? Math.max(0, data.host_quiet) : 0,
       rev: typeof data.rev === 'number' ? data.rev : null,
       signup: asSignupSettings(data.signup),
       inbox: asSignups(data.inbox),

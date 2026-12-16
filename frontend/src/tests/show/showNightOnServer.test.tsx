@@ -379,7 +379,11 @@ describe('one host across devices', () => {
     expect(screen.queryByRole('heading', { name: 'Add a singer' })).not.toBeInTheDocument();
     expect(server.saves).toHaveLength(0);
 
+    // Taking a show from another device asks first: it is one press from stopping a room
     await user().click(screen.getByRole('button', { name: 'Run the show here' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Take the show from the other');
+    expect(server.beats.some((beat) => beat.take)).toBe(false);
+    await user().click(screen.getByRole('button', { name: 'Take the show' }));
 
     await hostScreen();
     expect(server.beats.some((beat) => beat.take)).toBe(true);
@@ -387,6 +391,52 @@ describe('one host across devices', () => {
     // With the queue the other device had
     expect(waitingNames()).toHaveLength(2);
     expect(screen.getByRole('textbox', { name: 'Name of the night' })).toHaveValue('Friday');
+  });
+
+  it('leaves the show where it is when the question is answered no', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    await user().click(screen.getByRole('button', { name: 'Run the show here' }));
+    await user().click(screen.getByRole('button', { name: 'Leave it there' }));
+
+    expect(server.beats.some((beat) => beat.take)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Run the show here' })).toHaveFocus();
+  });
+
+  it('with a song on there, lights the remote and says what taking the show stops', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    server.hostPlaying = true;
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    expect(screen.getByTestId('show-elsewhere-about')).toHaveTextContent(
+      'A song is playing there now.'
+    );
+    // The lit choice is the one that stops nothing
+    const remote = screen.getByRole('link', { name: 'Use this screen as a remote' });
+    expect(remote).toHaveAttribute('href', expect.stringContaining('remote=1'));
+    expect(remote.className).toContain('bg-theme-accent');
+    const take = screen.getByRole('button', { name: 'Run the show here' });
+    expect(take.className).not.toContain('bg-theme-accent');
+
+    await user().click(take);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'The song playing on the other screen stops.'
+    );
+  });
+
+  it('says so when the other screen went quiet with a song on', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    server.hostPlaying = true;
+    server.hostQuiet = 200;
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    expect(screen.getByTestId('show-elsewhere-about')).toHaveTextContent(
+      'That screen has not answered for 3 minutes, and a song was on when it last did.'
+    );
   });
 
   it('the screen that was the host steps aside when another takes the show', async () => {

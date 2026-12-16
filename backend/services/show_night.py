@@ -468,10 +468,40 @@ def _host(room: str) -> dict[str, Any] | None:
     return _fresh(_hosts.get((str(state_file()), room)))
 
 
+def _holder(room: str) -> dict[str, Any] | None:
+    """The screen the room's night belongs to: the host that is there now, or one that went
+    quiet with a song on stage, for ``HOST_AWAY_SEC``. A song lasts minutes and a host
+    screen's word seconds: a wifi stall, a lid closed for a moment or a browser that slowed
+    a covered window must not hand the room to a screen that happens to be waiting, because
+    the song stops in front of the room when its host is told to step aside. Such a room is
+    taken only by a screen that says so (``take``); a host that went quiet between songs
+    gives the show up after ``HOST_FRESH_SEC`` as it always did."""
+    host = _hosts.get((str(state_file()), room))
+    if host is None:
+        return None
+    quiet = time.time() - host["seen_at"]
+    if quiet < HOST_FRESH_SEC or (host["playing"] and quiet < HOST_AWAY_SEC):
+        return host
+    return None
+
+
 def _is_host(room: str, host_id: str) -> bool:
     """Whether this screen may write the room's night: it is the host, or nobody is."""
-    host = _host(room)
-    return host is None or host["id"] == host_id
+    holder = _holder(room)
+    return holder is None or holder["id"] == host_id
+
+
+def _held_by(room: str) -> dict[str, Any]:
+    """What a screen that is not the host is told of the one that is: whether a song was on
+    stage when it last said so (``host_playing``) and how many seconds ago that was
+    (``host_quiet``), so the screen can say what taking the show would stop."""
+    holder = _holder(room)
+    if holder is None:
+        return {"host_playing": False, "host_quiet": 0}
+    return {
+        "host_playing": bool(holder["playing"]),
+        "host_quiet": max(0, int(time.time() - holder["seen_at"])),
+    }
 
 
 def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
@@ -525,8 +555,10 @@ def heartbeat(
     host_id: str, *, playing: bool = False, take: bool = False, room: str = MAIN_ROOM
 ) -> dict[str, Any]:
     """A host screen says it is there, and whether a song is on. It becomes the host when
-    nobody is, or when it takes the show (``take``) from the screen that has it. Answers
-    whether it is the host (``host_here``), the night's revision, the sign-ups waiting to be
+    nobody is (``_holder``: a host that went quiet in mid-song still is, for a while), or
+    when it takes the show (``take``) from the screen that has it. Answers whether it is
+    the host (``host_here``; a screen that is not is also told ``host_playing`` and
+    ``host_quiet``, ``_held_by``), the night's revision, the sign-ups waiting to be
     collected (``inbox``), the ids of the ones their singers took back (``cancels``) and
     what singers asked to change about their own songs (``changes``: each an ``id``, the
     queue ``entry`` it is for and its ``kind``, ``song`` with the new ``source`` or
@@ -535,8 +567,10 @@ def heartbeat(
         if take or _is_host(room, host_id):
             _touch(room, host_id, playing)
         night = _night(room)
+        here = _is_host(room, host_id)
         return {
-            "host_here": _is_host(room, host_id),
+            "host_here": here,
+            **({} if here else _held_by(room)),
             "night": night["night"],
             "rev": night["rev"],
             "signup": _signup_told(night),

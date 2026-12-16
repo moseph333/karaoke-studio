@@ -69,7 +69,7 @@ export const ShowApp: React.FC = () => {
   if (host.turn === 'elsewhere') return <ShowOneHost onTakeOver={host.takeOver} />;
   if (night.turn === 'reading') return null;
   if (night.turn === 'elsewhere') {
-    return <ShowOneHost where="device" onTakeOver={night.takeOver} />;
+    return <ShowOneHost where="device" other={night.other} onTakeOver={night.takeOver} />;
   }
   return (
     <>

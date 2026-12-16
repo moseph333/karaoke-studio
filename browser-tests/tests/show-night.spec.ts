@@ -559,7 +559,9 @@ test('another computer finds the night, and can take the show or run its own', a
     /\?show=1&room=show-[a-z0-9]+$/
   );
 
+  // Taking a show from another device asks first
   await second.getByRole('button', { name: 'Run the show here' }).click();
+  await second.getByRole('button', { name: 'Take the show' }).click();
 
   // The queue came with it, and the first screen steps aside
   await expect(second.getByTestId('show-queue').getByRole('listitem')).toContainText('Lee');

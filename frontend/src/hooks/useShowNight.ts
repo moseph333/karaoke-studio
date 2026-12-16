@@ -4,8 +4,10 @@
  *
  * Tabs of one browser are told apart by the tab lock (`useShowHostLock`); this tells devices
  * apart. The screen says it is there. When another device is the host it shows that the
- * show is run elsewhere, with a way to take it over, and takes over by itself once that
- * device has gone quiet, as a waiting tab does. When this screen is the host it reads the
+ * show is run elsewhere, with a way to take it over (and what the server says of that
+ * device: whether a song was on there), and takes over by itself once that device has gone
+ * quiet between songs, as a waiting tab does. A device that went quiet in mid-song keeps
+ * the show until somebody presses to take it: the server decides (`show_night._holder`). When this screen is the host it reads the
  * night the server holds and starts from it, or from this browser's own copy when that is
  * the same or ahead. A server that does not answer within a moment is not waited for: the
  * screen opens on its own copy, as it did before the server kept one.
@@ -56,8 +58,18 @@ export interface NightStart {
   onLost: () => void;
 }
 
+/** What the server says of the device that runs the show, for one that does not. */
+export interface OtherHost {
+  /** A song was on stage there when it was last heard from. */
+  playing: boolean;
+  /** Seconds since it was heard from. */
+  quiet: number;
+}
+
 export interface UseShowNight {
   turn: NightTurn;
+  /** The device that has the show, while `turn` is `elsewhere`. */
+  other: OtherHost | null;
   /** Null until `turn` is `here`. A new object each time the screen becomes the host. */
   start: NightStart | null;
   /** Counts the times this screen became the host: the host screen is mounted anew. */
@@ -86,6 +98,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
   const [turn, setTurn] = useState<NightTurn>('reading');
   const [start, setStart] = useState<NightStart | null>(null);
   const [epoch, setEpoch] = useState(0);
+  const [other, setOther] = useState<OtherHost | null>(null);
   // Tells an answer that arrives late from the one being waited for
   const asked = useRef(0);
 
@@ -96,6 +109,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
     if (asked.current !== mine) return;
     if (beat && !beat.hostHere) {
       setStart(null);
+      setOther({ playing: beat.hostPlaying, quiet: beat.hostQuiet });
       setTurn('elsewhere');
       return;
     }
@@ -122,6 +136,9 @@ export function useShowNight(enabled: boolean): UseShowNight {
         if (asked.current !== mine) return;
         asked.current += 1;
         setStart(null);
+        // Told so by a save or a heartbeat that did not say what plays there: the next
+        // poll does
+        setOther(null);
         setTurn('elsewhere');
       },
     });
@@ -150,5 +167,5 @@ export function useShowNight(enabled: boolean): UseShowNight {
   }, [enabled, turn, begin]);
 
   const takeOver = useCallback(() => void begin(true), [begin]);
-  return { turn, start, epoch, takeOver };
+  return { turn, other: turn === 'elsewhere' ? other : null, start, epoch, takeOver };
 }
