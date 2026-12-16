@@ -52,14 +52,17 @@ describe('ExportModal layout', () => {
     vi.restoreAllMocks();
   });
 
-  it('leads with the video section, then subtitles, stems and the chord sheet', () => {
+  it('leads with the video section, then the chord sheet, subtitles and stems', () => {
     render(<ExportModal project={baseProject} isOpen onClose={vi.fn()} />);
     const order = headingOrder();
     const index = (re: RegExp) => order.findIndex((t) => re.test(t));
     expect(index(/karaoke video/i)).toBe(0);
-    expect(index(/subtitles \(\.lrc and \.ass\)/i)).toBeGreaterThan(index(/karaoke video/i));
+    // The sheet was last, two screens down on a phone: it is the first thing after the video
+    expect(index(/chord and lyric sheet/i)).toBe(1);
+    expect(index(/subtitles \(\.lrc and \.ass\)/i)).toBeGreaterThan(
+      index(/chord and lyric sheet/i)
+    );
     expect(index(/^audio$/i)).toBeGreaterThan(index(/subtitles \(\.lrc and \.ass\)/i));
-    expect(index(/chord and lyric sheet/i)).toBeGreaterThan(index(/^audio$/i));
     // The YouTube steps only appear once a video has been rendered.
     expect(index(/upload to youtube/i)).toBe(-1);
   });
@@ -69,7 +72,8 @@ describe('ExportModal layout', () => {
     const order = headingOrder();
     expect(order[0]).toMatch(/your video is ready/i);
     expect(order[1]).toMatch(/^upload to youtube$/i);
-    expect(order[2]).toMatch(/subtitles \(\.lrc and \.ass\)/i);
+    expect(order[2]).toMatch(/chord and lyric sheet/i);
+    expect(order[3]).toMatch(/subtitles \(\.lrc and \.ass\)/i);
   });
 
   it('labels each section region by its heading', () => {

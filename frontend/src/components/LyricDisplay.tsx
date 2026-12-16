@@ -77,6 +77,8 @@ export interface LyricDisplayProps {
   semitones?: number;
   keyHint?: string | null;
   onEditChord?: (index: number, newChord: string) => void;
+  /** Opens the song's chord and lyric sheet from the chord bar (the studio's stage only). */
+  onOpenSheet?: () => void;
   // Sync Display Mode (Requirements R1, R2)
   syncMode?: SyncDisplayMode;
   onToggleSyncMode?: () => void;
@@ -146,6 +148,7 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
   semitones = 0,
   keyHint,
   onEditChord,
+  onOpenSheet,
   syncMode = 'word',
   onToggleSyncMode,
   onSyncModeChange,
@@ -676,6 +679,7 @@ const LyricDisplayView: React.FC<LyricDisplayProps> = ({
               visible={isChordBarVisible}
               onSeek={seekFromScreen}
               onEditChord={watchOnly ? undefined : onEditChord}
+              onOpenSheet={watchOnly ? undefined : onOpenSheet}
               className="pointer-events-auto mx-auto max-w-xl"
             />
           </div>

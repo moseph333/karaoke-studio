@@ -160,7 +160,7 @@ export const GUIDE_STOPS: GuideStop[] = [
     screen: 'studio',
     anchors: ['header-tools'],
     title: 'Export, Help, Search',
-    body: 'Export makes the video, the subtitle files, the stems and a chord sheet. Help lists what you can do and has a fix for common problems. Search finds any action, song or lyric line.',
+    body: 'Export makes the video, the chord and lyric sheet, the subtitle files and the stems. Help lists what you can do and has a fix for common problems. Search finds any action, song or lyric line.',
   },
   {
     id: 'home-show',

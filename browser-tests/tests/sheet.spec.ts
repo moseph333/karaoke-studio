@@ -2,13 +2,14 @@
  * The chord and lyric sheet (`/?sheet=<song>`): a page a player reads on a phone or a
  * tablet, prints, or saves as a PDF. What only a real browser shows: every chord sits over
  * its own word and none runs into the next, on a phone's width as on a desk's; the page is
- * black on white; and printed, it loses its controls.
+ * black on white; printed, it loses its controls; and the way in from the studio and back
+ * stays in one window.
  */
 
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { LOCKED, PASSPHRASES, SONG } from './support/servers';
-import { expect, sidewaysOverflow, test } from './support/fixtures';
+import { expect, openSong, sidewaysOverflow, test } from './support/fixtures';
 
 const paper = (page: Page) => page.getByTestId('sheet-paper');
 
@@ -145,6 +146,23 @@ test.describe('the sheet on a desk @everywhere', () => {
     // The song itself is where it was
     const song = await (await page.request.get(`/api/project/${SONG.id}`)).json();
     expect(song.semitones ?? 0).toBe(0);
+  });
+
+  test('is reached from the studio in the same window, and leads back', async ({
+    page,
+    context,
+  }) => {
+    await openSong(page);
+    await page.keyboard.press('c');
+    await page.getByRole('button', { name: 'Sheet: open the chord and lyric sheet' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`[?&]sheet=${SONG.id}\\b`));
+    await expect(paper(page)).toBeVisible();
+    expect(context.pages()).toHaveLength(1);
+
+    await page.getByRole('link', { name: 'Back to the song' }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]project=${SONG.id}\\b`));
+    await expect(page.getByTestId('stage-frame')).toBeVisible();
   });
 
   test('passes axe', async ({ page, browserName }) => {

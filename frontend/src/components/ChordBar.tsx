@@ -10,7 +10,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChordSegment } from '../types';
 import { NO_CHORD_VALUES, shownKey, writeChord } from '../utils/chords';
-import { Edit2, Check, X } from 'lucide-react';
+import { Edit2, Check, FileText, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { isImeKeyEvent } from '../utils/imeComposition';
 import { formatTime } from '../utils/format';
@@ -26,6 +26,8 @@ export interface ChordBarProps {
   previewWindow?: number;
   onEditChord?: (index: number, newChord: string) => void;
   onSeek?: (time: number) => void;
+  /** Opens the song's chord and lyric sheet. Without it the bar has no way there. */
+  onOpenSheet?: () => void;
   className?: string;
 }
 
@@ -38,6 +40,7 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   previewWindow = 4.0,
   onEditChord,
   onSeek,
+  onOpenSheet,
   className = '',
 }) => {
   // The chord being edited, kept while playback moves on to later chords (the editor used to
@@ -238,6 +241,22 @@ export const ChordBar: React.FC<ChordBarProps> = ({
           )
         )}
       </div>
+
+      {onOpenSheet && (
+        <button
+          type="button"
+          data-testid="chord-bar-sheet"
+          aria-label="Sheet: open the chord and lyric sheet"
+          onClick={onOpenSheet}
+          className={cn(
+            'flex min-h-[44px] shrink-0 items-center gap-1.5 border border-white/15 bg-white/5 px-2.5 text-xs font-semibold text-white/85 transition-colors hover:bg-white/15 sm:text-sm',
+            focusRing
+          )}
+        >
+          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+          Sheet
+        </button>
+      )}
     </div>
   );
 };

@@ -26,3 +26,11 @@ export function sheetUrl(songId: string, location: Place = window.location): str
 export function songUrl(songId: string, location: Place = window.location): string {
   return `${location.pathname}?project=${encodeURIComponent(songId)}`;
 }
+
+/** The id of the palette command that opens the open song's sheet (asks about unsaved edits). */
+export const OPEN_SHEET_COMMAND = 'sheet-open';
+
+/** Leaves the studio for a song's sheet, in this window (a page of its own, see `main.tsx`). */
+export function openSheet(songId: string): void {
+  window.location.assign(sheetUrl(songId));
+}
