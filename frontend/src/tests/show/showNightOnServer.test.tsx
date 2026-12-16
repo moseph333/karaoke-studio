@@ -413,6 +413,27 @@ describe('a server that answers late when the host screen opens', () => {
     expect(server.host).toBe(localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY));
   });
 
+  it('saves the room’s own sign-up settings, never the ones the screen opened with', async () => {
+    // A venue with sign-up open, that adds each singer itself and keeps the code off the TV
+    const room = { open: true, auto: false, on_stage: false, code: 'ABCD' };
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 1, dirty: false }));
+    server.night = { ...server.night, rev: 1, queue: [entry('a', 'Ana')], signup: room };
+    await openWithoutTheServer();
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+
+    await serverIsBack();
+    await pass(SAVE_DELAY_MS + 50);
+
+    await waitFor(() => expect(server.saves.length).toBeGreaterThan(0));
+    // Not for one save: a guest signing up in that moment would be told sign-up is closed
+    for (const saved of server.saves) {
+      expect(saved.signup).toMatchObject({ open: true, auto: false, on_stage: false });
+    }
+    expect(server.night.signup).toMatchObject(room);
+    expect(screen.getByTestId('show-signup-panel')).toBeInTheDocument();
+  });
+
   it('takes the server’s night when nothing was done here meanwhile', async () => {
     // Another computer ran the show earlier; this browser has nothing of it
     server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
