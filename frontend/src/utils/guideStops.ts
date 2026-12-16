@@ -246,7 +246,7 @@ export const GUIDE_STOPS: GuideStop[] = [
     anchors: ['show-signup'],
     optional: true,
     title: 'Sign up by phone',
-    body: 'Turn it on and guests sign up themselves: they scan the code, type their name and pick a song. Each sign-up waits here for you, or joins the queue by itself.',
+    body: 'Turn it on and guests sign up themselves: they scan the code, type their name and pick a song. Each sign-up joins the queue by itself, or waits here for you if you would rather add each singer.',
   },
   {
     id: 'show-house-music',

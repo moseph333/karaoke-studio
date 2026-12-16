@@ -145,7 +145,7 @@ export function installFakeShowServer(
       wheel: 'videos',
       queue: [],
       saved_at: 0,
-      signup: { open: false, auto: false, on_stage: true, code: '' },
+      signup: { open: false, auto: true, on_stage: true, code: '' },
       inbox: [],
       cancels: [],
       changes: [],

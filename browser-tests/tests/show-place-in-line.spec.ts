@@ -8,7 +8,7 @@
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { LOCKED, PASSPHRASES } from './support/servers';
-import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, holdSignUps, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 test.use({ baseURL: LOCKED.url });
 
@@ -30,11 +30,13 @@ async function openHostScreen(context: BrowserContext, room: string): Promise<Pa
   return page;
 }
 
-/** Opens sign-up on a host screen and answers the address in its QR. */
+/** Opens sign-up on a host screen whose host adds each singer, and answers the address in
+ *  its QR. */
 async function openSignUp(host: Page): Promise<string> {
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = host.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
+  await holdSignUps(host);
   return (await code.getAttribute('data-qr-value')) as string;
 }
 

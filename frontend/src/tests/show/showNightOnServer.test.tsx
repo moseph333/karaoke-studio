@@ -413,6 +413,27 @@ describe('a server that answers late when the host screen opens', () => {
     expect(server.host).toBe(localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY));
   });
 
+  it('saves the room’s own sign-up settings, never the ones the screen opened with', async () => {
+    // A venue with sign-up open, that adds each singer itself and keeps the code off the TV
+    const room = { open: true, auto: false, on_stage: false, code: 'ABCD' };
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 1, dirty: false }));
+    server.night = { ...server.night, rev: 1, queue: [entry('a', 'Ana')], signup: room };
+    await openWithoutTheServer();
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+
+    await serverIsBack();
+    await pass(SAVE_DELAY_MS + 50);
+
+    await waitFor(() => expect(server.saves.length).toBeGreaterThan(0));
+    // Not for one save: a guest signing up in that moment would be told sign-up is closed
+    for (const saved of server.saves) {
+      expect(saved.signup).toMatchObject({ open: true, auto: false, on_stage: false });
+    }
+    expect(server.night.signup).toMatchObject(room);
+    expect(screen.getByTestId('show-signup-panel')).toBeInTheDocument();
+  });
+
   it('takes the server’s night when nothing was done here meanwhile', async () => {
     // Another computer ran the show earlier; this browser has nothing of it
     server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
@@ -595,6 +616,11 @@ describe('more than one show on a server', () => {
 });
 
 describe('sign-ups from phones', () => {
+  // A venue that adds each singer itself, which most of these are about: a room nobody has
+  // set up adds sign-ups by themselves (the tests that say so set it back)
+  beforeEach(() => {
+    server.night.signup.auto = false;
+  });
   const openSignUp = async () => {
     openHostScreen();
     await hostScreen();
@@ -784,7 +810,27 @@ describe('sign-ups from phones', () => {
     expect(screen.queryByText('Dana signed up by phone')).not.toBeInTheDocument();
   });
 
-  it('join by themselves where the venue wants no ticket, by turns', async () => {
+  it('join by themselves in a room nobody has set up, by turns', async () => {
+    // The server's own start for a room: nobody at a night at home adds each singer
+    server.night.signup.auto = true;
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    await openSignUp();
+    expect(
+      screen.getByRole('switch', { name: /Add sign-ups to the queue by themselves/ })
+    ).toHaveAttribute('aria-checked', 'true');
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', VIDEO);
+
+    await pass(HOST_BEAT_MS + 50);
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(3));
+    expect(waitingSingers()).toEqual(['Ana', 'Dana', 'Eli']);
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    await waitFor(() => expect(server.night.inbox).toHaveLength(0));
+    expect(last(server.saves)).toMatchObject({ signup: { open: true, auto: true } });
+  });
+
+  it('join by themselves once a venue that added each singer switches that on', async () => {
     localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
     await openSignUp();
     await user().click(
@@ -951,6 +997,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('drops a sign-up that was waiting for the host from the list', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
@@ -968,6 +1015,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('takes off a sign-up the host added in the moment before hearing it was gone', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));

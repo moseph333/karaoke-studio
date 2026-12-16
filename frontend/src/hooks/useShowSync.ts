@@ -262,7 +262,12 @@ export function useShowSync({
     adopted.current = true;
     rev.current = startRev;
     const told = startRef.current?.signup;
-    if (told) setSignupState(told);
+    if (!told) return;
+    setSignupState(told);
+    // What changed here meanwhile is saved in this same pass (the effect further down),
+    // before the screen is drawn again: that save must carry the room's settings, not the
+    // ones this screen opened with, or sign-up is closed for as long as a save takes
+    latest.current = { ...latest.current, signup: told };
   }, [startRev]);
 
   // Every change is saved a moment later. The state the screen opened with is a change too,

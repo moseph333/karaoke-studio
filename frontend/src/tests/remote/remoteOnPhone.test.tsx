@@ -361,6 +361,8 @@ describe('the queue and the room, from the phone', () => {
   });
 
   it('adds a guest’s sign-up or turns it away, and counts them on the tab', async () => {
+    // A venue that adds each singer itself
+    server.night.signup.auto = false;
     server.guestSignsUp('Gus', SONG, 'g1');
     server.guestSignsUp('Dee', SONG, 'g2');
     openRemote();

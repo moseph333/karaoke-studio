@@ -17,9 +17,9 @@ and a way in for people who are not the host:
   heartbeat says it again.
 - **Sign-ups from phones.** A guest does not change the queue. Their name and song go to an
   inbox the host screen collects with its heartbeat. The host adds each to the queue by its
-  own rule (singers take turns), by hand once the singer has handed over their ticket, or
-  by itself where the venue wants no ticket (``signup.auto``), and acknowledges it
-  (``take``). The host opens and closes sign-up; a guest needs the venue's code
+  own rule (singers take turns), by itself (``signup.auto``, which a room nobody has saved
+  starts with) or by hand where the venue adds each singer as they come up, and
+  acknowledges it (``take``). The host opens and closes sign-up; a guest needs the venue's code
   (``code_matches``), which is in the QR the host shows. The code stays the same from night
   to night, so it can be printed on the venue's paper slips and photocopied; the host asks
   for a new one when the old one has got about.
@@ -260,15 +260,15 @@ def _empty() -> dict[str, Any]:
         "wheel": DEFAULT_WHEEL,
         "queue": [],
         "saved_at": 0,
-        # Closed until the host opens it; sign-ups wait for the host (a ticket is handed
-        # over) unless the venue lets them straight in; the code is made when first needed.
+        # Closed until the host opens it; sign-ups join the line by themselves unless the
+        # venue adds each singer itself (``auto`` off); the code is made when first needed.
         # ``limit`` is how many songs one phone may have waiting; ``closes_at`` is when last
         # call ends by this server's clock, 0 while the host has called none.
         # ``first_timers`` is a first-timers night: a phone may say it is its singer's first
         # time singing here
         "signup": {
             "open": False,
-            "auto": False,
+            "auto": True,
             "on_stage": True,
             "code": "",
             "limit": WAITING_PER_DEVICE,
@@ -335,6 +335,10 @@ def _as_night(stored: Any) -> dict[str, Any]:
         night["saved_at"] = saved_at
     signup = stored.get("signup")
     if isinstance(signup, dict):
+        # A room saved before new rooms added sign-ups by themselves held them for the
+        # host, and so does one whose file does not say: only a room nobody has saved
+        # starts with the empty night's
+        night["signup"]["auto"] = False
         for key in SIGNUP_SWITCHES:
             if isinstance(signup.get(key), bool):
                 night["signup"][key] = signup[key]
