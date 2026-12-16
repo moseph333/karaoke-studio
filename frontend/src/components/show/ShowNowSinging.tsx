@@ -51,6 +51,8 @@ export interface ShowNowSingingProps {
   held?: number;
   theme: UseVisualThemeReturn;
   onOpenStage: () => void;
+  /** Opens the search for another video for a singer whose video cannot be played. */
+  onPickVideo?: (entry: ShowEntry) => void;
   /** "Song is over" and "Skip", when the screen wraps them (to offer an undo); the
    *  player's own otherwise. */
   onFinish?: () => void;
@@ -139,11 +141,13 @@ const Position: React.FC<{
   );
 };
 
-const Trouble: React.FC<{
+export const ShowTroubleNote: React.FC<{
   trouble: ShowTrouble;
   onOpenStage: () => void;
   onRetry: () => void;
-}> = ({ trouble, onOpenStage, onRetry }) => {
+  /** Opens the search for another video; left out for a library song, which has none. */
+  onPickVideo?: () => void;
+}> = ({ trouble, onOpenStage, onRetry, onPickVideo }) => {
   if (trouble.kind === 'fetching') {
     return (
       <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
@@ -180,6 +184,12 @@ const Trouble: React.FC<{
       <Button variant="secondary" className="min-h-[44px]" onClick={onRetry}>
         Try again
       </Button>
+      {/* What the message tells the host to do, with the singer at the microphone */}
+      {onPickVideo && (
+        <Button variant="primary" className="min-h-[44px]" onClick={onPickVideo}>
+          Pick another video
+        </Button>
+      )}
     </div>
   );
 };
@@ -236,6 +246,7 @@ const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
   held = 0,
   theme,
   onOpenStage,
+  onPickVideo,
   onFinish = player.finish,
   onSkip = player.skip,
   nextNote = null,
@@ -413,7 +424,16 @@ const NowSingingPanel: React.FC<ShowNowSingingProps> = ({
           )}
 
           {trouble && (
-            <Trouble trouble={trouble} onOpenStage={onOpenStage} onRetry={player.retry} />
+            <ShowTroubleNote
+              trouble={trouble}
+              onOpenStage={onOpenStage}
+              onRetry={player.retry}
+              onPickVideo={
+                onPickVideo && current.source.kind === 'youtube'
+                  ? () => onPickVideo(current)
+                  : undefined
+              }
+            />
           )}
           {player.countingIn && (
             <p role="status" data-testid="show-counting-in" className="text-sm text-theme-text">

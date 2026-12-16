@@ -111,6 +111,15 @@ function asRecording(raw: unknown): ShowVideoRecording | null {
 
 /** A found video as a queue entry sings it. It carries the recording it follows, when the
  *  search named one: the show's stats count every video of a recording as that song. */
+/** The words to look a queued song up with again: the recording the video follows, when
+ *  the search that found it named one, else the video's (or the library song's) own title. */
+export function searchWordsFor(source: ShowSource): string {
+  if (source.kind === 'youtube' && source.song) {
+    return [source.song, source.by].filter(Boolean).join(' ');
+  }
+  return source.title;
+}
+
 export function videoSource(video: ShowVideoResult): ShowSource {
   const recording = video.recording;
   return {

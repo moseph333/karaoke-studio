@@ -123,7 +123,14 @@ export type ShowAction =
   | { type: 'redraw'; id: string; source: ShowSource; roulette: ShowRoulette }
   /** A waiting entry sings another song in the place it holds: its singer changed their
    *  mind, from their phone. Not one whose song the wheel drew. */
-  | { type: 'swap'; id: string; source: ShowSource }
+  | {
+      type: 'swap';
+      id: string;
+      source: ShowSource;
+      /** The host's own swap, of a video that cannot be played: the singer on stage may
+       *  take it too. A guest's change only ever reaches somebody waiting. */
+      stage?: boolean;
+    }
   | { type: 'remove'; id: string }
   /** Takes a waiting entry off the line without losing it: it is listed as passed over. */
   | { type: 'set-aside'; id: string }
@@ -337,7 +344,8 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
     case 'swap': {
       // The queue itself is answered where nothing changes, so a caller can tell
       const entry = queue.find((e) => e.id === action.id);
-      if (entry?.status !== 'waiting' || entry.roulette) return queue;
+      const onStage = action.stage === true && entry?.status === 'playing';
+      if (!entry || (entry.status !== 'waiting' && !onStage) || entry.roulette) return queue;
       if (sameSong(entry.source, action.source)) return queue;
       return queue.map((e) => (e === entry ? { ...e, source: action.source } : e));
     }
