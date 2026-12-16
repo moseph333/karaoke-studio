@@ -312,6 +312,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               walkUp={night.hostOn ? (night.status?.walkUp ?? null) : null}
               onFinish={(entry) => offStage(entry, 'end')}
               onSkip={(entry) => offStage(entry, 'skip')}
+              hostAway={!night.hostOn}
             />
             <ShowUndo step={undo.step} undone={undo.undone} onUndo={undo.takeBack} />
 

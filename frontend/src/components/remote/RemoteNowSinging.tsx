@@ -41,6 +41,9 @@ export interface RemoteNowSingingProps {
   /** "Song is over" and "Skip": the screen wraps them to offer an undo. */
   onFinish: (entry: ShowEntry) => void;
   onSkip: (entry: ShowEntry) => void;
+  /** No host screen has answered lately: what is shown is what was last known, and a
+   *  button that waits for the host screen would wait for ever. */
+  hostAway?: boolean;
 }
 
 const HEADING_ID = 'remote-now-heading';
@@ -148,6 +151,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
   walkUp = null,
   onFinish,
   onSkip,
+  hostAway = false,
 }) => {
   // What the host screen says of the song on stage; of another one it says nothing yet
   const mine = status && current && status.entry === current.id ? status : null;
@@ -298,6 +302,12 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
           <p className="text-lg text-theme-text">{songOf(current)}</p>
         </div>
 
+        {hostAway && (
+          <p role="status" data-testid="remote-last-known" className="text-sm text-theme-text">
+            This is what the karaoke computer last said: {billedName(current)} was on. Whether the
+            song still plays can only be seen in the room.
+          </p>
+        )}
         {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
         {mine?.counting && (
           <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
@@ -323,7 +333,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
             )
           }
           disabled={!ready}
-          loading={mine === null || mine.loading}
+          loading={!hostAway && (mine === null || mine.loading)}
           loadingLabel="Starting"
           onClick={() => onCommand({ name: playing ? 'pause' : 'play' })}
         >
