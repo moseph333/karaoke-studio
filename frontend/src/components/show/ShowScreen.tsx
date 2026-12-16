@@ -153,6 +153,7 @@ import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
 import { ShowNoServer } from './ShowNoServer';
+import { ShowPhoneNote } from './ShowPhoneNote';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
 import { ShowThemePicker } from './ShowThemePicker';
@@ -161,6 +162,7 @@ import { ShowStats } from './ShowStats';
 import { ShowHelp } from './ShowHelp';
 import { GuideTour } from '../guide/GuideTour';
 import { ShowWelcome } from './ShowWelcome';
+import { PHONE_SCREEN, markPhoneNoteRead, phoneNoteWanted } from '../../utils/showPhoneNote';
 import { markShowWelcomed, showWelcomeWanted } from '../../utils/showWelcome';
 import { useFocusKept } from '../../hooks/useFocusKept';
 
@@ -255,6 +257,9 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   const endTour = useCallback(() => setTouring(false), []);
   // Offered once to a host new to this screen, in this browser
   const [welcome, setWelcome] = useState(showWelcomeWanted);
+  // On a phone the screen says first that a show runs from a computer (`ShowPhoneNote`)
+  const onPhone = useMediaQuery(PHONE_SCREEN);
+  const [phoneNote, setPhoneNote] = useState(phoneNoteWanted);
   // Two columns from the `lg` width: there the line sits over Add a singer, so the queue
   // stays in sight on a laptop; in one column it is the first thing on the screen
   const twoColumns = useMediaQuery('(min-width: 1024px)');
@@ -1025,6 +1030,15 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       <main className="mx-auto grid w-full max-w-screen-2xl flex-1 gap-x-10 gap-y-10 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <h1 className="sr-only">{title}: host screen</h1>
         <div className="flex min-w-0 flex-col gap-10">
+          {onPhone && phoneNote && (
+            <ShowPhoneNote
+              room={room}
+              onDismiss={() => {
+                markPhoneNoteRead();
+                setPhoneNote(false);
+              }}
+            />
+          )}
           {welcome && !twoColumns && welcomeLine}
           {oldQueue && (
             <div
