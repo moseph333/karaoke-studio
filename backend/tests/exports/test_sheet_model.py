@@ -71,6 +71,86 @@ def test_a_chord_still_sounding_opens_the_line():
     assert second["chords"] == [{"name": "F", "indexes": [1]}]
 
 
+def test_a_chord_played_in_the_breath_between_two_lines_ends_the_first():
+    """A turnaround: it began after the first line ended and was over before the second
+    began, in a pause too short for a break, so it was on no line and nowhere on the
+    sheet, where it could not be fixed either."""
+    model = sheet.build(
+        song(
+            [line("first line", 0.0, 4.0), line("second line", 6.5, 10.0)],
+            chords(("C", 0.0, 4.5), ("D", 4.5, 6.0), ("G", 6.0, 12.0)),
+        )
+    )
+
+    first, second = stanza_lines(model)[0]
+    assert [(w["text"], names(w)) for w in first["words"]] == [("first", ["C"]), ("line", ["D"])]
+    assert first["words"][1]["chords"] == [{"name": "D", "indexes": [1]}]
+    assert [(w["text"], names(w)) for w in second["words"]] == [("second", ["G"]), ("line", [])]
+
+
+def test_a_chord_before_singing_that_starts_too_soon_for_an_intro_opens_the_first_line():
+    model = sheet.build(
+        song([line("sung at once", 3.0, 6.0)], chords(("C", 0.0, 2.0), ("G", 2.0, 7.0)))
+    )
+
+    assert [s["kind"] for s in model["sections"]] == ["lines"]
+    opening = stanza_lines(model)[0][0]["words"][0]
+    assert opening["chords"] == [
+        {"name": "C", "indexes": [0]},
+        {"name": "G", "indexes": [1], "carried": True},
+    ]
+
+
+def test_a_chord_after_the_last_line_in_an_ending_too_short_for_an_outro_ends_that_line():
+    model = sheet.build(
+        song(
+            [line("the last line", 0.0, 4.0)],
+            chords(("C", 0.0, 4.5), ("F", 4.5, 5.5), ("G", 5.5, 7.0)),
+            duration=7.0,
+        )
+    )
+
+    assert [s["kind"] for s in model["sections"]] == ["lines"]
+    assert names(stanza_lines(model)[0][0]["words"][-1]) == ["F", "G"]
+
+
+def test_every_chord_of_a_song_with_lyrics_is_somewhere_on_the_sheet():
+    """Whatever the pauses are, a chord that is on no line and in no passage cannot be
+    read, and cannot be pressed to fix it."""
+    lines = [
+        line("one two", 3.0, 5.0),
+        line("three four", 7.5, 9.0),
+        line("five six", 13.0, 15.0),
+        line("seven eight", 30.0, 32.0),
+    ]
+    stored = chords(
+        ("C", 0.0, 1.0),
+        ("D", 1.0, 2.5),
+        ("Em", 2.5, 5.2),
+        ("F", 5.2, 6.4),
+        ("G", 6.4, 7.2),
+        ("Am", 7.2, 9.5),
+        ("Bm", 9.5, 11.0),
+        ("C", 11.0, 12.5),
+        ("D", 12.5, 15.5),
+        ("Em", 15.5, 22.0),
+        ("F", 22.0, 31.0),
+        ("G", 32.2, 33.0),
+        ("Am", 33.0, 34.0),
+    )
+
+    model = sheet.build(song(lines, stored, duration=34.0), mode="full")
+
+    seen: list[int] = []
+    for section in model["sections"]:
+        if section["kind"] == "lines":
+            for ln in section["lines"]:
+                seen += [i for w in ln["words"] for c in w["chords"] for i in c["indexes"]]
+        else:
+            seen += [i for c in section["chords"] for i in c["indexes"]]
+    assert sorted(set(seen)) == list(range(len(stored)))
+
+
 def test_a_line_without_word_times_spreads_its_words():
     plain = {"text": "one two three four", "start_time": 0.0, "end_time": 4.0}
     model = sheet.build(song([plain], chords(("C", 0.0, 2.1), ("G", 2.1, 4.0))))

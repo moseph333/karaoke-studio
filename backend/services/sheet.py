@@ -13,6 +13,9 @@ What the model says:
   ``EDGE_SECONDS``. A breath between two lines is not an "[Instrumental]".
 - A line is its words, each with the chords that start on it; a chord still sounding when
   a line begins opens the line. A chord starts on the word whose start is nearest.
+- No chord is left off. One played wholly in a pause that is no passage (a turnaround in
+  the breath between two lines, an ending too short for an outro) ends the line before
+  it, and one before singing that starts too soon for an intro opens the first line.
 - Chords are written for the key the sheet is in (``chord_detector.write_chord``), so the
   sheet, the stage and the video agree. Plain chords take the detector's sevenths off
   (C7 and Cmaj7 are C, Am7 is Am) and leave anything a person typed alone; neighbours
@@ -224,6 +227,35 @@ def _passage(kind: str, runs: list[dict[str, Any]], start: float, end: float) ->
     }
 
 
+def _place_strays(
+    runs: list[dict[str, Any]],
+    sections: list[dict[str, Any]],
+    drawn: list[tuple[float, dict[str, Any]]],
+) -> None:
+    """Puts the chords that are on no line and in no passage where a player reads them:
+    after the last chord of the line sung before them, or, before any singing, ahead of
+    the first line's first chord. `drawn` is every written line with its start, in order."""
+    placed: set[int] = set()
+    for section in sections:
+        if section["kind"] == "lines":
+            entries = [c for ln in section["lines"] for w in ln["words"] for c in w["chords"]]
+        else:
+            entries = section["chords"]
+        for entry in entries:
+            placed.update(entry["indexes"])
+    opening: list[dict[str, Any]] = []
+    for run in runs:
+        if placed.intersection(run["indexes"]):
+            continue
+        before = [written for start, written in drawn if start <= run["start"]]
+        if before:
+            before[-1]["words"][-1]["chords"].append(_chord_entry(run))
+        else:
+            opening.append(_chord_entry(run))
+    if opening:
+        drawn[0][1]["words"][0]["chords"][:0] = opening
+
+
 def _stanzas(lines: list[tuple[float, float, dict[str, Any]]]) -> list[list[int]]:
     """The lines' indexes grouped into stanzas: a new one at every pause of STANZA_SECONDS,
     and a stanza of more than STANZA_LINES split at its longest pause."""
@@ -332,6 +364,7 @@ def build(
             sections.append(_passage("intro", runs, 0.0, first))
         said_part: str | None = None
         previous_end: float | None = None
+        drawn: list[tuple[float, dict[str, Any]]] = []
         for group in _stanzas(timed):
             start = timed[group[0]][0]
             if previous_end is not None and start - previous_end >= BREAK_SECONDS:
@@ -345,6 +378,7 @@ def build(
                     written["part"] = part_name(parts[i], names)
                 said_part = parts[i]
                 stanza["lines"].append(written)
+                drawn.append((l_start, written))
             sections.append(stanza)
             previous_end = timed[group[-1]][1]
         if (
@@ -353,6 +387,7 @@ def build(
             and _between(runs, previous_end, song_end)
         ):
             sections.append(_passage("outro", runs, previous_end, song_end))
+        _place_strays(runs, sections, drawn)
     elif runs:
         # No lyrics: the chords alone, in rows of eight
         played = _between(runs, 0.0, song_end + 1.0)
