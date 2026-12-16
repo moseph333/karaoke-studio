@@ -75,6 +75,8 @@ export interface FakeShowServer {
   beats: Array<{ host: string; room: unknown; playing: boolean; take: boolean }>;
   /** The ids each acknowledgement named. */
   taken: string[][];
+  /** The sign-ups each acknowledgement said the host turned away. */
+  turnedAway: string[][];
   /** The taken-back sign-ups each acknowledgement said it had heard of. */
   heard: string[][];
   /** What the host's phone and the host screen say to each other. */
@@ -155,6 +157,7 @@ export function installFakeShowServer(
     saves: [],
     beats: [],
     taken: [],
+    turnedAway: [],
     heard: [],
     remote: {
       watching: false,
@@ -348,8 +351,10 @@ export function installFakeShowServer(
       if (url === '/api/show/signups/taken') {
         const ids = (body.ids as string[] | undefined) ?? [];
         const heard = (body.heard as string[] | undefined) ?? [];
+        const away = (body.away as string[] | undefined) ?? [];
         if (ids.length > 0) server.taken.push(ids);
         if (heard.length > 0) server.heard.push(heard);
+        if (away.length > 0) server.turnedAway.push(away);
         server.night.inbox = server.night.inbox.filter((signup) => !ids.includes(signup.id));
         server.night.cancels = server.night.cancels.filter((id) => !heard.includes(id));
         server.night.changes = server.night.changes.filter((c) => !heard.includes(c.id));

@@ -899,9 +899,11 @@ def take_show_signups(req: ShowSignupsTaken):
     """The host screen has put these sign-ups in its queue or turned them away (`ids`: they
     leave the inbox), and has learned that these were taken back by their singer (`heard`:
     they leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers
-    the `inbox` that is left. 409 when another screen runs the show."""
+    the `inbox` that is left. `away` names the ones of `ids` the host turned away: the
+    phone each came from is told so in its line (`gone`), as it is of a song the host takes
+    off the queue or that a new night clears. 409 when another screen runs the show."""
     try:
-        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard)}
+        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard, req.away)}
     except show_night.NotHost:
         return _night_conflict("host", req.host, req.room)
     except show_night.TooManyRooms as e:

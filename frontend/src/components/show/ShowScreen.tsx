@@ -646,7 +646,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Turned away from the phone: there is nothing to press Undo on, so it is gone at once
   const turnAwayNow = useCallback(
     (entry: ShowSignup) => {
-      settle([entry.id]);
+      settle([entry.id], true);
       toast.info(`${billedName(entry)}’s sign-up was turned away`);
     },
     [settle, toast]
@@ -654,7 +654,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Turned away here: hidden under a notice with Undo, and the server is told when that
   // notice leaves (`useTurnAway`)
   const { hidden: turnedAway, turnAway } = useTurnAway(
-    useCallback((entry: ShowSignup) => settle([entry.id]), [settle])
+    useCallback((entry: ShowSignup) => settle([entry.id], true), [settle])
   );
   const signUps = useMemo(
     () => (turnedAway.size === 0 ? sync.inbox : sync.inbox.filter((e) => !turnedAway.has(e.id))),

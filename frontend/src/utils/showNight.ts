@@ -417,12 +417,14 @@ export async function collectCheers(hostId: string): Promise<Cheers | null> {
   }
 }
 
-/** Tells the server these sign-ups are dealt with (`ids`), and that this screen has heard
- *  these were taken back by their singers (`heard`). False when it could not be told. */
+/** Tells the server these sign-ups are dealt with (`ids`), which of them the host turned
+ *  away (`away`: their phones are told so), and that this screen has heard these were taken
+ *  back by their singers (`heard`). False when it could not be told. */
 export async function takeSignups(
   hostId: string,
   ids: string[],
-  heard: string[] = []
+  heard: string[] = [],
+  away: string[] = []
 ): Promise<boolean> {
   if (ids.length === 0 && heard.length === 0) return true;
   try {
@@ -434,6 +436,7 @@ export async function takeSignups(
         room: showRoom(),
         ids,
         ...(heard.length > 0 ? { heard } : {}),
+        ...(away.length > 0 ? { away } : {}),
       } satisfies RequestBody<'/api/show/signups/taken', 'post'>),
     });
     return res.ok;

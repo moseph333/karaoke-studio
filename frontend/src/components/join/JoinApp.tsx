@@ -51,6 +51,7 @@ import {
   askForSong,
   changeSong,
   goLater,
+  goneWords,
   joinDevice,
   keepLine,
   keptLine,
@@ -487,6 +488,15 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
   const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
   const shown = line ? own.length + line.pending.length : 0;
+  // Songs of this phone's the host did not keep: said aloud once each, as they are heard of
+  const gone = useMemo(() => line?.gone ?? [], [line]);
+  const goneSaid = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = gone.filter((song) => !goneSaid.current.has(`${song.why}:${song.title}`));
+    if (fresh.length === 0) return;
+    fresh.forEach((song) => goneSaid.current.add(`${song.why}:${song.title}`));
+    setSaid(fresh.map(goneWords).join(' '));
+  }, [gone]);
   // A sign-up is no longer news once none of this phone's songs is left (the host turned
   // it away or took it off the line, or a new night began): "You are signed up" would stand
   // over an empty list, as if the sign-up still stood
@@ -651,6 +661,18 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             >
               You took “{tookBack}” back.
             </p>
+          )}
+
+          {gone.length > 0 && (
+            // A song that only vanished read as a fault of the page, and its singer waited
+            // for a turn that was not coming. Heard through `join-said`, like every result
+            <ul data-testid="join-gone" className="space-y-1">
+              {gone.map((song) => (
+                <li key={`${song.why}:${song.title}`} className="text-lg text-theme-warning">
+                  {goneWords(song)}
+                </li>
+              ))}
+            </ul>
           )}
 
           {changedTo && (

@@ -126,6 +126,31 @@ export interface LineEntry {
   loves?: number;
 }
 
+/** A song of this phone's that is no longer in the line, and not by its own doing. */
+export interface GoneSong {
+  title: string;
+  /** `away`: the host did not add the sign-up. `off`: the host took it off the line.
+   *  `skipped`: its turn came and the host skipped it. `new-night`: the host started a new
+   *  night, which empties the line. */
+  why: 'away' | 'off' | 'skipped' | 'new-night';
+}
+
+const GONE_WHYS: readonly GoneSong['why'][] = ['away', 'off', 'skipped', 'new-night'];
+
+/** What a guest is told of a song the host did not keep: what happened, and what to do. */
+export function goneWords(song: GoneSong): string {
+  if (song.why === 'away') {
+    return `The host did not add “${song.title}”. Ask them, or pick another song.`;
+  }
+  if (song.why === 'skipped') {
+    return `Your turn for “${song.title}” came and the host skipped it. Tell the host if you still want to sing.`;
+  }
+  if (song.why === 'new-night') {
+    return `The host started a new night, so “${song.title}” is no longer in the line. Sign up again to sing tonight.`;
+  }
+  return `The host took “${song.title}” off the line. Ask them, or sign up again.`;
+}
+
 /** The night as a guest sees it. */
 export interface ShowLine {
   title: string;
@@ -152,6 +177,9 @@ export interface ShowLine {
   /** Somebody is singing and the host screen shows cheers: a shape tapped now floats up
    *  the stage window. */
   cheers: boolean;
+  /** Songs of this phone's that the host did not keep, until the phone signs up again:
+   *  said in words, since a song that only vanishes reads as a fault of the page. */
+  gone?: GoneSong[];
 }
 
 /** This phone's turn, when its song is the next to be sung or the one being sung. */
@@ -325,6 +353,16 @@ export function asLine(raw: unknown): ShowLine {
         : null,
     sung: typeof value.sung === 'number' ? value.sung : 0,
     cheers: value.cheers === true,
+    gone: Array.isArray(value.gone)
+      ? value.gone
+          .filter(
+            (item): item is GoneSong =>
+              Boolean(item) &&
+              typeof (item as GoneSong).title === 'string' &&
+              GONE_WHYS.includes((item as GoneSong).why)
+          )
+          .map((item) => ({ title: item.title, why: item.why }))
+      : [],
   };
 }
 

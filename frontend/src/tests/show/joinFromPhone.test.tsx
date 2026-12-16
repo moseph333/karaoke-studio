@@ -773,6 +773,52 @@ describe('a code that opens nothing', () => {
 });
 
 describe('a song the host did not keep', () => {
+  /** A guest whose sign-up the host then deals with, as the next look at the line says. */
+  async function signedUpThen(gone: { title: string; why: string }) {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+    await screen.findByTestId('join-pending');
+    state.line.pending = [];
+    (state.line as { gone?: unknown }).gone = [gone];
+    await nextLook();
+    return screen.findByTestId('join-gone');
+  }
+
+  it('says the host did not add it, and what to do', async () => {
+    const said = await signedUpThen({ title: 'Dancing Queen (Karaoke)', why: 'away' });
+
+    expect(said).toHaveTextContent(
+      'The host did not add “Dancing Queen (Karaoke)”. Ask them, or pick another song.'
+    );
+    // And aloud, through the page's one live region
+    expect(screen.getByTestId('join-said')).toHaveTextContent('The host did not add');
+  });
+
+  it('says the host took it off the line', async () => {
+    const said = await signedUpThen({ title: 'Dancing Queen (Karaoke)', why: 'off' });
+
+    expect(said).toHaveTextContent('The host took “Dancing Queen (Karaoke)” off the line.');
+  });
+
+  it('says a new night began', async () => {
+    const said = await signedUpThen({ title: 'Dancing Queen (Karaoke)', why: 'new-night' });
+
+    expect(said).toHaveTextContent(
+      'The host started a new night, so “Dancing Queen (Karaoke)” is no longer in the line.'
+    );
+  });
+
+  it('reads nothing into an answer it does not know', () => {
+    expect(
+      asLine({ gone: [{ title: 'Halo', why: 'abducted' }, { why: 'off' }, null] }).gone
+    ).toEqual([]);
+    expect(asLine({}).gone).toEqual([]);
+  });
+
   it('takes "You are signed up" down with it: nothing is signed up any more', async () => {
     const state = venue();
     const typing = user();

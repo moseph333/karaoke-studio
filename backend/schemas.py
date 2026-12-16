@@ -487,6 +487,11 @@ class ShowSignupsTaken(BaseModel):
         max_length=200,
         description="Sign-ups the host has learned were taken back by their singer",
     )
+    away: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="The ones of `ids` the host turned away: their phones are told so",
+    )
 
 
 class ShowSignUp(BaseModel):

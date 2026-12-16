@@ -709,6 +709,21 @@ describe('sign-ups from phones', () => {
     await pass(TURN_AWAY_UNDO_MS);
     await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
     expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
+    // And it hears that the host turned it away, which it passes on to Dana's phone
+    expect(server.turnedAway).toEqual([[dana.id]]);
+  });
+
+  it('says nothing of turning away for a sign-up the host adds', async () => {
+    await openSignUp();
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+
+    await user().click(
+      await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+
+    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+    expect(server.turnedAway).toEqual([]);
   });
 
   it('a sign-up turned away by mistake is put back with Undo, and the server never hears', async () => {
