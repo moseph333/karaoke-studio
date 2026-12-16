@@ -104,6 +104,9 @@ def store_aligned_lines(proj: dict, lines: list[dict]) -> None:
     proj["lines"] = lines
     # A mix whose vocals follow the lines was made for the lines as they were
     mark_master_stale(proj)
+    # So was what the song's vocals sounded like, one voice or two (voice_parts): the
+    # check-up's offer is dropped, and Duet parts, By Voice, listens afresh when asked
+    proj.pop("voice_parts", None)
     if lines:
         max_end = max((float(line.get("end_time", 0.0)) for line in lines), default=0.0)
         # A stored duration can be None: yt-dlp does not know every video's length

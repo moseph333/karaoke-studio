@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { SONG } from './support/servers';
-import { expect, openFold, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, holdSignUps, openFold, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const showTime = (page: Page): Promise<number> =>
   page.getByTestId('show-audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
@@ -339,6 +339,8 @@ test('on a laptop the queue stays in sight while a song plays, and what is set u
 
   // With sign-up open its list keeps a place above the queue, and each count is a full target
   await page.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  // Where the host adds each singer, which is the screen at its fullest
+  await holdSignUps(page);
   await expect(page.getByTestId('show-signups')).toContainText('Nobody is waiting.');
   const counts = page
     .getByRole('radiogroup', { name: 'Songs one phone can have waiting' })
@@ -389,6 +391,8 @@ test('on a 1280 by 720 screen the host still reads who is next while a song play
 
   // Everything that stands above the queue: the sign-ups' place and the picture of the song
   await page.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
+  // Where the host adds each singer, which is the screen at its fullest
+  await holdSignUps(page);
   await expect(page.getByTestId('show-signups')).toContainText('Nobody is waiting.');
   const opening = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Open stage window' }).click();

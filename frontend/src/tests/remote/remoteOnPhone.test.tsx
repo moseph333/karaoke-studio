@@ -92,6 +92,21 @@ describe('the remote without a host screen', () => {
     expect(nowSinging()).toHaveAccessibleName('Up next');
   });
 
+  it('does not spin "Starting" for a song the host screen went quiet on', async () => {
+    // The night as last saved has a singer on stage, and no host screen answers
+    server.night = { ...server.night, rev: 2, queue: [entry('a', 'Ana', 'playing')] };
+    openRemote();
+    await screen.findByTestId('remote-no-host');
+
+    expect(nowSinging()).toHaveAccessibleName('Now singing');
+    expect(screen.getByTestId('remote-last-known')).toHaveTextContent(
+      'This is what the karaoke computer last said: Ana was on.'
+    );
+    // A button that waits for the host screen would wait for ever
+    expect(screen.queryByRole('button', { name: 'Starting' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  });
+
   it('lets go of the notice once a host screen opens', async () => {
     openRemote();
     await screen.findByTestId('remote-no-host');
@@ -346,6 +361,8 @@ describe('the queue and the room, from the phone', () => {
   });
 
   it('adds a guest’s sign-up or turns it away, and counts them on the tab', async () => {
+    // A venue that adds each singer itself
+    server.night.signup.auto = false;
     server.guestSignsUp('Gus', SONG, 'g1');
     server.guestSignsUp('Dee', SONG, 'g2');
     openRemote();

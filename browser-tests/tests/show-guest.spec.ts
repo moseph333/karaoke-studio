@@ -7,7 +7,7 @@
 import type { Browser, Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { OPEN } from './support/servers';
-import { expect, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, holdSignUps, ownRoom, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 const PHONE = { width: 390, height: 780 };
 
@@ -21,6 +21,8 @@ async function hostAndPhone(
   await host.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = host.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
+  // The host adds each singer here: these tests press Add
+  await holdSignUps(host);
   const address = (await code.getAttribute('data-qr-value')) as string;
   const pocket = await browser.newContext({ baseURL: OPEN.url, viewport: PHONE });
   return { guest: await pocket.newPage(), address };
@@ -214,4 +216,64 @@ test('a page that never arrives says so in plain words and opens on a second try
   await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
 
   await guest.context().close();
+});
+
+test('an address typed with a slip still opens the sign-up page, and a wrong code can be put right', async ({
+  page: host,
+  browser,
+}) => {
+  const { guest, address } = await hostAndPhone(browser, host);
+  const code = new URL(address).searchParams.get('join') as string;
+
+  // Without the question mark, as a path, and in two halves: each used to end on a white
+  // page with the raw text of an error, or at the studio's front page
+  for (const typed of [
+    `/join=${code}`,
+    `/join/${code}`,
+    `/?join=${code.slice(0, 4)}-${code.slice(4)}`,
+  ]) {
+    await guest.goto(typed);
+    await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
+    // The code as the venue wrote it, whatever was typed into the middle of it
+    expect(new URL(guest.url()).searchParams.get('join')?.replace('-', '')).toBe(code);
+  }
+
+  // One wrong letter: the page says it opens by itself, and takes the code again
+  const wrong = `${code.slice(0, -1)}${code.endsWith('2') ? '3' : '2'}`;
+  await guest.goto(`/?join=${wrong}`);
+  await expect(guest.getByTestId('join-ended')).toContainText('this page opens by itself');
+  const field = guest.getByRole('textbox', { name: 'The code on the screen' });
+  await expect(field).toHaveValue(wrong);
+  await field.fill(code.toLowerCase());
+  await guest.getByRole('button', { name: 'Use this code' }).click();
+  await expect(guest.getByRole('textbox', { name: 'Your name' })).toBeVisible();
+  await guest.context().close();
+});
+
+test.describe('a sign-up the host does not keep', () => {
+  test('is said in words on the guest’s phone, where the song used to vanish', async ({
+    page: host,
+    browser,
+  }) => {
+    const guest = await hostAndGuest(browser, host);
+    await guest.getByRole('textbox', { name: 'Your name' }).fill('Lee');
+    await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
+    await guest.getByRole('button', { name: 'Pick the song Harbor Lights' }).click();
+    await guest.getByRole('button', { name: 'Sign up as Lee' }).click();
+    await expect(guest.getByRole('heading', { name: 'You are signed up' })).toBeVisible();
+    await expect(guest.getByTestId('join-pending')).toContainText('Now tell the host');
+
+    // The host turns the sign-up away and does not undo it: the server hears when the
+    // notice that offers Undo has left, ten seconds on
+    await host.getByRole('button', { name: /^Turn away Lee/ }).click();
+
+    await expect(guest.getByTestId('join-gone')).toContainText(
+      'The host did not add “Harbor Lights”. Ask them, or pick another song.',
+      { timeout: 30_000 }
+    );
+    // Nothing is signed up any more, and the page says so by not saying it is
+    await expect(guest.getByRole('heading', { name: 'You are signed up' })).toHaveCount(0);
+    await expect(guest.getByRole('heading', { name: 'Your song', exact: true })).toBeVisible();
+    await guest.context().close();
+  });
 });

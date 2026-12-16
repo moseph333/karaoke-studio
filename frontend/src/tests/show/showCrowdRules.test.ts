@@ -362,9 +362,18 @@ describe('a guest’s turn', () => {
     ).toEqual({ kind: 'next', song: 'Jolene', after: 'Ana', key: 'g1' });
   });
 
-  it('is up when nobody is on and the stage calls them', () => {
-    expect(yourTurn(line({ waiting: [mine, theirs] }))).toEqual({
+  it('is up when nobody is on and the stage calls them, in a night that is under way', () => {
+    expect(yourTurn(line({ waiting: [mine, theirs], moving: true }))).toEqual({
       kind: 'up',
+      song: 'Jolene',
+      key: 'g1',
+    });
+  });
+
+  it('is first, not up, while nobody has sung yet', () => {
+    // The doors opened half an hour before the first song: not yet "head for the stage"
+    expect(yourTurn(line({ waiting: [mine, theirs] }))).toEqual({
+      kind: 'first',
       song: 'Jolene',
       key: 'g1',
     });

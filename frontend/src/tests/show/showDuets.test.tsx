@@ -452,10 +452,11 @@ describe('the host screen', () => {
   });
 
   it('adds a phone’s duet as one entry for both singers', async () => {
+    // A venue that adds each singer itself
+    server.night.signup = { ...server.night.signup, open: true, auto: false };
     await open([entry('b', 'Bo')]);
     const signup = server.guestSignsUp('Dana', VIDEO);
     signup.partners = ['Sam'];
-    server.night.signup.open = true;
     await pass(HOST_BEAT_MS + 50);
     await pass(50);
 

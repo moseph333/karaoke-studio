@@ -18,11 +18,12 @@ import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
 import { asCheers, type Cheers } from './showCheers';
 import { asCommands, type HostStatus, type SentCommand } from './showRemote';
-import { roomKey, showRoom } from './showRoom';
+import { addressNamesRoom, rememberedRoom, roomKey, showRoom } from './showRoom';
 import { cleanWheel, type RouletteWheel } from './showRoulette';
 import { cleanShowTheme } from './showThemes';
 import {
   cleanShowTitle,
+  loadShowQueue,
   restoreInterrupted,
   validShowQueue,
   type ShowQueue,
@@ -66,7 +67,7 @@ export interface ShowSignupSettings {
 
 export const DEFAULT_SIGNUP: ShowSignupSettings = {
   open: false,
-  auto: false,
+  auto: true,
   on_stage: true,
   code: '',
   limit: PHONE_SONGS.default,
@@ -143,6 +144,10 @@ export interface ShowNight {
 /** What a heartbeat brings back. */
 export interface HostBeat {
   hostHere: boolean;
+  /** For a screen that is not the host: whether the one that is said a song was on stage
+   *  when it was last heard from, and how many seconds ago that was. */
+  hostPlaying: boolean;
+  hostQuiet: number;
   rev: number | null;
   signup: ShowSignupSettings | null;
   inbox: ShowSignup[];
@@ -210,6 +215,22 @@ export function loadShowSync(): ShowSync | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether this browser opens the main show without ever having run a show here: nobody
+ * sent it to a room, it remembers none, and it keeps nothing of the main show (a browser
+ * that ran it before rooms were remembered still has its queue or its revision). Such a
+ * browser may be somebody else's than the main show's host, and is asked before it takes
+ * that show up (`hooks/useShowNight`).
+ */
+export function hostsForTheFirstTime(): boolean {
+  return (
+    !addressNamesRoom() &&
+    rememberedRoom() === null &&
+    loadShowSync() === null &&
+    loadShowQueue().length === 0
+  );
 }
 
 export function saveShowSync(sync: ShowSync): void {
@@ -349,6 +370,27 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
   return { ok: false, reason: away ? 'offline' : 'error', night: null };
 }
 
+/**
+ * What the switch that takes sign-ups by phone says of itself while it is on. Turning it
+ * off closes the code, and with it every phone's view of the line, its place in it and its
+ * way to take a song back: a host who only wanted no more new songs meant Last call.
+ */
+export const CLOSING_SIGNUP_NOTE =
+  'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.';
+
+/**
+ * What "Start a new night" asks before it clears the queue, which has no undo. Sign-ups
+ * from phones that nobody has added are cleared with it: it says how many, since the host
+ * who opens the screen on the night sees an old queue above and may not look at them.
+ */
+export function newNightQuestion(signUps: number): string {
+  const cleared = 'Start a new night? Everybody waiting and everybody who has sung is cleared';
+  if (signUps <= 0) return `${cleared}.`;
+  return signUps === 1
+    ? `${cleared}, and so is the sign-up from a phone that nobody has added. That phone is told.`
+    : `${cleared}, and so are the ${signUps} sign-ups from phones that nobody has added. Those phones are told.`;
+}
+
 /** Says this screen is there; `take` takes the show from the screen that has it. Null when
  *  the server could not be asked. */
 export async function hostBeat(
@@ -375,6 +417,8 @@ export async function hostBeat(
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     return {
       hostHere: data.host_here !== false,
+      hostPlaying: data.host_playing === true,
+      hostQuiet: typeof data.host_quiet === 'number' ? Math.max(0, data.host_quiet) : 0,
       rev: typeof data.rev === 'number' ? data.rev : null,
       signup: asSignupSettings(data.signup),
       inbox: asSignups(data.inbox),
@@ -411,12 +455,14 @@ export async function collectCheers(hostId: string): Promise<Cheers | null> {
   }
 }
 
-/** Tells the server these sign-ups are dealt with (`ids`), and that this screen has heard
- *  these were taken back by their singers (`heard`). False when it could not be told. */
+/** Tells the server these sign-ups are dealt with (`ids`), which of them the host turned
+ *  away (`away`: their phones are told so), and that this screen has heard these were taken
+ *  back by their singers (`heard`). False when it could not be told. */
 export async function takeSignups(
   hostId: string,
   ids: string[],
-  heard: string[] = []
+  heard: string[] = [],
+  away: string[] = []
 ): Promise<boolean> {
   if (ids.length === 0 && heard.length === 0) return true;
   try {
@@ -428,6 +474,7 @@ export async function takeSignups(
         room: showRoom(),
         ids,
         ...(heard.length > 0 ? { heard } : {}),
+        ...(away.length > 0 ? { away } : {}),
       } satisfies RequestBody<'/api/show/signups/taken', 'post'>),
     });
     return res.ok;

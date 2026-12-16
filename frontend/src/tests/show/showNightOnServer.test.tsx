@@ -13,7 +13,7 @@ import { ShowApp } from '../../components/show/ShowApp';
 import { ToastProvider } from '../../hooks/useToast';
 import { HOST_BEAT_MS, SAVE_DELAY_MS } from '../../hooks/useShowSync';
 import { TURN_AWAY_UNDO_MS } from '../../hooks/useTurnAway';
-import { ELSEWHERE_POLL_MS } from '../../hooks/useShowNight';
+import { ELSEWHERE_POLL_MS, NIGHT_RETRY_MS, NIGHT_WAIT_MS } from '../../hooks/useShowNight';
 import { setAuthToken, setShowToken } from '../../api';
 import {
   SHOW_QUEUE_STORAGE_KEY,
@@ -368,6 +368,115 @@ describe('a venue whose connection drops', () => {
   });
 });
 
+describe('a server that answers late when the host screen opens', () => {
+  /** Opens the host screen while the server is away: it opens on this browser's copy. */
+  async function openWithoutTheServer() {
+    server.away = true;
+    openHostScreen();
+    await pass(NIGHT_WAIT_MS + 50);
+    await hostScreen();
+  }
+  const serverIsBack = async () => {
+    server.away = false;
+    await pass(NIGHT_RETRY_MS + 50);
+  };
+
+  it('says sign-up by phone is not ready yet, and that it is still trying', async () => {
+    await openWithoutTheServer();
+
+    expect(screen.getByTestId('show-no-server')).toHaveTextContent(
+      'The server has not answered yet'
+    );
+    expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+  });
+
+  it('brings sign-up by phone back when the server answers, without starting over', async () => {
+    // The same night on both sides: this browser last saved revision 1
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 1, dirty: false }));
+    server.night = { ...server.night, rev: 1, queue: [entry('a', 'Ana')] };
+    await openWithoutTheServer();
+    // What the host does meanwhile: a name half typed, and a switch
+    await user().type(screen.getByRole('textbox', { name: 'Singer' }), 'Bo');
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+
+    await serverIsBack();
+
+    expect(await screen.findByTestId('show-signup-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('show-no-server')).not.toBeInTheDocument();
+    // The screen was not mounted anew: that would stop a song on stage
+    expect(screen.getByRole('textbox', { name: 'Singer' })).toHaveValue('Bo');
+    // And the night as it stands here is saved on top of the server's
+    await pass(SAVE_DELAY_MS + 50);
+    await waitFor(() => expect(server.saves.length).toBeGreaterThan(0));
+    expect(last(server.saves)).toMatchObject({ rev: 1, turns: false });
+    expect(server.host).toBe(localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY));
+  });
+
+  it('saves the room’s own sign-up settings, never the ones the screen opened with', async () => {
+    // A venue with sign-up open, that adds each singer itself and keeps the code off the TV
+    const room = { open: true, auto: false, on_stage: false, code: 'ABCD' };
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 1, dirty: false }));
+    server.night = { ...server.night, rev: 1, queue: [entry('a', 'Ana')], signup: room };
+    await openWithoutTheServer();
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+
+    await serverIsBack();
+    await pass(SAVE_DELAY_MS + 50);
+
+    await waitFor(() => expect(server.saves.length).toBeGreaterThan(0));
+    // Not for one save: a guest signing up in that moment would be told sign-up is closed
+    for (const saved of server.saves) {
+      expect(saved.signup).toMatchObject({ open: true, auto: false, on_stage: false });
+    }
+    expect(server.night.signup).toMatchObject(room);
+    expect(screen.getByTestId('show-signup-panel')).toBeInTheDocument();
+  });
+
+  it('takes the server’s night when nothing was done here meanwhile', async () => {
+    // Another computer ran the show earlier; this browser has nothing of it
+    server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
+    await openWithoutTheServer();
+    expect(waitingNames()).toHaveLength(0);
+
+    await serverIsBack();
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(2));
+    expect(await screen.findByTestId('show-signup-panel')).toBeInTheDocument();
+    // The server's queue was not replaced by this screen's empty one
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.night.queue).toHaveLength(2);
+  });
+
+  it('keeps its own queue, and says so, when both sides hold a night of their own', async () => {
+    server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
+    await openWithoutTheServer();
+    await user().type(screen.getByRole('textbox', { name: 'Name of the night' }), ' at home');
+
+    await serverIsBack();
+
+    expect(await screen.findByText(/The server holds another queue/)).toBeInTheDocument();
+    expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+    // Neither queue was written over the other
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.saves).toHaveLength(0);
+    expect(server.night.queue).toHaveLength(2);
+    expect(waitingNames()).toHaveLength(0);
+  });
+
+  it('steps aside when the server answers that another screen runs the show', async () => {
+    await openWithoutTheServer();
+    server.savedElsewhere([entry('a', 'Ana')]);
+
+    await serverIsBack();
+
+    expect(
+      await screen.findByRole('heading', { name: 'The show is running on another screen' })
+    ).toBeInTheDocument();
+  });
+});
+
 describe('one host across devices', () => {
   it('a second device is told the show is run elsewhere, and can take it', async () => {
     server.savedElsewhere([entry('a', 'Ana'), entry('b', 'Bo')], 'Friday');
@@ -379,7 +488,11 @@ describe('one host across devices', () => {
     expect(screen.queryByRole('heading', { name: 'Add a singer' })).not.toBeInTheDocument();
     expect(server.saves).toHaveLength(0);
 
+    // Taking a show from another device asks first: it is one press from stopping a room
     await user().click(screen.getByRole('button', { name: 'Run the show here' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Take the show from the other');
+    expect(server.beats.some((beat) => beat.take)).toBe(false);
+    await user().click(screen.getByRole('button', { name: 'Take the show' }));
 
     await hostScreen();
     expect(server.beats.some((beat) => beat.take)).toBe(true);
@@ -387,6 +500,52 @@ describe('one host across devices', () => {
     // With the queue the other device had
     expect(waitingNames()).toHaveLength(2);
     expect(screen.getByRole('textbox', { name: 'Name of the night' })).toHaveValue('Friday');
+  });
+
+  it('leaves the show where it is when the question is answered no', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    await user().click(screen.getByRole('button', { name: 'Run the show here' }));
+    await user().click(screen.getByRole('button', { name: 'Leave it there' }));
+
+    expect(server.beats.some((beat) => beat.take)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Run the show here' })).toHaveFocus();
+  });
+
+  it('with a song on there, lights the remote and says what taking the show stops', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    server.hostPlaying = true;
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    expect(screen.getByTestId('show-elsewhere-about')).toHaveTextContent(
+      'A song is playing there now.'
+    );
+    // The lit choice is the one that stops nothing
+    const remote = screen.getByRole('link', { name: 'Use this screen as a remote' });
+    expect(remote).toHaveAttribute('href', expect.stringContaining('remote=1'));
+    expect(remote.className).toContain('bg-theme-accent');
+    const take = screen.getByRole('button', { name: 'Run the show here' });
+    expect(take.className).not.toContain('bg-theme-accent');
+
+    await user().click(take);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'The song playing on the other screen stops.'
+    );
+  });
+
+  it('says so when the other screen went quiet with a song on', async () => {
+    server.savedElsewhere([entry('a', 'Ana')]);
+    server.hostPlaying = true;
+    server.hostQuiet = 200;
+    openHostScreen();
+    await screen.findByRole('heading', { name: 'The show is running on another screen' });
+
+    expect(screen.getByTestId('show-elsewhere-about')).toHaveTextContent(
+      'That screen has not answered for 3 minutes, and a song was on when it last did.'
+    );
   });
 
   it('the screen that was the host steps aside when another takes the show', async () => {
@@ -457,12 +616,33 @@ describe('more than one show on a server', () => {
 });
 
 describe('sign-ups from phones', () => {
+  // A venue that adds each singer itself, which most of these are about: a room nobody has
+  // set up adds sign-ups by themselves (the tests that say so set it back)
+  beforeEach(() => {
+    server.night.signup.auto = false;
+  });
   const openSignUp = async () => {
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
     await pass(SAVE_DELAY_MS + 50);
   };
+
+  it('says on the switch what turning it off costs, and what the host more likely means', async () => {
+    openHostScreen();
+    await hostScreen();
+    const taking = screen.getByRole('switch', { name: 'Take sign-ups by phone' });
+    // Nothing to lose yet
+    expect(taking).not.toHaveAccessibleDescription();
+
+    await user().click(taking);
+    await pass(SAVE_DELAY_MS + 50);
+
+    // Off, every phone stops following the line: read with the switch's name
+    expect(taking).toHaveAccessibleDescription(
+      'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.'
+    );
+  });
 
   it('opening sign-up shows the venue’s code as a QR and an address', async () => {
     openHostScreen();
@@ -484,7 +664,7 @@ describe('sign-ups from phones', () => {
     );
   });
 
-  it('wait for the host, who adds a singer when handed their ticket', async () => {
+  it('wait for the host, who adds a singer when they come up', async () => {
     await openSignUp();
     const dana = server.guestSignsUp('Dana', VIDEO);
     server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
@@ -496,6 +676,9 @@ describe('sign-ups from phones', () => {
     expect(within(waiting).getByText('Eli')).toBeInTheDocument();
     // Nobody is in the queue until the host says so
     expect(waitingNames()).toHaveLength(0);
+    // Said without tickets, which a night at home does not have
+    expect(waiting).toHaveTextContent('Add each singer when they come up to you.');
+    expect(document.body).not.toHaveTextContent(/ticket/i);
 
     await user().click(
       screen.getByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
@@ -568,6 +751,21 @@ describe('sign-ups from phones', () => {
     await pass(TURN_AWAY_UNDO_MS);
     await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
     expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
+    // And it hears that the host turned it away, which it passes on to Dana's phone
+    expect(server.turnedAway).toEqual([[dana.id]]);
+  });
+
+  it('says nothing of turning away for a sign-up the host adds', async () => {
+    await openSignUp();
+    const dana = server.guestSignsUp('Dana', VIDEO);
+    await pass(HOST_BEAT_MS + 50);
+
+    await user().click(
+      await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
+    );
+
+    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
+    expect(server.turnedAway).toEqual([]);
   });
 
   it('a sign-up turned away by mistake is put back with Undo, and the server never hears', async () => {
@@ -612,7 +810,27 @@ describe('sign-ups from phones', () => {
     expect(screen.queryByText('Dana signed up by phone')).not.toBeInTheDocument();
   });
 
-  it('join by themselves where the venue wants no ticket, by turns', async () => {
+  it('join by themselves in a room nobody has set up, by turns', async () => {
+    // The server's own start for a room: nobody at a night at home adds each singer
+    server.night.signup.auto = true;
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    await openSignUp();
+    expect(
+      screen.getByRole('switch', { name: /Add sign-ups to the queue by themselves/ })
+    ).toHaveAttribute('aria-checked', 'true');
+    server.guestSignsUp('Dana', VIDEO);
+    server.guestSignsUp('Eli', VIDEO);
+
+    await pass(HOST_BEAT_MS + 50);
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(3));
+    expect(waitingSingers()).toEqual(['Ana', 'Dana', 'Eli']);
+    expect(screen.queryByTestId('show-signups')).not.toBeInTheDocument();
+    await waitFor(() => expect(server.night.inbox).toHaveLength(0));
+    expect(last(server.saves)).toMatchObject({ signup: { open: true, auto: true } });
+  });
+
+  it('join by themselves once a venue that added each singer switches that on', async () => {
     localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
     await openSignUp();
     await user().click(
@@ -672,6 +890,10 @@ describe('sign-ups from phones', () => {
 
     const code = server.night.signup.code;
     await user().click(screen.getByRole('button', { name: 'Start a new night' }));
+    // The question says what else goes: the host may not have looked at the sign-ups
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'and so is the sign-up from a phone that nobody has added. That phone is told.'
+    );
     await user().click(await screen.findByRole('button', { name: 'Clear the queue' }));
     await pass(SAVE_DELAY_MS + 50);
 
@@ -775,6 +997,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('drops a sign-up that was waiting for the host from the list', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
@@ -792,6 +1015,7 @@ describe('a song its singer took back from their phone', () => {
   });
 
   it('takes off a sign-up the host added in the moment before hearing it was gone', async () => {
+    server.night.signup.auto = false;
     openHostScreen();
     await hostScreen();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));

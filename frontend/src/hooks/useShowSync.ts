@@ -26,7 +26,10 @@
  *   the server holds. While a remote is there (`remoteOn`) the heartbeat goes every second,
  *   so a press on the phone is on stage within about that.
  *
- * Without a `start` (the host screen rendered on its own) it does nothing at all.
+ * Without a `start` (the host screen rendered on its own) it does nothing at all, and with
+ * one whose `rev` is null (the server did not answer when the screen opened) it waits: when
+ * `useShowNight` hands it the server's revision later (`start.late`), it takes the server's
+ * sign-up settings and saves the night as it stands here.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -99,8 +102,9 @@ export interface UseShowSync {
   newNight: () => void;
   /** Sign-ups waiting to be added or turned away. */
   inbox: ShowSignup[];
-  /** These sign-ups are dealt with (added to the queue, or turned away). */
-  settle: (ids: string[]) => void;
+  /** These sign-ups are dealt with: added to the queue, or turned away (`away`), which
+   *  the server passes on to the phones they came from. */
+  settle: (ids: string[], away?: boolean) => void;
   /** The server has not taken the latest changes (it cannot be reached). */
   behind: boolean;
   /** How many times the server has taken the night from this screen: what it counts (the
@@ -143,6 +147,8 @@ export function useShowSync({
   /** A save is due in a moment (the delay after a change). */
   const due = useRef(false);
   const settled = useRef(new Set<string>());
+  // The ones of those the host turned away: said again whenever they are
+  const turnedAway = useRef(new Set<string>());
   // Songs taken back, and changes singers asked for, that this screen has been told of
   // and the server still names (a change has an id of its own, never a sign-up's)
   const heard = useRef(new Set<string>());
@@ -246,6 +252,24 @@ export function useShowSync({
     }
   }, [unsaved, noteWhereItStands]);
 
+  // The server answered after the screen had opened without it: its revision is the one
+  // to save on top of, and its sign-up settings are the room's. Before the effect below, so
+  // that one counts the night as it stands here as a change to save
+  const startRev = start?.rev ?? null;
+  const adopted = useRef(startRev !== null);
+  useEffect(() => {
+    if (adopted.current || startRev === null) return;
+    adopted.current = true;
+    rev.current = startRev;
+    const told = startRef.current?.signup;
+    if (!told) return;
+    setSignupState(told);
+    // What changed here meanwhile is saved in this same pass (the effect further down),
+    // before the screen is drawn again: that save must carry the room's settings, not the
+    // ones this screen opened with, or sign-up is closed for as long as a save takes
+    latest.current = { ...latest.current, signup: told };
+  }, [startRev]);
+
   // Every change is saved a moment later. The state the screen opened with is a change too,
   // unless it is the very state the server holds
   const first = useRef(true);
@@ -262,7 +286,9 @@ export function useShowSync({
       first.current = false;
       const sync = loadShowSync();
       const same = sync !== null && !sync.dirty && sync.rev === startRef.current?.rev;
-      if ((startRef.current?.fromServer || same) && !cutOffRef.current) {
+      // A screen that ran without the server noted nothing of what changed meanwhile
+      const late = startRef.current?.late === true;
+      if ((startRef.current?.fromServer || same) && !cutOffRef.current && !late) {
         noteWhereItStands();
         return;
       }
@@ -344,8 +370,15 @@ export function useShowSync({
         // Dealt with here but still listed there: the server is told again
         const listed = new Set(answer.inbox.map((entry) => entry.id));
         const untold = [...settled.current].filter((id) => listed.has(id));
-        for (const id of settled.current) if (!listed.has(id)) settled.current.delete(id);
-        if (untold.length > 0) void takeSignups(night.hostId, untold);
+        for (const id of settled.current) {
+          if (listed.has(id)) continue;
+          settled.current.delete(id);
+          turnedAway.current.delete(id);
+        }
+        if (untold.length > 0) {
+          const away = untold.filter((id) => turnedAway.current.has(id));
+          void takeSignups(night.hostId, untold, [], away);
+        }
         const waiting = answer.inbox.filter((entry) => !settled.current.has(entry.id));
         // A sign-up whose singer picked another song since is not the one listed before
         setInbox((current) =>
@@ -424,6 +457,7 @@ export function useShowSync({
   const newNight = useCallback(() => {
     flags.current = { ...flags.current, new_night: true };
     settled.current.clear();
+    turnedAway.current.clear();
     heard.current.clear();
     setInbox([]);
     // A new night is not at last call
@@ -433,12 +467,15 @@ export function useShowSync({
     void save();
   }, [save]);
 
-  const settle = useCallback((ids: string[]) => {
+  const settle = useCallback((ids: string[], away = false) => {
     const night = startRef.current;
     if (!night || ids.length === 0) return;
-    ids.forEach((id) => settled.current.add(id));
+    ids.forEach((id) => {
+      settled.current.add(id);
+      if (away) turnedAway.current.add(id);
+    });
     setInbox((current) => current.filter((entry) => !settled.current.has(entry.id)));
-    void takeSignups(night.hostId, ids);
+    void takeSignups(night.hostId, ids, [], away ? ids : []);
   }, []);
 
   return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind, saves, remoteOn };

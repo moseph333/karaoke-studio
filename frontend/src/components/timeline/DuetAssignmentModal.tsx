@@ -3,7 +3,8 @@
  *
  * Bulk-assigns lyric lines to singer roles by alternating pattern (1x1, 2x2), a line
  * range, automatic pause clustering (gaps >= the threshold), or by voice (the server tells
- * two voices apart on the vocal stem), with a live preview of the resulting split.
+ * two voices apart on the vocal stem), with a live preview of the resulting split. While
+ * some line has another singer, one button sets every line back to Singer 1.
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -80,6 +81,8 @@ export interface DuetAssignmentModalProps {
   selectedLineIndex?: number;
   /** The song, for assigning parts by voice (offered only with a project). */
   projectId?: string;
+  /** The tab to show when the dialog opens; left out, it opens where it was last. */
+  opensOn?: 'voice';
 }
 
 export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
@@ -89,8 +92,13 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
   onApply,
   selectedLineIndex = 0,
   projectId,
+  opensOn,
 }) => {
   const [mode, setMode] = useState<DuetMode>('alternating');
+  useEffect(() => {
+    // By Voice is only offered with a song to listen to
+    if (isOpen && opensOn && projectId) setMode(opensOn);
+  }, [isOpen, opensOn, projectId]);
 
   // By-voice options: asked of the server when the tab opens, again on each opening
   const [voice, setVoice] = useState<VoiceAnswer | null>(null);
@@ -503,8 +511,9 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
               ) : (
                 <>
                   <span className="font-semibold text-theme-text">No second voice stands out.</span>{' '}
-                  The lines sound like one singer, or voices too alike to tell apart. Try
-                  Alternating or Range instead.
+                  The lines sound like one singer, voices too alike to tell apart, or a second voice
+                  on only a few lines. Try Alternating or Range, or set those lines with the singer
+                  chip.
                 </>
               )}
             </div>
@@ -547,6 +556,29 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
             })}
           </div>
         </div>
+
+        {lines.some((line) => (line.singer ?? 'singer1') !== 'singer1') && (
+          <div
+            data-testid="duet-one-singer"
+            className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-theme-border-subtle pt-3 text-sm text-theme-text-muted"
+          >
+            <span>Not a duet? Every line can go back to Singer 1.</span>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onApply({
+                  mode: 'range',
+                  startLineIndex: 0,
+                  endLineIndex: lines.length - 1,
+                  singer: 'singer1',
+                });
+                onClose();
+              }}
+            >
+              Make it one singer
+            </Button>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="secondary" fullWidth="mobile" onClick={onClose}>

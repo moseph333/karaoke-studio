@@ -52,6 +52,16 @@ const TOOL_COMMANDS: Partial<
     busy: () => 'Open a song first to shift its timing',
   },
   duet: { id: 'lyrics-duet', timeline: true, busy: () => 'Open a song first to assign its parts' },
+  'parts-by-voice': {
+    id: 'lyrics-duet-voice',
+    timeline: true,
+    busy: () => 'Open a song first to assign its parts',
+  },
+  'one-singer': {
+    id: 'lyrics-one-singer',
+    timeline: true,
+    busy: () => 'Every line already has one singer.',
+  },
   'realign-all': {
     id: 'lyrics-realign-all',
     timeline: true,

@@ -36,6 +36,9 @@ beforeEach(() => {
     // A host who has been offered the host screen's tour (`utils/showWelcome`), so its
     // welcome line is not in every show test; `tests/show/showWelcome.test.tsx` takes it away
     localStorage.setItem('karaoke-show-welcomed', '1');
+    // A browser that has run the main show before (`utils/showRoom.rememberedRoom`), so no
+    // show test is asked whose show it is; `tests/show/showWhoseShow.test.tsx` takes it away
+    localStorage.setItem('karaoke-show-room', 'main');
   } catch {
     // A test that replaced storage with one that refuses
   }

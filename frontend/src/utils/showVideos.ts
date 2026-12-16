@@ -19,7 +19,7 @@
  * screen and is not shown to guests.
  */
 
-import { apiFetch } from '../api';
+import { apiFetch, readApiError } from '../api';
 import { formatTime } from './format';
 import type { ShowSource } from './showQueue';
 import type { RequestBody } from '../apiSchema';
@@ -165,15 +165,42 @@ export function asVideoResults(raw: unknown): ShowVideoResult[] {
   return videos;
 }
 
-/** The host screen's search. Rejects when the server or YouTube did not answer. */
+/** What the host is told when a search could not be made and nothing says why. */
+export const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
+
+/** A search the server answered with a refusal, in the server's own words: on a night
+ *  YouTube refuses the server it says so, and what still works. */
+export class SearchRefused extends Error {}
+
+/** What to say of a search that failed: the server's words where it gave some. */
+export function searchProblem(error: unknown): string {
+  return error instanceof SearchRefused && error.message ? error.message : SEARCH_AWAY;
+}
+
+/** What the host screen's listeners are told when a search says how copies stand. */
+type CopiesListener = (failing: boolean) => void;
+const copiesListeners = new Set<CopiesListener>();
+
+/** Hears, after each search, whether YouTube is refusing this server copies of videos
+ *  (`copies_failing`). Returns the way to stop listening. */
+export function onCopiesFailing(listener: CopiesListener): () => void {
+  copiesListeners.add(listener);
+  return () => void copiesListeners.delete(listener);
+}
+
+/** The host screen's search. Rejects when the server or YouTube did not answer
+ *  (`searchProblem` words it). */
 export async function searchShowVideos(query: string, more = false): Promise<ShowVideoResult[]> {
   const response = await apiFetch('/api/show/videos/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, more } satisfies RequestBody<'/api/show/videos/search', 'post'>),
   });
-  if (!response.ok) throw new Error('search failed');
-  return asVideoResults(await response.json());
+  if (!response.ok) throw new SearchRefused(await readApiError(response, ''));
+  const body: unknown = await response.json();
+  const failing = (body as { copies_failing?: unknown } | null)?.copies_failing;
+  if (typeof failing === 'boolean') copiesListeners.forEach((listener) => listener(failing));
+  return asVideoResults(body);
 }
 
 /**

@@ -3,10 +3,10 @@
  * address, and how sign-ups are handled.
  *
  * A guest scans the code, types their name and picks their song. What happens next is the
- * venue's choice: each sign-up waits for the host to add it (the moment a singer hands over
- * their ticket, where the venue uses tickets), or joins the queue by itself. The code stays
- * the same from night to night, so it can be printed on the venue's slips; "New code"
- * replaces it when it has got about.
+ * venue's choice: each sign-up joins the queue by itself, which a new room starts with, or
+ * waits for the host to add it (the moment a singer hands over their ticket, where the
+ * venue uses tickets). The code stays the same from night to night, so it can be printed
+ * on the venue's slips; "New code" replaces it when it has got about.
  *
  * The host also says how many songs one phone may have waiting at once, and calls last
  * call (`ShowLastCall`): from then, or from a few minutes on, phones take no new songs.
@@ -18,7 +18,12 @@ import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown, slipsUrl } from '../../utils/showJoin';
-import { PHONE_SONGS, cleanPhoneSongs, type ShowSignupSettings } from '../../utils/showNight';
+import {
+  CLOSING_SIGNUP_NOTE,
+  PHONE_SONGS,
+  cleanPhoneSongs,
+  type ShowSignupSettings,
+} from '../../utils/showNight';
 import { ShowLastCall } from './ShowLastCall';
 
 export interface ShowSignUpPanelProps {
@@ -65,6 +70,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
         checked={signup.open}
         onChange={(open) => onChange({ open })}
         label="Take sign-ups by phone"
+        description={signup.open ? CLOSING_SIGNUP_NOTE : undefined}
         testId="show-signup-open"
       />
       {signup.open && !url && (
@@ -117,7 +123,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
             description={
               signup.auto
                 ? 'Everybody who signs up joins the queue, by turns.'
-                : 'Each sign-up waits for you to add it: when the singer hands over their ticket.'
+                : 'Each sign-up waits for you to add it: you see who signed up before they join the line.'
             }
             testId="show-signup-auto"
           />

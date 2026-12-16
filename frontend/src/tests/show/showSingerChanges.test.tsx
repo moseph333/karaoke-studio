@@ -179,6 +179,8 @@ describe('a singer who picked another song from their phone', () => {
 
 describe('a sign-up whose singer picked another song before the host added it', () => {
   async function withSignUp() {
+    // A venue that adds each singer itself: the sign-up waits in the list
+    server.night.signup.auto = false;
     await open();
     await user().click(screen.getByRole('switch', { name: 'Take sign-ups by phone' }));
     await pass(SAVE_DELAY_MS + 50);

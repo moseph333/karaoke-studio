@@ -182,8 +182,8 @@ def test_the_line_names_who_is_on_and_who_is_waiting(client, guest):
 
     assert line["title"] == "Friday"
     assert line["open"] is True
-    # Sign-ups wait for the host here: the phone tells its owner to go and see them
-    assert line["held"] is True
+    # A new room adds sign-ups by themselves: the phone sends nobody to the host
+    assert line["held"] is False
     assert line["now"] == {"singer": "Bo", "title": "Dancing Queen"}
     assert line["waiting"] == [{"singer": "Cy", "title": "Jolene", "yours": False}]
     assert line["pending"] == []
@@ -256,6 +256,53 @@ def test_a_guest_asks_for_more_videos(guest, monkeypatch):
 
     assert res.status_code == 200, res.text
     assert asked == [show_search.MORE_RESULTS]
+
+
+def test_a_sign_up_for_a_video_known_not_to_play_here_is_refused(guest, monkeypatch):
+    """Picked from a list that was already on the phone, or sent by hand: refused where
+    another video is one press away, not found out at the microphone."""
+    from backend.services import show_videos
+
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+    monkeypatch.setattr(show_videos, "_oembed", lambda video_id: (401, {}))
+    # The search asked YouTube about it: the server remembers it will not embed
+    assert show_videos.stage(VIDEO["videoId"]) == "never"
+
+    res = _sign_up(guest)
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == "That video cannot play here. Pick another upload of the song."
+    assert guest.get(f"/api/show/line?device={PHONE}").json()["pending"] == []
+
+
+def test_a_sign_up_never_asks_youtube_about_the_video(guest, monkeypatch):
+    from backend.services import show_videos
+
+    def asked(video_id):
+        raise AssertionError("a sign-up must not wait on YouTube")
+
+    monkeypatch.setattr(show_videos, "_oembed", asked)
+
+    assert _sign_up(guest).status_code == 200
+
+
+def test_a_guest_is_told_what_to_do_when_youtube_refuses_the_server(guest, monkeypatch):
+    from backend.services import youtube_health
+
+    def search(query, limit=5):
+        raise RuntimeError("HTTP Error 429: Too Many Requests")
+
+    monkeypatch.setattr(main_mod.downloader, "search_tracks_or_raise", search)
+    for words in ("dancing queen", "shallow", "jolene"):
+        youtube_health.failed("search", words, "HTTP Error 429")
+
+    res = guest.post("/api/show/search", json={"query": "valerie", "device": PHONE})
+
+    assert res.status_code == 502
+    said = res.json()["detail"]
+    assert said.startswith("YouTube is not answering this server right now")
+    # A guest has no Library tab and pastes no links: their way on is the songs made here
+    assert "songs made here" in said and "host" in said
 
 
 def test_a_search_youtube_did_not_answer_is_not_an_empty_list(guest, monkeypatch):

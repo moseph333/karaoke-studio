@@ -45,6 +45,7 @@ import {
 import { useFocusKept } from '../../hooks/useFocusKept';
 import { useReorderDrag } from '../../hooks/useReorderDrag';
 import { videoNote, type ShowVideoInfo } from '../../hooks/useShowVideos';
+import { newNightQuestion } from '../../utils/showNight';
 import { cn } from '../../utils/cn';
 import { focusRing } from '../ui/variants';
 import { ordinal } from '../../utils/format';
@@ -75,6 +76,9 @@ export interface ShowQueueListProps {
   onClearFinished: () => void;
   /** Empties the queue and the list of who has sung; without it the list does not offer to. */
   onNewNight?: () => void;
+  /** How many sign-ups from phones a new night would clear with the queue: its question
+   *  says so. */
+  phoneSignUps?: number;
   /** Whether a song that joins the line is put by turns; without `onTurnsChange` the list
    *  has no switch for it. */
   turns?: boolean;
@@ -193,6 +197,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   onAgain,
   onClearFinished,
   onNewNight,
+  phoneSignUps = 0,
   turns = false,
   onTurnsChange,
   firstTimers = false,
@@ -478,7 +483,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
       {onNewNight && !busy && waiting.length + finished.length > 0 && (
         <div>
           <InlineConfirm
-            message="Start a new night? Everybody waiting and everybody who has sung is cleared."
+            message={newNightQuestion(phoneSignUps)}
             confirmLabel="Clear the queue"
             keepLabel="Keep the queue"
             onConfirm={onNewNight}

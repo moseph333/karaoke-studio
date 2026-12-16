@@ -487,6 +487,11 @@ class ShowSignupsTaken(BaseModel):
         max_length=200,
         description="Sign-ups the host has learned were taken back by their singer",
     )
+    away: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="The ones of `ids` the host turned away: their phones are told so",
+    )
 
 
 class ShowSignUp(BaseModel):
@@ -1791,8 +1796,9 @@ class KaraokeProject(BaseModel):
     )
     voice_parts: dict[str, Any] | None = Field(
         default=None,
-        description="Whether two voices were told apart on the vocal stem when the song was "
-        "processed, how clearly, and how many lines went to Singer 2",
+        description="Whether two voices were heard on the vocal stem when the song was "
+        "processed, how clearly, and how many lines the second voice sings. ``applied`` is "
+        "false when the lines were left as they were, for the studio to offer the split",
     )
     is_synced: bool = Field(default=True, description="Whether lyrics are time-synchronized")
     created_by: str | None = Field(default="Friend", description="Creator username")

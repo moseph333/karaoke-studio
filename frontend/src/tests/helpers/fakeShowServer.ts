@@ -63,6 +63,10 @@ export interface FakeShowServer {
   };
   /** The host screen that has the show, as the server knows it. */
   host: string | null;
+  /** Whether that screen said a song was on stage when it was last heard from, and how many
+   *  seconds ago that was: what a screen that is not the host is told. */
+  hostPlaying: boolean;
+  hostQuiet: number;
   /** While true no request is answered: the venue's connection is down. */
   away: boolean;
   /** Every save the server took, in order. */
@@ -71,6 +75,8 @@ export interface FakeShowServer {
   beats: Array<{ host: string; room: unknown; playing: boolean; take: boolean }>;
   /** The ids each acknowledgement named. */
   taken: string[][];
+  /** The sign-ups each acknowledgement said the host turned away. */
+  turnedAway: string[][];
   /** The taken-back sign-ups each acknowledgement said it had heard of. */
   heard: string[][];
   /** What the host's phone and the host screen say to each other. */
@@ -139,16 +145,19 @@ export function installFakeShowServer(
       wheel: 'videos',
       queue: [],
       saved_at: 0,
-      signup: { open: false, auto: false, on_stage: true, code: '' },
+      signup: { open: false, auto: true, on_stage: true, code: '' },
       inbox: [],
       cancels: [],
       changes: [],
     },
     host: null,
+    hostPlaying: false,
+    hostQuiet: 0,
     away: false,
     saves: [],
     beats: [],
     taken: [],
+    turnedAway: [],
     heard: [],
     remote: {
       watching: false,
@@ -302,6 +311,8 @@ export function installFakeShowServer(
         }
         return json({
           host_here: here,
+          // What a screen that is not the host is told of the one that is
+          ...(here ? {} : { host_playing: server.hostPlaying, host_quiet: server.hostQuiet }),
           rev: server.night.rev,
           signup: server.night.signup,
           inbox: server.night.inbox,
@@ -340,8 +351,10 @@ export function installFakeShowServer(
       if (url === '/api/show/signups/taken') {
         const ids = (body.ids as string[] | undefined) ?? [];
         const heard = (body.heard as string[] | undefined) ?? [];
+        const away = (body.away as string[] | undefined) ?? [];
         if (ids.length > 0) server.taken.push(ids);
         if (heard.length > 0) server.heard.push(heard);
+        if (away.length > 0) server.turnedAway.push(away);
         server.night.inbox = server.night.inbox.filter((signup) => !ids.includes(signup.id));
         server.night.cancels = server.night.cancels.filter((id) => !heard.includes(id));
         server.night.changes = server.night.changes.filter((c) => !heard.includes(c.id));

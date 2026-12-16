@@ -76,6 +76,7 @@ from backend.services import (
     show_video_memory,
     show_videos,
     song_search,
+    youtube_health,
 )
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
@@ -88,6 +89,16 @@ DOWNLOADS_OFF_DETAIL = "This server does not keep copies of videos."
 NO_SONG_DETAIL = "Type the song to ask for."
 NO_WORDS_DETAIL = "Type the song to look for."
 SEARCH_FAILED_DETAIL = "The search did not answer. Try again in a moment."
+# When YouTube has refused search after search (``youtube_health``), trying again is no
+# advice: the answer says whose fault it is and what still works tonight
+YOUTUBE_REFUSING_DETAIL = (
+    "YouTube is not answering this server right now, so videos cannot be searched. "
+    "Songs from the Library still play, and so does a pasted YouTube link."
+)
+YOUTUBE_REFUSING_GUEST_DETAIL = (
+    "YouTube is not answering this server right now, so videos cannot be searched. "
+    "Pick one of the songs made here instead, or tell the host what you want to sing."
+)
 
 
 def _video_id(raw: str) -> str:
@@ -109,14 +120,21 @@ def _karaoke_videos(typed: str, more: bool, *, guest: bool = False) -> dict:
     if len(words) < 2:
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     try:
-        return {"results": show_search.find(words, more=more, guest=guest)}
+        found: dict = {"results": show_search.find(words, more=more, guest=guest)}
+        if not guest:
+            # The host is told while picking, not one failed singer at a time
+            found["copies_failing"] = youtube_health.is_failing("video")
+        return found
     except show_search.Busy as e:
         raise HTTPException(
             status_code=429, detail=SEARCH_BUSY_DETAIL, headers={"Retry-After": "5"}
         ) from e
     except Exception as e:
         logger.exception("A show's video search failed")
-        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
+        detail = SEARCH_FAILED_DETAIL
+        if youtube_health.is_failing("search"):
+            detail = YOUTUBE_REFUSING_GUEST_DETAIL if guest else YOUTUBE_REFUSING_DETAIL
+        raise HTTPException(status_code=502, detail=detail) from e
 
 
 @router.post("/api/show/videos/search", summary="Karaoke videos for a typed song")
@@ -881,9 +899,11 @@ def take_show_signups(req: ShowSignupsTaken):
     """The host screen has put these sign-ups in its queue or turned them away (`ids`: they
     leave the inbox), and has learned that these were taken back by their singer (`heard`:
     they leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers
-    the `inbox` that is left. 409 when another screen runs the show."""
+    the `inbox` that is left. `away` names the ones of `ids` the host turned away: the
+    phone each came from is told so in its line (`gone`), as it is of a song the host takes
+    off the queue or that a new night clears. 409 when another screen runs the show."""
     try:
-        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard)}
+        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard, req.away)}
     except show_night.NotHost:
         return _night_conflict("host", req.host, req.room)
     except show_night.TooManyRooms as e:
@@ -1017,10 +1037,13 @@ SETLIST_PER_ADDRESS = 120
 guest = Depends(show_join.guest_room)
 
 
+CANNOT_PLAY_DETAIL = "That video cannot play here. Pick another upload of the song."
+
+
 def _guest_source(source: ShowSongSource) -> dict:
     """The song a guest picked, as a queue entry holds it. A library song is read from the
     library, not from what the phone sent; a video keeps the phone's title, cleaned, and a
-    picture only when it is YouTube's own."""
+    picture only when it is YouTube's own. 409 for a video known not to play here."""
     if source.kind == "library":
         proj = find_project(source.project_id or "")
         if not proj or proj.get("status") != "ready":
@@ -1038,6 +1061,10 @@ def _guest_source(source: ShowSongSource) -> dict:
             else None,
         ).stored()
     video_id = _video_id(source.video_id or "")
+    # Known not to play here: refused now, where another video is one press away, and not
+    # at the microphone. Only what the server remembers is read; YouTube is not asked
+    if show_videos.known_unplayable(video_id):
+        raise HTTPException(status_code=409, detail=CANNOT_PLAY_DETAIL)
     title = show_requests.clean(source.title, 300)
     if not title:
         raise HTTPException(status_code=422, detail="That video has no title.")
@@ -1059,7 +1086,8 @@ def _line(device: str, room: str) -> dict:
     whether a cheer tapped now would be shown (`cheers`: somebody is on, and the host screen
     is collecting them), and of the song on stage whether this phone loves it (`now.loved`,
     there only when it does) or, for the phone whose song it is, how many people do
-    (`now.loves`, there once somebody does)."""
+    (`now.loves`, there once somebody does), and of the phone's own waiting songs which have
+    a video that is known not to play here (`trouble`)."""
     line = show_night.line(device, room)
     line["cheers"] = line["now"] is not None and show_cheers.listening(room)
     stage = show_night.on_stage(room) if line["now"] is not None else None
@@ -1071,6 +1099,13 @@ def _line(device: str, room: str) -> dict:
                 line["now"]["loves"] = count
         elif loved:
             line["now"]["loved"] = True
+    # A song of this phone's whose video is known not to play here: said while there is
+    # time to pick another, not when its singer is called
+    videos = show_night.own_videos(device, room)
+    for entry in line["waiting"]:
+        video = videos.get(entry.get("id") or "")
+        if video and not entry.get("leaving") and show_videos.known_unplayable(video):
+            entry["trouble"] = True
     return line
 
 

@@ -68,6 +68,26 @@ describe('the address in the code', () => {
   });
 });
 
+describe('an address typed with a slip', () => {
+  it('still opens the sign-up page when the code has a space or a dash in it', () => {
+    // Eight letters read off a TV are typed in two halves as often as not
+    expect(joinCode('?join=K7Q2-M9XD')).toBe('K7Q2M9XD');
+    expect(joinCode('?join=K7Q2 M9XD')).toBe('K7Q2M9XD');
+    expect(joinCode('?join=%20k7q2m9xd%20')).toBe('K7Q2M9XD');
+  });
+
+  it('reads the key whatever its capitals, as a phone that capitalises it types it', () => {
+    expect(joinCode('?Join=K7Q2M9XD')).toBe('K7Q2M9XD');
+    expect(joinCode('?JOIN=K7Q2M9XD')).toBe('K7Q2M9XD');
+  });
+
+  it('is still not a code when it is something else', () => {
+    expect(joinCode('?join=--')).toBeNull();
+    expect(joinCode('?join=K7Q2/M9XD')).toBeNull();
+    expect(joinCode('?jointly=K7Q2M9XD')).toBeNull();
+  });
+});
+
 describe('the address as it is typed', () => {
   it('is the place, which ends where the code begins, and the code', () => {
     expect(joinUrlParts(ADDRESS)).toEqual({

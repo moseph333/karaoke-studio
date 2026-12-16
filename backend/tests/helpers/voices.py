@@ -57,3 +57,18 @@ def one_voice_song(path: str) -> tuple[str, list[dict]]:
         lines.append(line(i, t, t + 2.5))
         t += 3.1
     return write_test_wav(path, t + 0.5, events, sr=16000), lines
+
+
+def one_voice_with_low_lines(
+    path: str, total: int, low_at: tuple[int, ...]
+) -> tuple[str, list[dict]]:
+    """One voice on ``total`` lines, of which the lines at ``low_at`` come out an octave
+    down: what a pitch tracker's octave slips, or a few low harmony lines, look like."""
+    events, lines = [], []
+    t = 0.5
+    for i in range(total):
+        hz = 110.0 if i in low_at else 220.0 * (1.0 + 0.06 * (i % 3))
+        events += sung_line(t, t + 2.5, base_hz=hz)
+        lines.append(line(i, t, t + 2.5))
+        t += 3.1
+    return write_test_wav(path, t + 0.5, events, sr=16000), lines

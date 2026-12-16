@@ -6,8 +6,11 @@ small voice print: its median pitch, how much of it is pitched rather than spoke
 and how bright it is. Two clusters of those prints that are clearly apart, in pitch above all,
 are two voices; the one singing more becomes Singer 1 and the other Singer 2.
 
-The test is strict on purpose: a wrong split is worse than none, so one voice, similar voices
-or too few lines leave every line as it was.
+The prints are measured against the song's own spread, so they say how far apart its lines
+fall into two groups, not whose voice each is: one singer with a chorus a fifth above the
+verse falls into two groups as clearly as a rapper and a singer do. So nothing here assigns
+a part by itself. A new song is listened to (``hear_voice_parts``) and what was heard is kept
+for the studio's check-up to offer; the lines change only when somebody applies it.
 """
 
 import logging
@@ -27,9 +30,14 @@ MIN_LINE_SEC = 0.6
 MIN_ACTIVE_FRAMES = 4
 # Two clusters count as two voices only when they are this well apart (mean silhouette),
 # their median pitches this many semitones apart, and each holds at least this many lines
-MIN_SILHOUETTE = 0.35
+# and this share of the lines that gave a print. Measured on real stems: songs with one lead
+# singer whose second group held a real share of the lines scored up to 0.483, and the least
+# clear of two real singers scored 0.502. One song scored 0.52 to 0.57 on five or six lines
+# of 45 an octave down (the pitch tracker slipping, or a low harmony): the share stops that
+MIN_SILHOUETTE = 0.5
 MIN_PITCH_GAP_SEMITONES = 4.0
-MIN_LINES_PER_VOICE = 2
+MIN_LINES_PER_VOICE = 3
+MIN_VOICE_SHARE = 0.15
 # Pitch matters most when telling voices apart
 FEATURE_WEIGHTS = np.array([1.5, 1.0, 1.0])
 
@@ -150,7 +158,7 @@ def detect_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> 
     x = (raw - raw.mean(axis=0)) / np.where(spread > 1e-9, spread, 1.0) * FEATURE_WEIGHTS
     labels = _kmeans_2(x)
     sizes = [int((labels == k).sum()) for k in (0, 1)]
-    if min(sizes) < MIN_LINES_PER_VOICE:
+    if min(sizes) < max(MIN_LINES_PER_VOICE, MIN_VOICE_SHARE * len(order)):
         return VoiceParts(False, reason="one voice")
     gap = (
         abs(
@@ -173,22 +181,14 @@ def detect_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> 
     return VoiceParts(True, confidence=score, parts=parts, reason=f"{gap:.1f} semitones apart")
 
 
-def assign_voice_parts(
-    vocals_path: str | Path, lines: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], VoiceParts]:
-    """The lines with their parts set by voice, when two voices are found and nobody has
-    assigned parts yet (every line still Singer 1); otherwise the lines unchanged."""
+def hear_voice_parts(vocals_path: str | Path, lines: list[dict[str, Any]]) -> VoiceParts:
+    """What a new song's vocals hold, for the studio to offer: two voices and each line's
+    part, or not. No line is changed here. A song whose parts somebody assigned is not
+    listened to, and a stem that cannot be judged answers "not found"."""
     if any(str(line.get("singer") or "singer1") != "singer1" for line in lines):
-        return lines, VoiceParts(False, reason="parts already assigned")
+        return VoiceParts(False, reason="parts already assigned")
     try:
-        found = detect_voice_parts(vocals_path, lines)
+        return detect_voice_parts(vocals_path, lines)
     except Exception as e:  # best effort: a song is never held back by this
         logger.warning(f"Voice part detection failed: {e}")
-        return lines, VoiceParts(False, reason="detection failed")
-    if not found.detected:
-        return lines, found
-    out = [
-        {**line, "singer": found.parts[i]} if found.parts.get(i) == "singer2" else line
-        for i, line in enumerate(lines)
-    ]
-    return out, found
+        return VoiceParts(False, reason="detection failed")

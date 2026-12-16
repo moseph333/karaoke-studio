@@ -244,8 +244,9 @@ describe('a host screen with a phone steering it', () => {
   });
 
   it('takes a guest’s sign-up into the queue for the phone, or turns it away', async () => {
-    await openHostScreen([entry('a', 'Ana')]);
+    // A venue that adds each singer itself: said before the screen opens, which reads it
     server.night.signup = { open: true, auto: false, on_stage: true, code: 'ABCD2345' };
+    await openHostScreen([entry('a', 'Ana')]);
     server.guestSignsUp('Gus', SONG, 'g1');
     server.guestSignsUp('Dee', SONG, 'g2');
     await pass(HOST_BEAT_MS);
