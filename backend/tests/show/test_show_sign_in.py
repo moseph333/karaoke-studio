@@ -78,6 +78,40 @@ def test_the_studio_passphrase_is_not_the_show_passphrase(show_on):
     assert res.status_code == 401
 
 
+def test_the_show_passphrase_typed_at_the_studio_sign_in_is_told_where_it_works(show_on):
+    """A friend hosting a night was given the address and the show passphrase. The address
+    opens the studio's gate, which used to answer "Incorrect studio passphrase"."""
+    browser = TestClient(app)
+
+    res = browser.post("/api/auth/login", json={"password": SHOW, "username": "Dana"})
+
+    assert res.status_code == 401
+    assert res.json()["detail"] == show_auth.AT_THE_STUDIO_DETAIL
+    assert "/?show=1" in res.json()["detail"]
+    # For the page, which can offer the way there
+    assert res.json()["show"] is True
+    # It opens nothing of the studio
+    assert "set-cookie" not in res.headers
+    assert browser.get("/api/projects").status_code == 401
+
+
+def test_the_show_passphrase_at_the_studio_sign_in_is_not_counted_as_a_guess(show_on):
+    browser = TestClient(app)
+    for _ in range(3):
+        browser.post("/api/auth/login", json={"password": SHOW, "username": "Dana"})
+
+    assert not main_mod._login_failures
+
+
+def test_a_wrong_passphrase_at_the_studio_sign_in_is_still_a_guess(show_on):
+    res = TestClient(app).post("/api/auth/login", json={"password": "a guess", "username": "D"})
+
+    assert res.status_code == 401
+    assert res.json()["detail"] == "Incorrect studio passphrase"
+    assert "show" not in res.json()
+    assert main_mod._login_failures
+
+
 def test_a_server_without_a_show_passphrase_has_no_show_sign_in(unauth_client):
     res = unauth_client.post("/api/auth/show-login", json={"password": SHOW})
 
