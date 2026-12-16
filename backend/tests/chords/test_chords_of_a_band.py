@@ -4,8 +4,8 @@ The detector's other tests play chords as sine waves around middle C, where the 
 before this one scored 99%; with a bass an octave below, it wrote a major seventh on
 plain major chords (a low note leaks into the semitone under it, which is the chord's
 major seventh), and a drum hit cut a held chord in two. Measured on twelve recordings with
-human chord charts, it named the right root 58% of the time; the detector these tests pin
-names it 76% of the time.
+human chord charts, it named the right root 60% of the time; the detector these tests pin
+names it 77% of the time.
 """
 
 import numpy as np
