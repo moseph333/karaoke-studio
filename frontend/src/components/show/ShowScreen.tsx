@@ -152,6 +152,7 @@ import { ShowQueueList } from './ShowQueueList';
 import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
+import { ShowNoServer } from './ShowNoServer';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
 import { ShowSignUps } from './ShowSignUps';
 import { ShowThemePicker } from './ShowThemePicker';
@@ -1138,6 +1139,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               behind={sync.behind}
             />
           )}
+          {night && !sync.enabled && <ShowNoServer differs={night.differs} />}
           {stage.canOpen && (
             <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
           )}

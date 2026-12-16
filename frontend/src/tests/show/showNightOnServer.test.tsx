@@ -13,7 +13,7 @@ import { ShowApp } from '../../components/show/ShowApp';
 import { ToastProvider } from '../../hooks/useToast';
 import { HOST_BEAT_MS, SAVE_DELAY_MS } from '../../hooks/useShowSync';
 import { TURN_AWAY_UNDO_MS } from '../../hooks/useTurnAway';
-import { ELSEWHERE_POLL_MS } from '../../hooks/useShowNight';
+import { ELSEWHERE_POLL_MS, NIGHT_RETRY_MS, NIGHT_WAIT_MS } from '../../hooks/useShowNight';
 import { setAuthToken, setShowToken } from '../../api';
 import {
   SHOW_QUEUE_STORAGE_KEY,
@@ -365,6 +365,94 @@ describe('a venue whose connection drops', () => {
     expect(waitingNames()).toHaveLength(1);
     // Nothing about phone sign-ups is offered: there is no server copy to take them
     expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+  });
+});
+
+describe('a server that answers late when the host screen opens', () => {
+  /** Opens the host screen while the server is away: it opens on this browser's copy. */
+  async function openWithoutTheServer() {
+    server.away = true;
+    openHostScreen();
+    await pass(NIGHT_WAIT_MS + 50);
+    await hostScreen();
+  }
+  const serverIsBack = async () => {
+    server.away = false;
+    await pass(NIGHT_RETRY_MS + 50);
+  };
+
+  it('says sign-up by phone is not ready yet, and that it is still trying', async () => {
+    await openWithoutTheServer();
+
+    expect(screen.getByTestId('show-no-server')).toHaveTextContent(
+      'The server has not answered yet'
+    );
+    expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+  });
+
+  it('brings sign-up by phone back when the server answers, without starting over', async () => {
+    // The same night on both sides: this browser last saved revision 1
+    localStorage.setItem(SHOW_QUEUE_STORAGE_KEY, JSON.stringify([entry('a', 'Ana')]));
+    localStorage.setItem(SHOW_SYNC_STORAGE_KEY, JSON.stringify({ rev: 1, dirty: false }));
+    server.night = { ...server.night, rev: 1, queue: [entry('a', 'Ana')] };
+    await openWithoutTheServer();
+    // What the host does meanwhile: a name half typed, and a switch
+    await user().type(screen.getByRole('textbox', { name: 'Singer' }), 'Bo');
+    await user().click(screen.getByRole('switch', { name: /Take turns/ }));
+
+    await serverIsBack();
+
+    expect(await screen.findByTestId('show-signup-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('show-no-server')).not.toBeInTheDocument();
+    // The screen was not mounted anew: that would stop a song on stage
+    expect(screen.getByRole('textbox', { name: 'Singer' })).toHaveValue('Bo');
+    // And the night as it stands here is saved on top of the server's
+    await pass(SAVE_DELAY_MS + 50);
+    await waitFor(() => expect(server.saves.length).toBeGreaterThan(0));
+    expect(last(server.saves)).toMatchObject({ rev: 1, turns: false });
+    expect(server.host).toBe(localStorage.getItem(SHOW_HOST_ID_STORAGE_KEY));
+  });
+
+  it('takes the server’s night when nothing was done here meanwhile', async () => {
+    // Another computer ran the show earlier; this browser has nothing of it
+    server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
+    await openWithoutTheServer();
+    expect(waitingNames()).toHaveLength(0);
+
+    await serverIsBack();
+
+    await waitFor(() => expect(waitingNames()).toHaveLength(2));
+    expect(await screen.findByTestId('show-signup-panel')).toBeInTheDocument();
+    // The server's queue was not replaced by this screen's empty one
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.night.queue).toHaveLength(2);
+  });
+
+  it('keeps its own queue, and says so, when both sides hold a night of their own', async () => {
+    server.night = { ...server.night, rev: 3, queue: [entry('a', 'Ana'), entry('b', 'Bo')] };
+    await openWithoutTheServer();
+    await user().type(screen.getByRole('textbox', { name: 'Name of the night' }), ' at home');
+
+    await serverIsBack();
+
+    expect(await screen.findByText(/The server holds another queue/)).toBeInTheDocument();
+    expect(screen.queryByTestId('show-signup-panel')).not.toBeInTheDocument();
+    // Neither queue was written over the other
+    await pass(SAVE_DELAY_MS + HOST_BEAT_MS);
+    expect(server.saves).toHaveLength(0);
+    expect(server.night.queue).toHaveLength(2);
+    expect(waitingNames()).toHaveLength(0);
+  });
+
+  it('steps aside when the server answers that another screen runs the show', async () => {
+    await openWithoutTheServer();
+    server.savedElsewhere([entry('a', 'Ana')]);
+
+    await serverIsBack();
+
+    expect(
+      await screen.findByRole('heading', { name: 'The show is running on another screen' })
+    ).toBeInTheDocument();
   });
 });
 

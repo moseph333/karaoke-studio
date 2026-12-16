@@ -26,7 +26,10 @@
  *   the server holds. While a remote is there (`remoteOn`) the heartbeat goes every second,
  *   so a press on the phone is on stage within about that.
  *
- * Without a `start` (the host screen rendered on its own) it does nothing at all.
+ * Without a `start` (the host screen rendered on its own) it does nothing at all, and with
+ * one whose `rev` is null (the server did not answer when the screen opened) it waits: when
+ * `useShowNight` hands it the server's revision later (`start.late`), it takes the server's
+ * sign-up settings and saves the night as it stands here.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -246,6 +249,19 @@ export function useShowSync({
     }
   }, [unsaved, noteWhereItStands]);
 
+  // The server answered after the screen had opened without it: its revision is the one
+  // to save on top of, and its sign-up settings are the room's. Before the effect below, so
+  // that one counts the night as it stands here as a change to save
+  const startRev = start?.rev ?? null;
+  const adopted = useRef(startRev !== null);
+  useEffect(() => {
+    if (adopted.current || startRev === null) return;
+    adopted.current = true;
+    rev.current = startRev;
+    const told = startRef.current?.signup;
+    if (told) setSignupState(told);
+  }, [startRev]);
+
   // Every change is saved a moment later. The state the screen opened with is a change too,
   // unless it is the very state the server holds
   const first = useRef(true);
@@ -262,7 +278,9 @@ export function useShowSync({
       first.current = false;
       const sync = loadShowSync();
       const same = sync !== null && !sync.dirty && sync.rev === startRef.current?.rev;
-      if ((startRef.current?.fromServer || same) && !cutOffRef.current) {
+      // A screen that ran without the server noted nothing of what changed meanwhile
+      const late = startRef.current?.late === true;
+      if ((startRef.current?.fromServer || same) && !cutOffRef.current && !late) {
         noteWhereItStands();
         return;
       }
