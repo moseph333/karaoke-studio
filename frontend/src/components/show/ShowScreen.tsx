@@ -200,6 +200,8 @@ export interface ShowScreenProps {
   /** Whether the screen offers the way back to the songs. A show-only sign-in has none: the
    *  library and the studio would not answer it. */
   canLeave?: boolean;
+  /** The server asks nobody for a passphrase, so the phone remote opens without one. */
+  openToAll?: boolean;
   /** Goes up each time the host signs in while the screen is open (`useShowAuth`): what the
    *  ended sign-in refused is tried again. */
   session?: number;
@@ -224,6 +226,7 @@ const JUMP_TARGETS: readonly ShowJumpTarget[] = [
 
 export const ShowScreen: React.FC<ShowScreenProps> = ({
   canLeave = true,
+  openToAll = false,
   session = 0,
   night = null,
   signedOut = false,
@@ -1218,7 +1221,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
           </ShowFold>
           {sync.enabled && (
             <ShowFold fold={folds.remote}>
-              <ShowRemotePanel room={room} connected={sync.remoteOn} />
+              <ShowRemotePanel room={room} connected={sync.remoteOn} openToAll={openToAll} />
             </ShowFold>
           )}
           <ShowFold fold={folds['past-nights']}>

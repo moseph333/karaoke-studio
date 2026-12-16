@@ -90,6 +90,7 @@ export const ShowApp: React.FC = () => {
       <ShowScreen
         key={night.epoch}
         canLeave={auth.studio}
+        openToAll={auth.openToAll}
         session={auth.session}
         night={night.start}
         signedOut={ended}

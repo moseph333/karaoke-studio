@@ -39,6 +39,9 @@ export interface UseShowAuth {
   studio: boolean;
   /** The server has a show passphrase, so the sign-in says it takes one. */
   hasShowPassphrase: boolean;
+  /** The server asks nobody for a passphrase: what opens here opens for anybody who has
+   *  the address, the phone remote included. */
+  openToAll: boolean;
   /** How many times this screen has signed in: it goes up when a passphrase is taken. */
   session: number;
   /** Seconds the studio sign-in had left when the screen opened, when that is within a
@@ -80,6 +83,7 @@ export function useShowAuth(): UseShowAuth {
   const [access, setAccess] = useState<ShowAccess>('checking');
   const [studio, setStudio] = useState(false);
   const [hasShowPassphrase, setHasShowPassphrase] = useState(false);
+  const [openToAll, setOpenToAll] = useState(false);
   const [session, setSession] = useState(0);
   const [endsIn, setEndsIn] = useState<number | null>(null);
 
@@ -133,6 +137,7 @@ export function useShowAuth(): UseShowAuth {
       .then((status) => {
         if (cancelled) return;
         setHasShowPassphrase(status.show === true);
+        setOpenToAll(status.auth_required === false);
         if (!status.auth_required || status.authenticated) {
           setStudio(true);
           setAccess('open');
@@ -206,5 +211,5 @@ export function useShowAuth(): UseShowAuth {
     [hasShowPassphrase]
   );
 
-  return { access, studio, hasShowPassphrase, session, endsIn, signIn };
+  return { access, studio, hasShowPassphrase, openToAll, session, endsIn, signIn };
 }
