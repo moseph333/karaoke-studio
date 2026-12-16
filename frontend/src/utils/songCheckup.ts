@@ -220,6 +220,21 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     });
   }
 
+  // Heard when the song was made and left alone: one singer with a much higher chorus
+  // sounds the same, so the split is offered, never applied by itself
+  const voices = project.voice_parts;
+  const oneSinger = lines.every((l) => (l.singer ?? 'singer1') === 'singer1');
+  if (voices?.detected && voices.applied === false && oneSinger) {
+    rows.push({
+      id: 'two-voices',
+      level: 'tip',
+      title: 'Two voices seem to take turns in this song',
+      detail:
+        'Some lines sounded like a second singer when the song was made. If it is a duet, give those lines to Singer 2: each part gets its own colour and name on the stage and in the video. If one person sings it all, leave it as it is.',
+      action: 'parts-by-voice',
+    });
+  }
+
   if (writtenByEar) {
     rows.push({
       id: 'lyrics-by-ear',
