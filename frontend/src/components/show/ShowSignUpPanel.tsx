@@ -117,7 +117,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
             description={
               signup.auto
                 ? 'Everybody who signs up joins the queue, by turns.'
-                : 'Each sign-up waits for you to add it: when the singer hands over their ticket.'
+                : 'Each sign-up waits for you to add it: you see who signed up before they join the line.'
             }
             testId="show-signup-auto"
           />

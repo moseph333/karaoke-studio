@@ -66,7 +66,7 @@ test('a guest signs up from a phone and the host adds them @everywhere', async (
   await expect(guest.getByTestId('join-pending')).toContainText('Now tell the host');
   expect(await sidewaysOverflow(guest)).toBe(0);
 
-  // It waits for the host: nobody is in the queue until a ticket is handed over
+  // It waits for the host: nobody is in the queue until the host adds them
   const waiting = host.getByTestId('show-signups');
   await expect(waiting).toContainText('Dana');
   await expect(host.getByTestId('show-queue')).toBeHidden();

@@ -622,7 +622,7 @@ describe('sign-ups from phones', () => {
     );
   });
 
-  it('wait for the host, who adds a singer when handed their ticket', async () => {
+  it('wait for the host, who adds a singer when they come up', async () => {
     await openSignUp();
     const dana = server.guestSignsUp('Dana', VIDEO);
     server.guestSignsUp('Eli', { ...VIDEO, title: 'Jolene' });
@@ -634,6 +634,9 @@ describe('sign-ups from phones', () => {
     expect(within(waiting).getByText('Eli')).toBeInTheDocument();
     // Nobody is in the queue until the host says so
     expect(waitingNames()).toHaveLength(0);
+    // Said without tickets, which a night at home does not have
+    expect(waiting).toHaveTextContent('Add each singer when they come up to you.');
+    expect(document.body).not.toHaveTextContent(/ticket/i);
 
     await user().click(
       screen.getByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })

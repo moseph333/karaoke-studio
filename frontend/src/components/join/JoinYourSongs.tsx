@@ -161,7 +161,7 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
       {line.pending.length > 0 && (
         <p className="text-lg text-theme-accent" data-testid="join-pending">
           {line.held
-            ? 'Now tell the host. They add you to the line, and take your ticket if this venue uses them.'
+            ? 'Now tell the host. They add you to the line.'
             : 'On its way to the host. You will be in the line in a moment.'}
         </p>
       )}
