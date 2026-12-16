@@ -8,14 +8,27 @@
  * the studio's sign-in as every song does.
  *
  * The controls at the top are the reader's and change the sheet alone, never the track:
- * plain or full chords or lyrics only, the key the sheet is written in, and a capo. The
- * controls are not printed.
+ * plain or full chords or lyrics only, the key the sheet is written in, and a capo. "Fix the
+ * chords" turns every chord and word into a button and saves each change at once, with Undo.
+ * The controls are not printed.
  */
 
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Download, Minus, Plus, Printer } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Download, Minus, Pencil, Plus, Printer, Undo2 } from 'lucide-react';
+import { apiFetch, readApiError } from '../../api';
+import type { RequestBody } from '../../apiSchema';
 import { useStudioAuth } from '../../hooks/useStudioAuth';
 import { useUpdatePrompt } from '../../hooks/useUpdatePrompt';
+import type { ChordSegment } from '../../types';
+import {
+  addChord,
+  countNamed,
+  moveChord,
+  removeChords,
+  renameChords,
+  renameEvery,
+} from '../../utils/chordEdits';
+import { writeChord } from '../../utils/chords';
 import { cn } from '../../utils/cn';
 import {
   CAPO_MAX,
@@ -25,9 +38,12 @@ import {
   fetchSheet,
   fretName,
   sheetTextPath,
+  wordsInOrder,
   type Sheet,
+  type SheetChord,
   type SheetMode,
   type SheetOptions,
+  type SheetWord,
 } from '../../utils/sheet';
 import { songUrl } from '../../utils/sheetLink';
 import { keyInWords } from '../../utils/songKey';
@@ -35,6 +51,7 @@ import { AuthModal } from '../AuthModal';
 import { Button } from '../ui/Button';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { fieldFocus, focusRing } from '../ui/variants';
+import { SheetChordDialog, type ChordTarget } from './SheetChordDialog';
 import { PAPER, SheetPaper } from './SheetPaper';
 
 export interface SheetPageProps {
@@ -60,6 +77,8 @@ const MODES: ReadonlyArray<{ value: SheetMode; label: string }> = [
   { value: 'none', label: 'Lyrics only' },
 ];
 
+const UNDO_STEPS = 20;
+
 const stepper = cn(
   'flex min-h-[44px] min-w-[44px] items-center justify-center border border-theme-border text-theme-text transition-colors hover:bg-theme-text hover:text-theme-text-inverse disabled:cursor-not-allowed disabled:opacity-40 mouse:min-h-[32px] mouse:min-w-[32px]',
   focusRing
@@ -77,11 +96,13 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   useUpdatePrompt();
   const auth = useStudioAuth();
   const [options, setOptions] = useState<SheetOptions>(DEFAULT_SHEET_OPTIONS);
+  const [fixing, setFixing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [error, setError] = useState<SheetError | null>(null);
   const [reload, setReload] = useState(0);
 
-  const asked: SheetOptions = options;
+  // While chords are fixed the sheet shows them as they are stored: full names, no capo
+  const asked: SheetOptions = fixing ? { ...options, mode: 'full', capo: 0 } : options;
   const { semitones, capo, mode } = asked;
 
   useEffect(() => {
@@ -101,6 +122,103 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   useEffect(() => {
     document.title = sheet ? `${sheet.title}: chords and lyrics` : 'Chords and lyrics';
   }, [sheet]);
+
+  // --- Fixing chords by hand ---------------------------------------------------------------
+  const [stored, setStored] = useState<ChordSegment[] | null>(null);
+  const [undo, setUndo] = useState<ChordSegment[][]>([]);
+  const [saving, setSaving] = useState(false);
+  const [fixError, setFixError] = useState<string | null>(null);
+  const [said, setSaid] = useState('');
+  const [pressed, setPressed] = useState<
+    { chord: SheetChord; word: SheetWord | null } | { word: SheetWord } | null
+  >(null);
+
+  useEffect(() => {
+    if (!fixing || stored) return;
+    let stale = false;
+    apiFetch(`/api/project/${encodeURIComponent(songId)}/chords`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await readApiError(res, 'The chords could not be read'));
+        return res.json();
+      })
+      .then((data) => {
+        if (!stale) setStored(Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : []);
+      })
+      .catch((err: unknown) => {
+        if (!stale)
+          setFixError(err instanceof Error ? err.message : 'The chords could not be read');
+      });
+    return () => {
+      stale = true;
+    };
+  }, [fixing, stored, songId]);
+
+  const savingRef = useRef(false);
+  const save = useCallback(
+    async (next: ChordSegment[], done: string, previous: ChordSegment[] | null) => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      setFixError(null);
+      try {
+        const res = await apiFetch(`/api/project/${encodeURIComponent(songId)}/chords`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chords: next } satisfies RequestBody<
+            '/api/project/{project_id}/chords',
+            'post'
+          >),
+        });
+        if (!res.ok) throw new Error(await readApiError(res, 'The change could not be saved'));
+        const data = await res.json().catch(() => null);
+        setStored(Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : next);
+        if (previous) setUndo((steps) => [...steps.slice(-(UNDO_STEPS - 1)), previous]);
+        setSaid(done);
+        setPressed(null);
+        setReload((n) => n + 1);
+      } catch (err: unknown) {
+        setFixError(err instanceof Error ? err.message : 'The change could not be saved');
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [songId]
+  );
+
+  /** A chord typed on the sheet, as the song stores it: moved back to its own key. */
+  const toStored = (typed: string): string => {
+    const moved = sheet?.semitones ?? 0;
+    return moved ? writeChord(typed, -moved, sheet?.key?.own ?? null) : typed;
+  };
+
+  const words = sheet ? wordsInOrder(sheet) : [];
+  const pressedChord = pressed && 'chord' in pressed ? pressed : null;
+  const pressedWordAt = pressedChord?.word ? words.indexOf(pressedChord.word) : -1;
+  const storedName =
+    pressedChord && stored ? (stored[pressedChord.chord.indexes[0]]?.chord ?? null) : null;
+  let target: ChordTarget | null = null;
+  if (pressedChord) {
+    const canMove = pressedWordAt >= 0 && !pressedChord.chord.carried;
+    target = {
+      kind: 'chord',
+      name: pressedChord.chord.name,
+      sameName: stored && storedName ? countNamed(stored, storedName) : 1,
+      canMoveEarlier: canMove && pressedWordAt > 0,
+      canMoveLater: canMove && pressedWordAt < words.length - 1,
+    };
+  } else if (pressed && !('chord' in pressed)) {
+    target = { kind: 'word', word: pressed.word.text };
+  }
+
+  const change = (next: ChordSegment[], done: string) => {
+    if (!stored) return;
+    if (JSON.stringify(next) === JSON.stringify(stored)) {
+      setPressed(null);
+      return;
+    }
+    void save(next, done, stored);
+  };
 
   // --- What the page shows -----------------------------------------------------------------
   const back = (
@@ -163,7 +281,8 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
         Math.min(SEMITONES_MAX, (o.semitones ?? sheet.semitones) + by)
       ),
     }));
-  const suggestion = sheet.capo_suggestion?.capo !== sheet.capo ? sheet.capo_suggestion : null;
+  const suggestion =
+    !fixing && sheet.capo_suggestion?.capo !== sheet.capo ? sheet.capo_suggestion : null;
 
   return (
     <div style={{ ...PAPER, minHeight: '100vh' }} className="font-theme-body">
@@ -204,8 +323,9 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
               Chords
             </span>
             <SegmentedControl
-              value={options.mode}
+              value={fixing ? 'full' : options.mode}
               onChange={(value) => {
+                setFixing(false);
                 setOptions((o) => ({ ...o, mode: value }));
               }}
               options={MODES}
@@ -253,7 +373,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
             </button>
           </div>
 
-          {sheet.mode !== 'none' && sheet.has_chords && (
+          {sheet.mode !== 'none' && sheet.has_chords && !fixing && (
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="sheet-capo" className={labelCls}>
                 Capo
@@ -289,16 +409,110 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
               )}
             </div>
           )}
+
+          {sheet.sections.length > 0 || fixing ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={fixing ? 'primary' : 'secondary'}
+                size="sm"
+                className="min-h-[44px] mouse:min-h-[32px]"
+                aria-pressed={fixing}
+                leftIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => {
+                  setFixing((on) => !on);
+                  setSaid('');
+                  setFixError(null);
+                }}
+                data-testid="sheet-fix"
+              >
+                Fix the chords
+              </Button>
+              {fixing && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[44px] mouse:min-h-[32px]"
+                  disabled={undo.length === 0 || saving}
+                  leftIcon={<Undo2 className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => {
+                    const previous = undo[undo.length - 1];
+                    if (!previous) return;
+                    setUndo((steps) => steps.slice(0, -1));
+                    void save(previous, 'The last change is undone.', null);
+                  }}
+                >
+                  Undo
+                </Button>
+              )}
+            </div>
+          ) : null}
         </div>
 
-        {error && error.status !== 401 && (
+        {fixing && (
+          <p className="mt-2 text-sm text-theme-text-muted">
+            Press a chord to rename, move or remove it. Press a word to add a chord there. Every
+            change is saved at once, for the stage and the video too.
+          </p>
+        )}
+        <p role="status" data-testid="sheet-said" className="mt-1 text-sm text-theme-text">
+          {said}
+        </p>
+        {(fixError || (error && error.status !== 401)) && (
           <p role="alert" className="mt-1 text-sm text-theme-danger">
-            {error.message}
+            {fixError ?? error?.message}
           </p>
         )}
       </header>
 
-      <SheetPaper sheet={sheet} />
+      <SheetPaper
+        sheet={sheet}
+        fixing={fixing && stored !== null}
+        onPressChord={(chord, word) => setPressed({ chord, word })}
+        onPressWord={(word) => setPressed({ word })}
+      />
+
+      <SheetChordDialog
+        target={target}
+        busy={saving}
+        onClose={() => setPressed(null)}
+        onRename={(name) => {
+          if (!stored || !pressedChord) return;
+          change(
+            renameChords(stored, pressedChord.chord.indexes, toStored(name)),
+            `${pressedChord.chord.name} is now ${name}.`
+          );
+        }}
+        onRenameEvery={(name) => {
+          if (!stored || !pressedChord || !storedName) return;
+          change(
+            renameEvery(stored, storedName, toStored(name)),
+            `Every ${pressedChord.chord.name} is now ${name}.`
+          );
+        }}
+        onMove={(direction) => {
+          if (!stored || !pressedChord || pressedWordAt < 0) return;
+          const to = words[pressedWordAt + (direction === 'earlier' ? -1 : 1)];
+          if (!to) return;
+          change(
+            moveChord(stored, pressedChord.chord.indexes[0], to.start),
+            `${pressedChord.chord.name} now starts on “${to.text}”.`
+          );
+        }}
+        onRemove={() => {
+          if (!stored || !pressedChord) return;
+          change(
+            removeChords(stored, pressedChord.chord.indexes),
+            `${pressedChord.chord.name} is removed.`
+          );
+        }}
+        onAdd={(name) => {
+          if (!stored || !pressed || 'chord' in pressed) return;
+          change(
+            addChord(stored, pressed.word.start, toStored(name)),
+            `${name} is added on “${pressed.word.text}”.`
+          );
+        }}
+      />
       {gate}
     </div>
   );

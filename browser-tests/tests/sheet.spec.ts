@@ -8,7 +8,7 @@
 
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
-import { LOCKED, PASSPHRASES, SONG } from './support/servers';
+import { FRESH, LOCKED, PASSPHRASES, SONG } from './support/servers';
 import { expect, openSong, sidewaysOverflow, test } from './support/fixtures';
 
 const paper = (page: Page) => page.getByTestId('sheet-paper');
@@ -165,9 +165,13 @@ test.describe('the sheet on a desk @everywhere', () => {
     await expect(page.getByTestId('stage-frame')).toBeVisible();
   });
 
-  test('passes axe', async ({ page, browserName }) => {
+  test('passes axe, reading and while chords are fixed', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'axe runs in Chromium');
     await openSheet(page);
+    expect(await violations(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Fix the chords' }).click();
+    await expect(page.getByRole('button', { name: /: change this chord$/ }).first()).toBeVisible();
     expect(await violations(page)).toEqual([]);
   });
 });
@@ -227,6 +231,39 @@ test.describe('the sheet on a phone @phone', () => {
 
     await expect(page.getByTestId('sheet-controls')).toBeHidden();
     await expect(paper(page)).toBeVisible();
+  });
+});
+
+test.describe('fixing chords on the sheet', () => {
+  // The demo song of a studio with no other songs: nothing else reads its chords
+  test.use({ baseURL: FRESH.url });
+
+  test('renames every chord of a name, and takes it back with Undo', async ({ page }) => {
+    await page.request.post('/api/demo-song');
+    await openSheet(page, 'demo-song');
+    const stored = async (): Promise<string[]> => {
+      const answer = await (await page.request.get('/api/project/demo-song/chords')).json();
+      return answer.chords.map((chord: { chord: string }) => chord.chord);
+    };
+    const before = await stored();
+    const amCount = before.filter((name) => name === 'Am').length;
+    expect(amCount).toBeGreaterThan(1);
+
+    await page.getByRole('button', { name: 'Fix the chords' }).click();
+    await page.getByRole('button', { name: 'Am: change this chord' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Chord Am' });
+    await dialog.getByRole('textbox', { name: 'The chord', exact: true }).fill('Am7');
+    await dialog.getByRole('button', { name: `Change all ${amCount} Am chords to Am7` }).click();
+
+    await expect(page.getByTestId('sheet-said')).toHaveText('Every Am is now Am7.');
+    await expect(
+      page.getByRole('button', { name: 'Am7: change this chord' }).first()
+    ).toBeVisible();
+    expect((await stored()).filter((name) => name === 'Am7')).toHaveLength(amCount);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByTestId('sheet-said')).toHaveText('The last change is undone.');
+    expect(await stored()).toEqual(before);
   });
 });
 

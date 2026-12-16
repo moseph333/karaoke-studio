@@ -73,3 +73,12 @@ export function sheetOf(more: Partial<Sheet> = {}): Sheet {
     ...more,
   };
 }
+
+/** The song's stored chords behind `sheetOf()`. */
+export const storedChords = () => [
+  { id: 'chord-0', start: 0, end: 8, chord: 'C' },
+  { id: 'chord-1', start: 8, end: 11, chord: 'Fmaj7' },
+  { id: 'chord-2', start: 11, end: 13, chord: 'G' },
+  { id: 'chord-3', start: 13, end: 20, chord: 'Fmaj7' },
+  { id: 'chord-4', start: 20, end: 27, chord: 'G' },
+];

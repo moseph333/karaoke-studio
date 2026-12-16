@@ -1,30 +1,41 @@
 /**
  * The sheet page (`/?sheet=<song id>`): what a player reads, the options that change the
- * sheet alone, printing and the way back.
+ * sheet alone, printing, the way back, and fixing chords by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SheetPage } from '../../components/sheet/SheetPage';
 import type { Sheet } from '../../utils/sheet';
-import { sheetOf } from './sheetFixtures';
+import { sheetOf, storedChords } from './sheetFixtures';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 interface Server {
   sheet: (params: URLSearchParams) => Sheet | Response;
+  chords: ReturnType<typeof storedChords>;
+  saved: unknown[];
   asked: string[];
 }
 
 function serve(sheet: Server['sheet'] = () => sheetOf()): Server {
-  const server: Server = { sheet, asked: [] };
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  const server: Server = { sheet, chords: storedChords(), saved: [], asked: [] };
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input), 'http://studio.test');
     if (url.pathname === '/api/auth/status') return json({ auth_required: false });
     if (url.pathname === '/api/project/song-1/sheet') {
       server.asked.push(url.search);
       const found = server.sheet(url.searchParams);
       return found instanceof Response ? found : json(found);
+    }
+    if (url.pathname === '/api/project/song-1/chords') {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        server.saved.push(body.chords);
+        server.chords = body.chords;
+        return json({ status: 'ok', chords: body.chords });
+      }
+      return json({ project_id: 'song-1', chords: server.chords });
     }
     return json({});
   });
@@ -35,6 +46,11 @@ async function open() {
   render(<SheetPage songId="song-1" />);
   await screen.findByTestId('sheet-paper');
 }
+
+const shape = (chords: unknown) =>
+  (chords as { chord: string; start: number; end: number }[]).map(
+    (c) => `${c.chord}@${c.start}-${c.end}`
+  );
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -220,5 +236,159 @@ describe('when the sheet cannot be shown', () => {
     });
 
     expect(await screen.findByTestId('sheet-paper')).toBeInTheDocument();
+  });
+});
+
+describe('fixing the chords by hand', () => {
+  async function openFixing(
+    server = serve((params) =>
+      sheetOf({ mode: (params.get('chords') as Sheet['mode']) ?? 'plain' })
+    )
+  ) {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+    // Every chord becomes a button once the stored chords are in
+    await screen
+      .findByRole('button', { name: 'G: change this chord', hidden: false })
+      .catch(() => null);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /: change this chord$/ }).length
+      ).toBeGreaterThan(0)
+    );
+    return server;
+  }
+
+  it('shows the chords in full while they are fixed, whatever was chosen', async () => {
+    const server = await openFixing();
+
+    expect(server.asked).toContain('?chords=full');
+    expect(screen.getByText(/Every\s+change is saved at once/)).toBeInTheDocument();
+  });
+
+  it('renames one chord', async () => {
+    const server = await openFixing();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByLabelText('The chord');
+    expect(field).toHaveValue('Fmaj7');
+    fireEvent.change(field, { target: { value: 'F' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0])).toEqual([
+      'C@0-8',
+      'F@8-11',
+      'G@11-13',
+      'Fmaj7@13-20',
+      'G@20-27',
+    ]);
+    expect(await screen.findByText('Fmaj7 is now F.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('renames every chord of that name at once', async () => {
+    const server = await openFixing();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('The chord'), { target: { value: 'F' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Change all 2 Fmaj7 chords to F' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0])).toEqual(['C@0-8', 'F@8-11', 'G@11-13', 'F@13-20', 'G@20-27']);
+  });
+
+  it('removes a chord: the one before sounds on', async () => {
+    const server = await openFixing();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0])).toEqual(['C@0-8', 'Fmaj7@8-13', 'Fmaj7@13-20', 'G@20-27']);
+  });
+
+  it('moves a chord one word later', async () => {
+    const server = await openFixing();
+
+    // Fmaj7 starts on "are" (8 s); the next word, "humming", starts at 9 s
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'One word later' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0]).slice(0, 2)).toEqual(['C@0-9', 'Fmaj7@9-11']);
+    expect(await screen.findByText('Fmaj7 now starts on “humming”.')).toBeInTheDocument();
+  });
+
+  it('adds a chord at a word', async () => {
+    const server = await openFixing();
+
+    fireEvent.click(screen.getByRole('button', { name: 'lights: add a chord here' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('The new chord'), { target: { value: 'Am' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the chord' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0]).slice(0, 3)).toEqual(['C@0-7', 'Am@7-8', 'Fmaj7@8-11']);
+  });
+
+  it('undoes the last change', async () => {
+    const server = await openFixing();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    await waitFor(() => expect(undo).toBeEnabled());
+    fireEvent.click(undo);
+
+    await waitFor(() => expect(server.saved).toHaveLength(2));
+    expect(shape(server.saved[1])).toEqual(shape(storedChords()));
+    expect(await screen.findByText('The last change is undone.')).toBeInTheDocument();
+  });
+
+  it('stores a chord typed on a moved sheet in the song own key', async () => {
+    const server = serve((params) => {
+      const moved = Number(params.get('semitones') ?? 0);
+      return sheetOf({ semitones: moved, mode: 'full' });
+    });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet key one semitone up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet key one semitone up' }));
+    await waitFor(() => expect(server.asked).toContain('?semitones=2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /: change this chord$/ }).length
+      ).toBeGreaterThan(0)
+    );
+
+    // Two up from C major the player hears D major and types a chord of that key
+    fireEvent.click(screen.getByRole('button', { name: 'lights: add a chord here' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('The new chord'), { target: { value: 'Bm' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the chord' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    expect(shape(server.saved[0])[1]).toBe('Am@7-8');
+  });
+
+  it('says so when a change cannot be saved, and keeps the dialog open', async () => {
+    const server = await openFixing();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://studio.test');
+      if (init?.method === 'POST') return json({ detail: 'This server is out of room' }, 507);
+      if (url.pathname.endsWith('/sheet')) return json(sheetOf({ mode: 'full' }));
+      return json({ project_id: 'song-1', chords: server.chords });
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+
+    expect(await screen.findByText('This server is out of room')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
