@@ -89,6 +89,17 @@ def _number(value: Any, default: float) -> float:
     return number if number == number else default
 
 
+def _within_octave(move: int) -> int:
+    """The same move kept within an octave. A capo on a sheet that is already moved down
+    is up to nineteen semitones below the song, more than a chord can be moved at once;
+    an octave either way names the same chords."""
+    while move < -12:
+        move += 12
+    while move > 12:
+        move -= 12
+    return move
+
+
 def _stored_chords(chords: Any) -> list[dict[str, Any]]:
     """The song's named chords in time order, each with its index in the stored list."""
     named = []
@@ -252,7 +263,7 @@ def suggest_capo(
         return None
 
     def shapes_at(capo: int) -> tuple[float, list[str]]:
-        move = semitones - capo
+        move = _within_octave(semitones - capo)
         key = shown_key(own_key, move)
         open_time = 0.0
         names: list[str] = []
@@ -295,7 +306,7 @@ def build(
     key = song_key(proj)
     own_key = key["name"] if key else None
     stored = _stored_chords(proj.get("chords") if chords is None else chords)
-    move = semitones - capo
+    move = _within_octave(semitones - capo)
     runs = [] if mode == "none" else _written(stored, mode, move, shown_key(own_key, move))
 
     raw_lines = [line for line in (proj.get("lines") or []) if isinstance(line, dict)]

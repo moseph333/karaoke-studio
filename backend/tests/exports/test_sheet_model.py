@@ -300,6 +300,33 @@ def test_a_capo_writes_the_shapes_the_hands_play():
     assert [names(w) for w in stanza_lines(model)[0][0]["words"]] == [["C"], ["G"], ["Am"], ["F"]]
 
 
+def test_a_capo_on_a_sheet_moved_down_still_writes_the_shapes():
+    """Six down with a capo on the seventh fret is thirteen semitones below the song: the
+    header said "play in B major" over the song's own C, G, Am and F."""
+    lines = [line("la la la la", 0.0, 4.0, words=words("la la la la", 0.0, 1.0))]
+    stored = chords(("C", 0.0, 1.0), ("G", 1.0, 2.0), ("Am", 2.0, 3.0), ("F", 3.0, 4.0))
+
+    model = sheet.build(song(lines, stored), semitones=-6, capo=7)
+
+    assert model["key"]["shapes"] == "B Major"
+    assert [names(w) for w in stanza_lines(model)[0][0]["words"]] == [
+        ["B"],
+        ["F#"],
+        ["G#m"],
+        ["E"],
+    ]
+
+
+def test_a_capo_is_suggested_for_a_sheet_moved_far_down():
+    """Moved an octave down, every capo is more than an octave below the song, and the
+    suggestion counted the song's own names as the shapes."""
+    in_e_flat = chords(("D#", 0.0, 4.0), ("A#", 4.0, 8.0), ("Cm", 8.0, 12.0), ("G#", 12.0, 16.0))
+
+    suggestion = sheet.build(song([], in_e_flat), semitones=-12)["capo_suggestion"]
+
+    assert suggestion == {"capo": 3, "key": "C Major", "chords": ["C", "G", "Am", "F"]}
+
+
 def test_a_capo_is_suggested_where_it_gives_open_shapes():
     in_e_flat = chords(("D#", 0.0, 4.0), ("A#", 4.0, 8.0), ("Cm", 8.0, 12.0), ("G#", 12.0, 16.0))
     in_c = chords(("C", 0.0, 4.0), ("G", 4.0, 8.0), ("Am", 8.0, 12.0), ("F", 12.0, 16.0))
