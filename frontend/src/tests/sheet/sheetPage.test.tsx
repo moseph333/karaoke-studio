@@ -16,10 +16,18 @@ interface Server {
   chords: ReturnType<typeof storedChords>;
   saved: unknown[];
   asked: string[];
+  /** What a save is answered with instead of being taken, while set. */
+  refuse: (() => Response) | null;
 }
 
 function serve(sheet: Server['sheet'] = () => sheetOf()): Server {
-  const server: Server = { sheet, chords: storedChords(), saved: [], asked: [] };
+  const server: Server = {
+    sheet,
+    chords: storedChords(),
+    saved: [],
+    asked: [],
+    refuse: null,
+  };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input), 'http://studio.test');
     if (url.pathname === '/api/auth/status') return json({ auth_required: false });
@@ -30,6 +38,7 @@ function serve(sheet: Server['sheet'] = () => sheetOf()): Server {
     }
     if (url.pathname === '/api/project/song-1/chords') {
       if (init?.method === 'POST') {
+        if (server.refuse) return server.refuse();
         const body = JSON.parse(String(init.body));
         server.saved.push(body.chords);
         server.chords = body.chords;
@@ -349,6 +358,25 @@ describe('fixing the chords by hand', () => {
     await waitFor(() => expect(server.saved).toHaveLength(2));
     expect(shape(server.saved[1])).toEqual(shape(storedChords()));
     expect(await screen.findByText('The last change is undone.')).toBeInTheDocument();
+  });
+
+  it('can still undo a change after an Undo that could not be saved', async () => {
+    const server = await openFixing();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    await waitFor(() => expect(undo).toBeEnabled());
+
+    server.refuse = () => json({ detail: 'This server is out of room' }, 507);
+    fireEvent.click(undo);
+    expect(await screen.findByText('This server is out of room')).toBeInTheDocument();
+    await waitFor(() => expect(undo).toBeEnabled());
+
+    server.refuse = null;
+    fireEvent.click(undo);
+    await waitFor(() => expect(server.saved).toHaveLength(2));
+    expect(shape(server.saved[1])).toEqual(shape(storedChords()));
+    await waitFor(() => expect(undo).toBeDisabled());
   });
 
   it('stores a chord typed on a moved sheet in the song own key', async () => {

@@ -155,6 +155,8 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
 
   const savingRef = useRef(false);
   const save = useCallback(
+    // `previous` is what the change replaced, kept as an undo step; an Undo passes none,
+    // and its own step is dropped only once it is saved, so a failed Undo can be tried again
     async (next: ChordSegment[], done: string, previous: ChordSegment[] | null) => {
       if (savingRef.current) return;
       savingRef.current = true;
@@ -172,7 +174,9 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
         if (!res.ok) throw new Error(await readApiError(res, 'The change could not be saved'));
         const data = await res.json().catch(() => null);
         setStored(Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : next);
-        if (previous) setUndo((steps) => [...steps.slice(-(UNDO_STEPS - 1)), previous]);
+        setUndo((steps) =>
+          previous ? [...steps.slice(-(UNDO_STEPS - 1)), previous] : steps.slice(0, -1)
+        );
         setSaid(done);
         setPressed(null);
         setReload((n) => n + 1);
@@ -437,7 +441,6 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
                   onClick={() => {
                     const previous = undo[undo.length - 1];
                     if (!previous) return;
-                    setUndo((steps) => steps.slice(0, -1));
                     void save(previous, 'The last change is undone.', null);
                   }}
                 >
