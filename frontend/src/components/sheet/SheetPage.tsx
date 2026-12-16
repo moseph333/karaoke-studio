@@ -100,6 +100,8 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [error, setError] = useState<SheetError | null>(null);
   const [reload, setReload] = useState(0);
+  // Which asking the sheet on screen answers: behind `reload` while a newer one is on its way
+  const [drawn, setDrawn] = useState(-1);
 
   // While chords are fixed the sheet shows them as they are stored: full names, no capo
   const asked: SheetOptions = fixing ? { ...options, mode: 'full', capo: 0 } : options;
@@ -110,6 +112,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
     fetchSheet(songId, { semitones, capo, mode }, aborter.signal)
       .then((found) => {
         setSheet(found);
+        setDrawn(reload);
         setError(null);
       })
       .catch((err: unknown) => {
@@ -214,6 +217,11 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   } else if (pressed && !('chord' in pressed)) {
     target = { kind: 'word', word: pressed.word.text };
   }
+
+  // After a save the stored chords are the new ones at once, but the sheet on screen is the
+  // old one until it is fetched again, and its chords point at the old places in the list:
+  // a press in between would change the chord next to the one pressed. It is not taken.
+  const sheetIsCurrent = drawn === reload;
 
   const change = (next: ChordSegment[], done: string) => {
     if (!stored) return;
@@ -470,8 +478,12 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
       <SheetPaper
         sheet={sheet}
         fixing={fixing && stored !== null}
-        onPressChord={(chord, word) => setPressed({ chord, word })}
-        onPressWord={(word) => setPressed({ word })}
+        onPressChord={(chord, word) => {
+          if (sheetIsCurrent && !saving) setPressed({ chord, word });
+        }}
+        onPressWord={(word) => {
+          if (sheetIsCurrent && !saving) setPressed({ word });
+        }}
       />
 
       <SheetChordDialog

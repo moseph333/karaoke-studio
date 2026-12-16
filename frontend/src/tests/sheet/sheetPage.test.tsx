@@ -18,6 +18,8 @@ interface Server {
   asked: string[];
   /** What a save is answered with instead of being taken, while set. */
   refuse: (() => Response) | null;
+  /** The sheet is not answered until this settles, while set (a slow connection). */
+  hold: Promise<void> | null;
 }
 
 function serve(sheet: Server['sheet'] = () => sheetOf()): Server {
@@ -27,12 +29,14 @@ function serve(sheet: Server['sheet'] = () => sheetOf()): Server {
     saved: [],
     asked: [],
     refuse: null,
+    hold: null,
   };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input), 'http://studio.test');
     if (url.pathname === '/api/auth/status') return json({ auth_required: false });
     if (url.pathname === '/api/project/song-1/sheet') {
       server.asked.push(url.search);
+      if (server.hold) await server.hold;
       const found = server.sheet(url.searchParams);
       return found instanceof Response ? found : json(found);
     }
@@ -358,6 +362,33 @@ describe('fixing the chords by hand', () => {
     await waitFor(() => expect(server.saved).toHaveLength(2));
     expect(shape(server.saved[1])).toEqual(shape(storedChords()));
     expect(await screen.findByText('The last change is undone.')).toBeInTheDocument();
+  });
+
+  it('takes no press on the old sheet while the changed one is on its way', async () => {
+    // After a chord is removed every later chord has another place in the stored list, so
+    // a press on the sheet as it was would change the chord next to the one pressed
+    const server = await openFixing();
+    let release = () => {};
+    server.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    expect(await screen.findByText('G is removed.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'lights: add a chord here' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    server.hold = null;
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   it('can still undo a change after an Undo that could not be saved', async () => {
