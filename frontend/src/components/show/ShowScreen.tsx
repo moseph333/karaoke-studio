@@ -51,7 +51,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
+import { BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
 import { isInputElement, isModalActive } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
@@ -74,6 +74,7 @@ import { useShowThemeOnPage } from '../../hooks/useShowThemeOnPage';
 import { useShowUpdatePrompt } from '../../hooks/useShowUpdatePrompt';
 import type { NightStart } from '../../hooks/useShowNight';
 import { useShowVideos } from '../../hooks/useShowVideos';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard';
 import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
 import { useToastsAtStart } from '../../hooks/useToastSide';
@@ -152,6 +153,7 @@ import { ShowQueueList } from './ShowQueueList';
 import { ShowRemotePanel } from './ShowRemotePanel';
 import { ShowRequests } from './ShowRequests';
 import { ShowShoutOut } from './ShowShoutOut';
+import { ShowLeave } from './ShowLeave';
 import { ShowNoServer } from './ShowNoServer';
 import { ShowPhoneNote } from './ShowPhoneNote';
 import { ShowSignUpPanel } from './ShowSignUpPanel';
@@ -390,6 +392,8 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     interlude: applause.scene ?? roulette.scene,
   });
   const { stage, current, project, audio, audioEvents } = player;
+  // Leaving the page stops the room's song: the browser asks first while one is on
+  const allowLeave = useLeaveGuard(current !== null);
   stageLink.current = stage;
   useEffect(() => setStageOpen(stage.isOpen), [stage.isOpen]);
   useScreenWakeLock(player.isPlaying);
@@ -929,13 +933,13 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
         {worn && <ThemeBulbs theme={worn} className="px-2 pt-2" />}
         <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3 sm:px-8">
           {canLeave && (
-            <a
-              href={window.location.pathname}
-              className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-theme-text-muted hover:text-theme-text focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-focus"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to the songs
-            </a>
+            <ShowLeave
+              singing={current ? billedName(current) : null}
+              onLeave={() => {
+                allowLeave();
+                window.location.assign(window.location.pathname);
+              }}
+            />
           )}
           <div data-guide="show-night" className="min-w-[12rem] flex-1 sm:max-w-sm">
             <label htmlFor={titleId} className="block text-sm font-semibold text-theme-text">

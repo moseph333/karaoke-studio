@@ -315,6 +315,54 @@ describe('a night YouTube refuses the server', () => {
   });
 });
 
+describe('leaving the host screen', () => {
+  /** What the browser does when the page is about to go: true when it would ask first. */
+  const browserAsks = () => {
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    return leaving.defaultPrevented;
+  };
+
+  it('is a plain link between songs, and the browser does not ask', async () => {
+    const host = openHost();
+    await addLibrarySong(host, 'Alex');
+
+    expect(host.getByRole('link', { name: 'Back to the songs' })).toBeInTheDocument();
+    expect(browserAsks()).toBe(false);
+  });
+
+  it('asks first while somebody is singing: the song stops with the page', async () => {
+    const host = openHost();
+    await addLibrarySong(host, 'Alex');
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+
+    // A reload, the Back key or a swipe: the browser's own question
+    expect(browserAsks()).toBe(true);
+    // And the link that is the first thing on the screen asks in place
+    expect(host.queryByRole('link', { name: 'Back to the songs' })).toBeNull();
+    fireEvent.click(host.getByRole('button', { name: 'Back to the songs' }));
+    expect(host.getByRole('alertdialog')).toHaveTextContent(
+      'Alex is singing. Leave the show? The song stops.'
+    );
+
+    fireEvent.click(host.getByRole('button', { name: 'Stay' }));
+    expect(host.queryByRole('alertdialog')).toBeNull();
+    expect(host.getByRole('region', { name: 'Now singing' })).toBeInTheDocument();
+  });
+
+  it('stops asking once the song is over', async () => {
+    const host = openHost();
+    await addLibrarySong(host, 'Alex');
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+    expect(browserAsks()).toBe(true);
+
+    fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
+
+    expect(browserAsks()).toBe(false);
+    expect(host.getByRole('link', { name: 'Back to the songs' })).toBeInTheDocument();
+  });
+});
+
 describe('adding a singer', () => {
   it('searches YouTube for a karaoke video of the song and queues the one picked', async () => {
     const host = openHost();
