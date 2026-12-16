@@ -20,7 +20,7 @@ import {
   X,
   Timer,
 } from 'lucide-react';
-import { LyricLine } from '../types';
+import { BulkAssignOptions, LyricLine } from '../types';
 import {
   PaletteCommand,
   useRegisterCommandSource,
@@ -45,6 +45,8 @@ export interface UseTimelineCommandsOptions {
   onOpenOffset: () => void;
   /** Opens Duet parts, on its By Voice tab when asked for. */
   onOpenDuet: (tab?: 'voice') => void;
+  /** Assigns singers to lines as one edit (the editor's bulk assignment). */
+  onAssignSingers: (options: BulkAssignOptions) => void;
   onOpenReplace: () => void;
   onToggleTapToSync: () => void;
   onFilterChange: (filter: TimelineFilter) => void;
@@ -202,6 +204,24 @@ export function useTimelineCommands(opts: UseTimelineCommandsOptions): void {
       icon: <ListChecks />,
       keywords: ['confidence', 'check', 'problems'],
       run: () => opts.onFilterChange('review'),
+    });
+  }
+  // Offered while some line has another singer: every line goes back to Singer 1
+  if (opts.lines.some((line) => (line.singer ?? 'singer1') !== 'singer1')) {
+    commands.push({
+      id: 'lyrics-one-singer',
+      title: 'Make it one singer',
+      subtitle: 'Every line goes back to Singer 1',
+      group: GROUP,
+      icon: <Users />,
+      keywords: ['not a duet', 'solo', 'two colours', 'singer 2', 'parts'],
+      run: () =>
+        opts.onAssignSingers({
+          mode: 'range',
+          startLineIndex: 0,
+          endLineIndex: opts.lines.length - 1,
+          singer: 'singer1',
+        }),
     });
   }
   useRegisterCommands('timeline', commands);

@@ -117,13 +117,23 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'duet',
     symptom: 'It is a duet, but every line has the same colour',
-    why: 'A song is split between two singers only when their voices are clearly different.',
+    why: 'A new song always starts with one singer. When its vocals sound like two voices, the song check-up offers the parts; otherwise assign them here.',
     steps: [
       'Press Duet parts in the timeline.',
       'Try By Voice first. If it finds one voice, use Alternating, or set lines one by one with the singer chip on each line.',
       'Name the singers with the pencil next to the song title.',
     ],
     actions: ['duet'],
+  },
+  {
+    id: 'not-a-duet',
+    symptom: 'It is not a duet, but lines have two colours',
+    why: 'Songs made with an earlier version of the studio were split between two singers whenever the vocals sounded like two voices, and one singer with a much higher chorus sounds like two.',
+    steps: [
+      'Press Duet parts in the timeline, then Make it one singer: every line goes back to Singer 1.',
+      'Save the lyrics. A video made earlier keeps its two colours until you render it again.',
+    ],
+    actions: ['one-singer'],
   },
   {
     id: 'keep-partner',

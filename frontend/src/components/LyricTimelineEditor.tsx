@@ -228,6 +228,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     onRedo: ed.handleRedo,
     onOpenOffset: () => setDialog('offset'),
     onOpenDuet: (tab) => setDialog(tab ? 'duet-voice' : 'duet'),
+    onAssignSingers: ed.handleBulkAssignSinger,
     onOpenReplace: () => setDialog('replace'),
     onToggleTapToSync: toggleTapToSync,
     onFilterChange: review.setFilter,

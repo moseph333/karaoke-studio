@@ -3,7 +3,8 @@
  *
  * Bulk-assigns lyric lines to singer roles by alternating pattern (1x1, 2x2), a line
  * range, automatic pause clustering (gaps >= the threshold), or by voice (the server tells
- * two voices apart on the vocal stem), with a live preview of the resulting split.
+ * two voices apart on the vocal stem), with a live preview of the resulting split. While
+ * some line has another singer, one button sets every line back to Singer 1.
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -555,6 +556,29 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
             })}
           </div>
         </div>
+
+        {lines.some((line) => (line.singer ?? 'singer1') !== 'singer1') && (
+          <div
+            data-testid="duet-one-singer"
+            className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-theme-border-subtle pt-3 text-sm text-theme-text-muted"
+          >
+            <span>Not a duet? Every line can go back to Singer 1.</span>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onApply({
+                  mode: 'range',
+                  startLineIndex: 0,
+                  endLineIndex: lines.length - 1,
+                  singer: 'singer1',
+                });
+                onClose();
+              }}
+            >
+              Make it one singer
+            </Button>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="secondary" fullWidth="mobile" onClick={onClose}>
