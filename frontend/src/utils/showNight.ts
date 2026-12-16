@@ -18,11 +18,12 @@ import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
 import { asCheers, type Cheers } from './showCheers';
 import { asCommands, type HostStatus, type SentCommand } from './showRemote';
-import { roomKey, showRoom } from './showRoom';
+import { addressNamesRoom, rememberedRoom, roomKey, showRoom } from './showRoom';
 import { cleanWheel, type RouletteWheel } from './showRoulette';
 import { cleanShowTheme } from './showThemes';
 import {
   cleanShowTitle,
+  loadShowQueue,
   restoreInterrupted,
   validShowQueue,
   type ShowQueue,
@@ -214,6 +215,22 @@ export function loadShowSync(): ShowSync | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether this browser opens the main show without ever having run a show here: nobody
+ * sent it to a room, it remembers none, and it keeps nothing of the main show (a browser
+ * that ran it before rooms were remembered still has its queue or its revision). Such a
+ * browser may be somebody else's than the main show's host, and is asked before it takes
+ * that show up (`hooks/useShowNight`).
+ */
+export function hostsForTheFirstTime(): boolean {
+  return (
+    !addressNamesRoom() &&
+    rememberedRoom() === null &&
+    loadShowSync() === null &&
+    loadShowQueue().length === 0
+  );
 }
 
 export function saveShowSync(sync: ShowSync): void {

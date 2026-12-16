@@ -16,19 +16,28 @@
  * being mounted anew wherever that could cost something (`adopt`): a mount stops the song on
  * stage. Sign-up by phone, the remote and the stats, which need the server's copy, used to
  * stay away for the whole night after one slow answer.
+ *
+ * A browser that has never run a show here and opens the main one (`hostsForTheFirstTime`)
+ * first reads what the server keeps, without saying it is the host. When that is a night
+ * somebody saved, the screen asks whose show this is (`whose`, `show/ShowWhichShow`) before
+ * it touches it: a friend hosting at home used to land in the owner's night, and a
+ * heartbeat alone would have taken the room from a host between two songs.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadShowQueue, loadShowSavedAt, loadShowTitle, type ShowQueue } from '../utils/showQueue';
 import {
   hostBeat,
+  hostsForTheFirstTime,
   loadShowSync,
   readNight,
   showHostId,
   startsFromServer,
+  type ShowNight,
   type ShowSignupSettings,
 } from '../utils/showNight';
 import type { RouletteWheel } from '../utils/showRoulette';
+import { MAIN_ROOM, rememberRoom, showRoom } from '../utils/showRoom';
 
 /** How long the screen waits for the server before opening on its own copy. */
 export const NIGHT_WAIT_MS = 2500;
@@ -38,8 +47,27 @@ export const ELSEWHERE_POLL_MS = 5000;
 export const NIGHT_RETRY_MS = 5000;
 
 /** `reading`: asking the server. `here`: this screen runs the show. `elsewhere`: another
- *  device does. */
-export type NightTurn = 'reading' | 'here' | 'elsewhere';
+ *  device does. `whose`: the server keeps a main show and this browser has never run one
+ *  here, so it is asked whether that show is its own to run. */
+export type NightTurn = 'reading' | 'here' | 'elsewhere' | 'whose';
+
+/** The main show as the server keeps it, for a browser that is asked whether to run it. */
+export interface KeptShow {
+  title: string;
+  /** When it was last saved, in milliseconds; 0 when nobody knows. */
+  savedAt: number;
+  waiting: number;
+  sung: number;
+}
+
+function keptShow(night: ShowNight): KeptShow {
+  return {
+    title: night.title,
+    savedAt: night.savedAt * 1000,
+    waiting: night.queue.filter((entry) => entry.status === 'waiting').length,
+    sung: night.queue.filter((entry) => entry.status === 'done').length,
+  };
+}
 
 /** What the host screen opens with. */
 export interface NightStart {
@@ -90,6 +118,10 @@ export interface UseShowNight {
   epoch: number;
   /** Takes the show from the device that has it. */
   takeOver: () => void;
+  /** The main show the server keeps, while `turn` is `whose`. */
+  kept: KeptShow | null;
+  /** The answer to `whose`: this browser runs the main show, now and from now on. */
+  runMainShow: () => void;
 }
 
 function soon<T>(work: Promise<T>, fallback: T): Promise<T> {
@@ -113,6 +145,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
   const [start, setStart] = useState<NightStart | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [other, setOther] = useState<OtherHost | null>(null);
+  const [kept, setKept] = useState<KeptShow | null>(null);
   // Tells an answer that arrives late from the one being waited for
   const asked = useRef(0);
   // What this browser held when the screen opened without the server: a late answer may
@@ -122,7 +155,18 @@ export function useShowNight(enabled: boolean): UseShowNight {
   const begin = useCallback(async (take: boolean) => {
     const mine = ++asked.current;
     const hostId = showHostId();
-    const beat = await soon(hostBeat(hostId, false, take), null);
+    // Never ran a show here: what the server keeps is read first, which claims nothing.
+    // With no answer the screen opens on its own copy and asks again (`adopt`)
+    const firstTime = !take && hostsForTheFirstTime();
+    const found = firstTime ? await soon(readNight(hostId), null) : null;
+    if (asked.current !== mine) return;
+    if (found && found.rev > 0) {
+      setStart(null);
+      setKept(keptShow(found));
+      setTurn('whose');
+      return;
+    }
+    const beat = firstTime && !found ? null : await soon(hostBeat(hostId, false, take), null);
     if (asked.current !== mine) return;
     if (beat && !beat.hostHere) {
       setStart(null);
@@ -162,6 +206,9 @@ export function useShowNight(enabled: boolean): UseShowNight {
     });
     setEpoch((count) => count + 1);
     setTurn('here');
+    // The room "Run a show" opens from now on. Not while the server has not answered: a
+    // browser new to the main show is still to be asked
+    if (server) rememberRoom(showRoom());
   }, []);
 
   useEffect(() => {
@@ -196,6 +243,18 @@ export function useShowNight(enabled: boolean): UseShowNight {
       try {
         const hostId = showHostId();
         const queue = loadShowQueue();
+        if (hostsForTheFirstTime()) {
+          // As at opening: asked before the heartbeat that would make it the host
+          const found = await readNight(hostId);
+          if (asked.current !== mine || !found) return;
+          if (found.rev > 0) {
+            asked.current += 1;
+            setStart(null);
+            setKept(keptShow(found));
+            setTurn('whose');
+            return;
+          }
+        }
         const playing = queue.some((entry) => entry.status === 'playing');
         const beat = await hostBeat(hostId, playing, false);
         if (asked.current !== mine || !beat) return;
@@ -215,6 +274,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
           // The same night on both sides, or this browser's is the later one: the screen
           // stays as it is and starts saving
           setStart((now) => now && { ...now, rev: server.rev, signup: server.signup, late: true });
+          rememberRoom(showRoom());
           return;
         }
         if (!untouched) {
@@ -241,6 +301,7 @@ export function useShowNight(enabled: boolean): UseShowNight {
             }
         );
         setEpoch((count) => count + 1);
+        rememberRoom(showRoom());
       } finally {
         asking = false;
       }
@@ -250,5 +311,18 @@ export function useShowNight(enabled: boolean): UseShowNight {
   }, [enabled, unanswered]);
 
   const takeOver = useCallback(() => void begin(true), [begin]);
-  return { turn, other: turn === 'elsewhere' ? other : null, start, epoch, takeOver };
+  const runMainShow = useCallback(() => {
+    rememberRoom(MAIN_ROOM);
+    setTurn('reading');
+    void begin(false);
+  }, [begin]);
+  return {
+    turn,
+    other: turn === 'elsewhere' ? other : null,
+    start,
+    epoch,
+    takeOver,
+    kept: turn === 'whose' ? kept : null,
+    runMainShow,
+  };
 }
