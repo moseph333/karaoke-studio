@@ -193,6 +193,57 @@ describe('the host screen before anyone is queued', () => {
   });
 });
 
+describe('what a night needs first, said before it goes wrong', () => {
+  it('says to open the stage window first, and that the TV is this computer’s screen', () => {
+    const host = openHost();
+
+    expect(
+      host.getByText(/First open the stage window and move it to the TV, which has to be this/)
+    ).toBeInTheDocument();
+    expect(host.getByRole('button', { name: 'Open the stage window' })).toBeInTheDocument();
+  });
+
+  it('says only to add a singer once a stage window is open', () => {
+    const { host } = openBoth();
+
+    expect(
+      host.getByText('Add a singer and their song, then start them from here.')
+    ).toBeInTheDocument();
+    expect(host.queryByRole('button', { name: 'Open the stage window' })).toBeNull();
+  });
+
+  it('says the room would see nothing when a singer is called with no stage window', async () => {
+    const host = openHost();
+
+    await addLibrarySong(host, 'Alex');
+
+    const hint = host.getByTestId('show-no-stage-hint');
+    expect(hint).toHaveTextContent('the room would see nothing on the TV');
+    expect(within(hint).getByRole('button', { name: 'Open it first' })).toBeInTheDocument();
+  });
+
+  it('keeps saying so while a library song plays to this screen alone', async () => {
+    const host = openHost();
+    await addLibrarySong(host, 'Alex');
+
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+
+    const hint = await host.findByText(/the room sees the lyrics on this screen only/);
+    expect(hint).toBeInTheDocument();
+    expect(host.getByRole('button', { name: 'Open it now' })).toBeInTheDocument();
+  });
+
+  it('says none of it beside a stage window', async () => {
+    const { host } = openBoth();
+    await addLibrarySong(host, 'Alex');
+
+    expect(host.queryByTestId('show-no-stage-hint')).toBeNull();
+    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
+    await host.findByTestId('show-song-stage');
+    expect(host.queryByTestId('show-no-stage-hint')).toBeNull();
+  });
+});
+
 describe('adding a singer', () => {
   it('searches YouTube for a karaoke video of the song and queues the one picked', async () => {
     const host = openHost();

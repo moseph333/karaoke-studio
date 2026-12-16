@@ -217,7 +217,7 @@ export const GUIDE_STOPS: GuideStop[] = [
     anchors: ['show-stage-window'],
     optional: true,
     title: 'Stage window',
-    body: 'Open it and move it to the TV or the projector, then make it fill the screen. It shows the room the lyrics or the karaoke video; this screen stays yours.',
+    body: 'Open it first. Move it to the TV or the projector, which has to be this computer’s second screen, then make it fill the screen. It shows the room the lyrics or the karaoke video; this screen stays yours.',
   },
   {
     id: 'show-now',
