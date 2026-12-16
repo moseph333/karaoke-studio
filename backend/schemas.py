@@ -1679,8 +1679,9 @@ class KaraokeProject(BaseModel):
     )
     voice_parts: dict[str, Any] | None = Field(
         default=None,
-        description="Whether two voices were told apart on the vocal stem when the song was "
-        "processed, how clearly, and how many lines went to Singer 2",
+        description="Whether two voices were heard on the vocal stem when the song was "
+        "processed, how clearly, and how many lines the second voice sings. ``applied`` is "
+        "false when the lines were left as they were, for the studio to offer the split",
     )
     is_synced: bool = Field(default=True, description="Whether lyrics are time-synchronized")
     created_by: str | None = Field(default="Friend", description="Creator username")

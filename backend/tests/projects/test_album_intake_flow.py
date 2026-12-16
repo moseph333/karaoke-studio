@@ -16,6 +16,7 @@ from backend.project_store import find_project, save_projects
 from backend.services import album_audio
 from backend.services.downloader import AlbumDetected
 from backend.services.lyric_sync import SyncResult
+from backend.services.voice_parts import VoiceParts
 from backend.tests.helpers.albums import album_info, write_album
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs FFmpeg")
@@ -74,17 +75,12 @@ def studio(monkeypatch):
         lambda vocals, lines, **kw: SyncResult(lines=lines, report={}, lyric_timing="line"),
     )
     monkeypatch.setattr(pipeline, "analyze_project_stems", lambda *a, **k: [])
-    monkeypatch.setattr(pipeline, "assign_voice_parts", lambda path, lines: (lines, _NoVoices()))
+    monkeypatch.setattr(pipeline, "hear_voice_parts", lambda path, lines: VoiceParts(False))
     monkeypatch.setattr(main_mod.audio_mixer, "mix_and_shift", lambda **kw: kw["instrumental_path"])
     # The album recording is small, so the length a whole album needs is lowered for it
     write_album(main_mod.DOWNLOADS_DIR / "probe.wav", LENGTHS)
     state.duration = sf.info(str(main_mod.DOWNLOADS_DIR / "probe.wav")).duration
     return state
-
-
-class _NoVoices:
-    def report(self):
-        return None
 
 
 def _paste(client) -> str:
