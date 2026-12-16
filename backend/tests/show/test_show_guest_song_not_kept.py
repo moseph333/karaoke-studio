@@ -204,3 +204,26 @@ def test_what_was_not_kept_outlasts_a_restart_of_the_server(night):
     show_night.forget_hosts()
 
     assert night.line()["gone"] == [{"title": "Dancing Queen", "why": "away"}]
+
+
+# --- A video that will not play ---------------------------------------------------------------
+
+
+def test_a_phone_is_told_when_its_queued_video_cannot_be_played(night, monkeypatch):
+    """The copy failed while the song waited: only the host's row said so, and the guest
+    found out at the microphone."""
+    from backend.services import show_videos
+
+    signup = night.signs_up()
+    night.adds(signup)
+    assert "trouble" not in night.line()["waiting"][0]
+
+    # YouTube will not embed it, and the server could not fetch a copy
+    monkeypatch.setattr(show_videos, "_oembed", lambda video_id: (401, {}))
+    show_videos.listing(VIDEO["videoId"])
+    show_videos._note_failed(VIDEO["videoId"], "That video could not be downloaded.")
+
+    mine = night.line()["waiting"][0]
+    assert mine["trouble"] is True
+    # Nobody else's phone is told anything about it
+    assert "trouble" not in night.line(OTHER_PHONE)["waiting"][0]

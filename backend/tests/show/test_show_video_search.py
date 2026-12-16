@@ -280,6 +280,56 @@ def test_a_video_whose_copy_could_not_be_fetched_cannot_play(youtube, monkeypatc
     assert show_search.find("dancing queen")[0]["stage"] == "never"
 
 
+def test_one_failed_copy_stops_counting_against_a_video_after_a_while(youtube, monkeypatch):
+    """A download that failed once is often a hiccup. Marked for as long as the server runs,
+    a popular video was lost to the host's list, and to every guest, for days."""
+    youtube.answers = [[SING_KING]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401})
+    show_videos._note_failed(SING_KING["id"], "That video could not be downloaded.")
+    assert show_videos.stage(SING_KING["id"]) == "never"
+
+    later = show_videos.time.time() + show_videos.FAILED_COUNTS_SEC + 1
+    monkeypatch.setattr(show_videos.time, "time", lambda: later)
+
+    assert show_videos.stage(SING_KING["id"]) == "copy"
+
+
+def test_a_guest_is_not_offered_a_video_that_cannot_play_here(youtube, monkeypatch):
+    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
+    youtube.answers = [[SING_KING, PIANO]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401, PIANO["id"]: 200})
+
+    for_a_guest = show_search.find("dancing queen", guest=True)
+    for_the_host = show_search.find("dancing queen")
+
+    # On a phone it would be a song signed up for that fails at the microphone
+    assert [video["id"] for video in for_a_guest] == [PIANO["id"]]
+    # The host is still shown it, and told
+    assert [video["id"] for video in for_the_host] == [PIANO["id"], SING_KING["id"]]
+
+
+def test_videos_that_need_a_copy_come_after_the_rest_while_copies_are_failing(youtube, monkeypatch):
+    from backend.services import youtube_health
+
+    youtube.answers = [[SING_KING, PIANO]]
+    _youtube_embeds(monkeypatch, {SING_KING["id"]: 401, PIANO["id"]: 200})
+    assert [video["id"] for video in show_search.find("dancing queen")] == [
+        SING_KING["id"],
+        PIANO["id"],
+    ]
+
+    for video in ("firstvideo1", "secondvide2", "thirdvideo3"):
+        youtube_health.failed("video", video, "HTTP Error 403: Forbidden")
+
+    # Still offered (a false alarm must not hide the big karaoke channels), but after the
+    # ones that play at once, for the host and for a guest
+    for guest in (False, True):
+        assert [video["id"] for video in show_search.find("dancing queen", guest=guest)] == [
+            PIANO["id"],
+            SING_KING["id"],
+        ]
+
+
 def test_videos_that_cannot_play_come_before_the_ones_that_are_not_karaoke(youtube, monkeypatch):
     monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
     youtube.answers = [[LYRICS, SING_KING, PIANO]]

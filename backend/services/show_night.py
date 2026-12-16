@@ -1176,6 +1176,23 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
         }
 
 
+def own_videos(device: str, room: str = MAIN_ROOM) -> dict[str, str]:
+    """The YouTube videos this phone has waiting in the queue, by the id of each entry: for
+    the route to say which of them cannot be played (``show_videos`` knows; this module
+    must not ask it). Reads memory only."""
+    if not device:
+        return {}
+    with _lock:
+        night = _night(room)
+        return {
+            entry["id"]: entry["source"]["videoId"]
+            for entry in night["queue"]
+            if entry["status"] == "waiting"
+            and night["taken"].get(entry["id"]) == device
+            and entry["source"].get("kind") == "youtube"
+        }
+
+
 def host_id(room: str = MAIN_ROOM) -> str | None:
     """The screen that is the room's host now, or None when none has been heard from lately:
     whom a remote's commands are for (``services/show_remote``)."""

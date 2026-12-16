@@ -812,6 +812,25 @@ describe('a song the host did not keep', () => {
     );
   });
 
+  it('says a song in the line cannot be played, while there is time to change it', async () => {
+    const state = venue();
+    state.line.waiting = [
+      { singer: 'Bo', title: 'Jolene', yours: false },
+      { singer: 'Dana', title: 'Halo (Karaoke)', yours: true, id: 'g1' },
+    ];
+    render(<JoinApp code={CODE} />);
+    await screen.findByTestId('join-yours');
+    expect(screen.queryByTestId('join-song-trouble')).toBeNull();
+
+    (state.line.waiting[1] as { trouble?: boolean }).trouble = true;
+    await nextLook();
+
+    expect(await screen.findByTestId('join-song-trouble')).toHaveTextContent(
+      'This video cannot be played here. Press Change song and pick another upload.'
+    );
+    expect(screen.getByRole('button', { name: /Change song/ })).toBeInTheDocument();
+  });
+
   it('reads nothing into an answer it does not know', () => {
     expect(
       asLine({ gone: [{ title: 'Halo', why: 'abducted' }, { why: 'off' }, null] }).gone

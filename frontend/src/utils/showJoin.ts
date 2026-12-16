@@ -117,6 +117,9 @@ export interface LineEntry {
   /** Roughly how many seconds until it is called, while the show is moving; only the
    *  phone's own songs have one. */
   wait?: number;
+  /** Of this phone's own waiting song: its video is known not to play here (it only plays
+   *  on YouTube itself, and the venue's server has no copy of it). */
+  trouble?: boolean;
   /** The host has put its singer on hold: they were called and were not there. They keep
    *  their place, and the singers behind them are called meanwhile. */
   hold?: boolean;
@@ -319,6 +322,7 @@ export function asLine(raw: unknown): ShowLine {
               : {}),
             ...(item.later === true ? { later: true } : {}),
             ...(item.hold === true ? { hold: true } : {}),
+            ...(item.trouble === true ? { trouble: true } : {}),
             ...(typeof item.wait === 'number' && Number.isFinite(item.wait) && item.wait >= 0
               ? { wait: item.wait }
               : {}),
