@@ -488,6 +488,17 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
   const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
   const shown = line ? own.length + line.pending.length : 0;
+  // A sign-up is no longer news once none of this phone's songs is left (the host turned
+  // it away or took it off the line, or a new night began): "You are signed up" would stand
+  // over an empty list, as if the sign-up still stood
+  const hadSongs = useRef(false);
+  useEffect(() => {
+    if (shown > 0) hadSongs.current = true;
+    else if (hadSongs.current) {
+      hadSongs.current = false;
+      setSignedUp(null);
+    }
+  }, [shown]);
   const atLimit = line ? mine >= line.limit : false;
   // Last call: no new songs once it has passed; a song in the line can still be changed
   const lastCallOver = line?.lastCall === 0;

@@ -730,6 +730,29 @@ describe('taking a song back', () => {
   });
 });
 
+describe('a song the host did not keep', () => {
+  it('takes "You are signed up" down with it: nothing is signed up any more', async () => {
+    const state = venue();
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await pickTheVideo(typing);
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Dana' }));
+    expect(await screen.findByRole('heading', { name: 'You are signed up' })).toBeInTheDocument();
+
+    // The host turned the sign-up away
+    state.line.pending = [];
+    await nextLook();
+
+    // The heading stood over an empty list, as if the sign-up still stood
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'You are signed up' })).toBeNull()
+    );
+    expect(screen.queryByTestId('join-yours')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Your song' })).toBeInTheDocument();
+  });
+});
+
 describe('asking for a song that is not there', () => {
   const asks = (state: ReturnType<typeof venue>) =>
     state.sent.filter((request) => request.url === '/api/show/guest-requests');
