@@ -828,6 +828,10 @@ describe('sign-ups from phones', () => {
 
     const code = server.night.signup.code;
     await user().click(screen.getByRole('button', { name: 'Start a new night' }));
+    // The question says what else goes: the host may not have looked at the sign-ups
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'and so is the sign-up from a phone that nobody has added. That phone is told.'
+    );
     await user().click(await screen.findByRole('button', { name: 'Clear the queue' }));
     await pass(SAVE_DELAY_MS + 50);
 

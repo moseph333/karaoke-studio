@@ -116,7 +116,7 @@ import {
   type ShowRoulette,
 } from '../../utils/showRoulette';
 import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
-import type { ShowChange, ShowSignup } from '../../utils/showNight';
+import { newNightQuestion, type ShowChange, type ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { entryNote, isFirstTimer, loadShowWalkOn, saveShowWalkOn } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
@@ -1063,7 +1063,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               </p>
               {/* Asked once more, as under the queue: it clears everybody and has no undo */}
               <InlineConfirm
-                message="Start a new night? Everybody waiting and everybody who has sung is cleared."
+                message={newNightQuestion(signUps.length)}
                 confirmLabel="Clear the queue"
                 keepLabel="Keep the queue"
                 onConfirm={newNight}
@@ -1136,6 +1136,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
             // Offered once at a time: the line above asks the same while it is up
             onNewNight={oldQueue ? undefined : newNight}
+            phoneSignUps={signUps.length}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">

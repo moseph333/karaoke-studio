@@ -353,6 +353,19 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
   return { ok: false, reason: away ? 'offline' : 'error', night: null };
 }
 
+/**
+ * What "Start a new night" asks before it clears the queue, which has no undo. Sign-ups
+ * from phones that nobody has added are cleared with it: it says how many, since the host
+ * who opens the screen on the night sees an old queue above and may not look at them.
+ */
+export function newNightQuestion(signUps: number): string {
+  const cleared = 'Start a new night? Everybody waiting and everybody who has sung is cleared';
+  if (signUps <= 0) return `${cleared}.`;
+  return signUps === 1
+    ? `${cleared}, and so is the sign-up from a phone that nobody has added. That phone is told.`
+    : `${cleared}, and so are the ${signUps} sign-ups from phones that nobody has added. Those phones are told.`;
+}
+
 /** Says this screen is there; `take` takes the show from the screen that has it. Null when
  *  the server could not be asked. */
 export async function hostBeat(
