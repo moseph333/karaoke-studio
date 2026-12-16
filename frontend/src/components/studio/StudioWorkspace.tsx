@@ -30,6 +30,7 @@ import { useWorkspaceTabs, workspacePanelProps } from './workspacePanels';
 import { cn } from '../../utils/cn';
 import { isJobActive, vocalSplitBusyReason } from '../../utils/jobs';
 import { singerPartsInLines } from '../../utils/vocalLevels';
+import { songKey as keyOfSong } from '../../utils/songKey';
 
 export interface StudioWorkspaceProps {
   project: ProjectState;
@@ -39,6 +40,11 @@ export interface StudioWorkspaceProps {
   onLyricsDirtyChange: (isDirty: boolean) => void;
   onSaveLines: (lines: LyricLine[]) => Promise<void>;
   onEditChord: (index: number, chord: string) => void;
+  /** Sets the song's key by hand (null takes the choice back). */
+  onChooseKey?: (key: string | null) => void;
+  /** Detects the song's chords again. */
+  onDetectChords?: () => void;
+  detectingChords?: boolean;
   onOpenEditModal: () => void;
   onOpenDeleteModal: () => void;
   /** Opens the song check-up from the header's status badges. */
@@ -76,6 +82,9 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   onLyricsDirtyChange,
   onSaveLines,
   onEditChord,
+  onChooseKey,
+  onDetectChords,
+  detectingChords,
   onOpenEditModal,
   onOpenDeleteModal,
   onOpenCheckup,
@@ -108,6 +117,12 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   const splitCapabilities = capabilities?.separation.vocal_parts;
   const splitBusyReason = vocalSplitBusyReason(project);
   const singerParts = useMemo(() => singerPartsInLines(project.lines), [project.lines]);
+  // The song's key: chosen by hand, else read from its chords, else the melody's guess
+  const { chosen_key: chosenKey, chords: songChords, vocal_range: songRange } = project;
+  const songKey = useMemo(
+    () => keyOfSong({ chosen_key: chosenKey, chords: songChords, vocal_range: songRange }),
+    [chosenKey, songChords, songRange]
+  );
   const vocalParts = useMemo(
     () => ({
       levels: mix.vocalLevels,
@@ -295,7 +310,7 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onToggleChordBar={onToggleChordBar}
             semitones={mix.semitones}
             onSemitonesChange={mix.setSemitones}
-            keyHint={project.vocal_range?.estimated_key}
+            keyHint={songKey?.name}
             onEditChord={onEditChord}
             syncMode={theme.syncMode}
             onSyncModeChange={theme.setSyncMode}
@@ -338,6 +353,10 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onRequestRemix={() => void mix.applyNow()}
             onCustomInstrumentalUploaded={onCustomInstrumentalUploaded}
             vocalRange={project.vocal_range}
+            songKey={songKey}
+            onChooseKey={onChooseKey}
+            onDetectChords={onDetectChords}
+            detectingChords={detectingChords}
             separation={project.separation}
             separationJob={project.separation_job}
             onImproveStems={quality?.openReseparate}

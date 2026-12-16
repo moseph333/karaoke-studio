@@ -20,7 +20,7 @@ import threading
 from typing import Any
 
 from backend.project_store import PROJECTS_LOCK, get_project_or_404, save_projects
-from backend.services import melody
+from backend.services import melody, song_key
 from backend.services.vocal_mix import any_vocal_kept
 
 logger = logging.getLogger("karaoke_backend")
@@ -60,11 +60,10 @@ def chord_source(proj: dict) -> str | None:
 
 
 def estimated_key(proj: dict) -> str | None:
-    """The song's key: the vocal analysis's estimate, else a top-level key (older songs)."""
-    vocal_range = proj.get("vocal_range")
-    if isinstance(vocal_range, dict) and vocal_range.get("estimated_key"):
-        return vocal_range["estimated_key"]
-    return proj.get("estimated_key")
+    """The song's key, as a player writes it: the one somebody chose, else the one its
+    chords are in, else the vocal melody's guess (see ``services/song_key``)."""
+    key = song_key.song_key(proj)
+    return key["name"] if key else None
 
 
 def detect_chords(audio_path: str) -> list[dict[str, Any]]:

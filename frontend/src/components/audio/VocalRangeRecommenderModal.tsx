@@ -19,12 +19,16 @@ import {
   noteNameToMidi,
 } from '../../utils/vocalRange';
 import { formatSemitones } from '../../utils/format';
+import { shownKey } from '../../utils/chords';
+import type { SongKey } from '../../utils/songKey';
 import { fieldFocus } from '../ui/variants';
 
 export interface VocalRangeRecommenderModalProps {
   isOpen: boolean;
   onClose: () => void;
   vocalRange?: VocalRangeData | null;
+  /** The key the song is in (`utils/songKey`); without one, no key is named. */
+  songKey?: SongKey | null;
   currentSemitones: number;
   onApplyTransposition: (semitones: number) => void | Promise<void>;
   onAnalyzeVocalRange?: () => void | Promise<void>;
@@ -52,6 +56,7 @@ export const VocalRangeRecommenderModal: React.FC<VocalRangeRecommenderModalProp
   isOpen,
   onClose,
   vocalRange,
+  songKey,
   currentSemitones,
   onApplyTransposition,
   onAnalyzeVocalRange,
@@ -141,9 +146,10 @@ export const VocalRangeRecommenderModal: React.FC<VocalRangeRecommenderModalProp
               <Mic className="h-4 w-4 text-theme-text" aria-hidden="true" />
               The song's vocal range
             </span>
-            {vocalRange?.is_voiced && (
+            {songKey && (
               <span className="tabular-nums text-sm text-theme-text">
-                Estimated Key: {vocalRange.estimated_key}
+                Key: {songKey.name}
+                {!songKey.sure && ' (not sure)'}
               </span>
             )}
           </div>
@@ -345,15 +351,15 @@ export const VocalRangeRecommenderModal: React.FC<VocalRangeRecommenderModalProp
                 </span>
               )}
             </div>
-            <p className="text-xs text-theme-text-muted">
-              Projected Key:{' '}
-              <strong className="tabular-nums text-theme-text">
-                {recommendation.projected_key}
-              </strong>
-              {vocalRange?.estimated_key && (
-                <span className="text-xs"> (Original: {vocalRange.estimated_key})</span>
-              )}
-            </p>
+            {songKey && (
+              <p className="text-xs text-theme-text-muted">
+                New key:{' '}
+                <strong className="tabular-nums text-theme-text">
+                  {shownKey(songKey.name, recommendation.recommended_semitones)}
+                </strong>
+                <span className="text-xs"> (the song is in {songKey.name})</span>
+              </p>
+            )}
           </div>
           <div className="min-w-[140px] shrink-0 sm:text-right">
             <span className="block text-sm text-theme-text-muted">Projected range</span>

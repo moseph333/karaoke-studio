@@ -496,7 +496,7 @@ def _detected_chords(project_id: str, force: bool = False) -> list[dict]:
 def get_project_chords(project_id: str, semitones: int = 0):
     """Returns the project's chord progression, detecting it from the instrumental (without
     re-separating) if it has none yet. Optionally transposed by `semitones`."""
-    from backend.services.chord_detector import project_key_signature, transpose_chord_progression
+    from backend.services.chord_detector import shown_key, write_chord
 
     if not (-12 <= semitones <= 12):
         raise HTTPException(
@@ -508,8 +508,15 @@ def get_project_chords(project_id: str, semitones: int = 0):
     chords = _detected_chords(project_id)
     key = estimated_key(proj)
     if semitones != 0:
-        target_key = project_key_signature(key, semitones) if key else None
-        chords = transpose_chord_progression(chords, semitones=semitones, key=target_key)
+        # As the stage, the video and the sheet write them. Unmoved, the chords come as
+        # they are stored: that is what an edit sends back
+        sounds_in = shown_key(key, semitones)
+        chords = [
+            {**c, "chord": write_chord(c["chord"], semitones, sounds_in)}
+            if isinstance(c.get("chord"), str)
+            else dict(c)
+            for c in chords
+        ]
     return ProjectChordsResponse(
         project_id=proj.get("id", project_id),
         chords=chords,
@@ -577,7 +584,7 @@ def force_redetect_chords(project_id: str):
 @router.patch("/api/project/{project_id}")
 @router.post("/api/project/{project_id}/metadata")
 def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
-    """Updates a project's title, artist and/or singer part names.
+    """Updates a project's title, artist, singer part names and/or the key set by hand.
 
     Persists changes atomically to projects.json under PROJECTS_LOCK and
     refreshes the embedded YouTube metadata package if present.
@@ -586,10 +593,10 @@ def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    if req.title is None and req.artist is None and req.part_names is None:
+    if req.title is None and req.artist is None and req.part_names is None and req.key is None:
         raise HTTPException(
             status_code=400,
-            detail="At least one of 'title', 'artist' or 'part_names' must be provided",
+            detail="At least one of 'title', 'artist', 'part_names' or 'key' must be provided",
         )
 
     new_title = req.title.strip() if req.title is not None else None
@@ -603,7 +610,8 @@ def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
     with PROJECTS_LOCK:
         # Looked up again under the lock, in case the song was deleted meanwhile
         proj = get_project_or_404(project_id)
-        with restore_on_failed_save(proj, ("title", "artist", "youtube_package", "part_names")):
+        kept = ("title", "artist", "youtube_package", "part_names", "chosen_key")
+        with restore_on_failed_save(proj, kept):
             if new_title is not None:
                 proj["title"] = new_title
             if new_artist is not None:
@@ -615,6 +623,11 @@ def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
                     proj["part_names"] = names
                 else:
                     proj.pop("part_names", None)
+            if req.key:
+                proj["chosen_key"] = req.key
+            elif req.key is not None:
+                # Taken back: the key is read from the chords again
+                proj.pop("chosen_key", None)
 
             refresh_youtube_package(proj)
             save_projects(strict=True)

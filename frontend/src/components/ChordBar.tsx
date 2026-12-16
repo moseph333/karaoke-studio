@@ -9,7 +9,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChordSegment } from '../types';
-import { transposeChord, NO_CHORD_VALUES } from '../utils/chords';
+import { NO_CHORD_VALUES, shownKey, writeChord } from '../utils/chords';
 import { Edit2, Check, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { isImeKeyEvent } from '../utils/imeComposition';
@@ -46,12 +46,13 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   const keepFocus = useFocusKept();
   const [editValue, setEditValue] = useState('');
 
-  // Transposing parses each chord symbol: do it when the chords or the key change, not on
-  // every animation frame of the stage
-  const transposed = useMemo(
-    () => chords.map((c) => transposeChord(c.chord, semitones, keyHint)),
-    [chords, semitones, keyHint]
-  );
+  // Each chord as it is written for the key the song sounds in now (`keyHint` is the song's
+  // own key): the names the video and the sheet show. Writing a chord parses its symbol: do
+  // it when the chords or the key change, not on every animation frame of the stage
+  const transposed = useMemo(() => {
+    const soundsIn = shownKey(keyHint, semitones);
+    return chords.map((c) => writeChord(c.chord, semitones, soundsIn));
+  }, [chords, semitones, keyHint]);
 
   if (!visible) return null;
 
@@ -101,9 +102,13 @@ export const ChordBar: React.FC<ChordBarProps> = ({
   const backToPencil = () =>
     keepFocus(() => document.querySelector<HTMLElement>('[data-testid="edit-active-chord-btn"]'));
 
+  // The field holds the chord as it is shown, in the key the song sounds in now, so what is
+  // typed is a chord of that key too: it is stored moved back to the song's own key
   const handleSaveEdit = () => {
-    if (editingIndex >= 0 && editValue.trim() && onEditChord) {
-      onEditChord(editingIndex, editValue.trim());
+    const typed = editValue.trim();
+    if (editingIndex >= 0 && typed && onEditChord) {
+      const stored = semitones ? writeChord(typed, -semitones, shownKey(keyHint)) : typed;
+      onEditChord(editingIndex, stored);
     }
     backToPencil();
     setEditing(null);
@@ -190,7 +195,7 @@ export const ChordBar: React.FC<ChordBarProps> = ({
               type="button"
               data-testid="edit-active-chord-btn"
               aria-label={`Edit chord ${activeChordDisplay}`}
-              onClick={() => handleStartEdit(activeIndex, activeSegment.chord)}
+              onClick={() => handleStartEdit(activeIndex, transposed[activeIndex])}
               className={cn(
                 'ml-1 flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white',
                 focusRing

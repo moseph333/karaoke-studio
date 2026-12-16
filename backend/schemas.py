@@ -1229,6 +1229,25 @@ class ProjectMetadataUpdate(BaseModel):
         "an empty name goes back to the default label",
     )
 
+    key: str | None = Field(
+        default=None,
+        max_length=24,
+        description="The key the song is in, set by hand (e.g. 'Bb Major', 'F# Minor'); it "
+        "wins over the key read from the chords. An empty value takes the choice back",
+    )
+
+    @field_validator("key")
+    @classmethod
+    def _a_key_or_nothing(cls, v: str | None) -> str | None:
+        from backend.services.chord_detector import spell_key
+
+        if v is None or not v.strip():
+            return v if v is None else ""
+        named = spell_key(v)
+        if named is None:
+            raise ValueError("That is not a key. Write it like 'Bb Major' or 'F# Minor'")
+        return named
+
     @field_validator("part_names")
     @classmethod
     def _clean_part_names(cls, v: dict[str, str] | None) -> dict[str, str] | None:

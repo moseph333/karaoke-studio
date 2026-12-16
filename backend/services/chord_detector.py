@@ -1,10 +1,12 @@
 """CPU-based Harmonic Chord Progression Detector and Key-Aware Transposition Engine.
 
-Implements Short-Time Fourier Transform (STFT), 12-bin log-frequency Pitch Class
-Profile (chroma) filterbank across [65Hz, 2100Hz], 60 chord templates covering
-Major, Minor, Dominant 7th, Major 7th, Minor 7th harmonies, energy gating,
-modal temporal smoothing, flicker pruning (<0.3s), and circle-of-fifths key-aware
-chromatic transposition without librosa or heavy ML dependencies.
+Reads chords from a recording with numpy and scipy alone (no librosa, no model): a
+Short-Time Fourier Transform, the harmonic part of it (median filters take the drums
+out), a 12-bin pitch class profile (chroma) across [65Hz, 2100Hz] matched against 60
+chord templates (major, minor, dominant 7th, major 7th, minor 7th), the bass note as a
+second witness for the root, and one smoothed path through the whole song in place of a
+decision per frame. Then flicker pruning, and circle-of-fifths key-aware chromatic
+transposition for the names.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import scipy.ndimage
 import scipy.signal
 import soundfile as sf
 
@@ -357,6 +360,130 @@ def transpose_chord_progression(
     return result
 
 
+# Pitch classes of the keys written with flats (as project_key_signature writes them)
+FLAT_MAJOR_KEYS = (5, 10, 3, 8, 1, 6)
+FLAT_MINOR_KEYS = (2, 7, 0, 5, 10, 3)
+
+# The two keys without sharps or flats take each black key's usual name there: the flats
+# a fifth or more below the tonic, the sharps above it (Bb in both; Ab in C, G# in A minor)
+_C_MAJOR_SCALE = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+_A_MINOR_SCALE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]
+
+_KEY_NAME = re.compile(r"^\s*([A-Ga-g])([#b♯♭]?)\s*(.*)$")
+
+
+def read_key(name: Any) -> tuple[int, bool] | None:
+    """(pitch class, minor?) of a key's name ("A# Major", "Bb", "f# minor", "Am"); None for
+    no key at all ("Unknown", an empty value, anything that is not a key)."""
+    match = _KEY_NAME.match(name) if isinstance(name, str) else None
+    if not match:
+        return None
+    letter, accidental, mode = match.group(1).upper(), match.group(2), match.group(3)
+    shift = 1 if accidental in ("#", "♯") else -1 if accidental else 0
+    mode = mode.strip().lower()
+    if mode in ("", "major", "maj"):
+        return (NOTE_TO_PITCH_CLASS[letter] + shift) % 12, False
+    if mode in ("minor", "min", "m"):
+        return (NOTE_TO_PITCH_CLASS[letter] + shift) % 12, True
+    return None
+
+
+def key_name(pitch_class: int, minor: bool) -> str:
+    """A key's name as a player writes it: flats in the flat keys ("Bb Major", "C Minor")."""
+    flats = FLAT_MINOR_KEYS if minor else FLAT_MAJOR_KEYS
+    scale = FLAT_SCALE if pitch_class % 12 in flats else SHARP_SCALE
+    return f"{scale[pitch_class % 12]} {'Minor' if minor else 'Major'}"
+
+
+def spell_key(name: Any) -> str | None:
+    """A stored key's name as a player writes it ("A# Major" is "Bb Major"); None for no key."""
+    key = read_key(name)
+    return key_name(*key) if key else None
+
+
+def shown_key(key: Any, semitones: int = 0) -> str | None:
+    """The key a song in `key` sounds in once it is moved by `semitones`, as a player
+    writes it; None when the song's key is not known. This is the one key the stage, the
+    video and the sheet write a moved song's chords for."""
+    read = read_key(key)
+    if read is None:
+        return None
+    return key_name((read[0] + semitones) % 12, read[1])
+
+
+def _scale_of_key(key: Any) -> tuple[list[str], bool] | None:
+    """The twelve note names a key is written with, and whether it is one of the two keys
+    without sharps or flats; None when the key is not known."""
+    read = read_key(key)
+    if read is None:
+        return None
+    if read == (0, False):
+        return _C_MAJOR_SCALE, True
+    if read == (9, True):
+        return _A_MINOR_SCALE, True
+    flats = FLAT_MINOR_KEYS if read[1] else FLAT_MAJOR_KEYS
+    return (FLAT_SCALE if read[0] in flats else SHARP_SCALE), False
+
+
+def respell_chord(chord: str, key: Any) -> str:
+    """The same chord with its notes named as `key` names them: A# is Bb in F major, Bb is
+    A# in B major. The detector names every root from the sharp scale, and a song is not
+    moved for that to need mending. Without a key, and for "N" or text that is no chord,
+    the chord comes back as it is; in C major and A minor a bass note keeps its name (the
+    G# under E/G# is the chord's own third)."""
+    scale = _scale_of_key(key)
+    parsed = parse_chord_symbol(chord) if isinstance(chord, str) else None
+    if scale is None or parsed is None:
+        return chord
+    names, plain_key = scale
+    root, quality, bass = parsed
+    if "/" in chord and (not bass or bass.upper() not in NOTE_TO_PITCH_CLASS):
+        return chord  # a slash with no note after it: not ours to rewrite
+    new_root = names[NOTE_TO_PITCH_CLASS[root.upper()]]
+    if not bass:
+        return f"{new_root}{quality}"
+    if not plain_key:
+        bass = names[NOTE_TO_PITCH_CLASS[bass.upper()]]
+    return f"{new_root}{quality}/{bass}"
+
+
+def write_chord(chord: str, semitones: int, key: Any) -> str:
+    """A stored chord as it is written for a song moved by `semitones`, where `key` is the
+    key it then sounds in (``shown_key``). Every place that shows a chord uses this, so the
+    stage, the video and the sheet agree, moved or not."""
+    moved = transpose_chord(chord, semitones, key=key) if semitones else chord
+    return respell_chord(moved, key)
+
+
+def _unit_columns(chroma: np.ndarray) -> np.ndarray:
+    """Each column with its mean taken off and scaled to length 1 (an all-equal column
+    stays zero, which matches no template)."""
+    centred = chroma - chroma.mean(axis=0, keepdims=True)
+    norms = np.linalg.norm(centred, axis=0, keepdims=True)
+    norms[norms < 1e-9] = 1.0
+    return centred / norms
+
+
+def _steadiest_path(score: np.ndarray, change_cost: float) -> np.ndarray:
+    """The state per frame that scores highest in total when every change of state costs
+    `change_cost` (Viterbi with one price for any change). `score` is [state, frame]."""
+    states, frames = score.shape
+    best = score[:, 0].astype(np.float64)
+    came_from = np.zeros((states, frames), dtype=np.int16)
+    stay = np.arange(states)
+    for i in range(1, frames):
+        leader = int(np.argmax(best))
+        jump = best[leader] - change_cost
+        take = jump > best
+        came_from[:, i] = np.where(take, leader, stay)
+        best = np.where(take, jump, best) + score[:, i]
+    path = np.zeros(frames, dtype=np.int64)
+    path[-1] = int(np.argmax(best))
+    for i in range(frames - 1, 0, -1):
+        path[i - 1] = came_from[path[i], i]
+    return path
+
+
 class ChordDetector:
     """CPU-bound harmonic chord progression detector using STFT and Chroma filterbank."""
 
@@ -370,8 +497,12 @@ class ChordDetector:
         energy_threshold: float = 0.005,
         chroma_flatness_threshold: float = 0.20,
         confidence_cutoff: float = 0.35,
-        min_duration: float = 0.30,
+        min_duration: float = 0.5,
         sigma: float = 0.5,
+        change_cost: float = 0.6,
+        seventh_weight: float = 0.87,
+        bass_bonus: float = 0.25,
+        harmonic_only: bool = True,
     ) -> None:
         self.sample_rate = sample_rate
         self.nperseg = nperseg
@@ -383,6 +514,17 @@ class ChordDetector:
         self.confidence_cutoff = confidence_cutoff
         self.min_duration = min_duration
         self.sigma = sigma
+        # What it costs the path to change chord between two frames (in units of a
+        # template match, which is at most 1): the higher, the steadier the chords
+        self.change_cost = change_cost
+        # A seventh chord's match counts for this much of itself, so its seventh must be
+        # about three quarters as loud as a chord note before it beats the plain triad.
+        # At 1.0 the note a bass leaks into the semitone below it reads as a major seventh
+        self.seventh_weight = seventh_weight
+        # How much the bass note adds to the chords built on it
+        self.bass_bonus = bass_bonus
+        # Read the chroma from the harmonic part of the sound, without the drums
+        self.harmonic_only = harmonic_only
 
         self._init_chroma_filterbank()
         self._init_chord_templates()
@@ -422,6 +564,14 @@ class ChordDetector:
 
         self.template_matrix = np.array(template_matrix, dtype=np.float32)
         self.template_names = template_names
+        qualities = list(CHORD_QUALITIES)
+        self._sevenths = np.array(
+            [
+                len(CHORD_QUALITIES[qualities[i % len(qualities)]]) > 3
+                for i in range(len(template_names))
+            ]
+        )
+        self._template_roots = np.array([i // len(qualities) for i in range(len(template_names))])
 
     def _load_audio(
         self, audio_input: str | Path | np.ndarray, sr: int | None = None
@@ -452,80 +602,141 @@ class ChordDetector:
 
         return mono, self.sample_rate
 
+    def _stft(self, mono: np.ndarray, nperseg: int) -> np.ndarray:
+        """Magnitudes of the recording's frames, one column every hop."""
+        _f, _t, zxx = scipy.signal.stft(
+            mono,
+            fs=self.sample_rate,
+            window="hann",
+            nperseg=nperseg,
+            noverlap=nperseg - self.hop_length,
+            boundary="zeros",
+        )
+        return np.abs(zxx).astype(np.float32)
+
+    def _harmonic(self, mag: np.ndarray, bin_hz: float, across_hz: float) -> np.ndarray:
+        """The harmonic part of a spectrogram: what holds still along time (a note) kept,
+        what spreads across frequency (a drum hit) turned down. Median filters, soft mask."""
+        hop_sec = self.hop_length / self.sample_rate
+        along_time = max(3, round(0.65 / hop_sec) | 1)
+        along_freq = max(3, round(across_hz / bin_hz) | 1)
+        held = scipy.ndimage.median_filter(mag, size=(1, along_time), mode="nearest")
+        hit = scipy.ndimage.median_filter(mag, size=(along_freq, 1), mode="nearest")
+        return mag * (held**2 / (held**2 + hit**2 + 1e-12))
+
+    def _harmonic_chroma(self, mag: np.ndarray) -> np.ndarray:
+        """The chroma of the harmonic part. Only the rows the chroma reads are filtered:
+        over the whole spectrum the filters cost four times as long for the same answer."""
+        freqs = np.fft.rfftfreq(self.nperseg, 1.0 / self.sample_rate)
+        rows = np.where((freqs >= self.f_min - 15.0) & (freqs <= self.f_max + 200.0))[0]
+        if len(rows) < 3 or mag.shape[1] < 3:
+            return self.chroma_filters @ mag
+        first, last = int(rows[0]), int(rows[-1]) + 1
+        bin_hz = self.sample_rate / self.nperseg
+        harmonic = self._harmonic(mag[first:last], bin_hz, across_hz=90.0)
+        return self.chroma_filters[:, first:last] @ harmonic
+
+    def _bass_chroma(self, mono: np.ndarray, n_frames: int) -> np.ndarray | None:
+        """Pitch classes of the lowest notes, a column per frame (zero mean, unit length):
+        a window twice as long, so that notes a semitone apart are told apart down to 55 Hz,
+        read over 55 to 262 Hz. None for a recording shorter than that window.
+
+        The band is all under 300 Hz, so the recording is first brought down to an eighth
+        of its sample rate: the same frames and the same bins for an eighth of the work."""
+        if len(mono) < self.nperseg * 2:
+            return None
+        step = 8 if self.hop_length % 8 == 0 and self.nperseg % 4 == 0 else 1
+        low = mono
+        if step > 1:
+            # A short low-pass is enough to keep what lies above the new rate out of a band
+            # that ends at 262 Hz, and costs a third of resample_poly's own filter
+            taps = scipy.signal.firwin(65, 0.8 / step)
+            low = scipy.signal.resample_poly(mono, 1, step, window=taps).astype(np.float32)
+        rate = self.sample_rate / step
+        nperseg = self.nperseg * 2 // step
+        hop = self.hop_length // step
+        freqs = np.fft.rfftfreq(nperseg, 1.0 / rate)
+        band = (freqs >= 55.0) & (freqs <= 262.0)
+        if int(band.sum()) < 3:
+            return None
+        _f, _t, zxx = scipy.signal.stft(
+            low, fs=rate, window="hann", nperseg=nperseg, noverlap=nperseg - hop, boundary="zeros"
+        )
+        mag = np.abs(zxx[band]).astype(np.float32)
+        mag = self._harmonic(mag, rate / nperseg, across_hz=45.0)
+        midi = 69.0 + 12.0 * np.log2(freqs[band] / 440.0)
+        filters = np.zeros((12, int(band.sum())), dtype=np.float32)
+        for pc in range(12):
+            diff = (midi - pc + 6.0) % 12.0 - 6.0
+            filters[pc] = np.exp(-0.5 * (diff / 0.5) ** 2)
+        chroma = filters @ mag
+        if chroma.shape[1] < n_frames:
+            chroma = np.pad(chroma, ((0, 0), (0, n_frames - chroma.shape[1])))
+        return _unit_columns(chroma[:, :n_frames])
+
     def detect_chords(
         self,
         audio_input: str | Path | np.ndarray,
         sr: int | None = None,
         filter_no_chord: bool = False,
     ) -> ChordList:
-        """Detect time-aligned chord segments from audio input."""
+        """Detect time-aligned chord segments from audio input.
+
+        Every frame scores the 60 chords (how well its chroma matches each template, a
+        seventh counting for a little less than its match, plus the bass note's word for
+        the chords built on it), and the chords are the best path through those scores
+        when changing chord costs something. A frame with nothing to say (a drum hit, a
+        flat spectrum) scores every chord alike, so the path carries the chord through
+        it; only silence is "no chord"."""
         mono, _ = self._load_audio(audio_input, sr=sr)
         total_samples = len(mono)
         if total_samples < self.nperseg:
             return ChordList([])
 
         total_dur = total_samples / self.sample_rate
-        _f, frame_centers, Zxx = scipy.signal.stft(
-            mono,
-            fs=self.sample_rate,
-            window="hann",
-            nperseg=self.nperseg,
-            noverlap=self.nperseg - self.hop_length,
-            boundary="zeros",
-        )
+        mag = self._stft(mono, self.nperseg)
+        n_frames = mag.shape[1]
+        hop_sec = self.hop_length / self.sample_rate
+        frame_times = [
+            (max(0.0, i * hop_sec - hop_sec / 2.0), min(total_dur, i * hop_sec + hop_sec / 2.0))
+            for i in range(n_frames)
+        ]
 
-        mag = np.abs(Zxx)
-        chroma = self.chroma_filters @ mag
-        n_frames = len(frame_centers)
+        # Silent frames, and frames whose spectrum is too flat to name a chord from
+        whole = self.chroma_filters @ mag
+        spread = np.std(whole, axis=0)
+        level = np.mean(whole, axis=0)
+        # Each frame's loudness (RMS over its window), from one running sum of squares
+        energy = np.concatenate(([0.0], np.cumsum(mono.astype(np.float64) ** 2)))
+        starts = np.maximum(0, np.arange(n_frames) * self.hop_length - self.nperseg // 2)
+        starts = np.minimum(starts, total_samples)
+        ends = np.minimum(total_samples, starts + self.nperseg)
+        rms = np.sqrt((energy[ends] - energy[starts]) / np.maximum(1, ends - starts))
+        silent = (rms < self.energy_threshold) | (spread < 1e-6)
+        flat = ~silent & ((spread / (level + 1e-9)) < self.chroma_flatness_threshold)
 
-        labels: list[str] = []
-        confidences: list[float] = []
-        frame_times: list[tuple[float, float]] = []
+        chroma = self._harmonic_chroma(mag) if self.harmonic_only else whole
+        match = self.template_matrix @ _unit_columns(chroma)
+        match[self._sevenths] *= self.seventh_weight
+        if self.bass_bonus:
+            bass = self._bass_chroma(mono, n_frames)
+            if bass is not None:
+                match = match + self.bass_bonus * bass[self._template_roots, :]
 
-        half_hop = (self.hop_length / self.sample_rate) / 2.0
-        for i in range(n_frames):
-            t_mid = float(frame_centers[i])
-            t_start = max(0.0, t_mid - half_hop)
-            t_end = min(total_dur, t_mid + half_hop)
-            frame_times.append((t_start, t_end))
+        # One more state for "no chord", which wins where no chord reaches the cutoff
+        no_chord = len(self.template_names)
+        score = np.vstack([match, np.full((1, n_frames), self.confidence_cutoff)])
+        score[:no_chord, flat] = 0.0
+        score[no_chord, flat] = 0.2
+        score[:no_chord, silent] = -1.0
+        score[no_chord, silent] = 1.0
+        path = _steadiest_path(score, self.change_cost)
 
-            start_samp = int(max(0, i * self.hop_length - self.nperseg // 2))
-            end_samp = min(total_samples, start_samp + self.nperseg)
-            frame_samp = mono[start_samp:end_samp]
-            rms = float(np.sqrt(np.mean(frame_samp**2))) if len(frame_samp) > 0 else 0.0
-
-            c = chroma[:, i]
-            c_std = float(np.std(c))
-            c_mean = float(np.mean(c))
-
-            # Silence and flat noise gating
-            if (
-                rms < self.energy_threshold
-                or c_std < 1e-6
-                or (c_std / (c_mean + 1e-9)) < self.chroma_flatness_threshold
-            ):
-                labels.append("N")
-                confidences.append(0.0)
-                continue
-
-            c_zm = c - c_mean
-            c_norm = float(np.linalg.norm(c_zm))
-            if c_norm < 1e-9:
-                labels.append("N")
-                confidences.append(0.0)
-                continue
-
-            c_zm /= c_norm
-            sims = self.template_matrix @ c_zm
-            best_idx = int(np.argmax(sims))
-            best_sim = float(sims[best_idx])
-
-            if best_sim < self.confidence_cutoff:
-                labels.append("N")
-                confidences.append(round(max(0.0, best_sim), 3))
-            else:
-                labels.append(self.template_names[best_idx])
-                confidences.append(round(min(1.0, max(0.0, best_sim)), 3))
+        labels = ["N" if k == no_chord else self.template_names[k] for k in path]
+        confidences = [
+            0.0 if k == no_chord else round(float(min(1.0, max(0.0, match[k, i]))), 3)
+            for i, k in enumerate(path)
+        ]
 
         return self.smooth_segments(
             labels,
