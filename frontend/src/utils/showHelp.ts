@@ -56,6 +56,10 @@ export const SHOW_PROBLEMS: readonly ShowHelpRow[] = [
     text: 'The stage window only works on a screen of this computer: a TV on a cable, set to extend the desktop. A smart TV’s own browser, or another computer, cannot show it. With one screen only, keep this window in view and run the show from it.',
   },
   {
+    title: 'This is somebody else’s show',
+    text: 'This is the server’s main show, which everybody shares until they run one of their own. For a night of your own, add &room= and a name to this page’s address (it then ends in /?show=1&room=dana). That show has a queue, a code and a history of its own, and Run a show opens it from then on.',
+  },
+  {
     title: 'The applause meter hears nothing',
     text: 'Allow the microphone when the browser asks. Browsers give a page the microphone only over https or on this computer itself.',
   },
