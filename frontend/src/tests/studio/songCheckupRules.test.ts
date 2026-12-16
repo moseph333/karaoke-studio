@@ -449,3 +449,36 @@ describe('a song found on YouTube from Spotify, Apple Music, TIDAL or Deezer', (
     expect(ids(song())).toEqual(['ok:lyrics-ok', 'ok:stems-ok']);
   });
 });
+
+describe('two voices', () => {
+  const heard = { detected: true, confidence: 0.7, lines_singer2: 1, reason: '', applied: false };
+
+  it('offers parts by voice when two voices were heard and every line has one singer', () => {
+    const rows = songCheckup(song({ voice_parts: heard }));
+    const row = rows.find((r) => r.id === 'two-voices');
+    expect(row).toMatchObject({ level: 'tip', action: 'parts-by-voice' });
+    expect(row?.title).toBe('Two voices seem to take turns in this song');
+    expect(row?.detail).toMatch(
+      /^Some lines sounded like a second singer when the song was made\./
+    );
+    // No count: the lines may have been edited since, and By Voice counts them afresh
+    expect(row?.detail).not.toMatch(/\d+ lines?\b/);
+    expect(checkupFixCount(song({ voice_parts: heard }))).toBe(0);
+  });
+
+  it('says nothing once a line has been given to another singer', () => {
+    const lines = [line(1, 5), line(2, 10, { singer: 'singer2' })];
+    expect(ids(song({ voice_parts: heard, lines }))).not.toContain('tip:two-voices');
+  });
+
+  it('says nothing when one voice was heard', () => {
+    const one = { ...heard, detected: false, lines_singer2: 0 };
+    expect(ids(song({ voice_parts: one }))).not.toContain('tip:two-voices');
+  });
+
+  it('says nothing for a song made before parts were only offered', () => {
+    // Its report has no `applied`: the studio assigned those parts itself, by a looser rule
+    const { applied: _applied, ...older } = heard;
+    expect(ids(song({ voice_parts: older }))).not.toContain('tip:two-voices');
+  });
+});

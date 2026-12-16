@@ -80,6 +80,8 @@ export interface DuetAssignmentModalProps {
   selectedLineIndex?: number;
   /** The song, for assigning parts by voice (offered only with a project). */
   projectId?: string;
+  /** The tab to show when the dialog opens; left out, it opens where it was last. */
+  opensOn?: 'voice';
 }
 
 export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
@@ -89,8 +91,13 @@ export const DuetAssignmentModal: React.FC<DuetAssignmentModalProps> = ({
   onApply,
   selectedLineIndex = 0,
   projectId,
+  opensOn,
 }) => {
   const [mode, setMode] = useState<DuetMode>('alternating');
+  useEffect(() => {
+    // By Voice is only offered with a song to listen to
+    if (isOpen && opensOn && projectId) setMode(opensOn);
+  }, [isOpen, opensOn, projectId]);
 
   // By-voice options: asked of the server when the tab opens, again on each opening
   const [voice, setVoice] = useState<VoiceAnswer | null>(null);
