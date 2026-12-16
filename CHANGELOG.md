@@ -1,5 +1,69 @@
 # Changelog
 
+## [2.31.0](https://github.com/moseph333/karaoke-studio/compare/v2.30.0...v2.31.0) (2026-12-16)
+
+
+### Features
+
+* **intake:** count the time left down on the processing screen ([3043b0d](https://github.com/moseph333/karaoke-studio/commit/3043b0d4319a0eacaab87895cebd3b459527b378))
+* **intake:** estimate each step of a song from the songs made here ([b3cb09b](https://github.com/moseph333/karaoke-studio/commit/b3cb09b4846dac9ec19ac74cb4b7c7f8e873a5ff))
+* **intake:** show the time left of the whole song while it is made ([5df5b9f](https://github.com/moseph333/karaoke-studio/commit/5df5b9f84568f8f92e6ac60cb83a668a675e3c7b))
+* **stems:** give a separation's time left from this server's own songs ([02be35f](https://github.com/moseph333/karaoke-studio/commit/02be35fef80a78ab4018506d3908e8dd97271e07))
+
+
+### Bug Fixes
+
+* **a11y:** draw every focus mark at full strength and 2 px or more ([5af24d8](https://github.com/moseph333/karaoke-studio/commit/5af24d871ce2a3238b300c99866dc09e961e6c97))
+* **a11y:** keep a focused control clear of the pinned bars and the player ([4ec21c6](https://github.com/moseph333/karaoke-studio/commit/4ec21c698a2609bbcd817da237ee5db925a846f5))
+* **a11y:** move the focus when a song being made changes screen ([ac87132](https://github.com/moseph333/karaoke-studio/commit/ac87132f9d519ad346770935f067bc08250a7fb8))
+* **a11y:** say a copy's outcome and two notices that appear by themselves ([ebccabf](https://github.com/moseph333/karaoke-studio/commit/ebccabfd92163711e751735996d34080f53bfa10))
+* **a11y:** set no text smaller than 13px ([6160e3a](https://github.com/moseph333/karaoke-studio/commit/6160e3ab9aef7917891b1d8b0854d31bc6ab3517))
+* **a11y:** show focus on every text field with the buttons' ring ([d508738](https://github.com/moseph333/karaoke-studio/commit/d508738b04bf331caac4d945d8882d311e533742))
+* **admin:** never save a number the settings field does not show ([eba7e79](https://github.com/moseph333/karaoke-studio/commit/eba7e79011e6e10a20cd95ec25b2858f7de01362))
+* **album:** title the tab "Pick songs" while an album waits for a choice ([eed417d](https://github.com/moseph333/karaoke-studio/commit/eed417df0855ccc57cd18152b403d303d4936405))
+* **chords:** return the keyboard to the pencil when a chord edit ends ([92ee7c7](https://github.com/moseph333/karaoke-studio/commit/92ee7c7521c3d062021a8f4e9ccfa6fa694d359e))
+* **dialogs:** let only the dialog on top answer Tab and Escape ([d3cc1d6](https://github.com/moseph333/karaoke-studio/commit/d3cc1d65e533e0a9db4388875b107d5684b66d00))
+* **edit:** say which detail is missing under its field ([9e3546f](https://github.com/moseph333/karaoke-studio/commit/9e3546fba065c0b2ca5494f3e6b94d01d4e6a8d3))
+* **errors:** put the crash screen in plain words and announce its summary ([3283f9d](https://github.com/moseph333/karaoke-studio/commit/3283f9da6ce8afc0502973be58d3df4f5b1e4891))
+* **export:** move the keyboard to the video heading when its buttons change ([a5d07bc](https://github.com/moseph333/karaoke-studio/commit/a5d07bc576e429fa991fbae3e75f7f5f6af9c6ba))
+* **export:** name the lyric choice by the words printed beside it ([fbc61b3](https://github.com/moseph333/karaoke-studio/commit/fbc61b36b0c0c2d66c222e56705208dfd8d1d574))
+* **export:** show focus on the option boxes in a contrast theme ([5a044a9](https://github.com/moseph333/karaoke-studio/commit/5a044a97678e37a687dbcf54c80fc8cb5da575d1))
+* **export:** start a render once, however often the button is pressed ([5fdae58](https://github.com/moseph333/karaoke-studio/commit/5fdae58dadee5837b150e5563348e9f74c88402c))
+* **help:** lead from a failed song to the list of fixes ([924faf3](https://github.com/moseph333/karaoke-studio/commit/924faf34e204a88ecb7d79ceb8953678e7117bc9))
+* **help:** open Help on what the studio can do where there is no keyboard ([86a2e33](https://github.com/moseph333/karaoke-studio/commit/86a2e3381f49a0fb2df07306a4d67deefafff7bf))
+* **help:** show keyboard focus on the tab panels and inside the tabs ([fcad434](https://github.com/moseph333/karaoke-studio/commit/fcad434b979f5ae26dda6fa952b52b02d983bfe0))
+* **home:** keep the keyboard among the search results after their buttons ([b35ad23](https://github.com/moseph333/karaoke-studio/commit/b35ad2307870dfa775160d7280decce260763502))
+* **home:** say why a link was refused under the search box ([8781250](https://github.com/moseph333/karaoke-studio/commit/878125002d1462b1a586ea5197234ca2b72b6726))
+* **join:** give up a guest's request after half a minute, and say so ([eebda38](https://github.com/moseph333/karaoke-studio/commit/eebda380e13e57b3464d690aa91eee5301c2fa69))
+* **join:** tell a guest the page must stay open, and put their turn in the tab's title ([dd36a2b](https://github.com/moseph333/karaoke-studio/commit/dd36a2b0b5e58436453347abff1413608c06a857))
+* **library:** give a long title two lines on a phone, and all of it when deleting ([f87f187](https://github.com/moseph333/karaoke-studio/commit/f87f18746bae68fef255ad0d8de37c291a6f3c85))
+* **library:** give the library's clear button a name of its own ([ddef4b1](https://github.com/moseph333/karaoke-studio/commit/ddef4b1972177b5dc6212ecca4dc55146bb09808))
+* **library:** keep the keyboard's place when a song is deleted ([6bf1852](https://github.com/moseph333/karaoke-studio/commit/6bf1852819fadf9e6e6b6c9851308cd53d4551d7))
+* **loop:** ask before removing a song's loop ([7c7ebb8](https://github.com/moseph333/karaoke-studio/commit/7c7ebb8cebdd85cd5d55d094068a5428c1181eff))
+* **lyrics:** ask before new lyrics replace lines timed by hand ([471c37a](https://github.com/moseph333/karaoke-studio/commit/471c37ab0dc8f7fe330e35e06dd272bb65d8b925))
+* **mix:** say when a key or vocal change was not applied ([06aea31](https://github.com/moseph333/karaoke-studio/commit/06aea31f5f7646e69dbef50d5797fd856f2f5ee8))
+* **practice:** return the keyboard to the Practice button when practice is left ([cc0ffa8](https://github.com/moseph333/karaoke-studio/commit/cc0ffa855a630bebcf02a8f6f9d7969000394bd8))
+* **practice:** say what the microphone did, and show a refused one as off ([4c17d9f](https://github.com/moseph333/karaoke-studio/commit/4c17d9f631db0cc1ff4042fea8274e08e5fbac55))
+* **processing:** say a song is gone from the server, not that its download failed ([74df6d7](https://github.com/moseph333/karaoke-studio/commit/74df6d719681629a4ad7e6524487bf99b76867b9))
+* **shortcuts:** keep arrow keys in the speed group and in an open menu ([16c0054](https://github.com/moseph333/karaoke-studio/commit/16c0054288c95e1e1a07aa1953b0d6f3aff1a7f1))
+* **show:** keep a night on while the browser slows a hidden host screen ([f190c7f](https://github.com/moseph333/karaoke-studio/commit/f190c7fdcbd3ecda4119dc0a75bb59485ca01b3f))
+* **show:** keep a singer's name readable in a narrow queue row ([c06f846](https://github.com/moseph333/karaoke-studio/commit/c06f846ca49ae7e60d7c603d572484178423130f))
+* **show:** say when a song has ended and keep the keyboard on the panel ([f9db0b6](https://github.com/moseph333/karaoke-studio/commit/f9db0b67bf859446507c7110840b1b9d0a5f5378))
+* **show:** stop Tab from moving the room's song at the position slider ([158c30c](https://github.com/moseph333/karaoke-studio/commit/158c30cb3112d453579c9d4f41071557d787a736))
+* **sign-in:** say how long the wait is after too many wrong tries ([45ceb70](https://github.com/moseph333/karaoke-studio/commit/45ceb70d44dfbab5346464a560828a58d538bcad))
+* **stage:** hold a video background still while the song is paused ([2662278](https://github.com/moseph333/karaoke-studio/commit/26622787191ad9270dcd473629b67d6f82c18fd8))
+* **stage:** set the page aside while the stage is fullscreen ([428b0d6](https://github.com/moseph333/karaoke-studio/commit/428b0d61eaf33c32cc2c461e54905ba0d37c1782))
+* **stems:** count both models of Best in a separation's time left ([a81986e](https://github.com/moseph333/karaoke-studio/commit/a81986e832dbf39d476b29742b19b97259a3ec7b))
+* **studio:** print why Split and Improve cannot start, and a job's detail ([37ee7ac](https://github.com/moseph333/karaoke-studio/commit/37ee7ac6bc721ffad1dfee65eff2016c38829762))
+* **timeline:** keep a line's edit open while Tab moves to its buttons ([a5c0ca5](https://github.com/moseph333/karaoke-studio/commit/a5c0ca5791351bd1c54c3cd9dcad0a90e152b88d))
+* **timeline:** keep the keyboard on the word after splitting a line there ([ee006a5](https://github.com/moseph333/karaoke-studio/commit/ee006a5ae305767f482d5bef57aedb40cf00d021))
+* **timeline:** leave the list where it was scrolled while the song is paused ([349e44f](https://github.com/moseph333/karaoke-studio/commit/349e44f3756bd0e43540807a4931e2f947a2e3a7))
+* **timeline:** name the Mac's own key on Undo and Redo ([3d80c1d](https://github.com/moseph333/karaoke-studio/commit/3d80c1db670b1c7f012f069778ad2d319740a6cf))
+* **timeline:** say a nudge's result and which line is being sung ([476d352](https://github.com/moseph333/karaoke-studio/commit/476d352d42d4ffd04a5625b6fe85492ed3b2ef9b))
+* **toasts:** return the keyboard to where it was when a notice is put away ([edff66b](https://github.com/moseph333/karaoke-studio/commit/edff66bbf1908fa7925cd63fd8d60472026e48ce))
+* **touch:** make eight short controls a fingertip tall on touch screens ([601ebce](https://github.com/moseph333/karaoke-studio/commit/601ebcedcfa0dec73645e413e321d221e4d1913b))
+* **upload:** keep the keyboard on the file picker after removing a file ([2e218c2](https://github.com/moseph333/karaoke-studio/commit/2e218c24f9fe58d4a673994dbe259e13c7e2f2d0))
+
 ## [2.30.0](https://github.com/moseph333/karaoke-studio/compare/v2.29.0...v2.30.0) (2026-12-13)
 
 
