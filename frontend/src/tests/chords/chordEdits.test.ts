@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addChord,
+  canMoveChord,
   chordNames,
   chordsAreInOrder,
   countNamed,
@@ -116,6 +117,16 @@ describe('moving', () => {
   it('does not move a chord past its own end or before the chord before', () => {
     expect(shape(moveChord(song(), 1, 8))).toEqual(shape(song()));
     expect(shape(moveChord(song(), 1, 0))).toEqual(shape(song()));
+  });
+
+  it('says beforehand whether a chord can start somewhere', () => {
+    expect(canMoveChord(song(), 1, 5.5)).toBe(true);
+    expect(canMoveChord(song(), 2, 6.5)).toBe(true);
+    // Past its own end, before the chord before it, where it already is, no such chord
+    expect(canMoveChord(song(), 1, 8)).toBe(false);
+    expect(canMoveChord(song(), 1, 0)).toBe(false);
+    expect(canMoveChord(song(), 1, 4)).toBe(false);
+    expect(canMoveChord(song(), 9, 5)).toBe(false);
   });
 
   it('moves the first chord, which has nothing before it', () => {

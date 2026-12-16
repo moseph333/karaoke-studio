@@ -116,10 +116,34 @@ export function addChord(
   return out;
 }
 
+/** Where the chord at `index` would start if moved to `time`; null when it cannot go there. */
+function movedStart(chords: readonly ChordSegment[], index: number, time: number): number | null {
+  const chord = chords[index];
+  if (!chord || !Number.isFinite(time)) return null;
+  const before = chords[index - 1];
+  const at = round(Math.max(0, time));
+  if (at === chord.start) return null;
+  if (at >= chord.end - SHORTEST_CHORD) return null;
+  if (before && at <= before.start + SHORTEST_CHORD) return null;
+  return at;
+}
+
+/**
+ * Whether the chord at `index` can be made to start at `time`: not past its own end (a
+ * short chord ends before the next word begins) and not before the chord before it starts.
+ */
+export function canMoveChord(
+  chords: readonly ChordSegment[],
+  index: number,
+  time: number
+): boolean {
+  return movedStart(chords, index, time) !== null;
+}
+
 /**
  * The chord at `index` made to start at `time` instead (earlier or later). The chord before
  * it ends there; it cannot move past its own end or before the start of the chord before.
- * Returns the list unchanged when the move is not possible.
+ * Returns the list unchanged when the move is not possible (`canMoveChord`).
  */
 export function moveChord(
   chords: readonly ChordSegment[],
@@ -128,11 +152,9 @@ export function moveChord(
 ): ChordSegment[] {
   const out = chords.map((c) => ({ ...c }));
   const chord = out[index];
-  if (!chord || !Number.isFinite(time)) return out;
   const before = out[index - 1];
-  const at = round(Math.max(0, time));
-  if (at >= chord.end - SHORTEST_CHORD) return out;
-  if (before && at <= before.start + SHORTEST_CHORD) return out;
+  const at = movedStart(chords, index, time);
+  if (!chord || at === null) return out;
   if (before) {
     const touching = Math.abs(before.end - chord.start) < 0.011;
     // The chord before follows the boundary when the two touch, and gives way when the

@@ -22,6 +22,7 @@ import { useUpdatePrompt } from '../../hooks/useUpdatePrompt';
 import type { ChordSegment } from '../../types';
 import {
   addChord,
+  canMoveChord,
   countNamed,
   moveChord,
   removeChords,
@@ -207,12 +208,19 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   let target: ChordTarget | null = null;
   if (pressedChord) {
     const canMove = pressedWordAt >= 0 && !pressedChord.chord.carried;
+    // Only where the chord can go: a short chord is over before the next word begins, and
+    // none starts before the chord before it. A press that changed nothing said nothing.
+    const canStartOn = (word: SheetWord | undefined) =>
+      canMove &&
+      stored !== null &&
+      word !== undefined &&
+      canMoveChord(stored, pressedChord.chord.indexes[0], word.start);
     target = {
       kind: 'chord',
       name: pressedChord.chord.name,
       sameName: stored && storedName ? countNamed(stored, storedName) : 1,
-      canMoveEarlier: canMove && pressedWordAt > 0,
-      canMoveLater: canMove && pressedWordAt < words.length - 1,
+      canMoveEarlier: canStartOn(words[pressedWordAt - 1]),
+      canMoveLater: canStartOn(words[pressedWordAt + 1]),
     };
   } else if (pressed && !('chord' in pressed)) {
     target = { kind: 'word', word: pressed.word.text };

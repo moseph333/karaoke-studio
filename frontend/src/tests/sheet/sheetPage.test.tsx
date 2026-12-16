@@ -336,6 +336,21 @@ describe('fixing the chords by hand', () => {
     expect(await screen.findByText('Fmaj7 now starts on “humming”.')).toBeInTheDocument();
   });
 
+  it('does not offer a move the chord cannot make', async () => {
+    // G on "down" (11 s) is over at 11.8 s, before "the" (12 s) begins: it cannot start
+    // there. The press used to close the dialog and change nothing, without a word.
+    const server = serve((params) =>
+      sheetOf({ mode: (params.get('chords') as Sheet['mode']) ?? 'plain' })
+    );
+    server.chords = storedChords().map((c) => (c.id === 'chord-2' ? { ...c, end: 11.8 } : c));
+    await openFixing(server);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+
+    expect(await screen.findByRole('button', { name: 'One word later' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'One word earlier' })).toBeEnabled();
+  });
+
   it('adds a chord at a word', async () => {
     const server = await openFixing();
 
