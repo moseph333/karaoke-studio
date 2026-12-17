@@ -40,6 +40,7 @@ import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
 import { JoinLove } from './JoinLove';
 import { JoinLoved } from './JoinLoved';
+import { JoinNameTaken } from './JoinNameTaken';
 import { JoinNotOpen } from './JoinNotOpen';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
@@ -47,6 +48,7 @@ import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
 import { JoinYourTurn } from './JoinYourTurn';
 import {
   JoinError,
+  NameTakenError,
   NOTHING_SUNG_HERE,
   askForSong,
   changeSong,
@@ -58,6 +60,7 @@ import {
   lineReadAt,
   loadJoinName,
   loveSong,
+  nameTakenQuestion,
   readLine,
   readSongs,
   readSungHere,
@@ -155,6 +158,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const [sungHere, setSungHere] = useState<SungHere>(NOTHING_SUNG_HERE);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The name the venue says somebody is already singing under, asked about until answered
+  const [nameTaken, setNameTaken] = useState<string | null>(null);
+  // Under the name field after "Change my name": the way to tell the two apart
+  const [nameHint, setNameHint] = useState<string | null>(null);
   const [picked, setPicked] = useState<ShowSource | null>(null);
   // The picked song's sign-up, named once: every try at it is the same sign-up to the venue
   const request = useRef('');
@@ -347,6 +354,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const cleanName = name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
   const pick = (source: ShowSource) => {
     setProblem(null);
+    setNameTaken(null);
     setSignedUp(null);
     setTookBack(null);
     setChangedTo(null);
@@ -358,7 +366,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setPicked(source);
   };
 
-  const send = async () => {
+  const send = async (same = false) => {
     if (!picked || sending) return;
     if (!changing && !cleanName) {
       setNameMissing(true);
@@ -367,6 +375,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     }
     setSending(true);
     setProblem(null);
+    // The question stays, its button switched off, while "That’s me" is on its way
+    if (!same) setNameTaken(null);
     try {
       if (changing) {
         setLine(await changeSong(code, device, changing.id, picked));
@@ -384,9 +394,11 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             picked,
             typedPartners(withThem, cleanName),
             Boolean(line?.firstTimers) && firstTime,
-            request.current
+            request.current,
+            same
           )
         );
+        setNameHint(null);
         setSignedUp(picked.title);
         setSaid(
           `You are signed up for “${picked.title}”. ${
@@ -400,13 +412,20 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         setWithThem('');
         setFirstTime(false);
       }
+      setNameTaken(null);
       setTookBack(null);
       setPicked(null);
       setVideos(null);
       setNotTaken([]);
       setWords('');
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
+      if (err instanceof NameTakenError) {
+        setNameTaken(err.name);
+        setSaid(nameTakenQuestion(err.name));
+      } else {
+        setNameTaken(null);
+        setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
+      }
       if (err instanceof JoinError && err.ended) setEnded(true);
       // The line may have moved on under a song that was being changed: read it
       else if (changing) void refresh();
@@ -551,6 +570,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     <Field
       label="Your name"
       htmlFor={nameId}
+      hint={nameHint ?? undefined}
       error={nameMissing && !cleanName ? 'Type your name, so the host can call you.' : undefined}
     >
       <Input
@@ -560,7 +580,10 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
         maxLength={NAME_MAX}
         autoComplete="given-name"
         placeholder="What the host calls you"
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameTaken(null);
+        }}
       />
     </Field>
   );
@@ -1007,6 +1030,19 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                   </>
                 )}
               </>
+            )}
+            {nameTaken && (
+              <JoinNameTaken
+                name={nameTaken}
+                busy={sending}
+                onSame={() => void send(true)}
+                onChangeName={() => {
+                  setNameHint(`Add something to your name, like an initial: ${nameTaken} B.`);
+                  setNameTaken(null);
+                  setNameInConfirm(true);
+                  setTimeout(() => nameRef.current?.focus(), 0);
+                }}
+              />
             )}
             {problem && (
               <p role="alert" className="text-base text-theme-danger">

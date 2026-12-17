@@ -253,6 +253,21 @@ export class JoinError extends Error {
   }
 }
 
+/** The venue's answer when the name typed is held tonight for somebody else: the phone asks
+ *  whether that is the guest (`nameTakenQuestion`) instead of showing `message`. */
+export class NameTakenError extends JoinError {
+  constructor(
+    message: string,
+    readonly name: string
+  ) {
+    super(message);
+  }
+}
+
+/** What the phone asks when `name` is already singing tonight. */
+export const nameTakenQuestion = (name: string): string =>
+  `${name} is already singing tonight, signed up from another phone or by the host. Is that you?`;
+
 const AWAY = 'Cannot reach the venue’s server. Check your connection and try again.';
 const SLOW =
   'The venue’s server is taking too long to answer. Check your connection and try again.';
@@ -301,6 +316,10 @@ async function ask<T>(code: string, path: string, init: RequestInit = {}): Promi
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data as T;
   const detail = formatApiDetail((data as { detail?: unknown } | null)?.detail, AWAY);
+  const taken = (data as { name_taken?: unknown } | null)?.name_taken;
+  if (res.status === 409 && typeof taken === 'string' && taken) {
+    throw new NameTakenError(detail, taken);
+  }
   // 401: no code, or a studio that never opened sign-up. 403 on the line: the code is not
   // in use (any more)
   const ended = res.status === 401 || (res.status === 403 && path.startsWith('/api/show/line'));
@@ -459,7 +478,8 @@ export async function readSongs(code: string): Promise<GuestSong[]> {
 /** Leaves a sign-up for the host and answers the line as it now stands for this phone.
  *  `partners` are who sings it with them, for a duet or a group; `first` says it is the
  *  guest's first time singing here, on a first-timers night. `request` names this sign-up
- *  (`signUpRequest`): the same name on a second try signs the phone up once. */
+ *  (`signUpRequest`): the same name on a second try signs the phone up once. `same` says
+ *  the guest is the singer already under that name tonight. */
 export async function signUp(
   code: string,
   device: string,
@@ -467,7 +487,8 @@ export async function signUp(
   source: ShowSource,
   partners: readonly string[] = [],
   first = false,
-  request = ''
+  request = '',
+  same = false
 ): Promise<ShowLine> {
   const data = await ask<{ line?: unknown }>(code, '/api/show/signups', {
     method: 'POST',
@@ -478,6 +499,7 @@ export async function signUp(
       ...(partners.length > 0 ? { partners } : {}),
       ...(first ? { first: true } : {}),
       ...(request ? { request } : {}),
+      ...(same ? { same: true } : {}),
     } satisfies RequestBody<'/api/show/signups', 'post'>),
   });
   return asLine(data?.line);
