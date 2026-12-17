@@ -2,7 +2,7 @@
  * Timeline Dialogs
  *
  * The timeline editor's tool dialogs, at most one open at a time: shift timing from a line
- * on (offset), replace or re-time the lyrics (replace), and assign duet parts (duet, or duet-voice for its By Voice tab).
+ * on (offset), replace or re-time the lyrics (replace), and assign duet parts (duet).
  */
 
 import React from 'react';
@@ -13,8 +13,7 @@ import { BatchOffsetModal } from './BatchOffsetModal';
 import { LyricReplacementModal } from './LyricReplacementModal';
 import { DuetAssignmentModal } from './DuetAssignmentModal';
 
-/** `duet-voice` is the duet dialog opened on its By Voice tab. */
-export type TimelineDialog = 'offset' | 'replace' | 'duet' | 'duet-voice' | null;
+export type TimelineDialog = 'offset' | 'replace' | 'duet' | null;
 
 export interface TimelineDialogsProps {
   open: TimelineDialog;
@@ -59,8 +58,7 @@ export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
       onStartBackground={onStartBackground}
     />
     <DuetAssignmentModal
-      isOpen={open === 'duet' || open === 'duet-voice'}
-      opensOn={open === 'duet-voice' ? 'voice' : undefined}
+      isOpen={open === 'duet'}
       onClose={onClose}
       lines={lines}
       onApply={ed.handleBulkAssignSinger}

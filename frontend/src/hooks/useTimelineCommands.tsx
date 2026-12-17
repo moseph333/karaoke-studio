@@ -43,8 +43,7 @@ export interface UseTimelineCommandsOptions {
   onUndo: () => void;
   onRedo: () => void;
   onOpenOffset: () => void;
-  /** Opens Duet parts, on its By Voice tab when asked for. */
-  onOpenDuet: (tab?: 'voice') => void;
+  onOpenDuet: () => void;
   onOpenReplace: () => void;
   onToggleTapToSync: () => void;
   onFilterChange: (filter: TimelineFilter) => void;
@@ -160,15 +159,7 @@ export function useTimelineCommands(opts: UseTimelineCommandsOptions): void {
       group: GROUP,
       icon: <Users />,
       keywords: ['singer', 'partner', 'both'],
-      run: () => opts.onOpenDuet(),
-    },
-    {
-      id: 'lyrics-duet-voice',
-      title: 'Assign duet parts by voice…',
-      group: GROUP,
-      icon: <Users />,
-      keywords: ['singer', 'partner', 'two voices', 'listen'],
-      run: () => opts.onOpenDuet('voice'),
+      run: opts.onOpenDuet,
     },
     {
       id: 'lyrics-replace',

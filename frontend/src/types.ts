@@ -39,9 +39,6 @@ export interface VoicePartsReport {
   confidence: number;
   lines_singer2: number;
   reason: string;
-  /** On a song's own report: false when its lines were left as they were, for the check-up
-   * to offer the split. Missing on a song made when the studio assigned the parts itself. */
-  applied?: boolean;
 }
 
 /** How a line's word timings were produced. */

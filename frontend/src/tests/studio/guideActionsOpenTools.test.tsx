@@ -69,7 +69,6 @@ describe('guide actions that open a timeline tool', () => {
     ['find-lyrics', 'lyrics-replace'],
     ['offset', 'lyrics-offset'],
     ['duet', 'lyrics-duet'],
-    ['parts-by-voice', 'lyrics-duet-voice'],
     ['realign-all', 'lyrics-realign-all'],
   ] as const)('%s selects the timeline tab, then opens the tool', async (action, command) => {
     const order = setup(action, song([line]), [command]);
