@@ -1128,6 +1128,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onRemove={takeOff}
             onPickVideo={setPickingFor}
             onHold={hold}
+            onRename={(id, singer) => dispatch({ type: 'rename', id, singer })}
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
