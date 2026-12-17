@@ -13,7 +13,6 @@ export type GuideAction =
   | 'offset'
   | 'duet'
   | 'parts-by-voice'
-  | 'one-singer'
   | 'uncovered-vocals'
   | 'improve-stems'
   | 'mix'
@@ -32,7 +31,6 @@ export const GUIDE_ACTION_LABELS: Record<GuideAction, string> = {
   offset: 'Shift all the timing',
   duet: 'Assign singer parts',
   'parts-by-voice': 'Assign parts by voice',
-  'one-singer': 'Make it one singer',
   'uncovered-vocals': 'Go to the vocals without lyrics',
   'improve-stems': 'Re-make the stems',
   mix: 'Open the audio mix',
