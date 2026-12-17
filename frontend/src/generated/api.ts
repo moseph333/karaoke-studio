@@ -2103,10 +2103,13 @@ export interface paths {
          *     the queue. On a first-timers night `first: true` says it is their first time singing
          *     here. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
          *     it stands for this phone. `request` is the phone's own name for the sign-up: sent again
-         *     while that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is closed, 409 when this phone has its share
-         *     of songs waiting, too many sign-ups wait for the host, or the song is one the venue does
-         *     not take (its do-not-play list; the detail names the artist or the song), 404 for a song
-         *     that is gone.
+         *     while that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is
+         *     closed, 409 when this phone has its share of songs waiting, too many sign-ups wait for the
+         *     host, or the song is one the venue does not take (its do-not-play list; the detail names
+         *     the artist or the song), 404 for a song that is gone. Also 409 when somebody else sings
+         *     under the name tonight (the host's queue, another phone, a song already sung): the body
+         *     then holds `name_taken`, the name as tonight writes it, and nothing is saved; `same:
+         *     true` says it is this guest.
          */
         post: operations["guest_sign_up_api_show_signups_post"];
         delete?: never;
@@ -3958,6 +3961,11 @@ export interface components {
              * @description The phone's own name for this sign-up: sent again, it signs up once
              */
             request?: string | null;
+            /**
+             * Same
+             * @description `true`: the singer tonight already has under this name is this guest
+             */
+            same?: unknown;
             /** Singer */
             singer: string;
             source: components["schemas"]["ShowSongSource"];

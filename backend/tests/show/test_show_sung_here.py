@@ -162,9 +162,12 @@ def guest(host) -> TestClient:
     return host.phone()
 
 
-def _sign_up(phone, source: dict, singer: str = "Dana", device: str = PHONE) -> str:
+def _sign_up(
+    phone, source: dict, singer: str = "Dana", device: str = PHONE, same: bool = False
+) -> str:
     res = phone.post(
-        "/api/show/signups", json={"singer": singer, "device": device, "source": source}
+        "/api/show/signups",
+        json={"singer": singer, "device": device, "source": source, "same": same},
     )
     assert res.status_code == 200, res.text
     return res.json()["signup"]["id"]
@@ -230,7 +233,7 @@ def test_a_song_only_signed_up_for_or_still_waiting_is_not_one_sung(host, guest)
 def test_what_the_host_typed_in_is_no_phones(host, guest):
     """Whatever the name: a guest who types somebody's name is not shown their songs."""
     host.sings("Dana", JOLENE)
-    host.sing(host.collect(_sign_up(guest, SING_KING, singer="Dana")))
+    host.sing(host.collect(_sign_up(guest, SING_KING, singer="Dana", same=True)))
 
     assert _titles(_sung_here(guest)["yours"]) == [SING_KING["title"]]
 

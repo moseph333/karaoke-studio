@@ -512,6 +512,10 @@ class ShowSignUp(BaseModel):
         max_length=64,
         description="The phone's own name for this sign-up: sent again, it signs up once",
     )
+    same: Any = Field(
+        default=None,
+        description="`true`: the singer tonight already has under this name is this guest",
+    )
 
 
 class ShowSongChange(BaseModel):
