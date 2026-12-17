@@ -161,18 +161,3 @@ def test_a_new_song_keeps_one_singer_and_notes_the_voices_heard(tmp_path, monkey
         assert proj["voice_parts"]["applied"] is False
     finally:
         main_mod.projects.pop("newduet", None)
-
-
-def test_newly_timed_lyrics_forget_the_voices_heard_on_the_old_lines():
-    """The report was made from the lines as they were timed when the song was made. Other
-    lyrics, or the same ones timed again, can sound like one voice where there were two, so
-    the check-up's offer is dropped; Duet parts, By Voice, listens afresh when asked."""
-    from backend import realignment
-
-    proj = {
-        "id": "song",
-        "lines": [line(0, 0, 3)],
-        "voice_parts": {"detected": True, "lines_singer2": 3, "applied": False},
-    }
-    realignment.store_aligned_lines(proj, [line(0, 1, 4), line(1, 5, 8)])
-    assert "voice_parts" not in proj

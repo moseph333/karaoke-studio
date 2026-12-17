@@ -324,8 +324,6 @@ def _swap_in(project_id: str, job_id: str, result: dict, target_dir: Path, audio
     with PROJECTS_LOCK:
         proj, _ = _live(project_id, job_id)
         proj["vocals_path"] = str(vocals)
-        # Heard on the vocals that were just replaced (services/voice_parts)
-        proj.pop("voice_parts", None)
         proj["vocals_url"] = _versioned(f"/static/stems/{audio_id}/vocals.wav", version)
         current_inst = proj.get("instrumental_path")
         # A user-supplied backing track (custom_inst.*) stays the song's instrumental
