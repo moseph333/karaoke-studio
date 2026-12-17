@@ -213,3 +213,36 @@ test.describe('on a studio with passphrases', () => {
     ).toHaveAttribute('href', new RegExp(`show=1&room=${room}`));
   });
 });
+
+test('the remote’s rename form is a field and two buttons that fit a phone @phone', async ({
+  page: phone,
+  browser,
+}) => {
+  const room = ownRoom();
+  const host = await device(browser, OPEN.url);
+  await host.goto(showAt(room));
+  await addFromLibrary(host, 'Chris', 'Paper Satellites');
+  await expect(queueOf(host)).toContainText('Chris');
+
+  await phone.setViewportSize({ width: 360, height: 740 });
+  await phone.goto(remoteAt(room));
+  await expect(queueOf(phone)).toContainText('Chris');
+  await phone.getByRole('button', { name: 'Rename Chris' }).click();
+
+  const field = phone.getByRole('textbox', { name: 'New name for Chris' });
+  await expect(field).toBeFocused();
+  expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(160);
+  await expect(phone.getByRole('button', { name: 'Save name' })).toBeInViewport({ ratio: 1 });
+  await expect(phone.getByRole('button', { name: 'Keep the old name' })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await sidewaysOverflow(phone)).toBe(0);
+
+  await field.fill('Chris B');
+  await phone.getByRole('button', { name: 'Save name' }).click();
+
+  await expect(queueOf(phone)).toContainText('Chris B');
+  await expect(queueOf(host)).toContainText('Chris B');
+  await host.context().close();
+  await phone.context().close();
+});

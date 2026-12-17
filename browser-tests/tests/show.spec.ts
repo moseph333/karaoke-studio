@@ -423,3 +423,31 @@ test('on a 1280 by 720 screen the host still reads who is next while a song play
   const turns = await page.getByRole('switch', { name: /Take turns/ }).boundingBox();
   expect(turns!.y).toBeGreaterThanOrEqual(list!.y + list!.height);
 });
+
+test('a waiting singer’s row keeps every button on a phone, on a first-timers night @phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(showAt());
+  await addSinger(page, 'Dana', 'Neon Skyline');
+  await expect(page.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
+  await page.getByRole('switch', { name: /First-timers night/ }).click();
+
+  // Nobody is on stage, so Start is shown as well: the row has all of its buttons
+  await expect(page.getByRole('button', { name: 'Start Dana' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rename Dana' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Take Dana off the queue' })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await sidewaysOverflow(page)).toBe(0);
+
+  // Renaming opens a form in the row's place: a field with room to type and both buttons
+  await page.getByRole('button', { name: 'Rename Dana' }).click();
+  const field = page.getByRole('textbox', { name: 'New name for Dana' });
+  expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(160);
+  await expect(page.getByRole('button', { name: 'Save name' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Keep the old name' })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await sidewaysOverflow(page)).toBe(0);
+});
