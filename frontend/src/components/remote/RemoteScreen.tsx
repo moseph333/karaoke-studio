@@ -117,6 +117,10 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   }, [queue]);
   const { videos } = useShowVideos(videoIds);
   const history = useShowHistory(room, session, sung);
+  const tonight = useMemo(
+    () => ({ queue, inbox, singers: history.singers }),
+    [queue, inbox, history.singers]
+  );
   const { blocked } = useShowBlocklist(room, session);
   const { ask } = useSongRequests(session, { refreshOnFocus: true });
 
@@ -362,6 +366,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 blocked={blocked}
                 singers={history.singers}
                 sungBefore={history.sungBefore}
+                tonight={tonight}
                 taken={taken}
                 wheel={wheel}
                 onWheelChange={(picked) => send({ name: 'wheel', wheel: picked })}

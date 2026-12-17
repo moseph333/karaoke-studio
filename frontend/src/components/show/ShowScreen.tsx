@@ -517,6 +517,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     status: () => remoteHost.current?.status() ?? null,
     onCommands: (commands) => remoteHost.current?.run(commands),
   });
+
+  const inShow = useMemo(
+    () => ({ queue, inbox: sync.inbox, singers: history.singers }),
+    [queue, sync.inbox, history.singers]
+  );
   const { signup } = sync;
   // Once last call has passed the code takes no new songs: it leaves the TV's cards
   const lastCallOver = useLastCallPassed(signup.lastCall);
@@ -1161,6 +1166,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             blocked={blocked}
             singers={history.singers}
             sungBefore={history.sungBefore}
+            tonight={inShow}
             taken={taken}
             wheel={wheel}
             onWheelChange={setWheel}
