@@ -162,6 +162,7 @@ export const PROBLEMS: Problem[] = [
     steps: [
       'A song made a while ago may still have chords from before the studio read them better: “Detect the chords again” in Audio mix replaces them. Undo brings the old ones back.',
       'Fix a single chord from the chord bar: press the pencil next to the chord that is playing and type the right one, in the key you hear.',
+      'To fix many, open the sheet (“Sheet” in the chord bar) and press “Fix the chords”: rename every chord of one name at once, remove a chord, add one at a word or move one a word earlier or later.',
       'The key is read from the chords. If it is wrong, pick the right one from “The song’s key” in Audio mix; chord names are then written for it.',
     ],
     actions: ['mix'],

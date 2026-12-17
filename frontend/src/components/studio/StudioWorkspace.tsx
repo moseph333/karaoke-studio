@@ -6,7 +6,7 @@
  * areas become tabs (Stage / Timeline / Mix & Look) and the page scrolls normally.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { StudioMetaHeader } from '../StudioMetaHeader';
 import { MobileStudioWorkspaceTabs } from '../MobileStudioWorkspaceTabs';
 import { LyricTimelineEditor } from '../LyricTimelineEditor';
@@ -31,6 +31,8 @@ import { cn } from '../../utils/cn';
 import { isJobActive, vocalSplitBusyReason } from '../../utils/jobs';
 import { singerPartsInLines } from '../../utils/vocalLevels';
 import { songKey as keyOfSong } from '../../utils/songKey';
+import { OPEN_SHEET_COMMAND } from '../../utils/sheetLink';
+import { useCommandPalette } from '../commandPalette/context';
 
 export interface StudioWorkspaceProps {
   project: ProjectState;
@@ -116,6 +118,11 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   const capabilities = useCapabilities(Boolean(quality));
   const splitCapabilities = capabilities?.separation.vocal_parts;
   const splitBusyReason = vocalSplitBusyReason(project);
+  // The sheet is opened by the palette's command, which asks about unsaved lyric edits
+  const palette = useCommandPalette();
+  const openSheet = useCallback(() => {
+    palette?.runCommand(OPEN_SHEET_COMMAND);
+  }, [palette]);
   const singerParts = useMemo(() => singerPartsInLines(project.lines), [project.lines]);
   // The song's key: chosen by hand, else read from its chords, else the melody's guess
   const { chosen_key: chosenKey, chords: songChords, vocal_range: songRange } = project;
@@ -312,6 +319,7 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onSemitonesChange={mix.setSemitones}
             keyHint={songKey?.name}
             onEditChord={onEditChord}
+            onOpenSheet={openSheet}
             syncMode={theme.syncMode}
             onSyncModeChange={theme.setSyncMode}
             activeWorkspaceTab={activeTab}

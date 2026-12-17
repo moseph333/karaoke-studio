@@ -14,7 +14,9 @@
  * which signs in and has no library to edit. `/?remote=1` is that screen's remote, the
  * host's phone at the bar: it mounts `RemoteApp`. `/?join=CODE` is a guest's phone: while
  * its page loads it shows `JoinOpening`, and one that does not arrive says so in plain
- * words (`JoinDidNotOpen`) instead of the studio's error screen.
+ * words (`JoinDidNotOpen`) instead of the studio's error screen. `/?sheet=<song id>` is a
+ * song's chord and lyric sheet, to read or print: it mounts `SheetPage`, which asks for the
+ * studio's sign-in as the studio does.
  */
 
 import React, { Suspense } from 'react';
@@ -29,10 +31,12 @@ import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';
 import { joinCode, slipsCode } from './utils/joinLink';
 import { isRemoteUrl } from './utils/remoteLink';
+import { sheetSongId } from './utils/sheetLink';
 import {
   JoinApp,
   preloadDeferredScreens,
   RemoteApp,
+  SheetPage,
   ShowApp,
   SlipsSheet,
   StageWindow,
@@ -46,14 +50,18 @@ const isStageWindow = isStageWindowUrl(window.location.search);
 const guestCode = isStageWindow ? null : joinCode(window.location.search);
 const sheetCode = isStageWindow || guestCode ? null : slipsCode(window.location.search);
 const isGuestPage = Boolean(guestCode || sheetCode);
+// A song's chord and lyric sheet, in place of the studio
+const sheetSong = isStageWindow || isGuestPage ? null : sheetSongId(window.location.search);
 // The remote of a show: the host's phone, which asks the host screen and plays nothing
-const isRemote = !isStageWindow && !isGuestPage && isRemoteUrl(window.location.search);
+const isRemote =
+  !isStageWindow && !isGuestPage && !sheetSong && isRemoteUrl(window.location.search);
 // A show's host screen: the queue of a karaoke night, in place of the library and studio.
 // A browser signed in for the show only (a venue's) has nothing else to open, so the app's
 // own address is the host screen there too
 const isShow =
   !isStageWindow &&
   !isGuestPage &&
+  !sheetSong &&
   !isRemote &&
   (isShowUrl(window.location.search) || (Boolean(getShowToken()) && !getAuthToken()));
 
@@ -83,6 +91,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Suspense fallback={null}>
             <SlipsSheet code={sheetCode} />
           </Suspense>
+        ) : sheetSong ? (
+          <Suspense fallback={null}>
+            <SheetPage songId={sheetSong} />
+          </Suspense>
         ) : isRemote ? (
           <Suspense fallback={null}>
             <RemoteApp />
@@ -100,4 +112,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 );
 
 // After the first render is under way: nothing on the first screen waits for these
-if (!isStageWindow && !isShow && !isRemote && !isGuestPage) preloadDeferredScreens();
+if (!isStageWindow && !isShow && !isRemote && !isGuestPage && !sheetSong) preloadDeferredScreens();

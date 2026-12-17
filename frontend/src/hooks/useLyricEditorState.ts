@@ -25,6 +25,7 @@ import { useTapCursorHistory } from './useTapCursorHistory';
 import { markManualEdits, wordsSpreadEvenly } from '../utils/manualEdits';
 import { markLineReviewed, unmarkLineReviewed } from '../utils/timelineReview';
 import { mergeLineWithNext, splitLineAfterWord } from '../utils/lineSplitMerge';
+import { leaveIsAgreed } from '../utils/agreedLeave';
 
 export interface UseLyricEditorStateOptions {
   lines: LyricLine[];
@@ -178,6 +179,8 @@ export function useLyricEditorState({
   useEffect(() => {
     if (!hasUnsavedChanges) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // A command that already asked about these edits is leaving: one question is enough
+      if (leaveIsAgreed()) return undefined;
       e.preventDefault();
       e.returnValue = 'You have unsaved lyric timing changes. Are you sure you want to leave?';
       return e.returnValue;

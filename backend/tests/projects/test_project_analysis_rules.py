@@ -392,7 +392,7 @@ def test_a_key_set_by_hand_wins_over_the_chords_everywhere(client, song, render_
     sheet = client.get("/api/project/song1/export/chord-sheet").text
 
     assert [call["key"] for call in ass_calls] == ["G Major", "G Major"]
-    assert "**Key:** G Major" in sheet
+    assert "Key: G major." in sheet
     assert client.get("/api/project/song1/chords").json()["estimated_key"] == "G Major"
 
 
@@ -449,9 +449,9 @@ def test_render_passes_the_song_key(song, render_stubs, ass_calls, fields, key):
     "fields, header",
     [
         # C and G alone are C major, whatever the melody suggested
-        ({"vocal_range": {"estimated_key": "D Major"}}, "**Key:** C Major"),
-        ({"estimated_key": "F Major"}, "**Key:** C Major"),
-        ({"chosen_key": "F Major"}, "**Key:** F Major"),
+        ({"vocal_range": {"estimated_key": "D Major"}}, "Key: C major (not sure)."),
+        ({"estimated_key": "F Major"}, "Key: C major (not sure)."),
+        ({"chosen_key": "F Major"}, "Key: F major."),
     ],
 )
 def test_chord_sheet_header_names_the_song_key(client, song, fields, header):
@@ -563,7 +563,7 @@ def test_without_chords_the_vocal_range_key_wins_over_a_top_level_key_everywhere
     sheet = client.get("/api/project/song1/export/chord-sheet").text
 
     assert [call["key"] for call in ass_calls] == ["D Major", "D Major"]
-    assert "**Key:** D Major" in sheet
+    assert "Key: D major (not sure)." in sheet
     assert client.get("/api/project/song1/chords").json()["estimated_key"] == "D Major"
 
 
@@ -584,13 +584,18 @@ def test_ass_export_falls_back_to_the_original_audio_like_the_other_sites(client
     assert detector.calls == [str(files["audio"])]
 
 
-def test_chord_sheet_reports_a_detection_failure_as_a_500(client, song, detector):
+def test_chord_sheet_gives_the_lyrics_when_detection_fails(client, song, detector):
+    """It answered 500 "See the server log", to a friend who has no server log, while the
+    lyrics alone still make a sheet (as they do when the audio is gone)."""
     detector.error = RuntimeError("chroma exploded")
 
     res = client.get("/api/project/song1/export/chord-sheet")
 
-    assert res.status_code == 500
-    assert "Failed to detect chords" in res.json()["detail"]
+    assert res.status_code == 200
+    assert "Hello there" in res.text
+    assert "may be wrong" not in res.text
+    model = client.get("/api/project/song1/sheet").json()
+    assert model["has_chords"] is False
 
 
 def test_key_recommendation_reports_an_analysis_failure_as_a_500(
