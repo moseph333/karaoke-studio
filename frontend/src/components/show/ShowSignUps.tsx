@@ -69,7 +69,7 @@ export const ShowSignUps: React.FC<ShowSignUpsProps> = ({
       <p className="text-sm text-theme-text-muted">
         {signups.length === 0
           ? 'Nobody is waiting. A singer who signs up from a phone is listed here.'
-          : 'Add each singer when they come up to you. They join the queue where a new singer does.'}
+          : 'Add a singer when they hand you their ticket. They join the queue where a new singer does.'}
       </p>
       <ul
         ref={list}

@@ -136,15 +136,6 @@ async def auth_login(req: LoginRequest, request: Request):
             is_valid = hmac.compare_digest(pwd.encode("utf-8"), config.APP_PASSWORD.encode("utf-8"))
         except Exception:
             is_valid = False
-        if not is_valid and show_auth.enabled() and show_auth.passphrase_matches(pwd):
-            # This server's own show passphrase, typed at the studio's gate by a host who
-            # was given nothing else: not a guess, so it is not counted, and the answer says
-            # where it works (`show` lets the page offer the way there)
-            logger.info(f"The show passphrase was typed at the studio sign-in from {client_ip}")
-            return JSONResponse(
-                status_code=401,
-                content={"detail": show_auth.AT_THE_STUDIO_DETAIL, "show": True},
-            )
         if not is_valid:
             record_login_failure(client_ip)
             logger.warning(f"Failed login attempt for user: {clean_username} from {client_ip}")

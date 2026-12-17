@@ -19,9 +19,7 @@
  * open elsewhere and mounts no host screen, so it writes no queue and sends the stage window
  * nothing until it is told to take the show over. One device runs it too (`useShowNight`):
  * the server keeps a copy of the night and knows which screen is its host, so a second
- * computer finds the night, is told it is run elsewhere, and can take it over. A browser
- * that has never run a show here is first asked whose show it is (`ShowWhichShow`): the
- * main one the server keeps, or one of its own.
+ * computer finds the night, is told it is run elsewhere, and can take it over.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -29,15 +27,11 @@ import { useConnectionNotice } from '../../hooks/useConnectionNotice';
 import { useShowAuth } from '../../hooks/useShowAuth';
 import { useShowHostLock } from '../../hooks/useShowHostLock';
 import { useShowNight } from '../../hooks/useShowNight';
-import { getAuthUser } from '../../api';
-import { ownRoomName } from '../../utils/showRoom';
 import { SHOW_PARAM, isShowUrl } from '../../utils/stageLink';
-import { openShowRoom } from '../../utils/stageWindowOpen';
 import { Button } from '../ui';
 import { ShowOneHost } from './ShowOneHost';
 import { ShowScreen } from './ShowScreen';
 import { ShowSignIn } from './ShowSignIn';
-import { ShowWhichShow } from './ShowWhichShow';
 
 export const ShowApp: React.FC = () => {
   const auth = useShowAuth();
@@ -75,17 +69,7 @@ export const ShowApp: React.FC = () => {
   if (host.turn === 'elsewhere') return <ShowOneHost onTakeOver={host.takeOver} />;
   if (night.turn === 'reading') return null;
   if (night.turn === 'elsewhere') {
-    return <ShowOneHost where="device" other={night.other} onTakeOver={night.takeOver} />;
-  }
-  if (night.turn === 'whose') {
-    if (!night.kept) return null;
-    return (
-      <ShowWhichShow
-        kept={night.kept}
-        onOwnShow={() => openShowRoom(ownRoomName(getAuthUser()))}
-        onMainShow={night.runMainShow}
-      />
-    );
+    return <ShowOneHost where="device" onTakeOver={night.takeOver} />;
   }
   return (
     <>
@@ -106,7 +90,6 @@ export const ShowApp: React.FC = () => {
       <ShowScreen
         key={night.epoch}
         canLeave={auth.studio}
-        openToAll={auth.openToAll}
         session={auth.session}
         night={night.start}
         signedOut={ended}

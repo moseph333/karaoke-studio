@@ -40,7 +40,7 @@ def test_a_night_nobody_has_saved_is_empty_and_closed(client):
     assert night["turns"] is True
     assert night["signup"] == {
         "open": False,
-        "auto": True,
+        "auto": False,
         "on_stage": True,
         "code": "",
         "limit": 3,
@@ -159,52 +159,6 @@ def test_a_host_that_goes_quiet_gives_the_show_up(client, monkeypatch):
     monkeypatch.setattr(show_night.time, "time", lambda: later)
 
     assert client.post("/api/show/host", json={"host": "laptop"}).json()["host_here"] is True
-
-
-def test_a_host_that_goes_quiet_in_mid_song_keeps_the_show(client, monkeypatch):
-    """A wifi stall or a covered window, with the song still playing in the room: a screen
-    that is merely waiting must not become the host, since the song stops when its host is
-    told to step aside."""
-    client.post("/api/show/host", json={"host": "bar", "playing": True})
-    later = show_night.time.time() + show_night.HOST_FRESH_SEC + 2
-    monkeypatch.setattr(show_night.time, "time", lambda: later)
-
-    waiting = client.post("/api/show/host", json={"host": "phone"}).json()
-
-    assert waiting["host_here"] is False
-    # It is told what taking the show would stop, and how long the host has been quiet
-    assert waiting["host_playing"] is True
-    assert waiting["host_quiet"] == int(show_night.HOST_FRESH_SEC + 2)
-    assert client.post("/api/show/host", json={"host": "bar", "playing": True}).json()["host_here"]
-
-
-def test_a_show_whose_host_went_quiet_in_mid_song_can_still_be_taken(client, monkeypatch):
-    # The karaoke computer died: a replacement must not wait ten minutes
-    client.post("/api/show/host", json={"host": "bar", "playing": True})
-    later = show_night.time.time() + show_night.HOST_FRESH_SEC + 2
-    monkeypatch.setattr(show_night.time, "time", lambda: later)
-
-    taken = client.post("/api/show/host", json={"host": "laptop", "take": True}).json()
-
-    assert taken["host_here"] is True
-    assert "host_playing" not in taken
-    assert client.post("/api/show/host", json={"host": "bar"}).json()["host_here"] is False
-
-
-def test_a_host_gone_in_mid_song_gives_the_show_up_in_the_end(client, monkeypatch):
-    client.post("/api/show/host", json={"host": "bar", "playing": True})
-    later = show_night.time.time() + show_night.HOST_AWAY_SEC + 1
-    monkeypatch.setattr(show_night.time, "time", lambda: later)
-
-    assert client.post("/api/show/host", json={"host": "laptop"}).json()["host_here"] is True
-
-
-def test_a_screen_told_the_show_is_elsewhere_hears_whether_a_song_is_on(client):
-    client.post("/api/show/host", json={"host": "bar"})
-
-    waiting = client.post("/api/show/host", json={"host": "laptop"}).json()
-
-    assert (waiting["host_playing"], waiting["host_quiet"]) == (False, 0)
 
 
 # --- Whether a show is on, for an update --------------------------------------------------

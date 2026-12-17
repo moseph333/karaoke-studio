@@ -40,7 +40,6 @@ import {
 } from '../../utils/showRoulette';
 import {
   markShowVideo,
-  searchProblem,
   searchShowVideos,
   videoSource,
   withMark,
@@ -61,6 +60,7 @@ const TABS = [
   { id: 'roulette' as const, label: 'Roulette', controls: 'show-song-panel' },
 ];
 const row = 'flex items-center gap-3 border-b border-theme-border-subtle py-2';
+const SEARCH_AWAY = 'The search did not answer. Try again in a moment.';
 
 export interface ShowAddSingerProps {
   /** `roulette` comes with a song the wheel drew: it joins the line untold. */
@@ -249,11 +249,11 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
         setVideos(results);
         setMoreOf(!pasted && results.length > 0 ? typed : null);
       }
-    } catch (error) {
+    } catch {
       if (run === searchRun.current) {
         setVideos(null);
         setMoreOf(null);
-        setSearchError(searchProblem(error));
+        setSearchError(SEARCH_AWAY);
       }
     } finally {
       if (run === searchRun.current) setSearching(false);
@@ -289,9 +289,9 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
       if (run !== searchRun.current) return;
       setVideos(results);
       setMoreOf(null);
-    } catch (error) {
+    } catch {
       // The videos already listed stay
-      if (run === searchRun.current) setSearchError(searchProblem(error));
+      if (run === searchRun.current) setSearchError(SEARCH_AWAY);
     } finally {
       if (run === searchRun.current) setGettingMore(false);
     }

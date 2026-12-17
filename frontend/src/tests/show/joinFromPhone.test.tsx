@@ -254,7 +254,7 @@ describe('a guest’s page', () => {
 
     expect(await screen.findByRole('heading', { name: 'You are signed up' })).toBeInTheDocument();
     expect(screen.getByTestId('join-pending')).toHaveTextContent(
-      'Now tell the host. They add you to the line.'
+      'Now tell the host. They add you to the line, and take your ticket if this venue uses them.'
     );
     const [sent] = signUps(state);
     expect(sent.body).toMatchObject({

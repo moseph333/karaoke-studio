@@ -8,8 +8,7 @@
  * made in it.
  */
 
-import { STAGE_PARAM } from './stageLink';
-import { MAIN_ROOM, rememberRoom, rememberedRoom, roomUrl } from './showRoom';
+import { SHOW_PARAM, STAGE_PARAM } from './stageLink';
 
 export const STAGE_WINDOW_NAME = 'karaoke-stage';
 const FALLBACK_SIZE = { width: 1280, height: 720 };
@@ -30,22 +29,14 @@ export function stageWindowUrl(): string {
   return `${window.location.pathname}?${STAGE_PARAM}=1`;
 }
 
-/** The address of a show's host screen: of the room this browser ran a show in last, the
- *  main one until it has run another (`utils/showRoom`). */
+/** The address of a show's host screen. */
 export function showUrl(): string {
-  return roomUrl(rememberedRoom() ?? MAIN_ROOM, window.location);
+  return `${window.location.pathname}?${SHOW_PARAM}=1`;
 }
 
 /** Leaves the app for a show's host screen (a page of its own, see `main.tsx`). */
 export function openShow(): void {
   window.location.assign(showUrl());
-}
-
-/** Leaves for the host screen of a room, which "Run a show" opens from then on. A page load
- *  of its own: everything a show keeps in this browser is kept under the address's room. */
-export function openShowRoom(room: string): void {
-  rememberRoom(room);
-  window.location.assign(roomUrl(room, window.location));
 }
 
 /** Whether this browser can show a stage window at all. */

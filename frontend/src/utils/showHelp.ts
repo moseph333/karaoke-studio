@@ -13,7 +13,7 @@ export interface ShowHelpRow {
 export const SHOW_STEPS: readonly ShowHelpRow[] = [
   {
     title: 'Open the stage window',
-    text: 'Connect the TV or the projector to this computer as a second screen (extended, not mirrored). Open the stage window, move it there, make it fill the screen and click in it once, so the browser lets it play sound. The room sees the lyrics or the karaoke video there; this screen stays yours.',
+    text: 'Move it to the TV or the projector and make it fill the screen. The room sees the lyrics or the karaoke video there; this screen stays yours.',
   },
   {
     title: 'Fill the queue',
@@ -45,19 +45,11 @@ export const SHOW_PROBLEMS: readonly ShowHelpRow[] = [
   },
   {
     title: 'There is no sound in the room',
-    text: 'A library song plays from this window and a video from the stage window. Check that this computer’s sound goes to the room’s speakers, and the volume under Now singing. A video that stays silent is waiting for one click in the stage window.',
+    text: 'A library song plays from this window and a video from the stage window. Check that this computer’s sound goes to the room’s speakers, and the volume under Now singing.',
   },
   {
     title: 'Guests cannot sign up',
     text: 'Sign up by phone must be on and last call not yet passed. The phones must reach this server’s address: try the code on your own phone first.',
-  },
-  {
-    title: 'The TV is not this computer’s second screen',
-    text: 'The stage window only works on a screen of this computer: a TV on a cable, set to extend the desktop. A smart TV’s own browser, or another computer, cannot show it. With one screen only, keep this window in view and run the show from it.',
-  },
-  {
-    title: 'This is somebody else’s show',
-    text: 'This is the server’s main show, which everybody shares until they run one of their own. For a night of your own, add &room= and a name to this page’s address (it then ends in /?show=1&room=dana). That show has a queue, a code and a history of its own, and Run a show opens it from then on.',
   },
   {
     title: 'The applause meter hears nothing',

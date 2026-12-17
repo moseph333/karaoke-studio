@@ -505,8 +505,6 @@ describe('the host screen', () => {
   });
 
   it('takes a guest’s word from their phone when their sign-up is added', async () => {
-    // A venue that adds each singer itself
-    server.night.signup.auto = false;
     await open([]);
     await user().click(theSwitch());
     await user().click(screen.getByRole('switch', { name: /Take sign-ups by phone/ }));

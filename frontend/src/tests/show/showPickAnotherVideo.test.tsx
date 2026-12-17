@@ -95,24 +95,6 @@ describe('the button beside a video that failed on stage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('is offered while a copy is fetched, with the singer at the microphone', async () => {
-    const user = userEvent.setup();
-    const onPickVideo = vi.fn();
-    render(
-      <ShowTroubleNote
-        trouble={{ kind: 'fetching', progress: 0 }}
-        onOpenStage={vi.fn()}
-        onRetry={vi.fn()}
-        onPickVideo={onPickVideo}
-      />
-    );
-    // Waiting is the plan, so nothing here is the lit action; but Skip is not the only way out
-    expect(screen.getByRole('status')).toHaveTextContent('about a minute');
-    await user.click(screen.getByRole('button', { name: 'Pick another video' }));
-    expect(onPickVideo).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-  });
-
   it('is not offered for a library song, which has no other video', () => {
     render(<ShowTroubleNote trouble={failed} onOpenStage={vi.fn()} onRetry={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Pick another video' })).toBeNull();

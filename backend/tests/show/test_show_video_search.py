@@ -390,39 +390,6 @@ def test_a_search_youtube_did_not_answer_says_so(client, youtube):
     assert res.json()["detail"] == "The search did not answer. Try again in a moment."
 
 
-def test_a_search_says_so_when_youtube_has_refused_search_after_search(client, youtube):
-    """ "Try again in a moment" is no advice on a night YouTube refuses the server: the
-    answer names YouTube and what still works."""
-    from backend.services import youtube_health
-
-    for words in ("dancing queen", "shallow", "jolene"):
-        youtube_health.failed("search", words, "HTTP Error 429")
-    youtube.answers = [RuntimeError("HTTP Error 429")]
-
-    res = client.post("/api/show/videos/search", json={"query": "valerie"})
-
-    assert res.status_code == 502
-    said = res.json()["detail"]
-    assert said.startswith("YouTube is not answering this server right now")
-    assert "Library" in said and "pasted YouTube link" in said
-
-
-def test_a_search_tells_the_host_when_copies_are_failing(client, youtube):
-    from backend.services import youtube_health
-
-    assert (
-        client.post("/api/show/videos/search", json={"query": "valerie"}).json()["copies_failing"]
-        is False
-    )
-    for video in ("firstvideo1", "secondvide2", "thirdvideo3"):
-        youtube_health.failed("video", video, "HTTP Error 403: Forbidden")
-    show_search.forget()
-
-    found = client.post("/api/show/videos/search", json={"query": "valerie"}).json()
-
-    assert found["copies_failing"] is True
-
-
 def test_the_search_needs_a_sign_in(unauth_client):
     res = unauth_client.post("/api/show/videos/search", json={"query": "dancing queen"})
 

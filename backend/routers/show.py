@@ -76,7 +76,6 @@ from backend.services import (
     show_video_memory,
     show_videos,
     song_search,
-    youtube_health,
 )
 from backend.services.downloader import TrackDownloader
 from backend.update_drain import ensure_not_draining
@@ -89,16 +88,6 @@ DOWNLOADS_OFF_DETAIL = "This server does not keep copies of videos."
 NO_SONG_DETAIL = "Type the song to ask for."
 NO_WORDS_DETAIL = "Type the song to look for."
 SEARCH_FAILED_DETAIL = "The search did not answer. Try again in a moment."
-# When YouTube has refused search after search (``youtube_health``), trying again is no
-# advice: the answer says whose fault it is and what still works tonight
-YOUTUBE_REFUSING_DETAIL = (
-    "YouTube is not answering this server right now, so videos cannot be searched. "
-    "Songs from the Library still play, and so does a pasted YouTube link."
-)
-YOUTUBE_REFUSING_GUEST_DETAIL = (
-    "YouTube is not answering this server right now, so videos cannot be searched. "
-    "Pick one of the songs made here instead, or tell the host what you want to sing."
-)
 
 
 def _video_id(raw: str) -> str:
@@ -120,21 +109,14 @@ def _karaoke_videos(typed: str, more: bool, *, guest: bool = False) -> dict:
     if len(words) < 2:
         raise HTTPException(status_code=422, detail=NO_WORDS_DETAIL)
     try:
-        found: dict = {"results": show_search.find(words, more=more, guest=guest)}
-        if not guest:
-            # The host is told while picking, not one failed singer at a time
-            found["copies_failing"] = youtube_health.is_failing("video")
-        return found
+        return {"results": show_search.find(words, more=more, guest=guest)}
     except show_search.Busy as e:
         raise HTTPException(
             status_code=429, detail=SEARCH_BUSY_DETAIL, headers={"Retry-After": "5"}
         ) from e
     except Exception as e:
         logger.exception("A show's video search failed")
-        detail = SEARCH_FAILED_DETAIL
-        if youtube_health.is_failing("search"):
-            detail = YOUTUBE_REFUSING_GUEST_DETAIL if guest else YOUTUBE_REFUSING_DETAIL
-        raise HTTPException(status_code=502, detail=detail) from e
+        raise HTTPException(status_code=502, detail=SEARCH_FAILED_DETAIL) from e
 
 
 @router.post("/api/show/videos/search", summary="Karaoke videos for a typed song")

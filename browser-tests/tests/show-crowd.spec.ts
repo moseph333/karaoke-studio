@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test';
 import { violations } from './support/axe';
 import { SONG } from './support/servers';
-import { expect, holdSignUps, showAt, sidewaysOverflow, test } from './support/fixtures';
+import { expect, showAt, sidewaysOverflow, test } from './support/fixtures';
 
 test.use({
   launchOptions: {
@@ -56,7 +56,6 @@ test('a phone is told its turn and its cheers float up the TV', async ({ page, b
   await page.getByRole('switch', { name: 'Take sign-ups by phone' }).click();
   const code = page.getByTestId('show-signup-qr');
   await expect(code).toBeVisible();
-  await holdSignUps(page);
   const address = (await code.getAttribute('data-qr-value')) as string;
 
   // Lee signs up from a phone and the host adds them behind Dana

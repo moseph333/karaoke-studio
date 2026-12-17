@@ -75,8 +75,6 @@ interface Server {
   videos: Record<string, ShowVideoInfo>;
   /** What a video's entry becomes once its copy is asked for. */
   onFetch: Partial<ShowVideoInfo>;
-  /** The status the server refuses a copy with, while it does. */
-  refuseFetch?: number;
   calls: { method: string; url: string; body: string }[];
 }
 
@@ -107,9 +105,6 @@ beforeEach(() => {
       const video = url.match(/^\/api\/show\/videos\/([^/]+)(\/fetch)?$/);
       if (video) {
         const id = video[1];
-        if (video[2] && server.refuseFetch) {
-          return json({ detail: 'The server said no, in its own words.' }, server.refuseFetch);
-        }
         if (video[2]) server.videos[id] = { ...videoInfo(server.videos[id]), ...server.onFetch };
         return json(server.videos[id] ?? videoInfo());
       }
@@ -190,176 +185,6 @@ describe('the host screen before anyone is queued', () => {
     fireEvent.change(name, { target: { value: '   ' } });
     fireEvent.blur(name);
     expect(name).toHaveValue('Karaoke night');
-  });
-});
-
-describe('what a night needs first, said before it goes wrong', () => {
-  it('says to open the stage window first, and that the TV is this computer’s screen', () => {
-    const host = openHost();
-
-    expect(
-      host.getByText(/First open the stage window and move it to the TV, which has to be this/)
-    ).toBeInTheDocument();
-    expect(host.getByRole('button', { name: 'Open the stage window' })).toBeInTheDocument();
-  });
-
-  it('says only to add a singer once a stage window is open', () => {
-    const { host } = openBoth();
-
-    expect(
-      host.getByText('Add a singer and their song, then start them from here.')
-    ).toBeInTheDocument();
-    expect(host.queryByRole('button', { name: 'Open the stage window' })).toBeNull();
-  });
-
-  it('says the room would see nothing when a singer is called with no stage window', async () => {
-    const host = openHost();
-
-    await addLibrarySong(host, 'Alex');
-
-    const hint = host.getByTestId('show-no-stage-hint');
-    expect(hint).toHaveTextContent('the room would see nothing on the TV');
-    expect(within(hint).getByRole('button', { name: 'Open it first' })).toBeInTheDocument();
-  });
-
-  it('keeps saying so while a library song plays to this screen alone', async () => {
-    const host = openHost();
-    await addLibrarySong(host, 'Alex');
-
-    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
-
-    const hint = await host.findByText(/the room sees the lyrics on this screen only/);
-    expect(hint).toBeInTheDocument();
-    expect(host.getByRole('button', { name: 'Open it now' })).toBeInTheDocument();
-  });
-
-  it('says none of it beside a stage window', async () => {
-    const { host } = openBoth();
-    await addLibrarySong(host, 'Alex');
-
-    expect(host.queryByTestId('show-no-stage-hint')).toBeNull();
-    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
-    await host.findByTestId('show-song-stage');
-    expect(host.queryByTestId('show-no-stage-hint')).toBeNull();
-  });
-});
-
-describe('a night YouTube refuses the server', () => {
-  /** Answers the video search in the test's own way. */
-  function searchAnswers(answer: () => Response) {
-    const rest = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) =>
-      String(input) === '/api/show/videos/search' ? answer() : rest(input, init)
-    );
-  }
-  const search = (host: Screen) => {
-    fireEvent.change(host.getByLabelText('Song, artist or a YouTube link'), {
-      target: { value: 'dancing queen' },
-    });
-    fireEvent.click(host.getByRole('button', { name: 'Search' }));
-  };
-
-  it('says it is YouTube and what still works, not to try again', async () => {
-    const said =
-      'YouTube is not answering this server right now, so videos cannot be searched. Songs from the Library still play, and so does a pasted YouTube link.';
-    searchAnswers(() => json({ detail: said }, 502));
-    const host = openHost();
-
-    search(host);
-
-    expect(await host.findByRole('alert')).toHaveTextContent(said);
-    expect(host.queryByText(/The search did not answer/)).toBeNull();
-  });
-
-  it('still says the search did not answer when the server says no more than that', async () => {
-    searchAnswers(() => json({}, 502));
-    const host = openHost();
-
-    search(host);
-
-    expect(await host.findByRole('alert')).toHaveTextContent('The search did not answer.');
-  });
-
-  it('says once, where the song is picked, that copies are failing', async () => {
-    searchAnswers(() => json({ results, copies_failing: true }));
-    const host = openHost();
-    expect(host.queryByTestId('show-copies-failing')).toBeNull();
-
-    search(host);
-
-    expect(await host.findByTestId('show-copies-failing')).toHaveTextContent(
-      'YouTube is not letting this server copy videos right now.'
-    );
-  });
-
-  it('tells the singer’s host it is not the video’s fault', async () => {
-    const failed = {
-      embeddable: false,
-      status: 'failed',
-      error: 'That video could not be downloaded. Pick another upload of the song.',
-      copies_failing: true,
-    } as const;
-    server.videos[SINGKING] = videoInfo(failed);
-    server.onFetch = failed;
-    const host = openHost();
-    await addVideo(host, 'Alex', results[1].title);
-
-    fireEvent.click(await host.findByRole('button', { name: 'Start the song' }));
-
-    const now = within(host.getByRole('region', { name: 'Now singing' }));
-    expect(await now.findByRole('alert')).toHaveTextContent(
-      'YouTube is not letting this server copy videos right now, so this one cannot be played.'
-    );
-    // Another upload from the same channels would fail the same way
-    expect(now.queryByText(/Pick another upload of the song/)).toBeNull();
-  });
-});
-
-describe('leaving the host screen', () => {
-  /** What the browser does when the page is about to go: true when it would ask first. */
-  const browserAsks = () => {
-    const leaving = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(leaving);
-    return leaving.defaultPrevented;
-  };
-
-  it('is a plain link between songs, and the browser does not ask', async () => {
-    const host = openHost();
-    await addLibrarySong(host, 'Alex');
-
-    expect(host.getByRole('link', { name: 'Back to the songs' })).toBeInTheDocument();
-    expect(browserAsks()).toBe(false);
-  });
-
-  it('asks first while somebody is singing: the song stops with the page', async () => {
-    const host = openHost();
-    await addLibrarySong(host, 'Alex');
-    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
-
-    // A reload, the Back key or a swipe: the browser's own question
-    expect(browserAsks()).toBe(true);
-    // And the link that is the first thing on the screen asks in place
-    expect(host.queryByRole('link', { name: 'Back to the songs' })).toBeNull();
-    fireEvent.click(host.getByRole('button', { name: 'Back to the songs' }));
-    expect(host.getByRole('alertdialog')).toHaveTextContent(
-      'Alex is singing. Leave the show? The song stops.'
-    );
-
-    fireEvent.click(host.getByRole('button', { name: 'Stay' }));
-    expect(host.queryByRole('alertdialog')).toBeNull();
-    expect(host.getByRole('region', { name: 'Now singing' })).toBeInTheDocument();
-  });
-
-  it('stops asking once the song is over', async () => {
-    const host = openHost();
-    await addLibrarySong(host, 'Alex');
-    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
-    expect(browserAsks()).toBe(true);
-
-    fireEvent.click(host.getByRole('button', { name: 'Song is over' }));
-
-    expect(browserAsks()).toBe(false);
-    expect(host.getByRole('link', { name: 'Back to the songs' })).toBeInTheDocument();
   });
 });
 
@@ -464,76 +289,6 @@ describe('adding a singer', () => {
 
     await waitFor(() => expect(called('POST', `/api/show/videos/${SINGKING}/fetch`)).toBe(true));
     expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
-  });
-
-  it('says a copy the server would not start has failed, in a host’s words', async () => {
-    server.refuseFetch = 507;
-    const host = openHost();
-
-    await addVideo(host, 'Alex', results[1].title);
-
-    // The row no longer says a copy is on its way when none is
-    expect(await host.findByText('Cannot be played. Pick another video')).toBeInTheDocument();
-    expect(host.queryByText('Fetching a copy')).toBeNull();
-
-    fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
-    const said = await host.findByRole('alert');
-    expect(said).toHaveTextContent('This server is out of room');
-    // The studio's own full-disk words tell the reader to delete songs: not a host's to do
-    expect(said).not.toHaveTextContent('in its own words');
-    expect(host.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-  });
-
-  it('says so when the request for a copy never reached the server', async () => {
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/fetch')) throw new TypeError('Failed to fetch');
-      return answer(input, init);
-    });
-    const host = openHost();
-
-    await addVideo(host, 'Alex', results[1].title);
-
-    expect(await host.findByText('Cannot be played. Pick another video')).toBeInTheDocument();
-  });
-
-  it('asks for the copy again when the server has forgotten the one it was fetching', async () => {
-    const host = openHost();
-    await addVideo(host, 'Alex', results[1].title);
-    expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
-    const asked = () =>
-      server.calls.filter((call) => call.url === `/api/show/videos/${SINGKING}/fetch`).length;
-    expect(asked()).toBe(1);
-
-    // The server restarted: its jobs are in memory, so it knows of no copy
-    server.videos[SINGKING] = videoInfo({ embeddable: false });
-
-    await waitFor(() => expect(asked()).toBe(2), { timeout: 4000 });
-    expect(await host.findByText('Fetching a copy, 10%')).toBeInTheDocument();
-  });
-
-  it('asks the server for the copy again when Try again is pressed', async () => {
-    const failed = { status: 'failed', error: 'The download failed.' } as const;
-    server.videos[SINGKING] = videoInfo({ embeddable: false, ...failed });
-    server.onFetch = failed;
-    const { host } = openBoth();
-    await addVideo(host, 'Alex', results[1].title);
-    const asked = () =>
-      server.calls.filter((call) => call.url === `/api/show/videos/${SINGKING}/fetch`).length;
-
-    // Starting the singer is a new try too: the failure may be ten minutes old
-    fireEvent.click(await host.findByRole('button', { name: 'Start the song' }));
-    await waitFor(() => expect(asked()).toBe(1));
-    expect(await host.findByRole('alert')).toHaveTextContent('The download failed.');
-
-    fireEvent.click(host.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(asked()).toBe(2));
-
-    // This time the server takes it
-    server.onFetch = { status: 'fetching', progress: 10, error: null };
-    fireEvent.click(host.getByRole('button', { name: 'Try again' }));
-    expect(await host.findByText(/the server is fetching a copy/)).toBeInTheDocument();
-    expect(host.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('fetches nothing for a video YouTube will embed', async () => {

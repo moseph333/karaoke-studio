@@ -47,12 +47,6 @@ TOKEN_MAX_AGE_SEC = 60 * 60 * 24 * 7
 
 SHOW_OFF_DETAIL = "This server has no show passphrase. Sign in with the studio passphrase."
 WRONG_PASSPHRASE_DETAIL = "Incorrect show passphrase"
-# A host who was given only the show passphrase types it where the site's address lands them:
-# at the studio's gate. It is not a guess, so it is said where it works
-AT_THE_STUDIO_DETAIL = (
-    "That is the show passphrase: it runs a karaoke night, not the studio. "
-    "Open the host screen (this address ending in /?show=1) and type it there."
-)
 SHOW_ONLY_DETAIL = (
     "This sign-in only runs the show. Sign in with the studio passphrase to do anything else."
 )

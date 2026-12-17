@@ -96,21 +96,6 @@ export async function openFold(page: Page, heading: string | RegExp): Promise<vo
   await expect(fold).toHaveAttribute('aria-expanded', 'true');
 }
 
-/**
- * Has the host add each singer who signs up by phone. A room nobody has set up adds
- * sign-ups to the queue by themselves; a test about the host's part in it (the list of
- * sign-ups, Add, Turn away, what a phone is told meanwhile) switches that off, as a venue
- * would. Sign-up must be open: the switch is under its code.
- */
-export async function holdSignUps(host: Page): Promise<void> {
-  const byThemselves = host.getByRole('switch', {
-    name: /Add sign-ups to the queue by themselves/,
-  });
-  await expect(byThemselves).toBeChecked();
-  await byThemselves.click();
-  await expect(byThemselves).not.toBeChecked();
-}
-
 /** Opens the demo song in the studio and waits for its stage and timeline. */
 export async function openSong(page: Page, id: string = SONG.id): Promise<void> {
   await page.goto(`/?project=${id}`);
