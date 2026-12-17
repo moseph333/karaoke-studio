@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.33.0](https://github.com/moseph333/karaoke-studio/compare/v2.32.0...v2.33.0) (2026-12-17)
+
+
+### Features
+
+* **show:** ask a guest whether the singer already under their name is them ([859dac5](https://github.com/moseph333/karaoke-studio/commit/859dac50907b569553c110edc1e6609f4f915772))
+* **show:** ask a phone whose name somebody else is singing under tonight ([2c1e077](https://github.com/moseph333/karaoke-studio/commit/2c1e0771ae08d04f0adf441f42567d397410299c))
+* **show:** ask at the door when two singers have the same name ([95a4e82](https://github.com/moseph333/karaoke-studio/commit/95a4e82e5241e729beb2309f0d852d8fb437e72f))
+* **show:** let only the show sign-in run a night where the server has a show passphrase ([b3107bc](https://github.com/moseph333/karaoke-studio/commit/b3107bc8580acfd16dcfd05c9b29c1114bf84296))
+* **show:** let only the show sign-in run a night where the server has a show passphrase ([c7980b5](https://github.com/moseph333/karaoke-studio/commit/c7980b503f8e1b603919a4bfc7aa812a49d69e5d))
+* **show:** rename a waiting singer from the phone remote ([d5c46b6](https://github.com/moseph333/karaoke-studio/commit/d5c46b6988ae4c9aad580aa77181e5434f766e4e))
+* **show:** rename a waiting singer from their row ([35e4401](https://github.com/moseph333/karaoke-studio/commit/35e4401a3bcb902266229a1eb226b4def711c8e9))
+* **show:** say in add a singer when the name is already in tonight's show ([a602674](https://github.com/moseph333/karaoke-studio/commit/a6026742a35be9f9444ed01110c09422a650f477))
+
+
+### Bug Fixes
+
+* **show:** bring the guest's name question into view and settle its look ([9b55ebb](https://github.com/moseph333/karaoke-studio/commit/9b55ebbb9d5c82a7a40d3cceaec6a069c5395c69))
+* **show:** keep a song a karaoke night needs from being deleted or re-made ([81eb2f5](https://github.com/moseph333/karaoke-studio/commit/81eb2f5500559375a457f3d93cb203953316ed2d))
+* **show:** keep a song a karaoke night needs from being deleted or re-made ([0dc1684](https://github.com/moseph333/karaoke-studio/commit/0dc1684bd04dd4aad88768a4380eb534b546e775))
+* **show:** keep every button of a queue row on screen and rename one singer ([47a6cba](https://github.com/moseph333/karaoke-studio/commit/47a6cba2ff786e92b88fa721fc97650cc7936adb))
+
 ## [2.32.0](https://github.com/moseph333/karaoke-studio/compare/v2.31.0...v2.32.0) (2026-12-17)
 
 
