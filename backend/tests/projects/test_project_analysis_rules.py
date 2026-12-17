@@ -371,47 +371,13 @@ def test_key_recommendation_without_range_or_stem_is_a_400(client, song, analyze
 # --- The song's key ---------------------------------------------------------------------
 
 
-def test_chords_route_reports_and_transposes_in_the_key_of_the_chords(client, song, detector):
-    """The chords say C major; the vocal melody's A minor is only what a song without
-    chords falls back to."""
+def test_chords_route_reports_and_transposes_in_the_vocal_range_key(client, song, detector):
     projects["song1"].update(chords=[dict(c) for c in CHORDS], vocal_range=dict(RANGE))
 
     res = client.get("/api/project/song1/chords", params={"semitones": 1})
 
-    assert res.json()["estimated_key"] == "C Major"
+    assert res.json()["estimated_key"] == "A Minor"
     assert [c["chord"] for c in res.json()["chords"]] == ["Db", "Ab"]
-
-
-def test_a_key_set_by_hand_wins_over_the_chords_everywhere(client, song, render_stubs, ass_calls):
-    projects["song1"].update(
-        chords=[dict(c) for c in CHORDS], vocal_range=dict(RANGE), chosen_key="G Major"
-    )
-
-    client.get("/api/project/song1/export/ass")
-    run_video_render("song1", RenderRequest())
-    sheet = client.get("/api/project/song1/export/chord-sheet").text
-
-    assert [call["key"] for call in ass_calls] == ["G Major", "G Major"]
-    assert "**Key:** G Major" in sheet
-    assert client.get("/api/project/song1/chords").json()["estimated_key"] == "G Major"
-
-
-def test_a_stored_key_is_handed_on_as_a_player_writes_it(client, song, ass_calls):
-    """Songs made before hold the analyser's sharp names ("A# Major")."""
-    projects["song1"].update(chords=[], vocal_range={"estimated_key": "A# Major"})
-
-    client.get("/api/project/song1/export/ass")
-
-    assert ass_calls[-1]["key"] == "Bb Major"
-    assert client.get("/api/project/song1/chords").json()["estimated_key"] == "Bb Major"
-
-
-def test_unknown_is_no_key(client, song, ass_calls):
-    projects["song1"].update(chords=[], vocal_range={"estimated_key": "Unknown"})
-
-    client.get("/api/project/song1/export/ass")
-
-    assert ass_calls[-1]["key"] is None
 
 
 @pytest.mark.parametrize(
@@ -448,10 +414,8 @@ def test_render_passes_the_song_key(song, render_stubs, ass_calls, fields, key):
 @pytest.mark.parametrize(
     "fields, header",
     [
-        # C and G alone are C major, whatever the melody suggested
-        ({"vocal_range": {"estimated_key": "D Major"}}, "**Key:** C Major"),
-        ({"estimated_key": "F Major"}, "**Key:** C Major"),
-        ({"chosen_key": "F Major"}, "**Key:** F Major"),
+        ({"vocal_range": {"estimated_key": "D Major"}}, "**Key:** D Major"),
+        ({"estimated_key": "F Major"}, "**Key:** F Major"),
     ],
 )
 def test_chord_sheet_header_names_the_song_key(client, song, fields, header):
@@ -547,13 +511,11 @@ def test_a_render_backfill_keeps_chords_saved_while_it_was_detecting(
     assert projects["song1"]["chords"] == edited
 
 
-def test_without_chords_the_vocal_range_key_wins_over_a_top_level_key_everywhere(
+def test_the_vocal_range_key_wins_over_a_top_level_key_everywhere(
     client, song, render_stubs, ass_calls
 ):
-    """A song whose chords were all taken out (only "no chord" is left) has no key of its
-    chords, so the melody's guess stands, before an older song's own key field."""
     projects["song1"].update(
-        chords=[{"start": 0.0, "end": 4.0, "chord": "N"}],
+        chords=[dict(c) for c in CHORDS],
         estimated_key="F Major",
         vocal_range={"estimated_key": "D Major"},
     )

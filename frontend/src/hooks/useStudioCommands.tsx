@@ -105,8 +105,6 @@ export interface UseStudioCommandsOptions {
   onOpenDemoSong?: () => void;
   /** Opens the list of achievements. */
   onOpenAchievements?: () => void;
-  /** Detects the song's chords again from the recording (Undo brings the old ones back). */
-  onDetectChords?: () => void;
 }
 
 const SONG_CACHE_MS = 30_000;
@@ -251,17 +249,6 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       keywords: ['chords', 'harmony'],
       run: theme.toggleChordBar,
     });
-    if (opts.onDetectChords) {
-      add({
-        id: 'chords-detect',
-        title: 'Detect the chords again',
-        subtitle: 'Replaces the chords this song has. Undo brings them back',
-        group: 'Stage',
-        icon: <ListMusic />,
-        keywords: ['chords', 'harmony', 'redo', 'key', 'wrong chords'],
-        run: opts.onDetectChords,
-      });
-    }
     add({
       id: 'sync-word',
       title: 'Highlight lyrics word by word',

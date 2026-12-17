@@ -15,7 +15,11 @@ from backend.project_analysis import StemMissing, chords_for_export, ensure_chor
 from backend.project_store import get_project_or_404
 from backend.services import vocal_parts
 from backend.services.ass_generator import card_names, export_title
-from backend.services.chord_detector import NO_CHORD_VALUES, shown_key, spell_key, write_chord
+from backend.services.chord_detector import (
+    NO_CHORD_VALUES,
+    project_key_signature,
+    transpose_chord_progression,
+)
 from backend.services.lyrics import LyricsService
 from backend.services.stage_looks import LOOKS, is_known_look_id
 
@@ -51,16 +55,14 @@ def generate_chord_sheet(
     Returns:
         Formatted UTF-8 Markdown chord sheet with lead sheet alignment and RFC metadata.
     """
-    # 1. The chords as they are written for the key the song sounds in: moved with the
-    # song, and named as that key names them (flats in a flat key, moved or not)
-    own_key = spell_key(estimated_key)
-    eff_key = shown_key(estimated_key, semitones)
-    transposed_chords = [
-        {**c, "chord": write_chord(c["chord"], semitones, eff_key)}
-        if isinstance(c.get("chord"), str)
-        else c
-        for c in chords or []
-    ]
+    # 1. Transpose chords if semitones != 0
+    eff_key = estimated_key
+    transposed_chords = chords
+    if semitones != 0 and chords:
+        target_key = project_key_signature(estimated_key, semitones) if estimated_key else None
+        transposed_chords = transpose_chord_progression(chords, semitones=semitones, key=target_key)
+        if target_key:
+            eff_key = target_key
 
     # 2. Build metadata header
     header_lines = []
@@ -70,8 +72,8 @@ def generate_chord_sheet(
         header_lines.append(f"**Artist:** {artist.strip()}")
 
     if eff_key:
-        if semitones != 0 and own_key != eff_key:
-            header_lines.append(f"**Key:** {eff_key} (Transposed from {own_key})")
+        if semitones != 0 and estimated_key and estimated_key != eff_key:
+            header_lines.append(f"**Key:** {eff_key} (Transposed from {estimated_key})")
         else:
             header_lines.append(f"**Key:** {eff_key}")
     else:

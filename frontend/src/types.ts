@@ -456,8 +456,6 @@ export interface ProjectState {
   master_stale?: boolean;
   vocal_range?: VocalRangeData;
   chords?: ChordSegment[];
-  /** The key somebody set by hand, which wins over the one the chords are in. */
-  chosen_key?: string | null;
   created_by?: string;
   created_at?: number;
   /** The nicknames of the people who keep this song among their favourites. */

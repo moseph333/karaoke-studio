@@ -57,20 +57,7 @@ describe('VocalRangeRecommenderModal Component', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Suggest a key for my voice')).toBeInTheDocument();
     expect(screen.getByText(/C#3 – E4/i)).toBeInTheDocument();
-    // The melody's own guess at the key is not what the dialog names
-    expect(screen.queryByText(/C# Minor/i)).not.toBeInTheDocument();
-  });
-
-  it('names the key the song is in and the key the suggestion gives', () => {
-    render(
-      <VocalRangeRecommenderModal
-        {...defaultProps}
-        songKey={{ name: 'E Major', source: 'chords', sure: false }}
-      />
-    );
-
-    expect(screen.getByText('Key: E Major (not sure)')).toBeInTheDocument();
-    expect(screen.getByText(/the song is in E Major/)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated Key: C# Minor/i)).toBeInTheDocument();
   });
 
   it('renders all 7 preset buttons', () => {

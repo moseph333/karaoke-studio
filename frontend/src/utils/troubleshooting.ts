@@ -156,17 +156,6 @@ export const PROBLEMS: Problem[] = [
     actions: ['mix'],
   },
   {
-    id: 'chords',
-    symptom: 'The chords or the key are wrong',
-    why: 'The studio reads the chords from the backing track by ear. Expect about two bars in three to be right on a guitar or piano song, fewer on dense rock or electronic music.',
-    steps: [
-      'A song made a while ago may still have chords from before the studio read them better: “Detect the chords again” in Audio mix replaces them. Undo brings the old ones back.',
-      'Fix a single chord from the chord bar: press the pencil next to the chord that is playing and type the right one, in the key you hear.',
-      'The key is read from the chords. If it is wrong, pick the right one from “The song’s key” in Audio mix; chord names are then written for it.',
-    ],
-    actions: ['mix'],
-  },
-  {
     id: 'search-misses',
     symptom: 'The search does not list my song, or lists another version',
     why: 'The songs come from two music catalogs, which do not carry every recording, and one song often has several versions: the album cut, a single edit, live takes, remixes and covers.',

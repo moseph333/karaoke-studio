@@ -834,6 +834,5 @@ class TestValidationAndExportAdversarial:
 
         assert isinstance(chords, ChordList)
         assert len(chords) > 0
-        # 10 minutes of audio take about 2 seconds on a fast core; the limit leaves room
-        # for a slow or busy one
-        assert elapsed < 15.0, f"10 min of audio took {elapsed:.2f}s, expected < 15.0s"
+        # 10 minutes of audio should be processed in < 3.0 seconds on modern CPU
+        assert elapsed < 5.0, f"STFT on 10 min audio took {elapsed:.2f}s, expected < 5.0s"

@@ -317,7 +317,7 @@ export interface paths {
         head?: never;
         /**
          * Update Project Metadata
-         * @description Updates a project's title, artist, singer part names and/or the key set by hand.
+         * @description Updates a project's title, artist and/or singer part names.
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
@@ -756,7 +756,7 @@ export interface paths {
         put?: never;
         /**
          * Update Project Metadata
-         * @description Updates a project's title, artist, singer part names and/or the key set by hand.
+         * @description Updates a project's title, artist and/or singer part names.
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
@@ -2969,11 +2969,6 @@ export interface components {
              * @description Optional updated artist name (max 300 chars)
              */
             artist?: string | null;
-            /**
-             * Key
-             * @description The key the song is in, set by hand (e.g. 'Bb Major', 'F# Minor'); it wins over the key read from the chords. An empty value takes the choice back
-             */
-            key?: string | null;
             /**
              * Part Names
              * @description Names for the singer parts shown on the stage (e.g. {'singer2': 'Miho'}); an empty name goes back to the default label

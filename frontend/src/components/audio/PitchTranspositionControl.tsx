@@ -15,21 +15,12 @@ import { focusRing } from '../ui/variants';
 import { cn } from '../../utils/cn';
 import { formatSemitonesShort } from '../../utils/format';
 import { VocalRangeData } from '../../types';
-import type { SongKey } from '../../utils/songKey';
-import { SongKeyControl } from './SongKeyControl';
 
 export interface PitchTranspositionControlProps {
   semitones: number;
   onSemitoneChange: (delta: number) => void;
   onResetPitch: () => void;
   vocalRange?: VocalRangeData | null;
-  /** The key the song is in (`utils/songKey`), shown under the steppers. */
-  songKey?: SongKey | null;
-  /** Sets the song's key by hand (null takes the choice back). */
-  onChooseKey?: (key: string | null) => void;
-  /** Detects the song's chords again. */
-  onDetectChords?: () => void;
-  detectingChords?: boolean;
   onOpenRecommender?: () => void;
   onAnalyzeVocalRange?: () => void;
   isAnalyzingRange?: boolean;
@@ -60,10 +51,6 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
   onSemitoneChange,
   onResetPitch,
   vocalRange,
-  songKey,
-  onChooseKey,
-  onDetectChords,
-  detectingChords,
   onOpenRecommender,
   onAnalyzeVocalRange,
   isAnalyzingRange = false,
@@ -193,11 +180,12 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
         {hasRange && vocalRange ? (
           <span
             className="flex min-w-0 items-center gap-1.5"
-            title={`Sung range: ${vocalRange.lowest_note} to ${vocalRange.highest_note}`}
+            title={`Sung range: ${vocalRange.lowest_note} to ${vocalRange.highest_note}, Estimated Key: ${vocalRange.estimated_key}`}
           >
             <span className="truncate tabular-nums font-semibold text-theme-text">
               {vocalRange.lowest_note}–{vocalRange.highest_note}
             </span>
+            <span className="truncate pl-2 text-theme-text-muted">{vocalRange.estimated_key}</span>
           </span>
         ) : vocalRange && !vocalRange.is_voiced ? (
           <span className="text-theme-text-muted">No vocals detected</span>
@@ -205,13 +193,6 @@ export const PitchTranspositionControl: React.FC<PitchTranspositionControlProps>
           <span className="text-theme-text-muted">Range unanalyzed</span>
         )}
       </div>
-      <SongKeyControl
-        songKey={songKey}
-        semitones={semitones}
-        onChooseKey={onChooseKey}
-        onDetectChords={onDetectChords}
-        detectingChords={detectingChords}
-      />
     </div>
   );
 };
