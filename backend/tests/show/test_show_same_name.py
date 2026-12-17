@@ -116,6 +116,25 @@ def test_a_singer_who_sang_and_was_cleared_still_holds_the_name(client, guest):
     assert asked.json()["name_taken"] == "Chris"
 
 
+def test_a_phone_is_not_asked_about_a_name_only_its_own_cleared_song_holds(client, guest):
+    signup = _sign_up(guest, device=PHONE).json()["signup"]["id"]
+    # The host collects the sign-up, so the night knows whose phone it came from
+    _host_saves(client, 1, [_entry(signup, "Chris")])
+    taken = client.post("/api/show/signups/taken", json={"host": "bar", "ids": [signup]})
+    assert taken.status_code == 200, taken.text
+    # Nothing of the phone's is waiting in the inbox any more: only the history knows it
+    assert _inbox(client) == []
+    _host_saves(client, 2, [_entry(signup, "Chris", status="done")])
+    _host_saves(client, 3, [])
+
+    # Its own song is the only one that held the name: no question for that phone
+    assert _sign_up(guest, device=PHONE, source=OTHER_VIDEO).status_code == 200
+    # Another phone is asked, as for any singer who sang and was cleared
+    asked = _sign_up(guest, device=OTHER_PHONE)
+    assert asked.status_code == 409
+    assert asked.json()["name_taken"] == "Chris"
+
+
 def test_another_name_is_not_asked(client, guest):
     assert _sign_up(guest, device=PHONE).status_code == 200
     assert _sign_up(guest, singer="Chris B", device=OTHER_PHONE).status_code == 200
