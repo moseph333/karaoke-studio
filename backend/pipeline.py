@@ -44,7 +44,7 @@ from backend.services.separation_presets import (
     offered_preset,
 )
 from backend.services.sync_review import review
-from backend.services.voice_parts import hear_voice_parts
+from backend.services.voice_parts import assign_voice_parts
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -338,15 +338,14 @@ def sync_project_lyrics(
             **report,
             "lyrics_check": {**report["lyrics_check"], **lyric_data["lyrics_choice"]},
         }
-    # Whether a second voice is heard (a hook singer beside a rapper, a narrator beside a
-    # lead). Only noted: the check-up offers it, and every line stays Singer 1 until then
-    voices = hear_voice_parts(vocals_path, lines)
+    # A second voice (a hook singer beside a rapper, a narrator beside a lead) becomes Singer 2
+    lines, voices = assign_voice_parts(vocals_path, lines)
     with PROJECTS_LOCK:
         proj = get_project_or_404(project_id)
         proj["lines"] = lines
         proj["sync_report"] = report
         proj["lyric_timing"] = result.lyric_timing
-        proj["voice_parts"] = {**voices.report(), "applied": False}
+        proj["voice_parts"] = voices.report()
         save_projects()
 
 

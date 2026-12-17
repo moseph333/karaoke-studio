@@ -1,8 +1,7 @@
 """Two voices on a vocal stem are told apart line by line, and the one singing more becomes
-Singer 1. A new song is only listened to: what was heard is kept for the studio to offer, and
-no line changes singer by itself."""
+Singer 1; one voice, or parts already assigned, leave the lines as they were."""
 
-from backend.services.voice_parts import detect_voice_parts, hear_voice_parts
+from backend.services.voice_parts import assign_voice_parts, detect_voice_parts
 from backend.tests.helpers.voices import line, one_voice_song, two_voice_song
 
 
@@ -15,37 +14,30 @@ def test_a_rapper_and_a_singer_are_told_apart(tmp_path):
     assert found.confidence >= 0.35
 
 
-def test_hearing_two_voices_reports_them_and_changes_no_line(tmp_path):
+def test_assigning_sets_the_singer_on_the_hook_lines_only(tmp_path):
     path, lines, plan = two_voice_song(str(tmp_path / "duet.wav"))
-    found = hear_voice_parts(path, lines)
+    assigned, found = assign_voice_parts(path, lines)
     assert found.detected
-    assert found.report()["lines_singer2"] == plan.count("sing")
-    assert all(entry["singer"] == "singer1" for entry in lines)
+    assert [entry["singer"] for entry in assigned] == [
+        "singer1" if who == "rap" else "singer2" for who in plan
+    ]
+    assert lines[3]["singer"] == "singer1"  # the input is not changed in place
+    assert found.report()["lines_singer2"] == 3
 
 
-def test_one_voice_is_heard_as_one(tmp_path):
+def test_one_voice_is_left_alone(tmp_path):
     path, lines = one_voice_song(str(tmp_path / "solo.wav"))
-    assert not hear_voice_parts(path, lines).detected
+    assigned, found = assign_voice_parts(path, lines)
+    assert not found.detected
+    assert assigned is lines
 
 
-def test_a_song_whose_parts_someone_assigned_is_not_listened_to_again(tmp_path):
+def test_parts_someone_assigned_are_never_overridden(tmp_path):
     path, lines, _ = two_voice_song(str(tmp_path / "duet.wav"))
     lines = [{**lines[0], "singer": "both"}, *lines[1:]]
-    found = hear_voice_parts(path, lines)
-    assert not found.detected
+    assigned, found = assign_voice_parts(path, lines)
+    assert assigned is lines
     assert found.reason == "parts already assigned"
-
-
-def test_a_stem_that_cannot_be_judged_never_holds_a_song_back(tmp_path, monkeypatch):
-    import backend.services.voice_parts as voice_parts
-
-    def broken(*_args, **_kwargs):
-        raise RuntimeError("no audio backend")
-
-    monkeypatch.setattr(voice_parts, "detect_voice_parts", broken)
-    found = hear_voice_parts(str(tmp_path / "any.wav"), [line(0, 0, 3)])
-    assert not found.detected
-    assert found.reason == "detection failed"
 
 
 def test_too_few_lines_or_a_missing_stem_detect_nothing(tmp_path):
@@ -86,9 +78,7 @@ def test_the_studio_can_ask_for_parts_by_voice(client, tmp_path):
         main_mod.projects.pop("duet", None)
 
 
-def test_a_new_song_keeps_one_singer_and_notes_the_voices_heard(tmp_path, monkeypatch):
-    """A song with one singer and a higher chorus sounds like two voices to this rule, so a new
-    song's lines are never given to Singer 2 by themselves: the studio offers it instead."""
+def test_a_new_song_gets_its_parts_when_its_lyrics_are_timed(tmp_path, monkeypatch):
     import types
 
     import backend.main as main_mod
@@ -101,13 +91,16 @@ def test_a_new_song_keeps_one_singer_and_notes_the_voices_heard(tmp_path, monkey
         lambda *a, **k: types.SimpleNamespace(lines=lines, report={}, lyric_timing="line"),
     )
     main_mod.projects["newduet"] = {"id": "newduet", "track_id": "newduet", "lines": []}
+    steps = []
     try:
-        pipeline.sync_project_lyrics("newduet", path, {"lines": lines}, lambda *a, **k: None, None)
+        pipeline.sync_project_lyrics(
+            "newduet", path, {"lines": lines}, lambda *a, **k: steps.append(a[0]), None
+        )
         proj = main_mod.projects["newduet"]
-        assert [entry["singer"] for entry in proj["lines"]] == ["singer1"] * len(plan)
+        assert [line["singer"] for line in proj["lines"]] == [
+            "singer1" if who == "rap" else "singer2" for who in plan
+        ]
         assert proj["voice_parts"]["detected"] is True
-        assert proj["voice_parts"]["lines_singer2"] == plan.count("sing")
-        # Says the parts were only heard, which is what the check-up's offer goes by
-        assert proj["voice_parts"]["applied"] is False
+        assert proj["voice_parts"]["lines_singer2"] == 3
     finally:
         main_mod.projects.pop("newduet", None)

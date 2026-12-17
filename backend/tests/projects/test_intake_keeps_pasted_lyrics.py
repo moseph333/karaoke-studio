@@ -14,7 +14,6 @@ import backend.pipeline as pipeline
 from backend.main import active_cancellations
 from backend.project_store import find_project
 from backend.services.lyric_sync import SyncResult
-from backend.services.voice_parts import VoiceParts
 from backend.tests.helpers.media import generate_sine_wave_wav
 
 VIDEO_ID = "PastedLyr01"
@@ -59,9 +58,14 @@ def studio(monkeypatch):
         lambda vocals, lines, **kw: SyncResult(lines=lines, report={}, lyric_timing="line"),
     )
     monkeypatch.setattr(pipeline, "analyze_project_stems", lambda *a, **k: [])
-    monkeypatch.setattr(pipeline, "hear_voice_parts", lambda path, lines: VoiceParts(False))
+    monkeypatch.setattr(pipeline, "assign_voice_parts", lambda path, lines: (lines, _NoVoices()))
     monkeypatch.setattr(main_mod.audio_mixer, "mix_and_shift", lambda **kw: kw["instrumental_path"])
     return state
+
+
+class _NoVoices:
+    def report(self):
+        return None
 
 
 def _start(client, **fields) -> dict:
