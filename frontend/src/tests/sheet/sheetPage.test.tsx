@@ -558,4 +558,54 @@ describe('fixing the chords by hand', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Draw the sheet again' }));
     await waitFor(() => expect(screen.queryByTestId('sheet-not-drawn')).not.toBeInTheDocument());
   });
+  it('reads the chords again when fixing is switched back on, so a change made elsewhere is kept', async () => {
+    // Fix a chord, switch fixing off to read, and meanwhile the studio renames a chord in
+    // another tab: the next save from this page sent its old list and undid that rename
+    const server = await openFixing();
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+    server.chords = server.chords.map((c, i) => (i === 0 ? { ...c, chord: 'Csus4' } : c));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+
+    expect(
+      await screen.findByText(
+        'The chords were changed somewhere else. The sheet shows them as they are now.'
+      )
+    ).toBeInTheDocument();
+    // The undo steps are whole lists from before the other change
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByTestId('sheet-paper-state')).toHaveAttribute('aria-busy', 'false')
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('The chord'), { target: { value: 'F' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+
+    await waitFor(() => expect(server.saved).toHaveLength(2));
+    expect((server.saved[1] as { chord: string }[])[0].chord).toBe('Csus4');
+  });
+
+  it('keeps its undo steps when fixing is switched back on to chords nobody else changed', async () => {
+    const server = await openFixing();
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+    await waitFor(() => expect(server.saved).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix the chords' }));
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /: change this chord$/ }).length
+      ).toBeGreaterThan(0)
+    );
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    expect(screen.getByTestId('sheet-said')).toHaveTextContent('');
+  });
 });
