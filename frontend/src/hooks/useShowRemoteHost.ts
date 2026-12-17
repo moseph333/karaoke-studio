@@ -66,6 +66,8 @@ export interface ShowRemoteHostOptions {
   takeOff: (id: string) => void;
   /** Puts a waiting singer on hold, or ends that. */
   hold: (id: string, on: boolean) => void;
+  /** Gives a waiting singer another name. */
+  rename: (id: string, singer: string) => void;
   endSong: () => void;
   skipSong: () => void;
   again: (id: string) => void;
@@ -196,6 +198,9 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
     }
     case 'hold':
       now.hold(command.entry, command.on);
+      return;
+    case 'rename':
+      now.rename(command.entry, command.singer);
       return;
     case 'clear-finished':
       dispatch({ type: 'clear-finished' });

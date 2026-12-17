@@ -3833,7 +3833,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "play" | "pause" | "restart" | "retry" | "clear-finished" | "shout-down" | "end" | "skip" | "start" | "spin" | "take-off" | "recall" | "again" | "signup-add" | "signup-turn-away" | "add" | "move" | "hold" | "volume" | "signup" | "turns" | "wheel" | "shout" | "call-up" | "call-up-stop" | "house" | "house-volume" | "last-call";
+            name: "play" | "pause" | "restart" | "retry" | "clear-finished" | "shout-down" | "end" | "skip" | "start" | "spin" | "take-off" | "recall" | "again" | "signup-add" | "signup-turn-away" | "add" | "move" | "hold" | "rename" | "volume" | "signup" | "turns" | "wheel" | "shout" | "call-up" | "call-up-stop" | "house" | "house-volume" | "last-call";
             /**
              * Off
              * @description `last-call`: no last call any more

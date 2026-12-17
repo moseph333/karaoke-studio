@@ -21,6 +21,7 @@
  */
 
 import {
+  cleanSinger,
   playingEntry,
   showQueueReducer,
   validShowQueue,
@@ -66,6 +67,8 @@ export type RemoteCommand =
   | { name: 'move'; entry: string; anchor: string; after: boolean }
   /** Puts a waiting singer who is not there on hold (`on`), or ends that. */
   | { name: 'hold'; entry: string; on: boolean }
+  /** Gives a waiting singer another name. */
+  | { name: 'rename'; entry: string; singer: string }
   /** `volume` is the song's, `house-volume` the house music's. */
   | { name: 'volume' | 'house-volume'; volume: number }
   /** `signup`: whether guests can sign up from their phones. `turns`: whether singers take
@@ -278,6 +281,10 @@ function asCommand(raw: unknown): SentCommand | null {
   if (OF_ENTRY.has(name)) return { id, name, entry } as SentCommand;
   if (name === 'hold') {
     return typeof value.on === 'boolean' ? { id, name, entry, on: value.on } : null;
+  }
+  if (name === 'rename') {
+    const singer = typeof value.singer === 'string' ? cleanSinger(value.singer) : '';
+    return singer ? { id, name, entry, singer } : null;
   }
   if (name === 'move') {
     return typeof value.anchor === 'string' && value.anchor
@@ -516,6 +523,10 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
     case 'hold':
       return withQueue(
         showQueueReducer(queue, { type: 'hold', id: command.entry, on: command.on })
+      );
+    case 'rename':
+      return withQueue(
+        showQueueReducer(queue, { type: 'rename', id: command.entry, singer: command.singer })
       );
     case 'volume':
       return withStatus({ volume: Math.min(1, Math.max(0, command.volume)) });

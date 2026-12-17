@@ -352,6 +352,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                 onPlace={(id, at) => move(id, besideByPlace(waitingIds, id, at))}
                 onRemove={takeOff}
                 onHold={(id, on) => send({ name: 'hold', entry: id, on })}
+                onRename={(id, singer) => send({ name: 'rename', entry: id, singer })}
                 onAgain={(id) => send({ name: 'again', entry: id })}
                 turns={turns}
                 onTurnsChange={(on) => send({ name: 'turns', on })}
