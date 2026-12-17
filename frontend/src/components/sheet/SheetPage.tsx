@@ -137,6 +137,12 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
     { chord: SheetChord; word: SheetWord | null } | { word: SheetWord } | null
   >(null);
 
+  // The chords the page held when "Fix the chords" was last switched off. Switched on again,
+  // the stored chords are read anew: while the page only showed the sheet nobody was watching
+  // for a change made somewhere else, and the next save, which sends the whole list, would
+  // have put the old chords back over it.
+  const heldRef = useRef<ChordSegment[] | null>(null);
+
   useEffect(() => {
     if (!fixing || stored) return;
     let stale = false;
@@ -146,7 +152,18 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
         return res.json();
       })
       .then((data) => {
-        if (!stale) setStored(Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : []);
+        if (stale) return;
+        const read = Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : [];
+        const held = heldRef.current;
+        heldRef.current = null;
+        if (held && JSON.stringify(held) !== JSON.stringify(read)) {
+          // Changed elsewhere meanwhile: the sheet is drawn anew, and the undo steps, which
+          // hold whole lists from before that change, are dropped
+          setUndo([]);
+          setReload((n) => n + 1);
+          setSaid('The chords were changed somewhere else. The sheet shows them as they are now.');
+        }
+        setStored(read);
       })
       .catch((err: unknown) => {
         if (!stale)
@@ -476,6 +493,11 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
                 aria-pressed={fixing}
                 leftIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => {
+                  if (!fixing && stored) {
+                    // Switched on again: read the stored chords anew (see `heldRef`)
+                    heldRef.current = stored;
+                    setStored(null);
+                  }
                   setFixing((on) => !on);
                   setSaid('');
                   setFixError(null);
