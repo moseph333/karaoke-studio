@@ -40,7 +40,6 @@ import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
 import { JoinLove } from './JoinLove';
 import { JoinLoved } from './JoinLoved';
-import { JoinNotOpen } from './JoinNotOpen';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
@@ -51,7 +50,6 @@ import {
   askForSong,
   changeSong,
   goLater,
-  goneWords,
   joinDevice,
   keepLine,
   keptLine,
@@ -96,9 +94,8 @@ const TABS: Array<{ id: SongTab; label: string }> = [
   { id: 'songs', label: 'The venue’s songs' },
 ];
 
-// The night's host screen is closed, asleep or not opened yet: a sign-up is still taken
-const HOST_AWAY =
-  'The host’s screen is not running right now. A song you sign up for is kept, and joins the line when the host is back.';
+const NOT_IN_USE =
+  'Sign-up is not open with this code right now. When the host opens it, scan the code on the screen again.';
 // To a phone with a song in the line: closing sign-up takes nobody off it
 const CLOSED_WITH_SONGS =
   'The host has closed sign-up, and this page stopped following the line when they did. Songs in the line stay in it: listen for your name.';
@@ -491,40 +488,6 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const own = line ? line.waiting.filter((entry) => entry.yours) : [];
   const mine = line ? own.filter((entry) => !entry.leaving).length + line.pending.length : 0;
   const shown = line ? own.length + line.pending.length : 0;
-  // No host screen is running: said on the second look in a row that says so. One look may
-  // fall in the seconds after the venue's server restarted, before the host screen spoke
-  const [hostAway, setHostAway] = useState(false);
-  const awayLooks = useRef(0);
-  useEffect(() => {
-    if (!line) return;
-    awayLooks.current = line.hostAway ? awayLooks.current + 1 : 0;
-    const away = awayLooks.current >= 2;
-    setHostAway((was) => {
-      if (away && !was) setSaid(HOST_AWAY);
-      return away;
-    });
-  }, [line]);
-
-  // Songs of this phone's the host did not keep: said aloud once each, as they are heard of
-  const gone = useMemo(() => line?.gone ?? [], [line]);
-  const goneSaid = useRef(new Set<string>());
-  useEffect(() => {
-    const fresh = gone.filter((song) => !goneSaid.current.has(`${song.why}:${song.title}`));
-    if (fresh.length === 0) return;
-    fresh.forEach((song) => goneSaid.current.add(`${song.why}:${song.title}`));
-    setSaid(fresh.map(goneWords).join(' '));
-  }, [gone]);
-  // A sign-up is no longer news once none of this phone's songs is left (the host turned
-  // it away or took it off the line, or a new night began): "You are signed up" would stand
-  // over an empty list, as if the sign-up still stood
-  const hadSongs = useRef(false);
-  useEffect(() => {
-    if (shown > 0) hadSongs.current = true;
-    else if (hadSongs.current) {
-      hadSongs.current = false;
-      setSignedUp(null);
-    }
-  }, [shown]);
   const atLimit = line ? mine >= line.limit : false;
   // Last call: no new songs once it has passed; a song in the line can still be changed
   const lastCallOver = line?.lastCall === 0;
@@ -658,19 +621,14 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )}
         </>
       ) : ended ? (
-        <JoinNotOpen code={code} />
+        <p role="alert" data-testid="join-ended" className="text-lg text-theme-text">
+          {NOT_IN_USE}
+        </p>
       ) : (
         <>
           {away && (
             <p role="status" className="text-sm font-semibold text-theme-warning">
               Cannot reach the venue’s server. This page tries again by itself.
-            </p>
-          )}
-
-          {hostAway && (
-            // A sign-up made now waits for a host who is not there: said before it is made
-            <p data-testid="join-host-away" className="text-lg text-theme-warning">
-              {HOST_AWAY}
             </p>
           )}
 
@@ -685,18 +643,6 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
             >
               You took “{tookBack}” back.
             </p>
-          )}
-
-          {gone.length > 0 && (
-            // A song that only vanished read as a fault of the page, and its singer waited
-            // for a turn that was not coming. Heard through `join-said`, like every result
-            <ul data-testid="join-gone" className="space-y-1">
-              {gone.map((song) => (
-                <li key={`${song.why}:${song.title}`} className="text-lg text-theme-warning">
-                  {goneWords(song)}
-                </li>
-              ))}
-            </ul>
           )}
 
           {changedTo && (

@@ -628,22 +628,6 @@ describe('sign-ups from phones', () => {
     await pass(SAVE_DELAY_MS + 50);
   };
 
-  it('says on the switch what turning it off costs, and what the host more likely means', async () => {
-    openHostScreen();
-    await hostScreen();
-    const taking = screen.getByRole('switch', { name: 'Take sign-ups by phone' });
-    // Nothing to lose yet
-    expect(taking).not.toHaveAccessibleDescription();
-
-    await user().click(taking);
-    await pass(SAVE_DELAY_MS + 50);
-
-    // Off, every phone stops following the line: read with the switch's name
-    expect(taking).toHaveAccessibleDescription(
-      'Turning this off also stops guests’ phones following the line. To take no more new songs, call last call.'
-    );
-  });
-
   it('opening sign-up shows the venue’s code as a QR and an address', async () => {
     openHostScreen();
     await hostScreen();
@@ -751,21 +735,6 @@ describe('sign-ups from phones', () => {
     await pass(TURN_AWAY_UNDO_MS);
     await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
     expect(screen.queryAllByTestId('show-signup')).toHaveLength(0);
-    // And it hears that the host turned it away, which it passes on to Dana's phone
-    expect(server.turnedAway).toEqual([[dana.id]]);
-  });
-
-  it('says nothing of turning away for a sign-up the host adds', async () => {
-    await openSignUp();
-    const dana = server.guestSignsUp('Dana', VIDEO);
-    await pass(HOST_BEAT_MS + 50);
-
-    await user().click(
-      await screen.findByRole('button', { name: 'Add Dana to the queue: Dancing Queen' })
-    );
-
-    await waitFor(() => expect(server.taken).toEqual([[dana.id]]));
-    expect(server.turnedAway).toEqual([]);
   });
 
   it('a sign-up turned away by mistake is put back with Undo, and the server never hears', async () => {
@@ -890,10 +859,6 @@ describe('sign-ups from phones', () => {
 
     const code = server.night.signup.code;
     await user().click(screen.getByRole('button', { name: 'Start a new night' }));
-    // The question says what else goes: the host may not have looked at the sign-ups
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'and so is the sign-up from a phone that nobody has added. That phone is told.'
-    );
     await user().click(await screen.findByRole('button', { name: 'Clear the queue' }));
     await pass(SAVE_DELAY_MS + 50);
 

@@ -22,7 +22,6 @@ import {
   showQueueReducer,
   type ShowQueue,
 } from '../../utils/showQueue';
-import { newNightQuestion } from '../../utils/showNight';
 import { loadShowResume, saveShowResume } from '../../utils/showResume';
 import { installFakeYouTube, removeFakeYouTube } from '../helpers/fakeYouTube';
 
@@ -284,21 +283,6 @@ describe('starting a new night from under the queue', () => {
     const { host } = openShow();
 
     expect(host.getAllByRole('button', { name: 'Start a new night' })).toHaveLength(1);
-  });
-});
-
-describe('what the question says a new night clears', () => {
-  it('is the queue alone when no phone has signed up', () => {
-    expect(newNightQuestion(0)).toBe(
-      'Start a new night? Everybody waiting and everybody who has sung is cleared.'
-    );
-  });
-
-  it('counts the sign-ups from phones that go with it', () => {
-    expect(newNightQuestion(1)).toContain('and so is the sign-up from a phone');
-    expect(newNightQuestion(3)).toContain(
-      'and so are the 3 sign-ups from phones that nobody has added. Those phones are told.'
-    );
   });
 });
 

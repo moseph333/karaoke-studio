@@ -259,9 +259,7 @@ describe('a guest’s turn, said aloud', () => {
     expect(shown).not.toHaveAttribute('role', 'status');
     expect(within(shown).getByText('You are next')).toBeInTheDocument();
 
-    // The song before theirs is over: the night is in full swing
     state.line.now = null;
-    (state.line as { moving?: boolean }).moving = true;
     await nextLook();
     expect(said()).toHaveTextContent(
       'You are up. Nobody is on and your song is the next one. Head for the stage.'

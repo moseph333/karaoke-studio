@@ -2111,9 +2111,7 @@ export interface paths {
          * @description The host screen has put these sign-ups in its queue or turned them away (`ids`: they
          *     leave the inbox), and has learned that these were taken back by their singer (`heard`:
          *     they leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers
-         *     the `inbox` that is left. `away` names the ones of `ids` the host turned away: the
-         *     phone each came from is told so in its line (`gone`), as it is of a song the host takes
-         *     off the queue or that a new night clears. 409 when another screen runs the show.
+         *     the `inbox` that is left. 409 when another screen runs the show.
          */
         post: operations["take_show_signups_api_show_signups_taken_post"];
         delete?: never;
@@ -3812,11 +3810,6 @@ export interface components {
         };
         /** ShowSignupsTaken */
         ShowSignupsTaken: {
-            /**
-             * Away
-             * @description The ones of `ids` the host turned away: their phones are told so
-             */
-            away?: string[];
             /**
              * Heard
              * @description Sign-ups the host has learned were taken back by their singer

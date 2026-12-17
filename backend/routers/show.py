@@ -899,11 +899,9 @@ def take_show_signups(req: ShowSignupsTaken):
     """The host screen has put these sign-ups in its queue or turned them away (`ids`: they
     leave the inbox), and has learned that these were taken back by their singer (`heard`:
     they leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers
-    the `inbox` that is left. `away` names the ones of `ids` the host turned away: the
-    phone each came from is told so in its line (`gone`), as it is of a song the host takes
-    off the queue or that a new night clears. 409 when another screen runs the show."""
+    the `inbox` that is left. 409 when another screen runs the show."""
     try:
-        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard, req.away)}
+        return {"inbox": show_night.take(req.host, req.ids, req.room, req.heard)}
     except show_night.NotHost:
         return _night_conflict("host", req.host, req.room)
     except show_night.TooManyRooms as e:
@@ -1037,13 +1035,10 @@ SETLIST_PER_ADDRESS = 120
 guest = Depends(show_join.guest_room)
 
 
-CANNOT_PLAY_DETAIL = "That video cannot play here. Pick another upload of the song."
-
-
 def _guest_source(source: ShowSongSource) -> dict:
     """The song a guest picked, as a queue entry holds it. A library song is read from the
     library, not from what the phone sent; a video keeps the phone's title, cleaned, and a
-    picture only when it is YouTube's own. 409 for a video known not to play here."""
+    picture only when it is YouTube's own."""
     if source.kind == "library":
         proj = find_project(source.project_id or "")
         if not proj or proj.get("status") != "ready":
@@ -1061,10 +1056,6 @@ def _guest_source(source: ShowSongSource) -> dict:
             else None,
         ).stored()
     video_id = _video_id(source.video_id or "")
-    # Known not to play here: refused now, where another video is one press away, and not
-    # at the microphone. Only what the server remembers is read; YouTube is not asked
-    if show_videos.known_unplayable(video_id):
-        raise HTTPException(status_code=409, detail=CANNOT_PLAY_DETAIL)
     title = show_requests.clean(source.title, 300)
     if not title:
         raise HTTPException(status_code=422, detail="That video has no title.")
@@ -1086,8 +1077,7 @@ def _line(device: str, room: str) -> dict:
     whether a cheer tapped now would be shown (`cheers`: somebody is on, and the host screen
     is collecting them), and of the song on stage whether this phone loves it (`now.loved`,
     there only when it does) or, for the phone whose song it is, how many people do
-    (`now.loves`, there once somebody does), and of the phone's own waiting songs which have
-    a video that is known not to play here (`trouble`)."""
+    (`now.loves`, there once somebody does)."""
     line = show_night.line(device, room)
     line["cheers"] = line["now"] is not None and show_cheers.listening(room)
     stage = show_night.on_stage(room) if line["now"] is not None else None
@@ -1099,13 +1089,6 @@ def _line(device: str, room: str) -> dict:
                 line["now"]["loves"] = count
         elif loved:
             line["now"]["loved"] = True
-    # A song of this phone's whose video is known not to play here: said while there is
-    # time to pick another, not when its singer is called
-    videos = show_night.own_videos(device, room)
-    for entry in line["waiting"]:
-        video = videos.get(entry.get("id") or "")
-        if video and not entry.get("leaving") and show_videos.known_unplayable(video):
-            entry["trouble"] = True
     return line
 
 

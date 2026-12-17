@@ -116,7 +116,7 @@ import {
   type ShowRoulette,
 } from '../../utils/showRoulette';
 import { cleanShowTheme, loadShowTheme, saveShowTheme, showTheme } from '../../utils/showThemes';
-import { newNightQuestion, type ShowChange, type ShowSignup } from '../../utils/showNight';
+import type { ShowChange, ShowSignup } from '../../utils/showNight';
 import { loadShowShout, saveShowShout, type ShowShout } from '../../utils/showShout';
 import { entryNote, isFirstTimer, loadShowWalkOn, saveShowWalkOn } from '../../utils/showWalkOn';
 import type { StageCredits } from '../../utils/stageLink';
@@ -646,7 +646,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Turned away from the phone: there is nothing to press Undo on, so it is gone at once
   const turnAwayNow = useCallback(
     (entry: ShowSignup) => {
-      settle([entry.id], true);
+      settle([entry.id]);
       toast.info(`${billedName(entry)}’s sign-up was turned away`);
     },
     [settle, toast]
@@ -654,7 +654,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // Turned away here: hidden under a notice with Undo, and the server is told when that
   // notice leaves (`useTurnAway`)
   const { hidden: turnedAway, turnAway } = useTurnAway(
-    useCallback((entry: ShowSignup) => settle([entry.id], true), [settle])
+    useCallback((entry: ShowSignup) => settle([entry.id]), [settle])
   );
   const signUps = useMemo(
     () => (turnedAway.size === 0 ? sync.inbox : sync.inbox.filter((e) => !turnedAway.has(e.id))),
@@ -1063,7 +1063,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               </p>
               {/* Asked once more, as under the queue: it clears everybody and has no undo */}
               <InlineConfirm
-                message={newNightQuestion(signUps.length)}
+                message="Start a new night? Everybody waiting and everybody who has sung is cleared."
                 confirmLabel="Clear the queue"
                 keepLabel="Keep the queue"
                 onConfirm={newNight}
@@ -1136,7 +1136,6 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onClearFinished={() => dispatch({ type: 'clear-finished' })}
             // Offered once at a time: the line above asks the same while it is up
             onNewNight={oldQueue ? undefined : newNight}
-            phoneSignUps={signUps.length}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-10">

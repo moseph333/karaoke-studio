@@ -82,7 +82,6 @@ from backend.routers.api_docs import OPENAPI_URL, install_openapi
 from backend.routers.api_docs import router as api_docs_router
 from backend.routers.auth import router as auth_router
 from backend.routers.exports import router as exports_router
-from backend.routers.join_links import router as join_links_router
 from backend.routers.practice import router as practice_router
 from backend.routers.projects import (
     cancel_project,
@@ -418,8 +417,6 @@ app.include_router(quality_router)
 app.include_router(system_router)
 app.include_router(admin_router)
 app.include_router(api_docs_router)
-# A guest's sign-up address typed with a slip: before the frontend, which would answer 404
-app.include_router(join_links_router)
 
 # Mount built frontend if available
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"

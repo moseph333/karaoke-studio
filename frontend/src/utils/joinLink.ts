@@ -11,22 +11,9 @@ export const SLIPS_PARAM = 'slips';
 
 const CODE = /^[A-Za-z0-9]{4,16}$/;
 
-/**
- * A code as somebody typed it, read as the venue wrote it: capitals, and without the spaces
- * or dashes people put in the middle of eight letters. Null when it is not a code at all.
- */
-export function cleanJoinCode(typed: string): string | null {
-  const code = typed.replace(/[\s-]/g, '');
-  return CODE.test(code) ? code.toUpperCase() : null;
-}
-
 function codeIn(search: string, param: string): string | null {
-  // A key typed with a capital ("?Join=") is the same key
-  const wanted = param.toLowerCase();
-  for (const [key, value] of new URLSearchParams(search)) {
-    if (key.trim().toLowerCase() === wanted) return cleanJoinCode(value);
-  }
-  return null;
+  const code = new URLSearchParams(search).get(param)?.trim() ?? '';
+  return CODE.test(code) ? code.toUpperCase() : null;
 }
 
 /** The code in a guest's address, or null. */

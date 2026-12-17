@@ -66,8 +66,6 @@ interface OwnSong {
   later: boolean;
   /** Who sings after it, when somebody does: the singer a place later lets go first. */
   behind?: string;
-  /** Its video is known not to play here. */
-  trouble: boolean;
 }
 
 function ownSongs(line: ShowLine): OwnSong[] {
@@ -79,7 +77,6 @@ function ownSongs(line: ShowLine): OwnSong[] {
     queued: false,
     leaving: false,
     later: false,
-    trouble: false,
   }));
   const queued = line.waiting.flatMap((entry, index) => {
     if (!entry.yours) return [];
@@ -105,7 +102,6 @@ function ownSongs(line: ShowLine): OwnSong[] {
         changing: entry.changing,
         later: entry.later === true,
         behind: line.waiting[index + 1]?.singer,
-        trouble: entry.trouble === true && !entry.leaving,
       },
     ];
   });
@@ -185,15 +181,6 @@ export const JoinYourSongs: React.FC<JoinYourSongsProps> = ({
               {song.changing && !song.leaving && (
                 <p className="text-base text-theme-accent" data-testid="join-changing">
                   Changing to “{song.changing}”.
-                </p>
-              )}
-              {song.trouble && !song.changing && (
-                // Said while there is time: it used to be found out at the microphone
-                <p className="text-base text-theme-warning" data-testid="join-song-trouble">
-                  This video cannot be played here.{' '}
-                  {onChangeSong
-                    ? 'Press Change song and pick another upload.'
-                    : 'Ask the host to pick another upload.'}
                 </p>
               )}
               {asked === 'take-back' ? (

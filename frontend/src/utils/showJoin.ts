@@ -117,9 +117,6 @@ export interface LineEntry {
   /** Roughly how many seconds until it is called, while the show is moving; only the
    *  phone's own songs have one. */
   wait?: number;
-  /** Of this phone's own waiting song: its video is known not to play here (it only plays
-   *  on YouTube itself, and the venue's server has no copy of it). */
-  trouble?: boolean;
   /** The host has put its singer on hold: they were called and were not there. They keep
    *  their place, and the singers behind them are called meanwhile. */
   hold?: boolean;
@@ -127,31 +124,6 @@ export interface LineEntry {
   loved?: boolean;
   /** Of this phone's own song on stage: how many people love it, once somebody does. */
   loves?: number;
-}
-
-/** A song of this phone's that is no longer in the line, and not by its own doing. */
-export interface GoneSong {
-  title: string;
-  /** `away`: the host did not add the sign-up. `off`: the host took it off the line.
-   *  `skipped`: its turn came and the host skipped it. `new-night`: the host started a new
-   *  night, which empties the line. */
-  why: 'away' | 'off' | 'skipped' | 'new-night';
-}
-
-const GONE_WHYS: readonly GoneSong['why'][] = ['away', 'off', 'skipped', 'new-night'];
-
-/** What a guest is told of a song the host did not keep: what happened, and what to do. */
-export function goneWords(song: GoneSong): string {
-  if (song.why === 'away') {
-    return `The host did not add “${song.title}”. Ask them, or pick another song.`;
-  }
-  if (song.why === 'skipped') {
-    return `Your turn for “${song.title}” came and the host skipped it. Tell the host if you still want to sing.`;
-  }
-  if (song.why === 'new-night') {
-    return `The host started a new night, so “${song.title}” is no longer in the line. Sign up again to sing tonight.`;
-  }
-  return `The host took “${song.title}” off the line. Ask them, or sign up again.`;
 }
 
 /** The night as a guest sees it. */
@@ -180,23 +152,13 @@ export interface ShowLine {
   /** Somebody is singing and the host screen shows cheers: a shape tapped now floats up
    *  the stage window. */
   cheers: boolean;
-  /** The singing has begun: a song is on, or one was within the last minutes. */
-  moving?: boolean;
-  /** No host screen has been heard from for a while: a sign-up is kept, and nobody is
-   *  there to add it yet. Steadier than `hostOn`, which a few missed heartbeats turn off. */
-  hostAway?: boolean;
-  /** Songs of this phone's that the host did not keep, until the phone signs up again:
-   *  said in words, since a song that only vanishes reads as a fault of the page. */
-  gone?: GoneSong[];
 }
 
 /** This phone's turn, when its song is the next to be sung or the one being sung. */
 export interface YourTurn {
   /** `next`: after the singer who is on. `up`: nobody is on, and the stage is calling.
-   *  `first`: nobody is on and nobody has sung yet (or not for a while), so the song is
-   *  first in a line that is not moving: the host calls when the singing starts.
    *  `on`: this phone's song is the one on stage. */
-  kind: 'next' | 'up' | 'first' | 'on';
+  kind: 'next' | 'up' | 'on';
   /** The song this phone signed up for. */
   song: string;
   /** Who is singing now, when somebody is. */
@@ -221,9 +183,9 @@ export function yourTurn(line: ShowLine | null): YourTurn | null {
   const first = line?.waiting.find((entry) => !entry.hold);
   if (!line || !first?.yours || first.leaving) return null;
   const key = first.id ?? first.title;
-  if (line.now) return { kind: 'next', song: first.title, after: line.now.singer, key };
-  // Doors open and nobody singing yet: first in the line is not yet "head for the stage"
-  return { kind: line.moving ? 'up' : 'first', song: first.title, key };
+  return line.now
+    ? { kind: 'next', song: first.title, after: line.now.singer, key }
+    : { kind: 'up', song: first.title, key };
 }
 
 /** A karaoke video as a guest's search lists it: what the host screen is told of it. */
@@ -329,7 +291,6 @@ export function asLine(raw: unknown): ShowLine {
               : {}),
             ...(item.later === true ? { later: true } : {}),
             ...(item.hold === true ? { hold: true } : {}),
-            ...(item.trouble === true ? { trouble: true } : {}),
             ...(typeof item.wait === 'number' && Number.isFinite(item.wait) && item.wait >= 0
               ? { wait: item.wait }
               : {}),
@@ -364,18 +325,6 @@ export function asLine(raw: unknown): ShowLine {
         : null,
     sung: typeof value.sung === 'number' ? value.sung : 0,
     cheers: value.cheers === true,
-    ...(value.moving === true ? { moving: true } : {}),
-    ...(value.host_away === true ? { hostAway: true } : {}),
-    gone: Array.isArray(value.gone)
-      ? value.gone
-          .filter(
-            (item): item is GoneSong =>
-              Boolean(item) &&
-              typeof (item as GoneSong).title === 'string' &&
-              GONE_WHYS.includes((item as GoneSong).why)
-          )
-          .map((item) => ({ title: item.title, why: item.why }))
-      : [],
   };
 }
 

@@ -105,10 +105,6 @@ HOST_FRESH_SEC = 15.0
 # doors being open before the first singer and a break between two, and not a host screen
 # left open overnight
 ACTIVE_AFTER_SEC = 60 * 60
-# A guest's phone is told that no host screen is running only once none has been heard from
-# for this long: a wifi blip, or a covered host window whose browser lets it speak about
-# once a minute, must not flash "the host's screen is not running" across the room
-GUEST_HOST_AWAY_SEC = 90.0
 # Whether a show is on, for an update, asks less of the host screen than being the host does.
 # A browser slows a page's timers once its window is hidden for a few minutes (Chrome wakes
 # a hidden page about once a minute), so a host screen behind the stage window or minimised
@@ -140,10 +136,6 @@ TAKEN_KEPT = 500
 CANCELS_KEPT = 200
 # What singers asked to change about their own songs that the host has not heard of yet
 CHANGES_KEPT = 200
-# Songs of phones that the host did not keep, until each phone signs up again: why it is
-# no longer in the line (``_gone``). A night's worth, the newest
-GONE_KEPT = 200
-GONE_WHYS = ("away", "off", "skipped", "new-night")
 # A show is moving while a song plays and for this long after the last one did. A guest is
 # told how long their wait is only then: a line nobody is singing through has no pace
 MOVING_AFTER_SONG_SEC = 10 * 60
@@ -279,7 +271,6 @@ def _empty() -> dict[str, Any]:
         "taken": {},
         "cancels": [],
         "changes": [],
-        "gone": [],
     }
 
 
@@ -358,8 +349,6 @@ def _as_night(stored: Any) -> dict[str, Any]:
         night["cancels"] = [c for c in stored["cancels"] if isinstance(c, str)][-CANCELS_KEPT:]
     if isinstance(stored.get("changes"), list):
         night["changes"] = [c for c in stored["changes"] if _is_change(c)][-CHANGES_KEPT:]
-    if isinstance(stored.get("gone"), list):
-        night["gone"] = [g for g in stored["gone"] if _is_gone(g)][-GONE_KEPT:]
     return night
 
 
@@ -391,61 +380,6 @@ def _is_signup(signup: Any) -> bool:
         and isinstance(signup.get("device"), str)
         and _is_source(signup.get("source"))
     )
-
-
-def _is_gone(gone: Any) -> bool:
-    return (
-        isinstance(gone, dict)
-        and all(isinstance(gone.get(key), str) for key in ("device", "title", "entry"))
-        and bool(gone["device"])
-        and gone.get("why") in GONE_WHYS
-    )
-
-
-def _gone(device: str, title: str, why: str, entry: str) -> dict[str, str]:
-    """A song of a phone's that the host did not keep, as the phone is told of it
-    (``line``): the host turned the sign-up ``away``, took the song ``off`` the line,
-    ``skipped`` it when its turn came, or started a ``new-night``. A song that only
-    vanishes from a phone reads as a fault of the page, and its singer waits for a turn that
-    is not coming or signs up again. ``entry`` is the sign-up's id, by which a song the host
-    puts back stops being gone."""
-    return {"device": device, "title": title, "why": why, "entry": entry}
-
-
-def _gone_by_save(
-    current: dict[str, Any], queue: list[dict[str, Any]], new_night: bool
-) -> list[dict[str, str]]:
-    """What a save makes of ``gone``: the songs of phones that were waiting or on stage and
-    are now set aside or off the queue, added; the ones the host put back, dropped. A song
-    its own singer took back (``cancels``) is not the host's doing and is never one. A new
-    night keeps only its own: everything phones had waiting, in the queue or the inbox."""
-    taken = current["taken"]
-    after = {entry["id"]: entry for entry in queue}
-    gone = [] if new_night else list(current["gone"])
-    for entry in current["queue"]:
-        device = taken.get(entry["id"])
-        now = after.get(entry["id"])
-        if not device:
-            continue
-        if entry["status"] == "skipped" and now and now["status"] in ("waiting", "playing"):
-            gone = [g for g in gone if g["entry"] != entry["id"]]
-        if entry["status"] not in ("waiting", "playing") or entry["id"] in current["cancels"]:
-            continue
-        if new_night:
-            why = "new-night"
-        elif now is None:
-            why = "off"
-        elif now["status"] == "skipped":
-            why = "skipped" if entry["status"] == "playing" else "off"
-        else:
-            continue
-        gone.append(_gone(device, song_told(entry), why, entry["id"]))
-    if new_night:
-        gone += [
-            _gone(signup["device"], signup["source"]["title"], "new-night", signup["id"])
-            for signup in current["inbox"]
-        ]
-    return gone[-GONE_KEPT:]
 
 
 def _is_change(change: Any) -> bool:
@@ -708,7 +642,6 @@ def save(
         }
         night["rev"] = current["rev"] + 1
         night["saved_at"] = int(time.time())
-        night["gone"] = _gone_by_save(current, night["queue"], new_night)
         if signup is not None:
             for key in SIGNUP_SWITCHES:
                 if isinstance(signup.get(key), bool):
@@ -791,11 +724,7 @@ def _sung_undone(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> l
 
 
 def take(
-    host_id: str,
-    ids: list[str],
-    room: str = MAIN_ROOM,
-    heard: list[str] | None = None,
-    away: list[str] | None = None,
+    host_id: str, ids: list[str], room: str = MAIN_ROOM, heard: list[str] | None = None
 ) -> list[dict[str, Any]]:
     """The host has put these sign-ups in its queue (or turned them away): they leave the
     inbox. Whose phone each came from is remembered for the night, so the phone can be shown
@@ -803,10 +732,8 @@ def take(
     they leave ``cancels``. The two are told apart because a host may collect a sign-up that
     was taken back a moment before, and must still hear of that. ``heard`` also names, by
     their own ids, the changes singers asked for that the host has dealt with: they leave
-    ``changes``. ``away`` names the ones of ``ids`` the host turned away, which their phones
-    are then told (``_gone``): the server cannot tell a sign-up that was turned away from one
-    that was added and has yet to be saved with the queue. Answers the inbox that is left.
-    Raises NotHost and OSError as ``save`` does."""
+    ``changes``. Answers the inbox that is left. Raises NotHost and OSError as ``save``
+    does."""
     with _write_lock, _lock:
         if not _is_host(room, host_id):
             raise NotHost()
@@ -825,15 +752,6 @@ def take(
         night["changes"] = [c for c in night["changes"] if c["id"] not in known]
         taken = {**night["taken"], **{s["id"]: s["device"] for s in gone}}
         night["taken"] = dict(list(taken.items())[-TAKEN_KEPT:])
-        turned_away = set(away or ())
-        night["gone"] = [
-            *night["gone"],
-            *(
-                _gone(s["device"], s["source"]["title"], "away", s["id"])
-                for s in gone
-                if s["id"] in turned_away
-            ),
-        ][-GONE_KEPT:]
         _commit(room, night)
         return copy.deepcopy(night["inbox"])
 
@@ -945,8 +863,6 @@ def sign_up(
         }
         night = copy.deepcopy(current)
         night["inbox"].append(signup)
-        # Signing up again is the phone's answer to a song the host did not keep
-        night["gone"] = [g for g in night["gone"] if g["device"] != device]
         _commit(room, night)
         if address:
             # Written down only once the sign-up is saved. The oldest go first: a sign-up
@@ -1102,12 +1018,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
     rough ``wait`` in seconds until it is called (``show_wait.waits``), guessed from what
     the host screen last said is left of the song on stage. A singer the host has put on
     ``hold`` (called, and not there) says so: they keep their place, and the ones behind
-    them are called meanwhile. ``gone`` lists this phone's songs that the host did not
-    keep, each with ``why`` (``_gone``), until the phone signs up again; it is left out
-    while there are none. ``moving`` is there, and true, while the singing has begun: a
-    song is on, or one was within ``MOVING_AFTER_SONG_SEC``. ``host_away`` is there, and
-    true, once no host screen has been heard from for ``GUEST_HOST_AWAY_SEC``: unlike
-    ``host_on``, which a few missed heartbeats turn off, it is for telling a guest."""
+    them are called meanwhile."""
     # Here, not at the top: show_remote reads this module. And before the lock is taken:
     # it has a lock of its own
     from backend.services import show_remote
@@ -1125,15 +1036,6 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             host["playing"] or time.time() - host["sang_at"] < MOVING_AFTER_SONG_SEC
         )
         ahead = show_wait.waits(night["queue"], left) if moving and theirs else {}
-        # Whether the singing has begun, as steadily as it can be said: a host screen that
-        # misses a few heartbeats has not stopped the night. A phone first in a line nobody
-        # is singing through is "first", not "up": the doors may have opened half an hour
-        # before the first song
-        seen = _hosts.get((str(state_file()), room))
-        singing = seen is not None and (
-            (seen["playing"] and time.time() - seen["seen_at"] < HOST_AWAY_SEC)
-            or time.time() - seen["sang_at"] < MOVING_AFTER_SONG_SEC
-        )
 
         def own(entry: dict[str, Any]) -> dict[str, Any]:
             # Only the phone's own: an id is what a song is taken back or changed by
@@ -1186,39 +1088,7 @@ def line(device: str = "", room: str = MAIN_ROOM) -> dict[str, Any]:
             "first_timers": night["signup"]["first_timers"],
             # Seconds left of the host's last call, 0 once it is over: no new songs then
             **({} if (last_call := _last_call(night)) is None else {"last_call": last_call}),
-            # No host screen has been heard from for a while (or since the server started):
-            # a sign-up is kept, and nobody is there to add it yet
-            **(
-                {"host_away": True}
-                if seen is None or time.time() - seen["seen_at"] > GUEST_HOST_AWAY_SEC
-                else {}
-            ),
-            # The singing has begun (a song is on, or one was within the last minutes)
-            **({"moving": True} if singing else {}),
-            # This phone's songs the host did not keep, and why, until it signs up again
-            **(
-                {"gone": [{"title": g["title"], "why": g["why"]} for g in mine_gone]}
-                if (mine_gone := [g for g in night["gone"] if device and g["device"] == device])
-                else {}
-            ),
             "sung": sum(1 for e in night["queue"] if e["status"] == "done"),
-        }
-
-
-def own_videos(device: str, room: str = MAIN_ROOM) -> dict[str, str]:
-    """The YouTube videos this phone has waiting in the queue, by the id of each entry: for
-    the route to say which of them cannot be played (``show_videos`` knows; this module
-    must not ask it). Reads memory only."""
-    if not device:
-        return {}
-    with _lock:
-        night = _night(room)
-        return {
-            entry["id"]: entry["source"]["videoId"]
-            for entry in night["queue"]
-            if entry["status"] == "waiting"
-            and night["taken"].get(entry["id"]) == device
-            and entry["source"].get("kind") == "youtube"
         }
 
 

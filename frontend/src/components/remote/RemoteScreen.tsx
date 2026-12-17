@@ -33,7 +33,7 @@ import { useToast } from '../../hooks/useToast';
 import { useTurnAway } from '../../hooks/useTurnAway';
 import { cn } from '../../utils/cn';
 import { joinUrl, joinUrlShown } from '../../utils/joinLink';
-import { CLOSING_SIGNUP_NOTE, type ShowSignup } from '../../utils/showNight';
+import type { ShowSignup } from '../../utils/showNight';
 import {
   billedName,
   calledEntries,
@@ -384,7 +384,6 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
                   checked={night.signup.open}
                   onChange={(on) => send({ name: 'signup', on })}
                   label="Take sign-ups by phone"
-                  description={night.signup.open ? CLOSING_SIGNUP_NOTE : undefined}
                   testId="remote-signup-open"
                 />
                 {night.signup.open && (

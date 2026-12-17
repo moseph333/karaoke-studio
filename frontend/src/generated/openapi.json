@@ -2607,15 +2607,6 @@
       },
       "ShowSignupsTaken": {
         "properties": {
-          "away": {
-            "description": "The ones of `ids` the host turned away: their phones are told so",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200,
-            "title": "Away",
-            "type": "array"
-          },
           "heard": {
             "description": "Sign-ups the host has learned were taken back by their singer",
             "items": {
@@ -8014,7 +8005,7 @@
     },
     "/api/show/signups/taken": {
       "post": {
-        "description": "The host screen has put these sign-ups in its queue or turned them away (`ids`: they\nleave the inbox), and has learned that these were taken back by their singer (`heard`:\nthey leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers\nthe `inbox` that is left. `away` names the ones of `ids` the host turned away: the\nphone each came from is told so in its line (`gone`), as it is of a song the host takes\noff the queue or that a new night clears. 409 when another screen runs the show.",
+        "description": "The host screen has put these sign-ups in its queue or turned them away (`ids`: they\nleave the inbox), and has learned that these were taken back by their singer (`heard`:\nthey leave `cancels`; the ids of the `changes` it has dealt with go there too). Answers\nthe `inbox` that is left. 409 when another screen runs the show.",
         "operationId": "take_show_signups_api_show_signups_taken_post",
         "requestBody": {
           "content": {

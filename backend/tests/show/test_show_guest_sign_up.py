@@ -258,34 +258,6 @@ def test_a_guest_asks_for_more_videos(guest, monkeypatch):
     assert asked == [show_search.MORE_RESULTS]
 
 
-def test_a_sign_up_for_a_video_known_not_to_play_here_is_refused(guest, monkeypatch):
-    """Picked from a list that was already on the phone, or sent by hand: refused where
-    another video is one press away, not found out at the microphone."""
-    from backend.services import show_videos
-
-    monkeypatch.setenv("SHOW_VIDEO_DOWNLOADS", "0")
-    monkeypatch.setattr(show_videos, "_oembed", lambda video_id: (401, {}))
-    # The search asked YouTube about it: the server remembers it will not embed
-    assert show_videos.stage(VIDEO["videoId"]) == "never"
-
-    res = _sign_up(guest)
-
-    assert res.status_code == 409
-    assert res.json()["detail"] == "That video cannot play here. Pick another upload of the song."
-    assert guest.get(f"/api/show/line?device={PHONE}").json()["pending"] == []
-
-
-def test_a_sign_up_never_asks_youtube_about_the_video(guest, monkeypatch):
-    from backend.services import show_videos
-
-    def asked(video_id):
-        raise AssertionError("a sign-up must not wait on YouTube")
-
-    monkeypatch.setattr(show_videos, "_oembed", asked)
-
-    assert _sign_up(guest).status_code == 200
-
-
 def test_a_guest_is_told_what_to_do_when_youtube_refuses_the_server(guest, monkeypatch):
     from backend.services import youtube_health
 

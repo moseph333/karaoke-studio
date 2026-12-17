@@ -175,8 +175,6 @@ describe('a guest’s phone', () => {
     lastCall: null,
     sung: 0,
     cheers: false,
-    // A singer was called and was not there: the night is under way
-    moving: true,
   });
   const nothing = () => Promise.resolve();
 

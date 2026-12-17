@@ -46,7 +46,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any
 
-from backend.services import show_video_memory, show_videos, song_search, youtube_health
+from backend.services import show_video_memory, show_videos, song_search
 from backend.services.song_search import Song
 
 logger = logging.getLogger("karaoke_backend")
@@ -535,12 +535,10 @@ def _stages(video_ids: list[str]) -> dict[str, str | None]:
     return stages
 
 
-def _rank(video: dict[str, Any], copies_failing: bool = False) -> float:
+def _rank(video: dict[str, Any]) -> int:
     """Where a video stands before recordings are put together: the ones a host liked
     here, the karaoke videos that can play, the ones that cannot play here, the ones not
-    called karaoke, and last the ones a host disliked. While YouTube is refusing this server
-    copies (``copies_failing``), a video that needs one comes after those that play at once:
-    it will most likely fail, with its singer at the microphone."""
+    called karaoke, and last the ones a host disliked."""
     mark = (video["here"] or {}).get("mark")
     if mark == "dislike":
         return 4
@@ -548,9 +546,7 @@ def _rank(video: dict[str, Any], copies_failing: bool = False) -> float:
         return 0
     if not video["karaoke"]:
         return 3
-    if video["stage"] == "never":
-        return 2
-    return 1.5 if copies_failing and video["stage"] == "copy" else 1
+    return 2 if video["stage"] == "never" else 1
 
 
 def _kept_answer(key: tuple[str, int]) -> list[dict[str, Any]] | None:
@@ -635,7 +631,7 @@ def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[st
     in YouTube's order behind the ones a host liked here, the ones that cannot play here
     after the others, then the ones not called karaoke, and the ones a host disliked last;
     where they follow more than one recording, recording by recording. For a ``guest`` the
-    disliked ones are left out, and so are the ones that cannot play here. What YouTube listed is kept a few minutes (``_youtube``);
+    disliked ones are left out. What YouTube listed is kept a few minutes (``_youtube``);
     the rest is worked out each time. Raises what the search raised when YouTube could not
     be searched, and Busy for a ``guest`` whose search got no turn there."""
     limit = MORE_RESULTS if more else FIRST_RESULTS
@@ -661,9 +657,6 @@ def find(words: str, *, more: bool = False, guest: bool = False) -> list[dict[st
     for video in videos:
         video["here"] = remembered.get(video["id"])
     if guest:
-        # Nor one that cannot play here: on the host screen it says so and the host may
-        # know better, on a phone it is a song signed up for that fails at the microphone
-        videos = [video for video in videos if _rank(video) < 4 and video["stage"] != "never"]
-    copies_failing = youtube_health.is_failing("video")
-    videos.sort(key=lambda video: _rank(video, copies_failing))
+        videos = [video for video in videos if _rank(video) < 4]
+    videos.sort(key=_rank)
     return _by_recording(videos, _answer(catalogs, catalogs_by) if videos else [])

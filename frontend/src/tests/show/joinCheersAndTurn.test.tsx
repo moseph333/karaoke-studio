@@ -245,8 +245,6 @@ describe('a guest’s turn', () => {
 
     server.line.now = null;
     server.line.cheers = false;
-    // A song has just ended: the singing is under way
-    (server.line as { moving?: boolean }).moving = true;
     await pass(LINE_POLL_MS);
 
     const turn = screen.getByTestId('join-your-turn');
@@ -257,23 +255,6 @@ describe('a guest’s turn', () => {
     );
     expect(vibrate).toHaveBeenCalledTimes(2);
     expect(vibrate.mock.calls[1][0]).not.toEqual(vibrate.mock.calls[0][0]);
-  });
-
-  it('says they are first, not up, in a night nobody is singing through yet', async () => {
-    // Doors open, house music on: the first to sign up, perhaps half an hour early
-    server.line.now = null;
-    server.line.cheers = false;
-    server.line.waiting = [mine, { singer: 'Bo', title: 'Jolene', yours: false }];
-    await openPage();
-
-    const turn = screen.getByTestId('join-your-turn');
-    expect(turn).toHaveAttribute('data-turn', 'first');
-    expect(turn).toHaveTextContent('You are first');
-    expect(turn).toHaveTextContent('The host calls you when the singing starts.');
-    expect(turn).not.toHaveTextContent('Head for the stage');
-    // One buzz, not the three that mean "go now"
-    expect(vibrate).toHaveBeenCalledTimes(1);
-    expect(vibrate.mock.calls[0][0]).toEqual([300]);
   });
 
   it('says nothing while somebody is ahead of them', async () => {
