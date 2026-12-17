@@ -7,22 +7,27 @@
  */
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { AlertCircle, AlertTriangle, Download, ExternalLink } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Download, ExternalLink, Loader2 } from 'lucide-react';
 import { ProjectState, SyncDisplayMode } from '../types';
 import { DEFAULT_STAGE_LOOK_ID, type StageLook } from '../theme/stageLooks';
 import { renderStyleConfig } from '../utils/renderRequest';
 import { ExportSubtitleSection } from './export/ExportSubtitleSection';
 import { ExportAudioSection } from './export/ExportAudioSection';
-import { ExportSheetSection } from './export/ExportSheetSection';
 import { ExportNextSteps } from './export/ExportNextSteps';
 import { ExportYouTubeKit } from './export/ExportYouTubeKit';
 import { ExportCheckOption } from './export/ExportCheckOption';
-import { EXPORT_HEADING, EXPORT_NOTE, EXPORT_SECTION } from './export/exportStyles';
+import {
+  EXPORT_DOWNLOAD_BTN,
+  EXPORT_ERROR,
+  EXPORT_HEADING,
+  EXPORT_NOTE,
+  EXPORT_SECTION,
+} from './export/exportStyles';
 import { Tooltip } from './Tooltip';
-import { apiFetch } from '../api';
+import { apiFetch, readApiError } from '../api';
 import { useToast } from '../hooks/useToast';
 import { useNow } from '../hooks/useNow';
-import { formatTimer } from '../utils/format';
+import { formatTimer, formatSemitonesShort } from '../utils/format';
 import { Dialog, DialogHeader } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { InlineConfirm } from './ui/InlineConfirm';
@@ -87,6 +92,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [includeVisualizer, setIncludeVisualizer] = useState(false);
   const [includeCountdown] = useState(true);
   const [includeChords, setIncludeChords] = useState(false);
+  const [downloadingChordSheet, setDownloadingChordSheet] = useState(false);
+  const [chordSheetError, setChordSheetError] = useState<string | null>(null);
   const [renderSyncMode, setRenderSyncMode] = useState<SyncDisplayMode>(syncMode || 'word');
   const [videoAspect, setVideoAspect] = useState<number | null>(null);
   // "Render Again" and "Try Again" bring the render options back over a finished or failed
@@ -169,6 +176,74 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       });
     } catch (err) {
       console.error('Render request failed:', err);
+    }
+  };
+
+  const handleDownloadChordSheet = async () => {
+    try {
+      setDownloadingChordSheet(true);
+      setChordSheetError(null);
+
+      const url = `/api/project/${project.id}/export/chord-sheet?semitones=${encodeURIComponent(
+        semitones
+      )}`;
+      const res = await apiFetch(url);
+
+      if (!res.ok) {
+        throw new Error(await readApiError(res, 'Failed to download chord sheet'));
+      }
+
+      const blob = await res.blob();
+      let filename = `${project.artist || 'Karaoke'} - ${project.title || 'Track'} (Chord Sheet).txt`;
+      const disposition = res.headers.get('Content-Disposition');
+      if (disposition) {
+        const rfcMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+        if (rfcMatch && rfcMatch[1]) {
+          try {
+            filename = decodeURIComponent(rfcMatch[1]);
+          } catch {
+            filename = rfcMatch[1];
+          }
+        } else {
+          const stdMatch = disposition.match(/filename="?([^";]+)"?/i);
+          if (stdMatch && stdMatch[1]) {
+            filename = stdMatch[1];
+          }
+        }
+      }
+
+      if (
+        typeof window !== 'undefined' &&
+        window.URL &&
+        typeof window.URL.createObjectURL === 'function'
+      ) {
+        const blobUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        toast.success('Download started!');
+        if (typeof window.URL.revokeObjectURL === 'function') {
+          setTimeout(() => {
+            window.URL.revokeObjectURL(blobUrl);
+          }, 1500);
+        }
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        toast.success('Download started!');
+      }
+    } catch (err: unknown) {
+      console.error('Download chord sheet failed:', err);
+      setChordSheetError(err instanceof Error ? err.message : 'Failed to download chord sheet');
+    } finally {
+      setDownloadingChordSheet(false);
     }
   };
 
@@ -273,6 +348,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   // Size the preview from the rendered file once known; until then trust its recorded format.
   const previewAspect = videoAspect ?? (shownFormat === '9:16' ? 9 / 16 : 16 / 9);
   const isPortraitPreview = previewAspect < 1;
+  const keyLabel = formatSemitonesShort(semitones);
 
   return (
     <Dialog
@@ -574,10 +650,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           />
         )}
 
-        {/* 3. Chord & lyric sheet: the page to read or print, and the text download */}
-        <ExportSheetSection project={project} semitones={semitones} />
-
-        {/* 4. Subtitles */}
+        {/* 3. Subtitles */}
         <ExportSubtitleSection
           project={project}
           selectedTheme={selectedTheme}
@@ -594,8 +667,59 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           onSyncModeChange={handleSyncModeChange}
         />
 
-        {/* 5. Audio stems */}
+        {/* 4. Audio stems */}
         <ExportAudioSection project={project} />
+
+        {/* 5. Chord & lyric sheet */}
+        <section aria-labelledby="export-chord-sheet-heading" className={EXPORT_SECTION}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h3 id="export-chord-sheet-heading" className={EXPORT_HEADING}>
+              Chord and lyric sheet
+            </h3>
+            {project?.chords && project.chords.length > 0 && (
+              <span className={EXPORT_NOTE}>{project.chords.length} chords</span>
+            )}
+          </div>
+          <p className="text-sm text-theme-text-muted">
+            A text sheet of the lyrics with the chords above them, in the key you have set (
+            {keyLabel} st), for guitar, piano and playing live.
+          </p>
+          <Tooltip
+            content="Download transposed chord & lyric sheet"
+            position="top"
+            className="w-full sm:w-auto"
+          >
+            <button
+              type="button"
+              data-testid="download-chord-sheet-btn"
+              onClick={handleDownloadChordSheet}
+              disabled={downloadingChordSheet}
+              aria-label="Download Chord & Lyric Sheet"
+              className={cn(EXPORT_DOWNLOAD_BTN, 'sm:w-auto sm:justify-start')}
+            >
+              <div className="flex min-w-0 items-center gap-2.5 text-left">
+                <div className="min-w-0">
+                  <span className="block text-sm font-semibold text-theme-text">
+                    Download Chord & Lyric Sheet
+                  </span>
+                  <span className="block truncate text-xs font-normal text-theme-text-muted">
+                    Text file in the current key
+                  </span>
+                </div>
+              </div>
+              {downloadingChordSheet ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+          </Tooltip>
+          {chordSheetError && (
+            <div role="alert" className={EXPORT_ERROR}>
+              {chordSheetError}
+            </div>
+          )}
+        </section>
       </div>
     </Dialog>
   );

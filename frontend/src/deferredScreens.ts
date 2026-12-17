@@ -165,10 +165,6 @@ export const JoinApp = deferred(
   (m) => m.JoinApp,
   page
 );
-export const SheetPage = deferred(
-  chunk(() => import('./components/sheet/SheetPage')),
-  (m) => m.SheetPage
-);
 export const SlipsSheet = deferred(
   chunk(() => import('./components/join/SlipsSheet')),
   (m) => m.SlipsSheet,

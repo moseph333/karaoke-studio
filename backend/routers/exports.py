@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +11,11 @@ from fastapi.responses import FileResponse
 
 from backend.background_jobs import BUSY_PIPELINE_STATES
 from backend.export_utils import build_content_disposition
-from backend.project_analysis import chords_for_export, estimated_key
+from backend.project_analysis import StemMissing, chords_for_export, ensure_chords, estimated_key
 from backend.project_store import get_project_or_404
-from backend.schemas import SheetResponse
-from backend.services import sheet, vocal_parts
+from backend.services import vocal_parts
 from backend.services.ass_generator import card_names, export_title
+from backend.services.chord_detector import NO_CHORD_VALUES, shown_key, spell_key, write_chord
 from backend.services.lyrics import LyricsService
 from backend.services.stage_looks import LOOKS, is_known_look_id
 
@@ -27,6 +28,238 @@ def format_timestamp(seconds: float) -> str:
     """Formats seconds into an [mm:ss.xx] timestamp tag, with the LRC export's formatter (a
     separate copy here printed 59.996 s as [00:60.00] instead of [01:00.00])."""
     return LyricsService.format_lrc_timestamp(seconds)
+
+
+def generate_chord_sheet(
+    lines: list[dict[str, Any]],
+    chords: list[dict[str, Any]],
+    title: str = "",
+    artist: str = "",
+    estimated_key: str | None = None,
+    semitones: int = 0,
+) -> str:
+    """Generates a standalone monospaced Chord & Lyric Lead Sheet in Markdown.
+
+    Args:
+        lines: Project lyric lines with timestamps and optional word-level tokens.
+        chords: Timecoded chord progression segments.
+        title: Track title.
+        artist: Track artist.
+        estimated_key: Detected musical key signature.
+        semitones: Semitone transposition offset in [-12, +12].
+
+    Returns:
+        Formatted UTF-8 Markdown chord sheet with lead sheet alignment and RFC metadata.
+    """
+    # 1. The chords as they are written for the key the song sounds in: moved with the
+    # song, and named as that key names them (flats in a flat key, moved or not)
+    own_key = spell_key(estimated_key)
+    eff_key = shown_key(estimated_key, semitones)
+    transposed_chords = [
+        {**c, "chord": write_chord(c["chord"], semitones, eff_key)}
+        if isinstance(c.get("chord"), str)
+        else c
+        for c in chords or []
+    ]
+
+    # 2. Build metadata header
+    header_lines = []
+    clean_title = title.strip() or "Untitled Track"
+    header_lines.append(f"# {clean_title}")
+    if artist.strip():
+        header_lines.append(f"**Artist:** {artist.strip()}")
+
+    if eff_key:
+        if semitones != 0 and own_key != eff_key:
+            header_lines.append(f"**Key:** {eff_key} (Transposed from {own_key})")
+        else:
+            header_lines.append(f"**Key:** {eff_key}")
+    else:
+        if semitones != 0:
+            shift_note = f"+{semitones}" if semitones > 0 else f"{semitones}"
+            header_lines.append(f"**Key:** Standard ({shift_note} semitones)")
+        else:
+            header_lines.append("**Key:** Standard / Not specified")
+
+    if semitones > 0:
+        header_lines.append(f"**Pitch Shift:** +{semitones} semitones")
+    elif semitones < 0:
+        header_lines.append(f"**Pitch Shift:** {semitones} semitones")
+    else:
+        header_lines.append("**Pitch Shift:** Original key (0 semitones)")
+
+    header_lines.append("")
+    header_lines.append("---")
+    header_lines.append("")
+
+    # 3. Sort lines and chords chronologically
+    sorted_lines = sorted(lines, key=lambda ln: float(ln.get("start_time", 0.0))) if lines else []
+    sorted_chords = (
+        sorted(transposed_chords, key=lambda c: float(c.get("start", 0.0)))
+        if transposed_chords
+        else []
+    )
+
+    body_lines: list[str] = []
+
+    def format_instrumental_block(gap_start: float, gap_chords: list[dict[str, Any]]) -> list[str]:
+        cleaned_symbols = []
+        for c in gap_chords:
+            sym = str(c.get("chord", "")).strip()
+            if (
+                sym
+                and sym not in NO_CHORD_VALUES
+                and (not cleaned_symbols or cleaned_symbols[-1] != sym)
+            ):
+                cleaned_symbols.append(sym)
+        ts = format_timestamp(gap_start)
+        if cleaned_symbols:
+            prog_str = " - ".join(cleaned_symbols)
+            return [f"{ts}  [Instrumental]", f"            Chords: {prog_str}"]
+        else:
+            return [f"{ts}  [Instrumental]"]
+
+    # 4. Handle pure instrumental track (no lyric lines)
+    if not sorted_lines:
+        if sorted_chords:
+            chunk: list[dict[str, Any]] = []
+            chunk_start = float(sorted_chords[0].get("start", 0.0))
+            last_end = chunk_start
+            for c in sorted_chords:
+                c_start = float(c.get("start", 0.0))
+                c_end = float(c.get("end", c_start + 1.0))
+                if c_start - last_end > 4.0 or len(chunk) >= 8:
+                    if chunk:
+                        body_lines.extend(format_instrumental_block(chunk_start, chunk))
+                        body_lines.append("")
+                    chunk = [c]
+                    chunk_start = c_start
+                else:
+                    chunk.append(c)
+                last_end = c_end
+            if chunk:
+                body_lines.extend(format_instrumental_block(chunk_start, chunk))
+        else:
+            body_lines.append("[No lyric lines or chords available]")
+    else:
+        # 5. Check Intro chords before first lyric line
+        first_line_start = float(sorted_lines[0].get("start_time", 0.0))
+        intro_chords = [c for c in sorted_chords if float(c.get("end", 0.0)) <= first_line_start]
+        if intro_chords:
+            body_lines.extend(
+                format_instrumental_block(float(intro_chords[0].get("start", 0.0)), intro_chords)
+            )
+            body_lines.append("")
+
+        # 6. Iterate through lyric lines and inter-line gaps
+        for i, line in enumerate(sorted_lines):
+            l_start = float(line.get("start_time", 0.0))
+            l_end = float(line.get("end_time", l_start + 1.0))
+
+            # Inter-line instrumental gap check
+            if i > 0:
+                prev_end = float(sorted_lines[i - 1].get("end_time", 0.0))
+                if l_start - prev_end >= 2.0:
+                    gap_chords = [
+                        c
+                        for c in sorted_chords
+                        if float(c.get("start", 0.0)) >= prev_end - 0.1
+                        and float(c.get("end", 0.0)) <= l_start + 0.1
+                    ]
+                    if gap_chords:
+                        body_lines.extend(
+                            format_instrumental_block(
+                                float(gap_chords[0].get("start", 0.0)), gap_chords
+                            )
+                        )
+                        body_lines.append("")
+
+            # Find chords active during this lyric line
+            line_chords = [
+                c
+                for c in sorted_chords
+                if float(c.get("start", 0.0)) < l_end and float(c.get("end", 0.0)) > l_start
+            ]
+            text = str(line.get("text", "")).strip()
+            raw_words = line.get("words", [])
+            words = raw_words if isinstance(raw_words, list) else []
+            valid_chords = [
+                c
+                for c in line_chords
+                if c.get("chord") and str(c.get("chord")).strip() not in NO_CHORD_VALUES
+            ]
+
+            ts = format_timestamp(l_start)
+            prefix_spaces = " " * (len(ts) + 2)
+
+            if not valid_chords:
+                body_lines.append(f"{ts}  {text}")
+            else:
+                # Word character span mapping
+                word_spans = []
+                curr = 0
+                for w in words:
+                    if not isinstance(w, dict):
+                        continue
+                    w_text = str(w.get("word", ""))
+                    if not w_text:
+                        continue
+                    idx = text.find(w_text, curr)
+                    if idx != -1:
+                        word_spans.append(
+                            {
+                                "word": w_text,
+                                "char_start": idx,
+                                "start_time": float(w.get("start_time", l_start)),
+                            }
+                        )
+                        curr = idx + len(w_text)
+
+                chord_placements = []
+                for c in valid_chords:
+                    c_sym = str(c.get("chord", "")).strip()
+                    c_start = float(c.get("start", 0.0))
+                    target_char = 0
+                    if word_spans and c_start > l_start:
+                        best_w = min(word_spans, key=lambda w: abs(w["start_time"] - c_start))
+                        target_char = best_w["char_start"]
+                    elif not word_spans and c_start > l_start:
+                        dur = max(0.1, l_end - l_start)
+                        ratio = min(1.0, max(0.0, (c_start - l_start) / dur))
+                        target_char = int(ratio * len(text))
+                        m = re.search(r"\S+", text[target_char:])
+                        if m:
+                            target_char += m.start()
+                    chord_placements.append((target_char, c_sym))
+
+                chord_placements.sort(key=lambda x: x[0])
+                buf: list[str] = []
+                for pos, sym in chord_placements:
+                    if len(buf) < pos:
+                        buf.extend([" "] * (pos - len(buf)))
+                    elif len(buf) > pos:
+                        buf.append(" ")
+                    buf.extend(list(sym))
+
+                chord_str = "".join(buf)
+                body_lines.append(f"{ts}  {chord_str}")
+                body_lines.append(f"{prefix_spaces}{text}")
+
+            body_lines.append("")
+
+        # 7. Check Outro chords after final lyric line
+        last_line_end = float(sorted_lines[-1].get("end_time", 0.0))
+        outro_chords = [
+            c for c in sorted_chords if float(c.get("start", 0.0)) >= last_line_end - 0.2
+        ]
+        if outro_chords:
+            body_lines.extend(
+                format_instrumental_block(float(outro_chords[0].get("start", 0.0)), outro_chords)
+            )
+            body_lines.append("")
+
+    full_md = "\n".join(header_lines) + "```\n" + "\n".join(body_lines).rstrip() + "\n```\n"
+    return full_md
 
 
 @router.get("/api/project/{project_id}/export/lrc")
@@ -194,86 +427,76 @@ def export_project_ass(
     )
 
 
-def _sheet_of(project_id: str, semitones: int | None, capo: int, chords: str) -> dict[str, Any]:
-    """The sheet model of a song, as the sheet page and the text download both take it.
-    `semitones` defaults to the key set in Audio mix. Chords are the stored ones, else
-    detected now; when they cannot be had (no audio, a detection that fails) the sheet has
-    the lyrics alone. A song with neither lyrics nor chords has no sheet (400)."""
-    proj = get_project_or_404(project_id)
-    wanted = chords != "none"
-    song_chords = chords_for_export(project_id, wanted) if wanted else (proj.get("chords") or [])
-    lines = proj.get("lines")
-    if (not lines or not isinstance(lines, list)) and not song_chords:
-        raise HTTPException(status_code=400, detail="This song has no lyrics or chords yet")
-    own = proj.get("semitones")
-    song_semitones = own if isinstance(own, int) and -12 <= own <= 12 else 0
-    model = sheet.build(
-        proj,
-        chords=song_chords,
-        semitones=song_semitones if semitones is None else semitones,
-        capo=capo,
-        mode=chords,
-    )
-    model["song_semitones"] = song_semitones
-    return model
-
-
-_SEMITONES = Query(
-    None,
-    ge=-12,
-    le=12,
-    description="How far the sheet is moved from the song's own key, in semitones "
-    "(default: the key set in Audio mix)",
-)
-_CAPO = Query(0, ge=0, le=sheet.CAPO_MAX, description="The fret a guitar's capo is on")
-_CHORDS = Query(
-    "plain",
-    pattern="^(plain|full|none)$",
-    description="plain: the detector's sevenths taken off; full: as stored; none: lyrics only",
-)
-
-
-@router.get(
-    "/api/project/{project_id}/sheet",
-    response_model=SheetResponse,
-    summary="A song's chord and lyric sheet: sections, lines, each chord over its word",
-)
-def get_project_sheet(
-    project_id: str,
-    semitones: int | None = _SEMITONES,
-    capo: int = _CAPO,
-    chords: str = _CHORDS,
-):
-    """The sheet the sheet page draws (`/?sheet=<id>`): the song's lines in stanzas, each
-    word with the chords that start on it, the breaks with the chords played through
-    them, the key the sheet is written in and a capo that would give open shapes."""
-    return _sheet_of(project_id, semitones, capo, chords)
-
-
 @router.get("/api/project/{project_id}/export/chord-sheet")
 def export_project_chord_sheet(
     project_id: str,
-    semitones: int | None = _SEMITONES,
-    capo: int = _CAPO,
-    chords: str = _CHORDS,
+    semitones: int = Query(
+        0,
+        ge=-12,
+        le=12,
+        description="Semitone transposition offset in [-12, +12]",
+    ),
 ):
-    """The same sheet as a plain-text download: no time tags and no markup, chords over
-    their words in a typeface whose letters are all one width."""
-    model = _sheet_of(project_id, semitones, capo, chords)
+    """Export project lyric lines and chords as a downloadable Chord & Lyric Sheet in Markdown.
+
+    Transposes chords across [-12, +12] with circle-of-fifths key projection,
+    aligns chord symbols above corresponding lyric lines and words, emits clean
+    [Instrumental] blocks for non-vocal sections, and encodes compliant RFC 5987 /
+    RFC 6266 Content-Disposition headers.
+    """
     proj = get_project_or_404(project_id)
-    title = str(proj.get("title") or "").strip() or "Track"
-    kind = "Lyrics" if chords == "none" else "Chords"
-    named = title if kind.lower().rstrip("s") in title.lower() else f"{title} ({kind})"
+
+    lines = proj.get("lines")
+
+    # 1. The stored chords, else detected now; without any audio the sheet has lyrics only
+    try:
+        chords = ensure_chords(project_id)
+    except StemMissing:
+        chords = []
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Chord detection for the chord sheet of {project_id} failed")
+        raise HTTPException(
+            status_code=500, detail="Failed to detect chords. See the server log for details."
+        ) from e
+
+    # 2. Reject export if neither lyrics nor chords exist
+    if (not lines or not isinstance(lines, list)) and (not chords):
+        raise HTTPException(
+            status_code=400,
+            detail="Project has no lyric lines or chords to export",
+        )
+
+    title = proj.get("title", "").strip()
+    artist = proj.get("artist", "").strip()
+    # 3. Generate lead sheet content
+    sheet_content = generate_chord_sheet(
+        lines=lines or [],
+        chords=chords or [],
+        title=title,
+        artist=artist,
+        estimated_key=estimated_key(proj),
+        semitones=semitones,
+    )
+
+    # 4. Formulate RFC 5987 / RFC 6266 filename header
+    raw_title = title or "Track"
+    chord_title = f"{raw_title} (Chords)".strip() if "chord" not in raw_title.lower() else raw_title
+
     headers = {
         "Content-Disposition": build_content_disposition(
-            title=named,
-            artist=str(proj.get("artist") or "").strip(),
-            ext="txt",
-            fallback=f"{project_id}_{kind.lower()}",
+            title=chord_title,
+            artist=artist,
+            ext="md",
+            fallback=f"{project_id}_chords",
         )
     }
+
     return Response(
-        content=sheet.as_text(model), media_type="text/plain; charset=utf-8", headers=headers
+        content=sheet_content,
+        media_type="text/markdown; charset=utf-8",
+        headers=headers,
     )
 
 

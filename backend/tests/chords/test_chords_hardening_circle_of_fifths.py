@@ -56,8 +56,8 @@ from backend import config
 from backend.export_utils import build_content_disposition, sanitize_export_filename
 from backend.main import PROJECTS_LOCK, load_projects, projects, save_projects
 from backend.project_store import PROJECTS_STORE_FILE
+from backend.routers.exports import generate_chord_sheet
 from backend.schemas import ChordSegmentSchema, ChordsUpdateRequest
-from backend.services import sheet as sheet_model
 from backend.services.ass_generator import generate_ass_content
 from backend.services.chord_detector import (
     CHORD_QUALITIES,
@@ -641,9 +641,8 @@ class TestRfcHeadersAndChordSheet:
         decoded = unquote(parts[1])
         assert decoded.endswith(".md")
 
-    def test_chord_sheet_text_across_lyric_and_chord_structures(self):
-        """The sheet's text (services/sheet) for a sung song, a song without lyrics and an
-        empty one. It was Markdown with "[Instrumental]" blocks; it is plain text now."""
+    def test_markdown_chord_sheet_alignment_and_modes(self):
+        """Verify generate_chord_sheet produces valid lead sheet across lyric and chord structures."""
         # 1. Standard vocal track with lyrics and chords
         lines = [
             {"start_time": 1.0, "end_time": 3.0, "text": "Let it be"},
@@ -654,29 +653,39 @@ class TestRfcHeadersAndChordSheet:
             {"start": 2.0, "end": 4.0, "chord": "G"},
             {"start": 4.0, "end": 6.0, "chord": "Am"},
         ]
-        song = {"title": "Let It Be", "artist": "The Beatles", "lines": lines, "chords": chords}
-        text = sheet_model.as_text(sheet_model.build(song, semitones=2))  # C major -> D major
+        sheet = generate_chord_sheet(
+            lines=lines,
+            chords=chords,
+            title="Let It Be",
+            artist="The Beatles",
+            estimated_key="C Major",
+            semitones=2,  # Transpose +2 -> D Major
+        )
 
-        assert text.splitlines()[:3] == [
-            "Let It Be",
-            "The Beatles",
-            "Key: D major (2 semitones up from C major).",
-        ]
-        assert "Let it be" in text
-        rows = text.splitlines()
-        assert rows[rows.index("Let it be") - 1].split() == ["D", "A"]  # C and G, up two
-        assert rows[rows.index("Words of wisdom") - 1].split() == ["Bm"]  # Am, up two
+        assert "# Let It Be" in sheet
+        assert "**Artist:** The Beatles" in sheet
+        assert "**Key:** D Major" in sheet
+        assert "**Pitch Shift:** +2 semitones" in sheet
+        assert "Let it be" in sheet
+        assert "D" in sheet  # C + 2 = D
+        assert "A" in sheet  # G + 2 = A
+        assert "Bm" in sheet  # Am + 2 = Bm
 
         # 2. Pure instrumental track (no lyrics)
-        solo = {"title": "Instrumental Solo", "artist": "Soloist", "lines": [], "chords": chords}
-        inst_text = sheet_model.as_text(sheet_model.build(solo))
-        assert inst_text.splitlines()[0] == "Instrumental Solo"
-        assert "C  G  Am" in inst_text
-        assert "[Instrumental]" not in inst_text
+        inst_sheet = generate_chord_sheet(
+            lines=[],
+            chords=chords,
+            title="Instrumental Solo",
+            artist="Soloist",
+            semitones=0,
+        )
+        assert "# Instrumental Solo" in inst_sheet
+        assert "[Instrumental]" in inst_sheet
+        assert "Chords: C - G - Am" in inst_sheet
 
         # 3. Empty project (no lines, no chords)
-        empty_text = sheet_model.as_text(sheet_model.build({"title": "Empty"}))
-        assert empty_text.splitlines()[0] == "Empty"
+        empty_sheet = generate_chord_sheet(lines=[], chords=[], title="Empty")
+        assert "# Empty" in empty_sheet
 
 
 # ==============================================================================

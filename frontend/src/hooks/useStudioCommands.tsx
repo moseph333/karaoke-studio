@@ -7,7 +7,6 @@ import React, { useCallback, useRef } from 'react';
 import {
   BarChart3,
   Download,
-  FileText,
   Gauge,
   Heart,
   HelpCircle,
@@ -62,7 +61,6 @@ import { lineStartAtOffset } from '../utils/lineNavigation';
 import { MIX_GUIDE_MAX } from './useMixController';
 import { formatSemitones } from '../utils/format';
 import { openShow } from '../utils/stageWindowOpen';
-import { OPEN_SHEET_COMMAND, openSheet } from '../utils/sheetLink';
 import type { UseStudioAudioReturn } from './useStudioAudio';
 import type { UseMixControllerReturn } from './useMixController';
 import type { UseVisualThemeReturn } from './useVisualTheme';
@@ -465,20 +463,6 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
       icon: <Upload />,
       keywords: ['render', 'download', 'youtube', 'mp4', 'lrc', 'ass'],
       run: opts.onOpenExport,
-    });
-    add({
-      id: OPEN_SHEET_COMMAND,
-      title: 'Open the chord and lyric sheet',
-      subtitle: 'To read on a phone or tablet, print, or save as a PDF',
-      group: 'Song',
-      icon: <FileText />,
-      keywords: ['chords', 'lyrics', 'sheet', 'print', 'pdf', 'guitar', 'piano', 'capo', 'play'],
-      run: () => {
-        // The sheet is a page of its own and shows the lyrics as they are saved
-        const question =
-          'You have unsaved lyric edits, and the sheet shows the saved lyrics. Discard the edits and open the sheet?';
-        if (confirmDiscard(question)) openSheet(project.id, { agreed: true });
-      },
     });
     add({
       id: 'edit-details',

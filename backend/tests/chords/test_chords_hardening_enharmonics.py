@@ -581,7 +581,7 @@ class TestRFCHeaderEncodingAndExports:
 
         res = client.get(f"/api/project/{pid}/export/chord-sheet?semitones=2")
         assert res.status_code == 200
-        assert "text/plain" in res.headers["content-type"]
+        assert "text/markdown" in res.headers["content-type"]
         cd = res.headers["content-disposition"]
         assert "attachment" in cd
         assert "filename*=" in cd

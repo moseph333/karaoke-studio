@@ -173,30 +173,9 @@ test.describe('on a phone @phone', () => {
   test('a control the keyboard moves to is not left under the pinned bars or the player', async ({
     page,
   }) => {
-    const capabilities = page.waitForResponse((answer) =>
-      answer.url().includes('/api/capabilities')
-    );
     await openSong(page);
     await page.getByRole('tablist').first().getByRole('tab', { name: /mix/i }).click();
     await expect(page.getByRole('region', { name: 'Audio mix' })).toBeVisible();
-    // The panels grow when what the server can do arrives and when their pictures load. A
-    // row that arrives above a control the keyboard is on pushes it down, and WebKit does
-    // not hold the page still for that as Chromium does, so on a slow run the control was
-    // found under the player through no fault of where the Tab had put it. The walk
-    // starts once the page has stopped growing.
-    await capabilities;
-    await page.waitForFunction(() => [...document.images].every((picture) => picture.complete));
-    await expect
-      .poll(
-        async () => {
-          const height = () => page.evaluate(() => document.documentElement.scrollHeight);
-          const before = await height();
-          await page.waitForTimeout(400);
-          return (await height()) === before;
-        },
-        { timeout: 15_000 }
-      )
-      .toBe(true);
 
     // Tab through the Mix & Look panels, which are taller than the screen. After each
     // press, what is drawn at the middle of the focused control must not be the header,
