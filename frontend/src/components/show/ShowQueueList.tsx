@@ -31,7 +31,7 @@
  * moment the singer arrives there. Where the singer now stands is said in a live region.
  */
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -260,6 +260,12 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   };
   // The row whose singer is being given another name: its form is in place of its buttons
   const [renaming, setRenaming] = useState<string | null>(null);
+  const stillWaiting = renaming !== null && waiting.some((entry) => entry.id === renaming);
+  useEffect(() => {
+    // A singer who left the waiting list (started, turned away) and comes back (Again, Undo)
+    // is not asked for another name by a form left open
+    if (renaming !== null && !stillWaiting) setRenaming(null);
+  }, [renaming, stillWaiting]);
   const toRenameButton = (id: string) => () =>
     listRef.current?.querySelector<HTMLElement>(`[data-rename="${id}"]`);
   const rename = (entry: ShowEntry, singer: string) => {
@@ -371,7 +377,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                     onCancel={() => stopRenaming(entry)}
                   />
                 ) : (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
                     {!busy && (
                       <Button
                         variant="secondary"
@@ -431,7 +437,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                     {onRename && (
                       <IconButton
                         icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-                        label={`Rename ${billedName(entry)}`}
+                        label={`Rename ${entry.singer}`}
                         className="min-h-[44px] min-w-[44px]"
                         data-rename={entry.id}
                         onClick={() => setRenaming(entry.id)}

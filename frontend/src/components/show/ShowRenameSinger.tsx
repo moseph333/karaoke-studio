@@ -49,7 +49,12 @@ export const ShowRenameSinger: React.FC<ShowRenameSingerProps> = ({ entry, onSav
       }}
       className="flex w-full flex-wrap items-end gap-2"
     >
-      <Field label={`New name for ${entry.singer}`} htmlFor={id} error={error} className="flex-1">
+      <Field
+        label={`New name for ${entry.singer}`}
+        htmlFor={id}
+        error={error}
+        className="w-full sm:w-auto sm:min-w-[14rem] sm:flex-1"
+      >
         <Input
           ref={input}
           id={id}

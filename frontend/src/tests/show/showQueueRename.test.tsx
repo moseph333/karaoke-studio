@@ -153,3 +153,27 @@ describe('renaming from the row', () => {
     expect(document.querySelector('[data-dragging]')).toBeNull();
   });
 });
+
+describe('the row’s Rename button and its form', () => {
+  it('names the one singer it renames, not the billed duet', () => {
+    const duet: ShowEntry = { ...entry('e3', 'Dana'), partners: ['Sam'] };
+    render(<ShowQueueList {...props({ waiting: [duet] })} />);
+    expect(screen.getByRole('button', { name: 'Rename Dana' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename Dana & Sam' })).toBeNull();
+  });
+
+  it('does not reopen the form when a singer returns to the queue', async () => {
+    const user = userEvent.setup();
+    const p = props();
+    const view = render(<ShowQueueList {...p} />);
+    await user.click(screen.getByRole('button', { name: 'Rename Chris' }));
+    expect(screen.getByTestId('show-rename')).toBeInTheDocument();
+
+    // Chris leaves the waiting list (started, turned away) and comes back (Again, Undo)
+    view.rerender(<ShowQueueList {...p} waiting={[entry('e1', 'Alex')]} />);
+    view.rerender(<ShowQueueList {...p} />);
+
+    expect(screen.queryByTestId('show-rename')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rename Chris' })).toBeInTheDocument();
+  });
+});
