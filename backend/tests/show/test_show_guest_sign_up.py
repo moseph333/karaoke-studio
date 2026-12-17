@@ -455,7 +455,7 @@ def test_a_phone_has_only_so_many_songs_waiting(client, guest):
     full = _sign_up(guest)
     assert full.status_code == 409
     assert full.json()["detail"] == show_router.TOO_MANY_DETAIL
-    assert _sign_up(guest, device=OTHER_PHONE).status_code == 200
+    assert _sign_up(guest, singer="Dee", device=OTHER_PHONE).status_code == 200
 
     # Collected and waiting in the queue, they still count; sung, they do not
     night = _host_night(client)
@@ -482,10 +482,10 @@ def test_a_phone_has_only_so_many_songs_waiting(client, guest):
 def test_sign_ups_nobody_collects_stop_being_taken(guest, monkeypatch):
     monkeypatch.setattr(show_night, "INBOX_MAX", 2)
     monkeypatch.setattr(show_router, "SIGNUPS_PER_ADDRESS", 100)
-    assert _sign_up(guest, device="phone-aaaa").status_code == 200
-    assert _sign_up(guest, device="phone-bbbb").status_code == 200
+    assert _sign_up(guest, singer="Ann", device="phone-aaaa").status_code == 200
+    assert _sign_up(guest, singer="Bea", device="phone-bbbb").status_code == 200
 
-    full = _sign_up(guest, device="phone-cccc")
+    full = _sign_up(guest, singer="Cy", device="phone-cccc")
 
     assert full.status_code == 409
     assert full.json()["detail"] == show_router.INBOX_FULL_DETAIL

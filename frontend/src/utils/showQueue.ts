@@ -52,7 +52,7 @@ export const SHOW_SAVED_AT_STORAGE_KEY = 'karaoke_show_saved_at_v1';
 /** A queue last saved longer ago than this belongs to another night. */
 export const OLD_QUEUE_MS = 12 * 60 * 60 * 1000;
 export const DEFAULT_SHOW_TITLE = 'Karaoke night';
-const SINGER_MAX = 40;
+export const SINGER_MAX = 40;
 const TITLE_MAX = 60;
 /** How many people can sing a song with the singer it was signed up by. */
 export const PARTNERS_MAX: number = rules.partners_max;
@@ -145,6 +145,9 @@ export type ShowAction =
   | { type: 'hold'; id: string; on: boolean }
   /** The host says whether it is the entry's singer's first time singing here. */
   | { type: 'first'; id: string; on: boolean }
+  /** The host gives a waiting entry's singer another name, to tell two of one name apart.
+   *  Only who is waiting: the song on stage and the ones sung keep the name they had. */
+  | { type: 'rename'; id: string; singer: string }
   /** Puts the entry on stage; whoever was on is done. */
   | { type: 'start'; id: string }
   | { type: 'finish'; id: string }
@@ -374,6 +377,16 @@ export function showQueueReducer(queue: ShowQueue, action: ShowAction): ShowQueu
       const entry = queue.find((e) => e.id === action.id);
       if (!entry || entry.first === action.on) return queue;
       return queue.map((e) => (e === entry ? { ...e, first: action.on } : e));
+    }
+    case 'rename': {
+      const entry = queue.find((e) => e.id === action.id);
+      const name = cleanSinger(action.singer);
+      if (entry?.status !== 'waiting' || !name || name === entry.singer) return queue;
+      const { partners: _partners, ...rest } = entry;
+      const partners = cleanPartners(entry.partners, name);
+      return queue.map((e) =>
+        e === entry ? { ...rest, singer: name, ...(partners.length ? { partners } : {}) } : e
+      );
     }
     case 'move': {
       const waiting = queue.filter((e) => e.status === 'waiting');

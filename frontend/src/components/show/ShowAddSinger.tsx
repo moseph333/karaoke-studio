@@ -51,6 +51,8 @@ import { cleanSongRequest } from '../../utils/songRequests';
 import { youtubeVideoId } from '../../utils/youtube';
 import { VideoResults } from '../show-videos/VideoResults';
 import { Button, Field, Input, SegmentedControl, Spinner, Tabs } from '../ui';
+import { namesakeOf, type Tonight } from '../../utils/showNamesake';
+import { ShowNamesakeNote } from './ShowNamesakeNote';
 import { ShowSungBefore } from './ShowSungBefore';
 
 type SongTab = 'videos' | 'library' | 'roulette';
@@ -90,6 +92,9 @@ export interface ShowAddSingerProps {
   singers?: readonly PastSinger[];
   /** What somebody of this name has sung here before. Without it nothing is listed. */
   sungBefore?: (name: string) => Promise<SungBefore[] | null>;
+  /** Who tonight's show already has: a typed name found there is said under the field.
+   *  Without it nothing is said. */
+  tonight?: Tonight;
 }
 
 /** How many names the Singer field offers: the people who sang last. */
@@ -111,6 +116,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   taken = NOTHING_TAKEN,
   wheel = DEFAULT_WHEEL,
   onWheelChange,
+  tonight,
 }) => {
   const namesId = useId();
   const [singer, setSinger] = useState('');
@@ -139,6 +145,8 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
   const singerRef = useRef<HTMLInputElement>(null);
   const searchRun = useRef(0);
   const singerId = useId();
+  const namesakeId = useId();
+  const namesake = useMemo(() => (tonight ? namesakeOf(singer, tonight) : null), [singer, tonight]);
   const withId = useId();
   const wordsId = useId();
 
@@ -440,6 +448,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
           autoComplete="off"
           placeholder="Name"
           list={singers.length > 0 ? namesId : undefined}
+          aria-describedby={namesake ? namesakeId : undefined}
           onChange={(e) => {
             setSinger(e.target.value);
             if (e.target.value.trim()) {
@@ -449,6 +458,7 @@ export const ShowAddSinger: React.FC<ShowAddSingerProps> = ({
           }}
         />
       </Field>
+      {namesake && <ShowNamesakeNote id={namesakeId} found={namesake} />}
       <Field
         label="Singing with"
         htmlFor={withId}

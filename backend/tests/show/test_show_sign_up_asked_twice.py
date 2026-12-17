@@ -34,8 +34,8 @@ def guest(client) -> TestClient:
     return phone
 
 
-def _sign_up(phone, request=ASKED, device=PHONE, source=VIDEO):
-    body = {"singer": "Dana", "device": device, "source": source}
+def _sign_up(phone, request=ASKED, device=PHONE, source=VIDEO, singer="Dana"):
+    body = {"singer": singer, "device": device, "source": source}
     if request is not None:
         body["request"] = request
     return phone.post("/api/show/signups", json=body)
@@ -77,7 +77,7 @@ def test_a_sign_up_without_a_request_is_never_taken_for_an_earlier_one(client, g
 
 def test_another_phone_with_the_same_request_signs_up_for_itself(client, guest):
     assert _sign_up(guest).status_code == 200
-    assert _sign_up(guest, device=OTHER_PHONE).status_code == 200
+    assert _sign_up(guest, device=OTHER_PHONE, singer="Dee").status_code == 200
 
     assert sorted(s["device"] for s in _inbox(client)) == [PHONE, OTHER_PHONE]
 
@@ -132,6 +132,9 @@ def test_only_so_many_requests_are_remembered(client, guest, monkeypatch):
     monkeypatch.setattr(show_night, "ASKED_FOR_MAX", 2)
     for number in range(4):
         phone = f"phone-10{number:02d}"
-        assert _sign_up(guest, device=phone, request=f"request-10{number:02d}").status_code == 200
+        sent = _sign_up(
+            guest, device=phone, request=f"request-10{number:02d}", singer=f"Dana {number}"
+        )
+        assert sent.status_code == 200
 
     assert len(show_night._asked_for) == 2

@@ -582,3 +582,68 @@ describe('taking back what the host did by hand', () => {
     expect(singers(run([{ type: 'recall', id: 'c' }], queue))).toEqual(['Alex', 'Bo', 'Cy']);
   });
 });
+
+describe('renaming a waiting singer', () => {
+  const rename = (queue: ShowQueue, id: string, singer: string) =>
+    showQueueReducer(queue, { type: 'rename', id, singer });
+
+  it('gives a waiting entry the cleaned name and keeps its id and place', () => {
+    const queue = rename(three, 'b', '  Bo   B ');
+    expect(singers(queue)).toEqual(['Alex', 'Bo B', 'Cy']);
+    expect(queue.map((e) => e.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('leaves the queue as it is for an empty or an unchanged name', () => {
+    expect(rename(three, 'b', '  ')).toBe(three);
+    expect(rename(three, 'b', 'Bo')).toBe(three);
+    expect(rename(three, 'b', '  Bo ')).toBe(three);
+    expect(rename(three, 'zzz', 'Bo B')).toBe(three);
+  });
+
+  it('leaves alone an entry that is on stage or has sung', () => {
+    const playing = run([{ type: 'start', id: 'a' }], three);
+    expect(rename(playing, 'a', 'Alex B')).toBe(playing);
+    const done = run([{ type: 'finish', id: 'a' }], playing);
+    expect(rename(done, 'a', 'Alex B')).toBe(done);
+  });
+
+  it('drops a partner who now has the singer’s name, and the key with the last one', () => {
+    const duet = run([
+      { type: 'add', id: 'd', singer: 'Dana', partners: ['Sam'], source: song('Islands') },
+    ]);
+    const renamed = rename(duet, 'd', 'Sam');
+    expect(renamed[0].singer).toBe('Sam');
+    expect('partners' in renamed[0]).toBe(false);
+    const trio = run([
+      { type: 'add', id: 't', singer: 'Dana', partners: ['Sam', 'Lee'], source: song('Islands') },
+    ]);
+    expect(rename(trio, 't', 'Sam')[0].partners).toEqual(['Lee']);
+  });
+
+  it('keeps a hold, the first-time word and the song', () => {
+    const held = run(
+      [
+        { type: 'hold', id: 'b', on: true },
+        { type: 'first', id: 'b', on: true },
+      ],
+      three
+    );
+    const renamed = rename(held, 'b', 'Bo B')[1];
+    expect(renamed).toMatchObject({ id: 'b', singer: 'Bo B', hold: true, first: true });
+    expect(renamed.source).toBe(held[1].source);
+  });
+
+  it('tells two of one name apart for the turns', () => {
+    const added = (id: string, singer: string): ShowAction => ({
+      type: 'add',
+      id,
+      singer,
+      source: song(`Song ${id}`),
+    });
+    const queue = run([added('c1', 'Chris'), added('c2', 'Chris')]);
+    // As one singer, the second Chris is in the second round: a new singer goes before them
+    expect(turnPlace(queue, 'Xan')).toBe(1);
+    // As two, both are in the first round and a new singer's turn comes after both
+    expect(turnPlace(rename(queue, 'c2', 'Chris B'), 'Xan')).toBe(2);
+  });
+});

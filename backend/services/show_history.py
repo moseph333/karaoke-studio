@@ -499,6 +499,31 @@ def phone_songs(device: str, room: str = MAIN_ROOM) -> list[dict[str, Any]]:
 NO_SETLIST: dict[str, Any] = {"night": None, "singer": "", "by_name": 0, "songs": []}
 
 
+def _tonight(night_id: str, room: str) -> dict[str, Any] | None:
+    """The room's latest night while it is ``night_id`` (the host screen's night as
+    ``show_night`` has it now) and its last song is less than NIGHT_GAP_SEC old, else None."""
+    with _lock:
+        kept = _read().get(room, [])
+    latest = kept[-1] if kept else None
+    if (
+        latest is None
+        or latest["night"] != night_id
+        or int(time.time()) - latest["songs"][-1]["at"] >= NIGHT_GAP_SEC
+    ):
+        return None
+    return latest
+
+
+def tonight_names(night_id: str, room: str = MAIN_ROOM) -> list[tuple[str, str]]:
+    """Every singer and partner of tonight's songs as ``(name as written, phone_key or "")``,
+    the phone being the one whose sign-up the song was. Empty when the history has no tonight
+    (the rule ``setlist`` goes by)."""
+    latest = _tonight(night_id, room)
+    if latest is None:
+        return []
+    return [(name, song["phone"]) for song in latest["songs"] for name in _names(song)]
+
+
 def setlist(
     night_id: str,
     *,
@@ -520,14 +545,8 @@ def setlist(
     twice. ``singer`` is the name the last of them was
     sung under, "" when there are none, and ``by_name`` how many of tonight's songs were
     sung under ``name``: 0 tells a phone that nobody was called that."""
-    with _lock:
-        kept = _read().get(room, [])
-    latest = kept[-1] if kept else None
-    if (
-        latest is None
-        or latest["night"] != night_id
-        or int(time.time()) - latest["songs"][-1]["at"] >= NIGHT_GAP_SEC
-    ):
+    latest = _tonight(night_id, room)
+    if latest is None:
         return dict(NO_SETLIST)
     phone = phone_key(device)
     called = singer_key(name)

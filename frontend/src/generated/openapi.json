@@ -2639,6 +2639,7 @@
               "add",
               "move",
               "hold",
+              "rename",
               "volume",
               "signup",
               "turns",
@@ -2904,6 +2905,10 @@
             ],
             "description": "The phone's own name for this sign-up: sent again, it signs up once",
             "title": "Request"
+          },
+          "same": {
+            "description": "`true`: the singer tonight already has under this name is this guest",
+            "title": "Same"
           },
           "singer": {
             "maxLength": 64,
@@ -8492,7 +8497,7 @@
     },
     "/api/show/signups": {
       "post": {
-        "description": "Leaves a guest's name and song for the host screen to collect; the host adds it to\nthe queue. On a first-timers night `first: true` says it is their first time singing\nhere. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as\nit stands for this phone. `request` is the phone's own name for the sign-up: sent again\nwhile that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is closed, 409 when this phone has its share\nof songs waiting, too many sign-ups wait for the host, or the song is one the venue does\nnot take (its do-not-play list; the detail names the artist or the song), 404 for a song\nthat is gone.",
+        "description": "Leaves a guest's name and song for the host screen to collect; the host adds it to\nthe queue. On a first-timers night `first: true` says it is their first time singing\nhere. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as\nit stands for this phone. `request` is the phone's own name for the sign-up: sent again\nwhile that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is\nclosed, 409 when this phone has its share of songs waiting, too many sign-ups wait for the\nhost, or the song is one the venue does not take (its do-not-play list; the detail names\nthe artist or the song), 404 for a song that is gone. Also 409 when somebody else sings\nunder the name tonight (the host's queue, another phone, a song already sung): the body\nthen holds `name_taken`, the name as tonight writes it, and nothing is saved; `same:\ntrue` says it is this guest.",
         "operationId": "guest_sign_up_api_show_signups_post",
         "requestBody": {
           "content": {

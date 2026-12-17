@@ -81,7 +81,7 @@ from typing import Any
 from backend import config
 from backend.services import show_files, show_history, show_stats, show_video_memory, show_wait
 from backend.services.show_requests import clean
-from backend.services.show_singers import billed, clean_partners
+from backend.services.show_singers import billed, clean_partners, singers_of
 from backend.shared_assets import load
 
 logger = logging.getLogger("karaoke_backend")
@@ -204,6 +204,14 @@ class LastCallPassed(Exception):
 
 class InboxFull(Exception):
     """Too many sign-ups are waiting to be collected."""
+
+
+class NameTaken(Exception):
+    """Somebody else sings under this name tonight: ``name`` is how tonight writes it."""
+
+    def __init__(self, name: str):
+        super().__init__(name)
+        self.name = name
 
 
 class TooManyWaiting(Exception):
@@ -889,6 +897,34 @@ def _filed_by(night: dict[str, Any], address: str) -> int:
     return sum(1 for s in night["inbox"] if _filed_from.get(s["id"]) == address)
 
 
+def _held_for_another(
+    night: dict[str, Any], name: str, device: str, sung: list[tuple[str, str]]
+) -> str | None:
+    """The name as tonight writes it when somebody else sings under ``name`` tonight, None
+    when nobody does or this phone already does. Held by: every singer and partner
+    (``show_singers.singers_of``) of a queue entry of any status, of a sign-up in the inbox,
+    and of tonight's sung songs (``sung``). This phone's own: an entry whose
+    ``night["taken"]`` owner is ``device``, an inbox sign-up of ``device``, a sung song whose
+    phone is ``show_history.phone_key(device)``."""
+    key = show_history.singer_key(name)
+    mine = show_history.phone_key(device)
+    held: str | None = None
+    holders: list[tuple[list[str], bool]] = [
+        (singers_of(e), bool(device) and night["taken"].get(e["id"]) == device)
+        for e in night["queue"]
+    ]
+    holders += [(singers_of(s), bool(device) and s.get("device") == device) for s in night["inbox"]]
+    holders += [([written], bool(mine) and phone == mine) for written, phone in sung]
+    for names, theirs in holders:
+        for written in names:
+            if show_history.singer_key(written) != key:
+                continue
+            if theirs:
+                return None
+            held = held or written
+    return held
+
+
 def sign_up(
     singer: str,
     source: dict[str, Any],
@@ -899,6 +935,7 @@ def sign_up(
     partners: Any = None,
     first: bool = False,
     request: str = "",
+    same: bool = False,
 ) -> dict[str, Any]:
     """A guest's name and song, left for the host screen to collect. Returns the sign-up.
     ``request`` is the phone's own name for this sign-up: asked for again under the same one
@@ -910,12 +947,17 @@ def sign_up(
     first-timers night (``signup.first_timers``), when the phone asks, and on no other.
     ``address`` is where the request came from: one address may have INBOX_PER_ADDRESS
     sign-ups waiting to be collected and no more (without one, only the whole inbox counts).
+    ``same`` is the guest's word that the singer tonight under this name is them; without
+    it, a name somebody else sings under tonight (the queue, the inbox, the songs sung
+    tonight; capitals and spacing do not count) is refused, after every other refusal.
     Raises SignUpClosed, LastCallPassed, TooManyWaiting (the phone has the night's
-    ``signup.limit`` of songs waiting), InboxFull, ValueError for a name that is empty, and
+    ``signup.limit`` of songs waiting), InboxFull, NameTaken, ValueError for a name that is empty, and
     OSError when the disk refuses the write."""
     name = clean(singer, SINGER_MAX)
     if not name:
         raise ValueError("a sign-up needs a name")
+    # Read before the locks are taken: the history has a lock and a file of its own
+    sung = [] if same else show_history.tonight_names(night_id(room), room)
     with _write_lock, _lock:
         current = _night(room)
         if not current["signup"]["open"]:
@@ -933,6 +975,10 @@ def sign_up(
             raise InboxFull()
         if address and _filed_by(current, address) >= INBOX_PER_ADDRESS:
             raise InboxFull()
+        if not same:
+            held = _held_for_another(current, name, device, sung)
+            if held:
+                raise NameTaken(held)
         others = clean_partners(partners, name)
         signup = {
             "id": f"g{uuid.uuid4().hex[:12]}",

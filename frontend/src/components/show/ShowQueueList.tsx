@@ -31,12 +31,13 @@
  * moment the singer arrives there. Where the singer now stands is said in a live region.
  */
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   GripVertical,
   Hand,
+  Pencil,
   PartyPopper,
   Play,
   RotateCcw,
@@ -53,6 +54,7 @@ import { blockedBy, doNotPlayNote, type BlockEntry } from '../../utils/showBlock
 import { billedName, calledEntries, type ShowEntry } from '../../utils/showQueue';
 import { ROULETTE_NAME, isRouletteHidden } from '../../utils/showRoulette';
 import { Button, IconButton, InlineConfirm, Switch } from '../ui';
+import { ShowRenameSinger } from './ShowRenameSinger';
 
 export interface ShowQueueListProps {
   waiting: ShowEntry[];
@@ -72,6 +74,9 @@ export interface ShowQueueListProps {
   /** Puts a waiting singer who is not there on hold, or ends that; without it the rows have
    *  no button for it. */
   onHold?: (id: string, on: boolean) => void;
+  /** Gives a waiting singer another name, to tell two of one name apart; without it the
+   *  rows have no button for it. */
+  onRename?: (id: string, singer: string) => void;
   onAgain: (id: string) => void;
   onClearFinished: () => void;
   /** Empties the queue and the list of who has sung; without it the list does not offer to. */
@@ -194,6 +199,7 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
   onPlace,
   onRemove,
   onHold,
+  onRename,
   onAgain,
   onClearFinished,
   onNewNight,
@@ -251,6 +257,26 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
         ? `${billedName(entry)} is on hold and keeps their place`
         : `${billedName(entry)} is back in the line`
     );
+  };
+  // The row whose singer is being given another name: its form is in place of its buttons
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const stillWaiting = renaming !== null && waiting.some((entry) => entry.id === renaming);
+  useEffect(() => {
+    // A singer who left the waiting list (started, turned away) and comes back (Again, Undo)
+    // is not asked for another name by a form left open
+    if (renaming !== null && !stillWaiting) setRenaming(null);
+  }, [renaming, stillWaiting]);
+  const toRenameButton = (id: string) => () =>
+    listRef.current?.querySelector<HTMLElement>(`[data-rename="${id}"]`);
+  const rename = (entry: ShowEntry, singer: string) => {
+    keepFocus(toRenameButton(entry.id));
+    setRenaming(null);
+    onRename?.(entry.id, singer);
+    setSaid(`${entry.singer} is now ${singer}`);
+  };
+  const stopRenaming = (entry: ShowEntry) => {
+    keepFocus(toRenameButton(entry.id));
+    setRenaming(null);
   };
   // Only a first-timers night says who is new, and asks the host
   const firstOf = (entry: ShowEntry) => firstTimers && isFirstTimer?.(entry) === true;
@@ -344,70 +370,87 @@ export const ShowQueueList: React.FC<ShowQueueListProps> = ({
                   first={firstOf(entry)}
                   onPickVideo={onPickVideo ? () => onPickVideo(entry) : undefined}
                 />
-                <div className="flex shrink-0 items-center gap-1">
-                  {!busy && (
-                    <Button
-                      variant="secondary"
-                      className="min-h-[44px]"
-                      leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
-                      aria-label={`Start ${billedName(entry)}`}
-                      onClick={() => start(entry)}
-                    >
-                      Start
-                    </Button>
-                  )}
-                  <IconButton
-                    icon={<ArrowUp className="h-4 w-4" aria-hidden="true" />}
-                    label={`Move ${billedName(entry)} up`}
-                    className="min-h-[44px] min-w-[44px]"
-                    aria-disabled={index === 0 || undefined}
-                    data-move={`${entry.id}:-1`}
-                    onClick={() => move(entry.id, index, -1)}
+                {renaming === entry.id && onRename ? (
+                  <ShowRenameSinger
+                    entry={entry}
+                    onSave={(singer) => rename(entry, singer)}
+                    onCancel={() => stopRenaming(entry)}
                   />
-                  <IconButton
-                    icon={<ArrowDown className="h-4 w-4" aria-hidden="true" />}
-                    label={`Move ${billedName(entry)} down`}
-                    className="min-h-[44px] min-w-[44px]"
-                    aria-disabled={index === waiting.length - 1 || undefined}
-                    data-move={`${entry.id}:1`}
-                    onClick={() => move(entry.id, index, 1)}
-                  />
-                  {onHold && (
+                ) : (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {!busy && (
+                      <Button
+                        variant="secondary"
+                        className="min-h-[44px]"
+                        leftIcon={<Play className="h-4 w-4" aria-hidden="true" />}
+                        aria-label={`Start ${billedName(entry)}`}
+                        onClick={() => start(entry)}
+                      >
+                        Start
+                      </Button>
+                    )}
                     <IconButton
-                      icon={<Hand className="h-4 w-4" aria-hidden="true" />}
-                      label={
-                        entry.hold
-                          ? `${billedName(entry)} is back`
-                          : `Put ${billedName(entry)} on hold`
-                      }
-                      className={cn(
-                        'min-h-[44px] min-w-[44px]',
-                        entry.hold && 'text-theme-warning'
-                      )}
-                      data-hold={entry.hold ? 'on' : 'off'}
-                      onClick={() => hold(entry)}
+                      icon={<ArrowUp className="h-4 w-4" aria-hidden="true" />}
+                      label={`Move ${billedName(entry)} up`}
+                      className="min-h-[44px] min-w-[44px]"
+                      aria-disabled={index === 0 || undefined}
+                      data-move={`${entry.id}:-1`}
+                      onClick={() => move(entry.id, index, -1)}
                     />
-                  )}
-                  {firstTimers && onFirstTimer && (
                     <IconButton
-                      icon={<PartyPopper className="h-4 w-4" aria-hidden="true" />}
-                      label={`First time here: ${billedName(entry)}`}
-                      aria-pressed={firstOf(entry)}
-                      className={cn(
-                        'min-h-[44px] min-w-[44px]',
-                        firstOf(entry) && 'text-theme-accent'
-                      )}
-                      data-first={firstOf(entry) ? 'on' : 'off'}
-                      onClick={() => sayFirst(entry)}
+                      icon={<ArrowDown className="h-4 w-4" aria-hidden="true" />}
+                      label={`Move ${billedName(entry)} down`}
+                      className="min-h-[44px] min-w-[44px]"
+                      aria-disabled={index === waiting.length - 1 || undefined}
+                      data-move={`${entry.id}:1`}
+                      onClick={() => move(entry.id, index, 1)}
                     />
-                  )}
-                  <IconButton
-                    icon={<X className="h-4 w-4" aria-hidden="true" />}
-                    label={`Take ${billedName(entry)} off the queue`}
-                    className="min-h-[44px] min-w-[44px]"
-                    onClick={() => takeOff(entry.id, index)}
-                  />
-                </div>
+                    {onHold && (
+                      <IconButton
+                        icon={<Hand className="h-4 w-4" aria-hidden="true" />}
+                        label={
+                          entry.hold
+                            ? `${billedName(entry)} is back`
+                            : `Put ${billedName(entry)} on hold`
+                        }
+                        className={cn(
+                          'min-h-[44px] min-w-[44px]',
+                          entry.hold && 'text-theme-warning'
+                        )}
+                        data-hold={entry.hold ? 'on' : 'off'}
+                        onClick={() => hold(entry)}
+                      />
+                    )}
+                    {firstTimers && onFirstTimer && (
+                      <IconButton
+                        icon={<PartyPopper className="h-4 w-4" aria-hidden="true" />}
+                        label={`First time here: ${billedName(entry)}`}
+                        aria-pressed={firstOf(entry)}
+                        className={cn(
+                          'min-h-[44px] min-w-[44px]',
+                          firstOf(entry) && 'text-theme-accent'
+                        )}
+                        data-first={firstOf(entry) ? 'on' : 'off'}
+                        onClick={() => sayFirst(entry)}
+                      />
+                    )}
+                    {onRename && (
+                      <IconButton
+                        icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                        label={`Rename ${entry.singer}`}
+                        className="min-h-[44px] min-w-[44px]"
+                        data-rename={entry.id}
+                        onClick={() => setRenaming(entry.id)}
+                      />
+                    )}
+                    <IconButton
+                      icon={<X className="h-4 w-4" aria-hidden="true" />}
+                      label={`Take ${billedName(entry)} off the queue`}
+                      className="min-h-[44px] min-w-[44px]"
+                      onClick={() => takeOff(entry.id, index)}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ol>

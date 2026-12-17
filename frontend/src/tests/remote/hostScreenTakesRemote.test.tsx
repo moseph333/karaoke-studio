@@ -363,3 +363,28 @@ describe('a second device while the karaoke computer runs the show', () => {
     expect(server.host).toBe('karaoke-pc');
   });
 });
+
+describe('a host screen asked to rename a singer', () => {
+  it('gives a waiting singer the name the phone sent', async () => {
+    await openHostScreen([entry('a', 'Ana'), entry('b', 'Bo')]);
+    server.remoteAsks({ name: 'rename', entry: 'b', singer: 'Bo B' });
+    await settle();
+
+    const rows = within(screen.getByTestId('show-queue')).queryAllByRole('listitem');
+    expect(rows.some((row) => row.textContent?.includes('Bo B'))).toBe(true);
+    expect(server.remote.waiting).toEqual([]);
+  });
+
+  it('changes nothing for the singer now on stage, and says it has heard', async () => {
+    await openHostScreen([entry('a', 'Ana'), entry('b', 'Bo')]);
+    server.remoteAsks({ name: 'start', entry: 'a' });
+    await settle();
+    server.remoteAsks({ name: 'rename', entry: 'a', singer: 'Ana B' });
+    await settle();
+
+    expect(within(nowSinging()).getByText('Ana')).toBeVisible();
+    expect(within(nowSinging()).queryByText(/Ana B/)).toBeNull();
+    expect(server.night.queue[0].singer).toBe('Ana');
+    expect(server.remote.waiting).toEqual([]);
+  });
+});

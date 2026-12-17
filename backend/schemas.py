@@ -377,6 +377,7 @@ class ShowRemoteCommand(BaseModel):
         "add",
         "move",
         "hold",
+        "rename",
         "volume",
         "signup",
         "turns",
@@ -438,6 +439,8 @@ class ShowRemoteCommand(BaseModel):
             raise ValueError("`last-call` says how long is left, or that it is off")
         if name == "hold" and not (self.entry and self.on is not None):
             raise ValueError("`hold` names an entry and says `on`")
+        if name == "rename" and not (self.entry and (self.singer or "").strip()):
+            raise ValueError("`rename` names an entry and the new name")
         if name == "wheel" and self.wheel is None:
             raise ValueError("`wheel` needs what the wheel holds")
         if name == "shout" and not (self.text or "").strip():
@@ -448,7 +451,7 @@ class ShowRemoteCommand(BaseModel):
         """As the host screen is handed it: its id, its name and only what that name reads."""
         name = self.name
         told: dict[str, Any] = {"id": self.id, "name": name}
-        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move", "hold"):
+        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move", "hold", "rename"):
             told["entry"] = self.entry
         if name == "start" and self.resume:
             told["resume"] = True
@@ -460,6 +463,8 @@ class ShowRemoteCommand(BaseModel):
             told["source"] = self.source.stored()
             if self.roulette:
                 told["roulette"] = self.roulette.model_dump()
+        if name == "rename":
+            told["singer"] = " ".join((self.singer or "").split())
         if name == "move":
             told["anchor"] = self.anchor
             told["after"] = self.after
@@ -511,6 +516,10 @@ class ShowSignUp(BaseModel):
         min_length=8,
         max_length=64,
         description="The phone's own name for this sign-up: sent again, it signs up once",
+    )
+    same: Any = Field(
+        default=None,
+        description="`true`: the singer tonight already has under this name is this guest",
     )
 
 

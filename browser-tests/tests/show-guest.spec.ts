@@ -277,3 +277,50 @@ test.describe('a sign-up the host does not keep', () => {
     await guest.context().close();
   });
 });
+
+test.describe('a name that is already singing tonight', () => {
+  // The venue answers 409 and the phone asks whether that is the guest
+  test.use({ expectedProblems: /\b409\b/ });
+
+  test('is asked about in view of the keyboard, and “That’s me” signs the guest up @phone', async ({
+    page: host,
+    browser,
+  }) => {
+    const { guest, address } = await hostAndPhone(browser, host);
+    // The host has Dana in the queue already
+    await host.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+    await host.getByRole('tab', { name: 'Library' }).click();
+    // The name counts as held once the server has the queue, which the host screen saves a
+    // moment after the press
+    const saved = host.waitForResponse(
+      (answer) => answer.request().method() === 'PUT' && answer.url().includes('/api/show/night')
+    );
+    await host.getByRole('button', { name: 'Add the song Harbor Lights' }).click();
+    await expect(host.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
+    await saved;
+
+    await guest.setViewportSize({ width: 375, height: 667 });
+    await guest.goto(address);
+    await guest.getByRole('tab', { name: 'The venue’s songs' }).click();
+    await guest.getByRole('button', { name: 'Pick the song Neon Skyline' }).click();
+    // The name is asked for in the confirm, with the keyboard up: Enter sends it
+    await guest.getByRole('textbox', { name: 'Your name' }).fill('Dana');
+    await guest.keyboard.press('Enter');
+
+    const question = guest.getByTestId('join-name-taken');
+    await expect(question).toBeInViewport({ ratio: 1 });
+    await expect(question).toBeFocused();
+    await expect(guest.getByRole('button', { name: 'That’s me' })).toBeInViewport({ ratio: 1 });
+    await expect(guest.getByRole('button', { name: 'Change my name' })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(guest.getByTestId('join-said')).toContainText('Is that you?');
+    expect(await sidewaysOverflow(guest)).toBe(0);
+
+    await guest.getByRole('button', { name: 'That’s me' }).click();
+
+    await expect(guest.getByRole('heading', { name: 'You are signed up' })).toBeVisible();
+    await expect(guest.getByTestId('join-name-taken')).toHaveCount(0);
+    await guest.context().close();
+  });
+});

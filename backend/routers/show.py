@@ -1005,6 +1005,10 @@ LAST_CALL_DETAIL = (
 )
 INBOX_FULL_DETAIL = "A lot of sign-ups are waiting for the host. Try again in a few minutes."
 NO_NAME_DETAIL = "Type your name."
+NAME_TAKEN_DETAIL = (
+    "Somebody else is already singing as {name} tonight. Add something to your name, "
+    "like an initial, so the host can tell you apart."
+)
 SONG_GONE_DETAIL = "That song is not here any more. Pick another."
 YOUTUBE_THUMBNAIL = "https://i.ytimg.com/"
 SEARCHES_PER_PHONE = 12
@@ -1283,10 +1287,13 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
     the queue. On a first-timers night `first: true` says it is their first time singing
     here. Answers the `signup` (its `id`, `singer` and song `title`) and the `line` as
     it stands for this phone. `request` is the phone's own name for the sign-up: sent again
-    while that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is closed, 409 when this phone has its share
-    of songs waiting, too many sign-ups wait for the host, or the song is one the venue does
-    not take (its do-not-play list; the detail names the artist or the song), 404 for a song
-    that is gone."""
+    while that sign-up stands, it answers the same one and adds nothing. 403 while sign-up is
+    closed, 409 when this phone has its share of songs waiting, too many sign-ups wait for the
+    host, or the song is one the venue does not take (its do-not-play list; the detail names
+    the artist or the song), 404 for a song that is gone. Also 409 when somebody else sings
+    under the name tonight (the host's queue, another phone, a song already sung): the body
+    then holds `name_taken`, the name as tonight writes it, and nothing is saved; `same:
+    true` says it is this guest."""
     show_join.throttle(f"signup|phone|{req.device}", SIGNUPS_PER_PHONE)
     show_join.throttle(f"signup|address|{get_client_ip(request)}", SIGNUPS_PER_ADDRESS)
     source = _guest_source(req.source)
@@ -1305,9 +1312,15 @@ def guest_sign_up(req: ShowSignUp, request: Request, room: str = guest):
             partners=req.partners,
             first=req.first is True,
             request=req.request or "",
+            same=req.same is True,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=NO_NAME_DETAIL) from e
+    except show_night.NameTaken as e:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": NAME_TAKEN_DETAIL.format(name=e.name), "name_taken": e.name},
+        )
     except show_night.SignUpClosed as e:
         raise HTTPException(status_code=403, detail=CLOSED_DETAIL) from e
     except show_night.LastCallPassed as e:

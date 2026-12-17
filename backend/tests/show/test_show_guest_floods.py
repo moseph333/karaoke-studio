@@ -238,8 +238,9 @@ def test_a_search_gives_its_turn_back_when_youtube_fails(guest, monkeypatch):
 # --- Signing up ---------------------------------------------------------------------------
 
 
-def _sign_up(phone, device, singer="Dana", **sent):
-    body = {"singer": singer, "device": device, "source": VIDEO}
+def _sign_up(phone, device, singer=None, **sent):
+    # One name per phone: a name somebody else sings under is a question, not a sign-up
+    body = {"singer": singer or f"Dana {device[-4:]}", "device": device, "source": VIDEO}
     return phone.post("/api/show/signups", json=body, **sent)
 
 

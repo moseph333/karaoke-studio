@@ -517,6 +517,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     status: () => remoteHost.current?.status() ?? null,
     onCommands: (commands) => remoteHost.current?.run(commands),
   });
+
+  const inShow = useMemo(
+    () => ({ queue, inbox: sync.inbox, singers: history.singers }),
+    [queue, sync.inbox, history.singers]
+  );
   const { signup } = sync;
   // Once last call has passed the code takes no new songs: it leaves the TV's cards
   const lastCallOver = useLastCallPassed(signup.lastCall);
@@ -695,6 +700,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // A singer who is called and is not there keeps their place: the line goes on behind
   // them until the host says they are back. The row says so, and is its own way back
   const hold = useCallback((id: string, on: boolean) => dispatch({ type: 'hold', id, on }), []);
+  const rename = useCallback(
+    (id: string, singer: string) => dispatch({ type: 'rename', id, singer }),
+    []
+  );
   // On a first-timers night the host says who is singing here for the first time, and who
   // is not: their word goes before the guest's and before the history's guess
   const sayFirst = useCallback(
@@ -861,6 +870,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     addSinger,
     takeOff,
     hold,
+    rename,
     endSong,
     skipSong,
     again: goAgain,
@@ -1123,6 +1133,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             onRemove={takeOff}
             onPickVideo={setPickingFor}
             onHold={hold}
+            onRename={rename}
             onAgain={goAgain}
             turns={turns}
             onTurnsChange={setTurns}
@@ -1161,6 +1172,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
             blocked={blocked}
             singers={history.singers}
             sungBefore={history.sungBefore}
+            tonight={inShow}
             taken={taken}
             wheel={wheel}
             onWheelChange={setWheel}
