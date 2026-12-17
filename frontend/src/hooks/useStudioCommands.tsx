@@ -563,7 +563,7 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
     keywords: ['karaoke night', 'host', 'queue', 'singers', 'bar', 'party', 'kj', 'video'],
     run: () => {
       if (confirmDiscard('You have unsaved lyric edits. Discard them and open the show?')) {
-        openShow({ agreed: true });
+        openShow();
       }
     },
   });

@@ -60,7 +60,7 @@ export const RunShowBand: React.FC<RunShowBandProps> = ({ onRunShow = openShow, 
         size="lg"
         data-testid="run-show"
         data-guide="run-show"
-        onClick={() => onRunShow()}
+        onClick={onRunShow}
         leftIcon={<Mic2 className="h-6 w-6" aria-hidden="true" />}
         className="shrink-0 border-2 px-4 sm:px-7"
       >

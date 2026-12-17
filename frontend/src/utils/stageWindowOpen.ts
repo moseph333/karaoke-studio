@@ -8,7 +8,6 @@
  * made in it.
  */
 
-import { agreeToLeave } from './agreedLeave';
 import { STAGE_PARAM } from './stageLink';
 import { MAIN_ROOM, rememberRoom, rememberedRoom, roomUrl } from './showRoom';
 
@@ -37,13 +36,8 @@ export function showUrl(): string {
   return roomUrl(rememberedRoom() ?? MAIN_ROOM, window.location);
 }
 
-/**
- * Leaves the app for a show's host screen (a page of its own, see `main.tsx`). `agreed` is
- * for a caller that has already asked about unsaved lyric edits and was told to go: the
- * browser then does not ask "Leave site?" as well (`utils/agreedLeave`).
- */
-export function openShow(options?: { agreed?: boolean }): void {
-  if (options?.agreed === true) agreeToLeave();
+/** Leaves the app for a show's host screen (a page of its own, see `main.tsx`). */
+export function openShow(): void {
   window.location.assign(showUrl());
 }
 
