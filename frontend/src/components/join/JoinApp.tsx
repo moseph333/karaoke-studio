@@ -40,7 +40,7 @@ import { JoinAskForSong } from './JoinAskForSong';
 import { JoinCheer } from './JoinCheer';
 import { JoinLove } from './JoinLove';
 import { JoinLoved } from './JoinLoved';
-import { JoinNameTaken } from './JoinNameTaken';
+import { JoinNameTaken, NAME_TAKEN_ID } from './JoinNameTaken';
 import { JoinNotOpen } from './JoinNotOpen';
 import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
@@ -188,21 +188,28 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   // that is always there, since one that arrives with its words is often not read out
   const [said, setSaid] = useState('');
   // Where the focus goes after a press that took its own button away
-  const [landing, setLanding] = useState<{ id: string; press: number } | null>(null);
+  const [landing, setLanding] = useState<{
+    id: string;
+    block: ScrollLogicalPosition;
+    press: number;
+  } | null>(null);
   const land = useCallback(
-    (id: string) => setLanding((was) => ({ id, press: (was?.press ?? 0) + 1 })),
+    (id: string, block: ScrollLogicalPosition = 'start') =>
+      setLanding((was) => ({ id, block, press: (was?.press ?? 0) + 1 })),
     []
   );
   useEffect(() => {
     if (!landing) return;
     const place = document.getElementById(landing.id);
-    place?.scrollIntoView?.({ block: 'start' });
+    place?.scrollIntoView?.({ block: landing.block });
     place?.focus({ preventScroll: true });
   }, [landing]);
   const nameId = useId();
   const withId = useId();
   const wordsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
+  // The guest has been asked to change their name once already for this song
+  const changedName = useRef(false);
 
   const answered = useRef(false);
   const refresh = useCallback(async () => {
@@ -363,6 +370,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
     setNameInConfirm(!changing && !cleanName);
     setNameMissing(false);
     request.current = signUpRequest();
+    changedName.current = false;
     setPicked(source);
   };
 
@@ -399,6 +407,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
           )
         );
         setNameHint(null);
+        changedName.current = false;
         setSignedUp(picked.title);
         setSaid(
           `You are signed up for “${picked.title}”. ${
@@ -422,6 +431,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       if (err instanceof NameTakenError) {
         setNameTaken(err.name);
         setSaid(nameTakenQuestion(err.name));
+        // The keyboard may cover the question: it is brought into view and takes the focus
+        land(NAME_TAKEN_ID, 'nearest');
       } else {
         setNameTaken(null);
         setProblem(err instanceof Error ? err.message : 'That did not go through. Try again.');
@@ -450,6 +461,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
   const startChange = (song: { id: string; title: string }) => {
     setChanging(song);
     setPicked(null);
+    setNameTaken(null);
     setProblem(null);
     setSignedUp(null);
     setTookBack(null);
@@ -850,7 +862,9 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="submit"
-                        variant="primary"
+                        // While the question is up, "That’s me" is the one action that
+                        // moves the song forward
+                        variant={nameTaken ? 'secondary' : 'primary'}
                         size="lg"
                         className="min-h-[48px]"
                         loading={sending}
@@ -868,6 +882,7 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                         className="min-h-[48px]"
                         onClick={() => {
                           setPicked(null);
+                          setNameTaken(null);
                           land(SONG_HEADING_ID);
                         }}
                       >
@@ -1037,7 +1052,13 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
                 busy={sending}
                 onSame={() => void send(true)}
                 onChangeName={() => {
-                  setNameHint(`Add something to your name, like an initial: ${nameTaken} B.`);
+                  // In the guest's own spelling; a second refusal asks for something else
+                  setNameHint(
+                    changedName.current
+                      ? `${cleanName} is taken too. Add something else to your name.`
+                      : `Add something to your name, like an initial: ${cleanName} B.`
+                  );
+                  changedName.current = true;
                   setNameTaken(null);
                   setNameInConfirm(true);
                   setTimeout(() => nameRef.current?.focus(), 0);

@@ -193,4 +193,71 @@ describe('a name somebody else is singing under', () => {
     await screen.findByRole('heading', { name: 'You are signed up' });
     expect(state.asked).toHaveLength(2);
   });
+  it('words the hint from the name the guest typed, not the night’s spelling', async () => {
+    const state = venue();
+    state.taken.add('chris');
+    state.taken.delete('Chris');
+    // The host's "chris" is taken: the question names it, the hint the guest's own "Chris"
+    const typing = user();
+    render(<JoinApp code={CODE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Friday at Sluggos' });
+    await typing.type(screen.getByRole('textbox', { name: 'Your name' }), 'chris');
+    await typing.click(screen.getByRole('tab', { name: 'The venue’s songs' }));
+    await typing.click(await screen.findByRole('button', { name: 'Pick the song Neon Skyline' }));
+    await typing.click(screen.getByRole('button', { name: 'Sign up as chris' }));
+    await typing.click(await screen.findByRole('button', { name: 'Change my name' }));
+    expect(screen.getByText('Add something to your name, like an initial: chris B.')).toBeVisible();
+  });
+
+  it('says the changed name is taken too, without adding another initial', async () => {
+    venue();
+    const typing = user();
+    await signUpAs(typing, 'Chris');
+    await typing.click(await screen.findByRole('button', { name: 'Change my name' }));
+    await typing.type(screen.getByRole('textbox', { name: 'Your name' }), ' B');
+    await typing.click(screen.getByRole('button', { name: 'Sign up as Chris B' }));
+    await typing.click(await screen.findByRole('button', { name: 'Change my name' }));
+
+    expect(
+      screen.getByText('Chris B is taken too. Add something else to your name.')
+    ).toBeVisible();
+    expect(screen.queryByText(/Chris B B/)).toBeNull();
+  });
+
+  it('makes “That’s me” the one yellow action while the question is up', async () => {
+    venue();
+    const typing = user();
+    await signUpAs(typing, 'Chris');
+    const me = await screen.findByRole('button', { name: 'That’s me' });
+
+    expect(me.className).toContain('bg-theme-accent');
+    expect(screen.getByRole('button', { name: 'Sign up as Chris' }).className).not.toContain(
+      'bg-theme-accent'
+    );
+    expect(screen.getByTestId('join-name-taken').className).not.toMatch(/(^| )border-(t|y)( |$)/);
+  });
+
+  it('takes the question away when the guest picks another song', async () => {
+    venue();
+    const typing = user();
+    await signUpAs(typing, 'Chris');
+    await screen.findByTestId('join-name-taken');
+    await typing.click(screen.getByRole('button', { name: 'Pick another' }));
+
+    expect(screen.queryByTestId('join-name-taken')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'That’s me' })).not.toBeInTheDocument();
+  });
+
+  it('brings the question into view and puts the focus on it', async () => {
+    venue();
+    const scrolled = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrolled;
+    const typing = user();
+    await signUpAs(typing, 'Chris');
+    const asked = await screen.findByTestId('join-name-taken');
+
+    await waitFor(() => expect(asked).toHaveFocus());
+    expect(asked).toHaveAttribute('tabindex', '-1');
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
 });

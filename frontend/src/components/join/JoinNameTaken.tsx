@@ -10,6 +10,9 @@ import React from 'react';
 import { Button } from '../ui';
 import { nameTakenQuestion } from '../../utils/showJoin';
 
+/** Where the page puts the focus when the question comes up. */
+export const NAME_TAKEN_ID = 'join-name-taken';
+
 export interface JoinNameTakenProps {
   /** The name somebody is already singing under. */
   name: string;
@@ -25,7 +28,12 @@ export const JoinNameTaken: React.FC<JoinNameTakenProps> = ({
   onSame,
   onChangeName,
 }) => (
-  <div data-testid="join-name-taken" className="space-y-3 border-y border-theme-border py-3">
+  <div
+    id={NAME_TAKEN_ID}
+    tabIndex={-1}
+    data-testid="join-name-taken"
+    className="space-y-3 border-b border-theme-border py-3 outline-none"
+  >
     <p className="text-base text-theme-text">{nameTakenQuestion(name)}</p>
     <div className="flex flex-wrap gap-2">
       <Button
