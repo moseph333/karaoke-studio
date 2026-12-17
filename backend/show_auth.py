@@ -20,6 +20,14 @@ what the room's shows have sung (to read, never to remove a night from:
 401 from any route to mean its session ended. With SHOW_PASSWORD unset there are no show tokens and the show is run
 with the studio passphrase; on a server with no studio passphrase everything is open anyway.
 
+On such a server (both passphrases set) a night is the show sign-in's alone: what only a
+host screen or its remote asks (``HOSTS_ONLY``: becoming a room's host, saving its night,
+collecting its sign-ups and cheers, a remote's commands) needs a show token even from a
+request with a studio session, and answers 403 with ``NEEDS_SHOW_HEADER`` without one. The
+studio and a show share the server, and whoever holds the studio passphrase is not thereby
+the host of somebody's night: the owner knows both and types the show's at the host screen.
+The studio still reads a night, and the venue's lists are left as they were.
+
 Wrong show passphrases are limited per address like wrong studio ones (the same counts and
 window), but counted apart from them, as the admin passphrase's are. The limit holds guesses
 back, never a show token that is still good: see ``holds_token``.
@@ -56,6 +64,13 @@ AT_THE_STUDIO_DETAIL = (
 SHOW_ONLY_DETAIL = (
     "This sign-in only runs the show. Sign in with the studio passphrase to do anything else."
 )
+
+NEEDS_SHOW_DETAIL = (
+    "Running a show on this server needs the show passphrase. "
+    "Open the host screen (this address ending in /?show=1) and type it there."
+)
+# On that refusal, for the page: it asks for the show passphrase and signs nobody out
+NEEDS_SHOW_HEADER = "X-Show-Sign-In"
 
 _READ = frozenset({"GET", "HEAD"})
 _POST = frozenset({"POST"})
@@ -109,6 +124,17 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/show/history/nights/[0-9a-f]{1,32}")),
     # The venue's own numbers: what its shows have sung
     (_READ, re.compile(r"/api/show/stats")),
+)
+
+# What needs a show token on a server that has a show passphrase, even from a studio session:
+# the requests by which a screen becomes a night's host, changes it or takes from it. Each
+# is also in ALLOWED, or nobody could make it
+HOSTS_ONLY: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
+    (_POST, re.compile(r"/api/show/host")),
+    (frozenset({"PUT"}), re.compile(r"/api/show/night")),
+    (_POST, re.compile(r"/api/show/signups/taken")),
+    (_POST, re.compile(r"/api/show/remote/commands")),
+    (_POST, re.compile(r"/api/show/cheers/collect")),
 )
 
 
@@ -197,3 +223,9 @@ def holds_token_within_limit(request: Request) -> bool:
 def allows(method: str, path: str) -> bool:
     """Whether a show token may make this request."""
     return any(method in methods and pattern.fullmatch(path) for methods, pattern in ALLOWED)
+
+
+def needs_show_sign_in(method: str, path: str) -> bool:
+    """Whether this request is one only a show sign-in makes, on a server that has one
+    (``HOSTS_ONLY``): ask ``enabled`` as well."""
+    return any(method in methods and pattern.fullmatch(path) for methods, pattern in HOSTS_ONLY)

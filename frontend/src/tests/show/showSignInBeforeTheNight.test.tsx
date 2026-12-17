@@ -1,7 +1,8 @@
 /**
- * A studio sign-in that would end during the night: the host screen asks for the passphrase
- * when it opens, before anybody is singing, and can be told to carry on without. A show
- * sign-in is never asked for this way (it renews itself).
+ * A studio sign-in that would end during the night, on a server where it runs the show (one
+ * with no show passphrase): the host screen asks for the passphrase when it opens, before
+ * anybody is singing, and can be told to carry on without. A show sign-in is never asked for
+ * this way (it renews itself).
  */
 
 import React from 'react';
@@ -24,7 +25,7 @@ const json = (body: unknown, code = 200) =>
 const owner = (expiresIn: number | null) => ({
   auth_required: true,
   authenticated: true,
-  show: true,
+  show: false,
   show_authenticated: false,
   expires_in: expiresIn,
   show_expires_in: null,

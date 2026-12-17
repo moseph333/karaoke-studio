@@ -1,5 +1,6 @@
 /**
- * The host screen's sign-in: one passphrase, the show's or the studio's.
+ * The host screen's sign-in: one passphrase, the show's where the server has one (the
+ * studio's does not run a show there), else the studio's.
  *
  * Before the screen opens it is a gate with no way round it. Over an open screen (`onClose`
  * is given) it is a dialog that can be put away: when the sign-in has ended, since the host
@@ -12,7 +13,8 @@ import { AlertCircle } from 'lucide-react';
 import { Button, Dialog, Input } from '../ui';
 
 export interface ShowSignInProps {
-  /** The server has a show passphrase (a venue's sign-in), so the dialog says it takes one. */
+  /** The server has a show passphrase: the dialog asks for that one, and says the studio's
+   *  will not do. */
   hasShowPassphrase: boolean;
   /** Resolves to an error message, or null once signed in. */
   onSignIn: (passphrase: string) => Promise<string | null>;
@@ -83,7 +85,7 @@ export const ShowSignIn: React.FC<ShowSignInProps> = ({
             {early &&
               `This sign-in ends ${howSoon(endsIn)}, which could be in the middle of a song. `}
             {hasShowPassphrase
-              ? 'Enter the show passphrase you were given, or the studio passphrase.'
+              ? 'Enter the show passphrase you were given. The studio passphrase does not run a show on this server.'
               : 'Enter the studio passphrase.'}
           </p>
         </div>

@@ -1174,10 +1174,12 @@ def test_walk_up_songs_that_are_not_songs_are_left_out_when_the_file_is_read(cli
     assert _walk_ups(client) == [("Maria", "Eye of the Tiger", "ready")]
 
 
-def test_a_venue_chooses_walk_up_songs_and_a_guest_does_not(venue, client, tiger):
+def test_a_venue_chooses_walk_up_songs_and_a_guest_does_not(venue, tiger):
     assert _walk_up(venue, "Maria").status_code == 200
     (walkup,) = _music(venue)["walkups"]
-    saved = client.put(
+    # The venue's own screen opens sign-up: on a server with a show passphrase the night is
+    # the show sign-in's to save
+    saved = venue.put(
         "/api/show/night",
         json={"host": "bar", "rev": 0, "title": "Friday", "queue": [], "signup": {"open": True}},
     )

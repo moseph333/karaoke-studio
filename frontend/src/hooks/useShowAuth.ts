@@ -1,10 +1,13 @@
 /**
  * Who may run the show: the host screen's sign-in.
  *
- * A server with a studio passphrase asks for one. The host screen takes either: the studio
- * passphrase, which opens everything, or the server's show passphrase (when it has one), which
- * only runs a show and is what a venue's host is given. A show sign-in cannot leave for the
- * library and the studio (`studio` is false), since nothing there would answer it.
+ * A server with a studio passphrase asks for one. Where it has a show passphrase too, a night
+ * is the show sign-in's alone: the host screen and the remote open for a show sign-in and for
+ * nothing else, and a browser signed in to the studio is asked for the show passphrase like
+ * anybody (the server refuses a night's writes without its token, whatever else is sent). On
+ * a server with no show passphrase the studio's opens the show. A show sign-in by itself
+ * cannot leave for the library and the studio (`studio` is false), since nothing there would
+ * answer it; a browser signed in to both can.
  *
  * A sign-in that ends while the screen is open (`ended`) does not shut it: the song on stage
  * is the room's, so the screen stays and asks for the passphrase beside it. `session` counts
@@ -14,13 +17,14 @@
  * its show token for a new one when it opens and every few hours while it is open
  * (`POST /api/auth/show-renew`): a venue is asked for its passphrase again only after a week
  * without a show. The studio's sign-in is not renewed. Opened with a studio sign-in that
- * would end within the night (`endsIn`), the screen asks for the passphrase before anybody is
- * singing, which is the one moment that costs nothing.
+ * runs the show and would end within the night (`endsIn`), the screen asks for the
+ * passphrase before anybody is singing, which is the one moment that costs nothing.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AUTH_UNAUTHORIZED_EVENT,
+  SHOW_SIGN_IN_NEEDED_EVENT,
   apiFetch,
   getAuthUser,
   getShowToken,
@@ -37,7 +41,7 @@ export interface UseShowAuth {
   access: ShowAccess;
   /** Signed in with the studio passphrase (or the server has none): the app is open too. */
   studio: boolean;
-  /** The server has a show passphrase, so the sign-in says it takes one. */
+  /** The server has a show passphrase: the sign-in takes that one and no other. */
   hasShowPassphrase: boolean;
   /** The server asks nobody for a passphrase: what opens here opens for anybody who has
    *  the address, the phone remote included. */
@@ -47,7 +51,8 @@ export interface UseShowAuth {
   /** Seconds the studio sign-in had left when the screen opened, when that is within a
    *  night's length; null otherwise, and once the host has signed in again. */
   endsIn: number | null;
-  /** Signs in with a passphrase of either kind; resolves to an error message, or null. */
+  /** Signs in with the passphrase that runs a show here (the show's where the server has
+   *  one, else the studio's); resolves to an error message, or null. */
   signIn: (passphrase: string) => Promise<string | null>;
 }
 
@@ -61,6 +66,7 @@ interface Status {
 }
 
 const WRONG = 'That passphrase is not right. Try again.';
+const NOT_THE_SHOWS = 'That is not the show passphrase. Try again.';
 const TOO_MANY = 'Too many tries. Wait a minute, then try again.';
 const NO_ANSWER = 'The server did not answer. Try again in a moment.';
 
@@ -138,16 +144,25 @@ export function useShowAuth(): UseShowAuth {
         if (cancelled) return;
         setHasShowPassphrase(status.show === true);
         setOpenToAll(status.auth_required === false);
-        if (!status.auth_required || status.authenticated) {
+        if (!status.auth_required) {
           setStudio(true);
           setAccess('open');
-          const left = status.auth_required ? status.expires_in : null;
-          if (typeof left === 'number' && left < ENDS_SOON_SEC) setEndsIn(left);
-        } else if (status.show_authenticated) {
-          setStudio(false);
+        } else if (status.show === true) {
+          // A night here is the show sign-in's: a studio sign-in keeps the way back to the
+          // songs and opens nothing by itself
+          setStudio(status.authenticated === true);
+          if (status.show_authenticated) {
+            setAccess('open');
+            // Opened with a show sign-in of some age: it starts the night with a whole week
+            void renew();
+          } else {
+            setAccess('locked');
+          }
+        } else if (status.authenticated) {
+          setStudio(true);
           setAccess('open');
-          // Opened with a show sign-in of some age: it starts the night with a whole week
-          void renew();
+          const left = status.expires_in;
+          if (typeof left === 'number' && left < ENDS_SOON_SEC) setEndsIn(left);
         } else {
           setAccess('locked');
         }
@@ -162,10 +177,17 @@ export function useShowAuth(): UseShowAuth {
       setStudio(false);
       setAccess((was) => (was === 'open' || was === 'ended' ? 'ended' : 'locked'));
     };
+    // The server refused a night's request for want of the show sign-in: the same, but for
+    // the studio sign-in, which is as good as it was
+    const showNeeded = () => {
+      setAccess((was) => (was === 'open' || was === 'ended' ? 'ended' : 'locked'));
+    };
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, signedOut);
+    window.addEventListener(SHOW_SIGN_IN_NEEDED_EVENT, showNeeded);
     return () => {
       cancelled = true;
       window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, signedOut);
+      window.removeEventListener(SHOW_SIGN_IN_NEEDED_EVENT, showNeeded);
     };
   }, [renew]);
 
@@ -174,7 +196,8 @@ export function useShowAuth(): UseShowAuth {
       const password = passphrase.trim();
       if (!password) return WRONG;
       try {
-        // The show passphrase first: it is the one a venue's host has
+        // Where the server has a show passphrase it is the only one that runs a show. The
+        // studio's is not tried: it would open the screen onto a night that refuses it
         if (hasShowPassphrase) {
           const asShow = await post('/api/auth/show-login', {
             password,
@@ -183,13 +206,14 @@ export function useShowAuth(): UseShowAuth {
             const data = (await asShow.json()) as { token?: string };
             setShowToken(data.token ?? null);
             renewedAt.current = Date.now();
-            setStudio(false);
             setAccess('open');
             setEndsIn(null);
             setSession((count) => count + 1);
             return null;
           }
           if (asShow.status === 429) return TOO_MANY;
+          if (asShow.status === 401) return NOT_THE_SHOWS;
+          return await readApiError(asShow, NOT_THE_SHOWS);
         }
         const asStudio = await post('/api/auth/login', { password, username: getAuthUser() });
         if (asStudio.ok) {

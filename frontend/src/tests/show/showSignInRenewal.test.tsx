@@ -27,7 +27,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const venue = { auth_required: true, authenticated: false, show: true, show_authenticated: true };
-const owner = { auth_required: true, authenticated: true, show: true, show_authenticated: false };
+// A server with no show passphrase: the studio's sign-in runs the show there
+const owner = { auth_required: true, authenticated: true, show: false, show_authenticated: false };
 
 beforeEach(() => {
   // The clock is the test's to move; it also runs by itself, so the screen's waits end

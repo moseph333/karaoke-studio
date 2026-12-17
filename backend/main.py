@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from backend import config, intake_restart, library_snapshots, update_drain
+from backend import config, intake_restart, library_snapshots, show_auth, update_drain
 from backend.auth import (
     LOGIN_RATE_LIMIT_LOCK,
     _last_rate_limit_cleanup,
@@ -304,6 +304,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # What a page on another origin reads to ask for the show passphrase (show_auth)
+    expose_headers=[show_auth.NEEDS_SHOW_HEADER],
 )
 # Outside auth, so a request for another host is refused before its credentials count
 app.add_middleware(AllowedHosts)

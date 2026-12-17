@@ -3,8 +3,8 @@
  * `App`, which would open the library and the studio.
  *
  * The sign-in takes the studio passphrase or, on a server that has one, the show passphrase
- * a venue's host is given (`useShowAuth`). That one only runs a show, so the screen then has
- * no way back to the songs.
+ * and nothing else (`useShowAuth`): there a studio sign-in is asked for it too. A show
+ * sign-in only runs a show, so a screen with that alone has no way back to the songs.
  *
  * A sign-in that ends while the screen is open does not close it: the song on stage keeps
  * playing, a line across the top says what happened, and the host signs in again from there
