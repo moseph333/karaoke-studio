@@ -1299,7 +1299,55 @@ def videos_by_need() -> list[str]:
     return list(dict.fromkeys(ordered))
 
 
+# --- For the library ------------------------------------------------------------------------
+
+
+def holds_song(*ids: str) -> str | None:
+    """Whether a show that is on still needs a song of the library, named by any of ``ids``
+    (its id, its track id): "stage" while it is being sung in some room, "queue" while a
+    singer waits for it or a guest signed up for it and the host has not collected them,
+    None otherwise. What the studio may not delete or re-make the stems of meanwhile
+    (``services/show_hold``): either takes the file a host screen is playing, or is about to.
+
+    Only of rooms whose show is on (``_on``, the rule that holds an update back): a queue
+    whose host screen was closed, or was left open with its last singers still listed, holds
+    on to nothing. A song that was sung or skipped is not needed either."""
+    wanted = {song for song in ids if song}
+    if not wanted:
+        return None
+    now = time.time()
+    path = str(state_file())
+    held: str | None = None
+    with _lock:
+        rooms = _all_rooms()
+        for file, room in list(_hosts):
+            night = rooms.get(room)
+            if file != path or night is None or not _on(path, room, now):
+                continue
+            for entry in night["queue"]:
+                if entry["status"] not in ("waiting", "playing"):
+                    continue
+                if entry["source"].get("projectId") not in wanted:
+                    continue
+                if entry["status"] == "playing":
+                    return "stage"
+                held = "queue"
+            if any(signup["source"].get("projectId") in wanted for signup in night["inbox"]):
+                held = "queue"
+    return held
+
+
 # --- For the updater ----------------------------------------------------------------------
+
+
+def _on(path: str, room: str, now: float) -> bool:
+    """Whether the room's show is on (``active`` says what that takes). Call it with _lock
+    held."""
+    host = _hosts.get((path, room))
+    if host is None or now - host["seen_at"] >= HOST_AWAY_SEC:
+        return False
+    stirred = max(host["sang_at"], _stirred.get((path, room), 0.0))
+    return bool(host["playing"]) or now - stirred < ACTIVE_AFTER_SEC
 
 
 def active() -> bool:
@@ -1316,12 +1364,7 @@ def active() -> bool:
     now = time.time()
     path = str(state_file())
     with _lock:
-        return any(
-            host["playing"]
-            or now - max(host["sang_at"], _stirred.get((file, room), 0.0)) < ACTIVE_AFTER_SEC
-            for (file, room), host in _hosts.items()
-            if file == path and now - host["seen_at"] < HOST_AWAY_SEC
-        )
+        return any(_on(path, room, now) for (file, room) in _hosts if file == path)
 
 
 def forget_hosts() -> None:

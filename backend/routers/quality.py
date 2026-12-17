@@ -33,7 +33,7 @@ from backend.schemas import (
     SongLoopRequest,
     VocalSplitRequest,
 )
-from backend.services import remote_song_loop, song_loops, vocal_parts
+from backend.services import remote_song_loop, show_hold, song_loops, vocal_parts
 from backend.services.line_realign import LineRealignError, realign_line
 from backend.services.lyric_language import song_language
 from backend.update_drain import ensure_not_draining
@@ -61,7 +61,7 @@ def reseparate(project_id: str, req: ReseparateRequest, bg_tasks: BackgroundTask
         settle_stale_job(proj, main_mod.active_cancellations)
         realignment.settle_stale_job(proj, main_mod.active_cancellations)
         vocal_split.settle_stale_job(proj, main_mod.active_cancellations)
-        reason = conflict_reason(proj)
+        reason = conflict_reason(proj) or show_hold.reason(proj, show_hold.REMAKE_STEMS)
         if reason:
             raise HTTPException(status_code=409, detail=reason)
         audio_path = proj.get("audio_path")

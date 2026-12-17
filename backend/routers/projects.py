@@ -75,7 +75,13 @@ from backend.schemas import (
     RenderRequest,
     VocalRangeData,
 )
-from backend.services import intake_lyrics, remote_render, uploaded_backgrounds, web_images
+from backend.services import (
+    intake_lyrics,
+    remote_render,
+    show_hold,
+    uploaded_backgrounds,
+    web_images,
+)
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
 from backend.services.lyrics_review import lyrics_fingerprint, lyrics_reviewed
 from backend.services.media_links import parse_media_link
@@ -1310,6 +1316,10 @@ def delete_project(project_id: str):
     proj = find_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
+    # A show that is on is about to sing it, or is singing it now
+    held = show_hold.reason(proj, show_hold.DELETE)
+    if held:
+        raise HTTPException(status_code=409, detail=held)
 
     pid = proj.get("id", project_id)
     tid = proj.get("track_id")
