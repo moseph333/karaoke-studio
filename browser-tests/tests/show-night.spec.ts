@@ -590,7 +590,7 @@ test('another computer finds the night, and can take the show or run its own', a
 
   // A second computer, signed in to the same show
   const laptop = await device(browser);
-  const second = await openHostScreen(laptop, room, PASSPHRASES.studio);
+  const second = await openHostScreen(laptop, room, PASSPHRASES.show);
   await expect(
     second.getByRole('heading', { name: 'The show is running on another screen' })
   ).toBeVisible();

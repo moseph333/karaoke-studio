@@ -3,7 +3,7 @@
  * asks for. It stands in for `App`, as `ShowApp` does.
  *
  * The sign-in takes what the host screen takes (`useShowAuth`): the studio passphrase or,
- * on a server that has one, the show passphrase a venue's host is given. A sign-in that
+ * on a server that has one, the show passphrase and nothing else. A sign-in that
  * ends while the remote is open asks again in its place: nothing plays here, so there is
  * nothing to keep going behind the question, and the song on stage is the host screen's.
  */

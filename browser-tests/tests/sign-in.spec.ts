@@ -132,11 +132,32 @@ test.describe('the show passphrase', () => {
       .toBeGreaterThan(0.5);
   });
 
-  test('the studio passphrase runs a show too, with the way back to the songs', async ({
+  test('the studio passphrase does not run a show where the server has a show passphrase', async ({
     page,
   }) => {
-    await signInToShow(page, PASSPHRASES.studio);
+    await page.goto(showAt(ownRoom()));
+    const door = page.getByRole('dialog', { name: 'Run the show' });
+    await expect(door).toContainText('The studio passphrase does not run a show on this server.');
+    await door.getByRole('textbox', { name: 'Passphrase' }).fill(PASSPHRASES.studio);
+    await door.getByRole('button', { name: 'Open the host screen' }).click();
+
+    await expect(door.getByRole('alert')).toContainText('That is not the show passphrase');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
+  });
+
+  test('a studio sign-in is asked for the show passphrase, and keeps the way back to the songs', async ({
+    page,
+  }) => {
+    await signInToStudio(page);
+
+    // The host screen asks all the same: a night is the show sign-in's
+    await signInToShow(page, PASSPHRASES.show);
 
     await expect(page.getByRole('link', { name: 'Back to the songs' })).toBeVisible();
+    // Signed in to both, the screen is the host and its night is saved
+    await page.getByRole('textbox', { name: 'Singer' }).fill('Dana');
+    await page.getByRole('tab', { name: 'Library' }).click();
+    await page.getByRole('button', { name: `Add the song ${SONG.title}` }).click();
+    await expect(page.getByTestId('show-queue').getByRole('listitem')).toContainText('Dana');
   });
 });

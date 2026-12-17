@@ -12,6 +12,10 @@ import { ConnectionError, noteAnswer, noteNoAnswer } from './utils/connection';
 export const AUTH_TOKEN_KEY = 'karaoke_auth_token';
 export const AUTH_USER_KEY = 'karaoke_user_name';
 export const AUTH_UNAUTHORIZED_EVENT = 'karaoke_unauthorized';
+/** A night refused a request for want of the show sign-in (a 403 marked `X-Show-Sign-In`, on
+ *  a server with a show passphrase): the host screen and the remote ask for it. Nobody is
+ *  signed out of the studio. */
+export const SHOW_SIGN_IN_NEEDED_EVENT = 'karaoke_show_sign_in_needed';
 
 // In-memory fallback if localStorage is unavailable (e.g. sandboxed iframes)
 let memoryToken: string | null = null;
@@ -199,6 +203,13 @@ export async function apiFetch(url: string | URL, options: RequestInit = {}): Pr
     setShowToken(null);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+    }
+  }
+  // The show token in hand, if any, is not one the server takes; the studio's sign-in stands
+  if (res.status === 403 && res.headers.get('X-Show-Sign-In')) {
+    setShowToken(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SHOW_SIGN_IN_NEEDED_EVENT));
     }
   }
 

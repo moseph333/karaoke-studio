@@ -71,7 +71,9 @@ class PassphraseAuth:
     credentials also expires both session cookies, so a stale cookie counts once.
 
     A request without a session but with a show token (``show_auth``: a venue's sign-in, which
-    only runs a show) goes through when it is one a show makes, and gets 403 otherwise."""
+    only runs a show) goes through when it is one a show makes, and gets 403 otherwise. On a
+    server with a show passphrase, what only a host screen or its remote asks of a night
+    (``show_auth.HOSTS_ONLY``) needs that token from a request with a session too."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -102,6 +104,31 @@ class PassphraseAuth:
                     )
                     await limited(scope, receive, send)
                     return
+                if (
+                    authenticated
+                    and show_auth.enabled()
+                    and show_auth.needs_show_sign_in(scope["method"], path)
+                ):
+                    # A night is the show sign-in's: the studio's does not make its host
+                    try:
+                        hosts = show_auth.holds_token(request)
+                    except HTTPException as exc:
+                        limited = JSONResponse(
+                            status_code=exc.status_code,
+                            content={"detail": exc.detail},
+                            headers=exc.headers,
+                        )
+                        await limited(scope, receive, send)
+                        return
+                    if not hosts:
+                        # 403, not 401: a 401 would sign the studio out of its own library
+                        needed = JSONResponse(
+                            status_code=403,
+                            content={"detail": show_auth.NEEDS_SHOW_DETAIL},
+                            headers={show_auth.NEEDS_SHOW_HEADER: "needed"},
+                        )
+                        await needed(scope, receive, send)
+                        return
                 if not authenticated:
                     # A venue's sign-in: it runs a show and reads the library, nothing else
                     try:
