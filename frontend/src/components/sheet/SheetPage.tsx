@@ -266,6 +266,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
   // old one until it is fetched again, and its chords point at the old places in the list:
   // a press in between would change the chord next to the one pressed. It is not taken.
   const sheetIsCurrent = drawn === reload;
+  const waitingForSheet = fixing && (saving || !sheetIsCurrent);
 
   const change = (next: ChordSegment[], done: string) => {
     if (!stored) return;
@@ -512,23 +513,55 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
         <p role="status" data-testid="sheet-said" className="mt-1 text-sm text-theme-text">
           {said}
         </p>
-        {(fixError || (error && error.status !== 401)) && (
+        {fixError && (
           <p role="alert" className="mt-1 text-sm text-theme-danger">
-            {fixError ?? error?.message}
+            {fixError}
           </p>
+        )}
+        {error && error.status !== 401 && (
+          // The sheet on screen is the one from before: a change is saved but not drawn, or
+          // an option was chosen and its sheet did not come. Without a way to ask again the
+          // page took no press on a chord and said only why
+          <div
+            role="alert"
+            data-testid="sheet-not-drawn"
+            className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-theme-danger"
+          >
+            <span>
+              {sheetIsCurrent
+                ? error.message
+                : `The change is saved, but the sheet could not be drawn again. ${error.message}`}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-[44px] mouse:min-h-[32px]"
+              onClick={() => setReload((n) => n + 1)}
+            >
+              Draw the sheet again
+            </Button>
+          </div>
         )}
       </header>
 
-      <SheetPaper
-        sheet={sheet}
-        fixing={fixing && stored !== null}
-        onPressChord={(chord, word) => {
-          if (sheetIsCurrent && !saving) setPressed({ chord, word });
-        }}
-        onPressWord={(word) => {
-          if (sheetIsCurrent && !saving) setPressed({ word });
-        }}
-      />
+      {/* While a change is saved or the changed sheet is on its way, a press is not taken:
+          the paper says so to a screen reader and looks it */}
+      <div
+        data-testid="sheet-paper-state"
+        aria-busy={waitingForSheet}
+        style={waitingForSheet ? { opacity: 0.55 } : undefined}
+      >
+        <SheetPaper
+          sheet={sheet}
+          fixing={fixing && stored !== null}
+          onPressChord={(chord, word) => {
+            if (sheetIsCurrent && !saving) setPressed({ chord, word });
+          }}
+          onPressWord={(word) => {
+            if (sheetIsCurrent && !saving) setPressed({ word });
+          }}
+        />
+      </div>
 
       <SheetChordDialog
         target={target}
