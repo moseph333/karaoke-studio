@@ -508,4 +508,54 @@ describe('fixing the chords by hand', () => {
     expect(await screen.findByText('This server is out of room')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
+  it('offers to draw the sheet again when a saved change could not be drawn', async () => {
+    // The save goes through and the fetch that draws the changed sheet does not: the page
+    // took no press after that and offered no way on
+    let down = false;
+    const server = serve((params) =>
+      down
+        ? json({ detail: 'The server is restarting' }, 503)
+        : sheetOf({ mode: (params.get('chords') as Sheet['mode']) ?? 'plain' })
+    );
+    await openFixing(server);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'G: change this chord' })[0]);
+    down = true;
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove this chord' }));
+
+    expect(await screen.findByTestId('sheet-not-drawn')).toHaveTextContent(
+      'The change is saved, but the sheet could not be drawn again. The server is restarting'
+    );
+    expect(server.saved).toHaveLength(1);
+    expect(screen.getByTestId('sheet-paper-state')).toHaveAttribute('aria-busy', 'true');
+    // The sheet on screen is still the old one: a press on it is not taken
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the sheet again' }));
+
+    await waitFor(() => expect(screen.queryByTestId('sheet-not-drawn')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId('sheet-paper-state')).toHaveAttribute('aria-busy', 'false')
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Fmaj7: change this chord' })[0]);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('offers to draw the sheet again when a chosen key did not come', async () => {
+    let down = false;
+    serve(() => (down ? json({ detail: 'The server is restarting' }, 503) : sheetOf()));
+    await open();
+
+    down = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet key one semitone up' }));
+    expect(await screen.findByTestId('sheet-not-drawn')).toHaveTextContent(
+      /^The server is restarting/
+    );
+
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the sheet again' }));
+    await waitFor(() => expect(screen.queryByTestId('sheet-not-drawn')).not.toBeInTheDocument());
+  });
 });
