@@ -143,6 +143,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  // What the button is dimmed for, in the order the fields are in
+  const needsPassphrase = requirePassword && !password.trim();
+  const needsNickname = !username.trim();
+  const toDo = canDismiss ? 'switch' : 'enter';
+  const waitingFor =
+    needsPassphrase && needsNickname
+      ? `Type the passphrase and a nickname to ${toDo}.`
+      : needsPassphrase
+        ? `Type the passphrase to ${toDo}.`
+        : needsNickname
+          ? `Type a nickname to ${toDo}.`
+          : null;
+
   return (
     <Dialog
       open={isOpen}
@@ -247,11 +260,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="submit"
             variant="primary"
             fullWidth
-            disabled={(requirePassword && !password.trim()) || !username.trim()}
+            disabled={Boolean(waitingFor)}
+            aria-describedby={waitingFor ? 'auth-waiting-for' : undefined}
             loading={loading}
           >
             {canDismiss ? 'Switch Profile' : 'Enter Studio'}
           </Button>
+          {/* A dimmed button says nothing by itself: this says what it waits for */}
+          {waitingFor && (
+            <p id="auth-waiting-for" className="text-sm text-theme-text-muted">
+              {waitingFor}
+            </p>
+          )}
           {canDismiss && (
             <Button variant="ghost" fullWidth onClick={onClose}>
               Cancel
