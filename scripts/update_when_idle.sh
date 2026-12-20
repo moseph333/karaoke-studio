@@ -33,6 +33,9 @@
 #    The commit is then written to <data dir>/.update_failed and left alone until a newer
 #    commit arrives or --force asks for it again. A start that compose itself refuses goes
 #    back the same way, but the commit is not marked: the next call tries it again.
+#    When the container that was serving was already unhealthy while running (the server's
+#    own health check fails, as while it cannot read its library), a new one that runs and
+#    is unhealthy too stays, with an alert: going back would mend nothing.
 # 8. Between commits it keeps yt-dlp working (UPDATE_SELF_HEAL=1, the default): YouTube
 #    changes under yt-dlp every few weeks, and before this a server with nothing new on main
 #    kept the yt-dlp of its last update. Once a day, and on every call while the server
@@ -170,6 +173,7 @@ main() {
   # made from is kept as ROLLBACK_IMAGE; empty while there is nothing to go back to
   OLD_IMAGE=""
   HEALTH_NOTE=""
+  HEALTH_DIED=0
 
   service_container() {
     compose ps -a -q "$SERVICE" 2>/dev/null | head -n 1
@@ -189,20 +193,40 @@ main() {
     OLD_IMAGE="$name"
   }
 
+  # "<status> <health> <restarts>" of the service's container as Docker tells it, or
+  # nothing when there is no container or Docker cannot be asked
+  container_state() {
+    local cid
+    cid="$(service_container)" || cid=""
+    [[ -n "$cid" ]] || return 0
+    docker_cli inspect --format \
+      '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' \
+      "$cid" 2>/dev/null || true
+  }
+
+  # Whether the container that is serving now is already one Docker calls unhealthy, while
+  # it runs: its health check fails for something a restart does not mend (it could not read
+  # its library, say). The new version is then not judged by a check the old one fails too
+  WAS_UNHEALTHY=0
+  note_health_before() {
+    local status health restarts
+    read -r status health restarts <<<"$(container_state)"
+    if [[ "$status" == "running" && "$health" == "unhealthy" ]]; then
+      WAS_UNHEALTHY=1
+      log "The running container is not healthy as it is; the new one is not held to that"
+    fi
+  }
+
   # Returns 0 once Docker calls the service's container healthy (or there is nothing to
-  # ask), 1 when it is not by UPDATE_HEALTH_WAIT_SEC or keeps dying; HEALTH_NOTE says which
+  # ask), 1 when it is not by UPDATE_HEALTH_WAIT_SEC or keeps dying; HEALTH_NOTE says which,
+  # and HEALTH_DIED is 1 when it kept dying
   came_up() {
-    local started elapsed cid state status health restarts
+    local started elapsed state status health restarts
+    HEALTH_DIED=0
     ((HEALTH_WAIT > 0)) || return 0
     started="$(date +%s)"
     while :; do
-      cid="$(service_container)" || cid=""
-      state=""
-      if [[ -n "$cid" ]]; then
-        state="$(docker_cli inspect --format \
-          '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' \
-          "$cid" 2>/dev/null)" || state=""
-      fi
+      state="$(container_state)"
       if [[ -z "$state" ]]; then
         log "Docker does not say how the container is doing; taking it as started"
         return 0
@@ -217,6 +241,7 @@ main() {
       fi
       if [[ "$restarts" =~ ^[0-9]+$ ]] && ((restarts >= HEALTH_MAX_RESTARTS)); then
         HEALTH_NOTE="it stopped and was restarted $restarts times"
+        HEALTH_DIED=1
         return 1
       fi
       if ((elapsed >= HEALTH_WAIT)); then
@@ -633,6 +658,7 @@ main() {
   # A start compose itself refuses (a port taken, a compose file it cannot read) may have
   # stopped the old container already, so it takes the way back too
   UP_FAILED=0
+  note_health_before
   compose up -d || UP_FAILED=1
   if ((UP_FAILED == 0)) && came_up; then
     record_deployed "$REMOTE"
@@ -664,6 +690,17 @@ main() {
   else
     log "${REMOTE:0:7} did not come up: $HEALTH_NOTE. The container's last lines:"
     show_container_log
+    if ((WAS_UNHEALTHY)) && ((HEALTH_DIED == 0)); then
+      # It runs and fails the health check the old version failed too: going back would
+      # change nothing, and marking the commit failed would hold a good one back
+      record_deployed "$REMOTE"
+      rm -f "$FAILED_FILE"
+      [[ -z "$OLD_IMAGE" ]] || docker_cli rmi "$ROLLBACK_IMAGE" >/dev/null 2>&1 || true
+      log "The server was not healthy before this update either, so ${REMOTE:0:7} stays." \
+        "Its log and GET /api/health say what is wrong"
+      send_alert "The server was not healthy before the update to ${REMOTE:0:7} and is not after it ($HEALTH_NOTE). The update stays; GET /api/health and the server's log say what is wrong."
+      exit 1
+    fi
     if [[ -z "$OLD_IMAGE" ]]; then
       # Nothing ran before it, so it is what is deployed, such as it is
       record_deployed "$REMOTE"

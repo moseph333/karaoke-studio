@@ -92,6 +92,7 @@ class Install:
             '[[ "$1" == up && -n "${FAIL_UP:-}" ]] && exit 1\n'
             # A helper that outlives the command, as a credential helper or a builder may
             '[[ "$1" == up && -n "${LINGER:-}" ]] && (sleep 20 >/dev/null 2>&1 &)\n'
+            '[[ "$1" == up ]] && touch "$state_dir/upped"\n'
             'if [[ "$1" == up && -f "$state_dir/container_after_up" ]]; then\n'
             '  cp "$state_dir/container_after_up" "$state_dir/container"\n'
             "fi\n"
@@ -110,7 +111,10 @@ class Install:
             "      '{{.Image}}') echo sha256:running ;;\n"
             f"      '{{{{.Config.Image}}}}') echo {SERVICE_IMAGE} ;;\n"
             "      *)\n"
-            '        if [[ -f "$state_dir/rolled_back" ]]; then cat "$state_dir/state_old"\n'
+            # What Docker said of the running container before compose up touched it
+            '        if [[ -f "$state_dir/state_before" && ! -f "$state_dir/upped" ]]; then\n'
+            '          cat "$state_dir/state_before"\n'
+            '        elif [[ -f "$state_dir/rolled_back" ]]; then cat "$state_dir/state_old"\n'
             '        else cat "$state_dir/state_new"; fi ;;\n'
             "    esac ;;\n"
             f'  tag) if [[ "$2" == {ROLLBACK_IMAGE} ]]; then touch "$state_dir/rolled_back"; fi ;;\n'
@@ -120,9 +124,18 @@ class Install:
         )
         self.docker.chmod(0o755)
 
-    def with_container(self, new: str, old: str = "running healthy 0", after_up: bool = False):
+    def with_container(
+        self,
+        new: str,
+        old: str = "running healthy 0",
+        after_up: bool = False,
+        before: str = "running healthy 0",
+    ):
         """Gives the service a container. new is what Docker says of the updated one
-        ("<status> <health> <restarts>"), old of the one that was running, once it is back."""
+        ("<status> <health> <restarts>"), old of the one that was running, once it is back,
+        before of the one that was running, until compose up replaces it."""
+        (self.docker_state / "state_before").write_text(before + "\n")
+        (self.docker_state / "upped").unlink(missing_ok=True)
         (self.docker_state / ("container_after_up" if after_up else "container")).write_text(
             "c0ffee\n"
         )
@@ -627,6 +640,50 @@ def test_a_container_that_does_not_get_healthy_is_replaced_by_the_old_version(in
     assert (install.data / ".update_deployed").read_text().strip() == old_sha
     assert (install.data / ".update_failed").read_text().strip() == new_sha
     assert not (install.data / ".update_draining").exists()
+
+
+def test_a_server_that_was_unhealthy_before_the_update_keeps_the_new_version(install):
+    # The old version's own health check failed (it could not read its library, say), and
+    # the new one's fails the same way: going back would mend nothing
+    new_sha = install.push_new_commit()
+    install.with_container(new="running unhealthy 0", before="running unhealthy 0")
+
+    with FakeAlerts() as alerts:
+        res = install.run(UPDATE_HEALTH_WAIT_SEC="1", ALERT_WEBHOOK_URL=alerts.url)
+
+    assert res.returncode == 1
+    assert "The running container is not healthy as it is" in res.stdout
+    assert f"so {new_sha[:7]} stays" in res.stdout
+    assert install.deployed() == "v2"
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert (install.data / ".update_deployed").read_text().strip() == new_sha
+    assert not (install.data / ".update_failed").exists()
+    assert f"tag {ROLLBACK_IMAGE} {SERVICE_IMAGE}" not in install.docker_calls()
+    assert len(alerts.texts()) == 1
+    assert "was not healthy before the update" in alerts.texts()[0]
+
+
+def test_a_new_version_that_keeps_dying_is_put_back_even_after_an_unhealthy_one(install):
+    old_sha = _git(install.checkout, "rev-parse", "HEAD")
+    new_sha = install.push_new_commit()
+    install.with_container(new="restarting starting 4", before="running unhealthy 0")
+
+    res = install.run(UPDATE_HEALTH_WAIT_SEC="600")
+
+    assert res.returncode == 1
+    assert install.deployed() == "v1"
+    assert (install.data / ".update_deployed").read_text().strip() == old_sha
+    assert (install.data / ".update_failed").read_text().strip() == new_sha
+
+
+def test_a_stopped_container_before_the_update_is_not_taken_for_an_unhealthy_one(install):
+    install.push_new_commit()
+    install.with_container(new="running unhealthy 0", before="exited unhealthy 0")
+
+    res = install.run(UPDATE_HEALTH_WAIT_SEC="1")
+
+    assert res.returncode == 1
+    assert install.deployed() == "v1"
 
 
 def test_the_image_that_did_not_come_up_is_removed_and_the_kept_one_stays(install):

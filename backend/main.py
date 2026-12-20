@@ -26,6 +26,7 @@ from backend import (
     intake_restart,
     library_snapshots,
     logging_setup,
+    project_store,
     show_auth,
     update_drain,
 )
@@ -355,7 +356,19 @@ async def health_check(request: Request, check_remote: bool = False):
     # the git calls in a worker thread.
     force_remote = check_remote and authenticated_within_limit(request, config.APP_PASSWORD)
     info = await run_in_threadpool(config.check_for_updates, force_remote=force_remote)
-    return {**info, **_drain_status()}
+    answer = {**info, **_drain_status(), "library": "ok"}
+    if project_store.library_unread():
+        # Docker's HEALTHCHECK asks this route, and the updater keeps a new version only once
+        # Docker calls it healthy: a version that cannot read the library is put back
+        return JSONResponse(
+            status_code=503,
+            content={
+                **answer,
+                "library": "unread",
+                "detail": project_store.LIBRARY_UNREAD_DETAIL,
+            },
+        )
+    return answer
 
 
 def _json_content_type(request: Request) -> bool:

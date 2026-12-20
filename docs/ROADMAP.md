@@ -66,7 +66,7 @@ No code changes. Every later phase leans on these.
 - [ ] Silence is noticed: the updater and the daily check report in, and a missing report
       alerts. Today a stopped timer or a failed `git fetch` says nothing. M
 - [x] A log that survives updates: a rotating file in the data folder. S
-- [ ] A health check that looks at the library, and an unreadable `projects.json` that refuses
+- [x] A health check that looks at the library, and an unreadable `projects.json` that refuses
       to be overwritten by an empty one, as the show files already do. S
 - [ ] The updater checks free space and prunes Docker's build cache before a build, says so
       when CI holds a commit, alerts once for a failing build, and `--force` no longer ignores

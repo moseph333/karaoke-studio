@@ -19,15 +19,18 @@ import {
   isServerReachable,
 } from '../../utils/connection';
 
-type Answer = number | Error | DOMException;
+type Answer = number | Error | DOMException | { status: number; body: unknown };
 
 // What the server (or the network in front of it) does with a request to each address
 let answers: Record<string, Answer> = {};
 const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
   const answer = answers[String(url)] ?? 200;
   if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  if (typeof answer !== 'number') throw answer;
-  return new Response('{}', { status: answer });
+  if (typeof answer === 'number') return new Response('{}', { status: answer });
+  if ('status' in answer) {
+    return new Response(JSON.stringify(answer.body), { status: answer.status });
+  }
+  throw answer;
 });
 const networkDown = () => new TypeError('Failed to fetch');
 const healthChecks = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/health');
@@ -223,6 +226,34 @@ describe('the connection notice', () => {
     // The caller still gets the response it was sent
     expect((outcome as Response).status).toBe(502);
     expect(lostNotice()).not.toBeNull();
+  });
+
+  it('takes a studio that could not read its library as a server that answers', async () => {
+    renderNotice();
+    answers = { '/api/projects': networkDown(), '/api/health': networkDown() };
+    await request();
+    await wait(CHECK_DELAYS_MS[0]);
+    expect(lostNotice()).not.toBeNull();
+
+    // The network is back, and the studio's health check says 503 for its own reason
+    answers = { '/api/health': { status: 503, body: { library: 'unread', detail: 'x' } } };
+    await wait(CHECK_DELAYS_MS[1]);
+
+    expect(lostNotice()).toBeNull();
+    expect(isServerReachable()).toBe(true);
+  });
+
+  it('still takes a 503 that is not the studio’s own as no answer', async () => {
+    renderNotice();
+    answers = { '/api/projects': networkDown(), '/api/health': networkDown() };
+    await request();
+    await wait(CHECK_DELAYS_MS[0]);
+
+    answers = { '/api/projects': networkDown(), '/api/health': 503 };
+    await wait(CHECK_DELAYS_MS[1]);
+
+    expect(lostNotice()).not.toBeNull();
+    expect(isServerReachable()).toBe(false);
   });
 
   it('says nothing when a slow request timed out at the proxy of a server that is up', async () => {
