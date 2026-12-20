@@ -21,7 +21,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from backend import config, intake_restart, library_snapshots, show_auth, update_drain
+from backend import (
+    config,
+    intake_restart,
+    library_snapshots,
+    logging_setup,
+    show_auth,
+    update_drain,
+)
 from backend.auth import (
     LOGIN_RATE_LIMIT_LOCK,
     _last_rate_limit_cleanup,
@@ -177,6 +184,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     the jobs it cut off left half-made: videos and scratch mixes of renders, staged stems of
     re-separations, and the mixer's unfinished files. Then trims every song's cached mixes in
     a background thread."""
+    try:
+        # The same lines as stderr, in the data folder, where an update leaves them
+        log_file = logging_setup.start_log_file(config.DATA_DIR)
+        if log_file:
+            logger.info(f"Server {config.APP_VERSION} started; its log is also kept in {log_file}")
+    except Exception:
+        logger.exception("Could not start keeping a log file")
     try:
         # The library as this process found it, copied once a day (off the event loop)
         library_snapshots.start()

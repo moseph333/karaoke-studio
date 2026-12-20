@@ -65,7 +65,7 @@ No code changes. Every later phase leans on these.
       "ready" songs fell back to Fast stems, rough timing or by-ear lyrics. M
 - [ ] Silence is noticed: the updater and the daily check report in, and a missing report
       alerts. Today a stopped timer or a failed `git fetch` says nothing. M
-- [ ] A log that survives updates: a rotating file in the data folder. S
+- [x] A log that survives updates: a rotating file in the data folder. S
 - [ ] A health check that looks at the library, and an unreadable `projects.json` that refuses
       to be overwritten by an empty one, as the show files already do. S
 - [ ] The updater checks free space and prunes Docker's build cache before a build, says so

@@ -47,6 +47,10 @@ YouTube changes under yt-dlp every few weeks, often while `main` has nothing new
 
 `UPDATE_SELF_HEAL=0` turns both off.
 
+#### The server's log
+
+`docker compose logs karaoke-studio` shows what the running container wrote, and every update starts a new container, so last night's lines were gone by morning. The server therefore also writes its log to `<data dir>/logs/server.log`, which an update leaves alone: the app's own lines with their tracebacks and uvicorn's errors, not the line per request. A file holds 5 MB and the four before it are kept beside it (`server.log.1` is the newest of them), about 25 MB in all. `LOG_FILE=off` writes no file.
+
 #### Phone alerts
 
 Set `ALERT_WEBHOOK_URL` in `.env` to hear about problems on your phone. Nothing is sent while it is empty. It takes either of these:
@@ -165,6 +169,7 @@ cp .env.example .env
 | `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507`; edits are never blocked. `0` turns the check off. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
 | `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
+| `LOG_FILE` | *(on)* | The server also writes its log to `<data dir>/logs/server.log`, where an update leaves it (a container's own log goes with the container): 5 MB a file, the four before it kept as `server.log.1` to `server.log.4`. `off` writes no file. |
 
 **Stem separation**
 

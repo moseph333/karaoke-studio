@@ -149,6 +149,11 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(update_drain, "start_jobs_heartbeat", lambda: None)
     # Nor a thread copying a library; tests of the snapshots call take_snapshot themselves
     monkeypatch.setattr(library_snapshots, "start", lambda: None)
+    # Nor a log file that goes on being written after the test's folder is gone; the tests
+    # of the log file start one themselves
+    from backend import logging_setup
+
+    monkeypatch.setattr(logging_setup, "start_log_file", lambda data_dir: None)
     from backend.services import separator as separator_service
     from backend.services import sync_confidence, uploaded_backgrounds
     from backend.services.audio_mixer import reset_ffmpeg_probe
