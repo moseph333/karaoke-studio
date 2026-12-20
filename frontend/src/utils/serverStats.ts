@@ -131,6 +131,19 @@ export interface ServerStats {
   shows: ShowStats & { rooms: Array<{ room: string; songs: number }> };
   /** Absent from a server older than the page. Read it with `youTubeHealth`. */
   youtube?: unknown;
+  /** Absent from a server older than the page. Read it with `ownerWatch`. */
+  watch?: unknown;
+}
+
+/** What watches the server for its owner: whether alerts are on, and the daily check. */
+export interface OwnerWatch {
+  alerts: {
+    on: boolean;
+    /** Where they go: a host or "Telegram", never the address. */
+    to: string;
+  };
+  /** The last daily check of YouTube and the lyric lookup; `at` is null when none ran. */
+  dailyCheck: { at: number | null; ok: boolean; failed: string };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -222,6 +235,17 @@ export function youTubeHealth(value: unknown): YouTubeHealth | null {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** What the server said of its alerts and its daily check, or null when it said nothing the
+ *  page can read (an older server says nothing at all). */
+export function ownerWatch(value: unknown): OwnerWatch | null {
+  if (!isObject(value) || !isObject(value.alerts)) return null;
+  const check = isObject(value.daily_check) ? value.daily_check : {};
+  return {
+    alerts: { on: value.alerts.on === true, to: text(value.alerts.to) },
+    dailyCheck: { at: moment(check.at), ok: check.ok === true, failed: text(check.failed) },
+  };
+}
 
 /** The songs that failed in 30 days, the newest first; none from a server that lists none. */
 export function failedSongs(value: unknown): FailedSong[] {

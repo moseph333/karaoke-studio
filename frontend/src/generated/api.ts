@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/api/admin/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Alert
+         * @description Sends a test line to ALERT_WEBHOOK_URL and waits for the answer: `sent` says whether
+         *     the address took it, `to` where it went (a host, never the address). 409 while alerts
+         *     are off.
+         */
+        post: operations["send_test_alert_api_admin_alerts_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/login": {
         parameters: {
             query?: never;
@@ -62,8 +84,9 @@ export interface paths {
          *     how they were made, where they came from, who made them), `activity` (songs made and
          *     failed day by day for 30 days, the last 30 days and everything counted, why songs
          *     failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
-         *     what is free) and `shows` (what every room's shows have sung in 30 nights). Days are the
-         *     asker's (`tz`). Only the owner reads it.
+         *     what is free), `shows` (what every room's shows have sung in 30 nights), `youtube`
+         *     (whether it still answers) and `watch` (whether alerts are on, and the last daily
+         *     check). Days are the asker's (`tz`). Only the owner reads it.
          */
         get: operations["read_stats_api_admin_stats_get"];
         put?: never;
@@ -4379,6 +4402,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    send_test_alert_api_admin_alerts_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     admin_login_api_admin_login_post: {
         parameters: {
             query?: never;

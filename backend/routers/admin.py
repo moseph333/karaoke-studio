@@ -17,7 +17,7 @@ from backend.auth import (
 )
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.schemas import AdminLoginRequest, AdminSettingsUpdate
-from backend.services import admin_settings, server_stats, show_stats
+from backend.services import admin_settings, alerts, owner_watch, server_stats, show_stats
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -88,6 +88,28 @@ def read_stats(
     how they were made, where they came from, who made them), `activity` (songs made and
     failed day by day for 30 days, the last 30 days and everything counted, why songs
     failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
-    what is free) and `shows` (what every room's shows have sung in 30 nights). Days are the
-    asker's (`tz`). Only the owner reads it."""
+    what is free), `shows` (what every room's shows have sung in 30 nights), `youtube`
+    (whether it still answers) and `watch` (whether alerts are on, and the last daily
+    check). Days are the asker's (`tz`). Only the owner reads it."""
     return server_stats.summary(tz)
+
+
+ALERTS_OFF_DETAIL = (
+    "Alerts are off. Set ALERT_WEBHOOK_URL in the server's .env to an ntfy topic's address "
+    "or a Telegram bot's, then restart the server."
+)
+
+
+@router.post("/api/admin/alerts/test", dependencies=[Depends(admin_auth.require_admin)])
+def send_test_alert(request: Request):
+    """Sends a test line to ALERT_WEBHOOK_URL and waits for the answer: `sent` says whether
+    the address took it, `to` where it went (a host, never the address). 409 while alerts
+    are off."""
+    if not alerts.configured():
+        raise HTTPException(status_code=409, detail=ALERTS_OFF_DETAIL)
+    sent = owner_watch.send_test()
+    logger.info(
+        f"Test alert asked for from {get_client_ip(request)}: "
+        f"{'sent' if sent else 'the address did not take it'}"
+    )
+    return {"sent": sent, "to": alerts.destination()}

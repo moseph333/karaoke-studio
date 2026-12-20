@@ -209,6 +209,23 @@ export function serverStats(): ServerStats {
       ],
     },
     youtube: youTubeAnswering(),
+    watch: alertsOn(),
+  };
+}
+
+/** Alerts go to an ntfy topic, and the daily check passed the morning after the night. */
+export function alertsOn() {
+  return {
+    alerts: { on: true, to: 'ntfy.sh' },
+    daily_check: { at: A_FRIDAY_NIGHT + 8 * 3600, ok: true, failed: '' },
+  };
+}
+
+/** A server nobody gave an alert address, whose daily check has never run. */
+export function alertsOff() {
+  return {
+    alerts: { on: false, to: '' },
+    daily_check: { at: null, ok: null, failed: '' },
   };
 }
 

@@ -75,6 +75,9 @@ export interface AdminServer {
   /** What `GET /api/admin/stats` answers, and how often it was asked. */
   stats: unknown;
   statsRequests: string[];
+  /** How many test alerts the page asked for, and what the next one is answered. */
+  testAlerts: number;
+  testAlertAnswer: () => Response;
   spy: MockInstance<typeof fetch>;
 }
 
@@ -89,6 +92,8 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
     capabilityRequests: 0,
     stats: serverStats(),
     statsRequests: [],
+    testAlerts: 0,
+    testAlertAnswer: () => json({ sent: true, to: 'ntfy.sh' }),
     spy: undefined as unknown as MockInstance<typeof fetch>,
   };
   const isOwner = (init?: RequestInit) =>
@@ -112,6 +117,11 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
         return password === ADMIN_PASSPHRASE
           ? json({ status: 'ok', token: ADMIN_TOKEN })
           : json({ detail: 'Incorrect admin passphrase' }, 403);
+      }
+      if (url.includes('/api/admin/alerts/test')) {
+        if (!isOwner(init)) return refuse();
+        server.testAlerts += 1;
+        return server.testAlertAnswer();
       }
       if (url.includes('/api/admin/stats')) {
         if (!isOwner(init)) return refuse();

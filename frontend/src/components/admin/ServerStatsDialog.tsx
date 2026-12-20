@@ -4,17 +4,22 @@
  * The owner's other page: what this server holds, what it has made and what that took. The
  * library as it is now, the last 30 days of songs made and songs that failed (and why), how
  * long the cloud machines ran, where the disk went, what every room's shows have sung, and
- * whether YouTube still answers this server.
- * It opens locked like Server settings, by the same admin passphrase, and changes nothing.
+ * whether YouTube still answers this server, and whether the server would tell its owner
+ * when something breaks.
+ * It opens locked like Server settings, by the same admin passphrase, and changes nothing:
+ * its one button sends the owner a test alert.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
+import { apiFetch, readApiError } from '../../api';
+import { adminHeaders } from '../../utils/adminSession';
 import { useServerStats } from '../../hooks/useServerStats';
 import {
   cloudWorkName,
   failedSongs,
   fellBack,
   otherJobsWords,
+  ownerWatch,
   presetName,
   shortWords,
   songWords,
@@ -437,6 +442,100 @@ const YouTube: React.FC<{ youtube: unknown }> = ({ youtube }) => {
   );
 };
 
+type TestOutcome = { ok: boolean; words: string } | null;
+
+/** Whether the server would tell its owner when something breaks, which nothing else on the
+ *  page says: without an alert address a failed song is known only to whoever made it. */
+const Alerts: React.FC<{ watch: unknown }> = ({ watch }) => {
+  const told = ownerWatch(watch);
+  const [sending, setSending] = useState(false);
+  const [outcome, setOutcome] = useState<TestOutcome>(null);
+  if (!told) return null;
+
+  const sendTest = async () => {
+    setSending(true);
+    setOutcome(null);
+    try {
+      const res = await apiFetch('/api/admin/alerts/test', {
+        method: 'POST',
+        headers: adminHeaders(),
+      });
+      if (!res.ok) {
+        setOutcome({ ok: false, words: await readApiError(res, 'The test could not be sent.') });
+        return;
+      }
+      const { sent } = (await res.json()) as { sent?: unknown };
+      setOutcome(
+        sent === true
+          ? { ok: true, words: 'Sent. It should be on your phone now.' }
+          : {
+              ok: false,
+              words:
+                'The alert address did not take the message. The server’s log says how it answered.',
+            }
+      );
+    } catch (err) {
+      setOutcome({
+        ok: false,
+        words: err instanceof Error ? err.message : 'The test could not be sent.',
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const { at, ok, failed } = told.dailyCheck;
+  return (
+    <Section id="alerts" title="Alerts">
+      {told.alerts.on ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-theme-text">
+            Alerts are on{told.alerts.to ? `, and go to ${told.alerts.to}` : ''}. You are told when
+            a song fails, when the disk is getting low and when YouTube stops answering.
+          </p>
+          <Button
+            variant="secondary"
+            loading={sending}
+            loadingLabel="Sending"
+            onClick={() => void sendTest()}
+          >
+            Send a test
+          </Button>
+        </div>
+      ) : (
+        <p
+          role="status"
+          className="text-sm text-theme-warning"
+          data-testid="server-stats-alerts-off"
+        >
+          Alerts are off, so nothing tells you when a song fails, when the disk is getting low or
+          when YouTube stops answering. To turn them on, set ALERT_WEBHOOK_URL in the server’s .env
+          file to the address of an ntfy topic (https://ntfy.sh/a-name-you-choose) or of a Telegram
+          bot, and restart the server.
+        </p>
+      )}
+      {outcome && (
+        <p
+          role={outcome.ok ? 'status' : 'alert'}
+          className={`mt-2 text-sm ${outcome.ok ? 'text-theme-text' : 'text-theme-danger'}`}
+        >
+          {outcome.words}
+        </p>
+      )}
+      <p className={`mt-4 ${NOTE}`} data-testid="server-stats-daily-check">
+        {at === null
+          ? 'The daily check of YouTube and the lyric lookup has not run on this server yet. The updater runs it once a day.'
+          : `The daily check of YouTube and the lyric lookup last ran ${momentWords(at)} and ${
+              ok ? 'passed' : 'failed'
+            }.`}
+      </p>
+      {at !== null && !ok && failed && (
+        <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">{failed}</p>
+      )}
+    </Section>
+  );
+};
+
 export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
   isOpen,
   onClose,
@@ -479,6 +578,7 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
       {phase === 'ready' && stats && (
         <>
           <div className="space-y-8">
+            <Alerts watch={stats.watch} />
             <Library library={stats.library} />
             <Work activity={stats.activity} />
             <Cloud activity={stats.activity} />

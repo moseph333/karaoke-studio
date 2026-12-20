@@ -38,7 +38,14 @@ from typing import Any
 
 from backend import config
 from backend.background_jobs import BUSY_PIPELINE_STATES, PROCESS_STARTED_AT_MS
-from backend.services import activity_log, alerts, failure_causes, show_stats, youtube_health
+from backend.services import (
+    activity_log,
+    alerts,
+    failure_causes,
+    owner_watch,
+    show_stats,
+    youtube_health,
+)
 from backend.services.media_links import SITES, link_site
 from backend.services.separation_presets import PRESET_IDS
 
@@ -521,8 +528,9 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
     been running), ``library``, ``activity`` (day by day for DAYS_LISTED days, the last 30
     days and everything counted, why songs failed and whose they were, which ready songs
     came out with less than was asked for, what the cloud ran), ``disk``,
-    ``shows`` (every room's, over 30 nights, with the rooms themselves) and ``youtube``
-    (see ``youtube_health.summary``)."""
+    ``shows`` (every room's, over 30 nights, with the rooms themselves), ``youtube``
+    (see ``youtube_health.summary``) and ``watch`` (whether alerts are on and when the daily
+    check last ran: ``owner_watch.summary``)."""
     now = time.time() if now is None else now
     tz_minutes = max(-show_stats.TZ_MAX_MINUTES, min(show_stats.TZ_MAX_MINUTES, int(tz_minutes)))
     return {
@@ -539,4 +547,5 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
             "rooms": show_stats.rooms(),
         },
         "youtube": youtube_health.summary(now),
+        "watch": owner_watch.summary(),
     }

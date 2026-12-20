@@ -18,6 +18,7 @@ import shutil
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 
 from backend import config
 from backend.services import alerts
@@ -85,6 +86,44 @@ def _keep_checking() -> None:
     while True:
         run_checks()
         time.sleep(CHECK_EVERY_SEC)
+
+
+def daily_check() -> dict[str, Any]:
+    """The last daily check of YouTube and the lyric lookup (``tools/canary``), as the
+    updater ran it: ``at`` (seconds since 1970, None when it never ran), ``ok`` and, for one
+    that failed, ``failed`` (each failed step and why)."""
+    from backend.tools import canary
+
+    status = canary.read_status()
+    at = status.get("checked_at")
+    if not isinstance(at, int | float) or isinstance(at, bool) or at <= 0:
+        return {"at": None, "ok": None, "failed": ""}
+    ok = status.get("ok") is True
+    steps = status.get("steps")
+    failed = ""
+    if not ok and isinstance(steps, list):
+        failed = "; ".join(
+            f"{step.get('name')}: {step.get('detail')}"
+            for step in steps
+            if isinstance(step, dict) and not step.get("ok")
+        )
+    return {"at": int(at), "ok": ok, "failed": failed}
+
+
+def summary() -> dict[str, Any]:
+    """What the Server stats page says of the watch itself: whether ``alerts`` are ``on``
+    and where they go (``to``, a host or "Telegram", never the address), and the last
+    ``daily_check``."""
+    return {
+        "alerts": {"on": alerts.configured(), "to": alerts.destination()},
+        "daily_check": daily_check(),
+    }
+
+
+def send_test() -> bool:
+    """Sends the owner a line that says it is a test, and waits for the address's answer.
+    Returns whether the address took it."""
+    return alerts.send("This is a test from the Server stats page. Alerts reach you.", wait=True)
 
 
 def start() -> None:

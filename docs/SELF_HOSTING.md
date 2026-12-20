@@ -68,7 +68,7 @@ Any other address gets the message as a plain-text POST. The address is never wr
 - the daily check fails, still fails after yt-dlp changed, or passes again;
 - an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
 
-The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update).
+The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update). Then open the [Server stats](#server-stats) page and press **Send a test**: the page says whether alerts are on, and the test says whether the address takes them.
 
 ### Manual development setup
 
@@ -268,6 +268,7 @@ Everything else in the tables above is read once at start-up or belongs to the h
 
 With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing. It shows:
 
+- **Alerts**: whether the server would tell you when something breaks. With `ALERT_WEBHOOK_URL` set it says where alerts go (the host only, never the address) and **Send a test** sends one line there and says whether the address took it. Without it the page says that alerts are off and what to set. Under that is when the daily check of YouTube and the lyric lookup last ran, and what failed if it did.
 - **The library**: how many songs and how much music, how many were added in the last 7 and 30 days, how their stems were made, where they came from and who made them.
 - **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, by cause, the commonest first (a hundred videos YouTube refused are one row). Under it are the songs that failed, the newest first, each with who made it, the step it failed at, the cause and the step's own words, and the songs that are ready but came out with less than was asked for: Fast stems where Balanced or Best was picked, timing without the neural aligner, or lyrics written from what was heard because none were found.
 - **The cloud**: how long the Modal machines ran, by what they did. This is time on a job, which is what the bill counts; waiting for a machine to start is left out.

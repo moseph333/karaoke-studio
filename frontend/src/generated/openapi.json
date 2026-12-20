@@ -3808,6 +3808,26 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/alerts/test": {
+      "post": {
+        "description": "Sends a test line to ALERT_WEBHOOK_URL and waits for the answer: `sent` says whether\nthe address took it, `to` where it went (a host, never the address). 409 while alerts\nare off.",
+        "operationId": "send_test_alert_api_admin_alerts_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Send Test Alert",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/login": {
       "post": {
         "description": "Trades the admin passphrase for a token the page sends as X-Admin-Token.",
@@ -3908,7 +3928,7 @@
     },
     "/api/admin/stats": {
       "get": {
-        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free) and `shows` (what every room's shows have sung in 30 nights). Days are the\nasker's (`tz`). Only the owner reads it.",
+        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free), `shows` (what every room's shows have sung in 30 nights), `youtube`\n(whether it still answers) and `watch` (whether alerts are on, and the last daily\ncheck). Days are the asker's (`tz`). Only the owner reads it.",
         "operationId": "read_stats_api_admin_stats_get",
         "parameters": [
           {

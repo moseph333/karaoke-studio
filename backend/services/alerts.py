@@ -56,6 +56,15 @@ def configured() -> bool:
     return bool(webhook_url())
 
 
+def destination() -> str:
+    """Where alerts go, for the owner's page: the address's host and never the address,
+    which holds a bot's token or a topic nobody else should know. "" while alerts are off."""
+    url = webhook_url()
+    if not url:
+        return ""
+    return "Telegram" if _is_telegram(url) else _host(url)
+
+
 def _is_telegram(url: str) -> bool:
     return (urlsplit(url).hostname or "").lower() == "api.telegram.org"
 

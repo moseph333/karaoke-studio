@@ -627,7 +627,15 @@ def test_the_owner_reads_the_page(owner):
     res = owner.get(URL, params={"tz": -300})
 
     assert res.status_code == 200, res.text
-    assert set(res.json()) == {"server", "library", "activity", "disk", "shows", "youtube"}
+    assert set(res.json()) == {
+        "server",
+        "library",
+        "activity",
+        "disk",
+        "shows",
+        "youtube",
+        "watch",
+    }
     assert res.json()["library"]["songs"] == 1
 
 

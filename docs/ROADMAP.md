@@ -57,7 +57,7 @@ No code changes. Every later phase leans on these.
 
 ### Phase 1. Failures reach the owner, and friends cannot break things
 
-- [ ] Alerts for a friend's failed song (throttled per cause), a low disk and a library that
+- [x] Alerts for a friend's failed song (throttled per cause), a low disk and a library that
       could not be read. The Server stats page says whether alerts are on, with **Send a test**. M
 - [x] A full disk says "This server is out of room. Tell the person who runs it." and alerts
       the owner, instead of telling a guest to delete songs. S
