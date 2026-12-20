@@ -116,6 +116,51 @@ function write(stored: Stored): void {
 
 const personKey = (user: string): string => user.trim().toLowerCase();
 
+/** The songs this browser started, newest last. */
+export const SONGS_STARTED_KEY = 'karaoke_songs_started_v1';
+const MAX_STARTED = 500;
+// Kept for the page where the browser refuses storage
+let memoryStarted: string[] = [];
+/** "Friend" is the nickname of everybody who gave none, so it is nobody's in particular. */
+const NOBODY_IN_PARTICULAR = 'friend';
+
+function songsStarted(): string[] {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(SONGS_STARTED_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return memoryStarted;
+  }
+}
+
+/**
+ * This browser started a song (a link, an upload, a song of an album). It is what tells a
+ * song somebody made under the default nickname from one a visitor only finds in the library.
+ */
+export function noteSongStarted(id: string | null | undefined): void {
+  if (typeof window === 'undefined' || !id) return;
+  const ids = [...songsStarted().filter((known) => known !== id), id].slice(-MAX_STARTED);
+  memoryStarted = ids;
+  try {
+    window.localStorage.setItem(SONGS_STARTED_KEY, JSON.stringify(ids));
+  } catch {
+    // Kept in memory
+  }
+}
+
+type MadeSong = Pick<ProjectState, 'status' | 'created_by'> & { id?: string };
+
+/**
+ * Whether the person made this finished song. A song made under a nickname is that
+ * nickname's, on any device. Under "Friend" it is only the songs this browser started: on
+ * a studio that asks for no nickname every song is Friend's, and a first visitor used to be
+ * credited with all of them on arrival.
+ */
+function madeBy(song: MadeSong, name: string, started: readonly string[]): boolean {
+  if (song.status !== 'ready' || song.created_by?.trim().toLowerCase() !== name) return false;
+  return name !== NOBODY_IN_PARTICULAR || (Boolean(song.id) && started.includes(song.id ?? ''));
+}
+
 /**
  * Changes one person's record, awards what the change earned and saves it. `change` says
  * whether it changed anything; nothing is written, and nobody is told, when it did not.
@@ -194,18 +239,18 @@ export function markTold(ids: readonly string[], user: string = getAuthUser()): 
   });
 }
 
-type LibrarySong = Pick<ProjectState, 'status' | 'created_by' | 'favorited_by'>;
+type LibrarySong = MadeSong & Pick<ProjectState, 'favorited_by'>;
 
 /**
  * The library as it just loaded: the finished songs made under the nickname and the songs
  * it keeps as favourites. This is what gives somebody who has used the studio for a year
- * their "Songbook" on the day achievements arrive.
+ * their "Songbook" on the day achievements arrive. Under the default nickname only the
+ * songs this browser started are counted (`madeBy`).
  */
 export function noteLibrary(songs: readonly LibrarySong[], user: string = getAuthUser()): void {
   const name = personKey(user);
-  const made = songs.filter(
-    (song) => song.status === 'ready' && song.created_by?.trim().toLowerCase() === name
-  ).length;
+  const started = songsStarted();
+  const made = songs.filter((song) => madeBy(song, name, started)).length;
   const favorites = songs.filter((song) => isFavorite(song, user)).length;
   update(user, (person) => {
     const moreSongs = reach(person, 'songs', made);
@@ -215,11 +260,8 @@ export function noteLibrary(songs: readonly LibrarySong[], user: string = getAut
 }
 
 /** A song is open and finished: one the nickname made counts as a song made. */
-export function noteSongOpened(
-  song: Pick<ProjectState, 'status' | 'created_by'>,
-  user: string = getAuthUser()
-): void {
-  if (song.status !== 'ready' || song.created_by?.trim().toLowerCase() !== personKey(user)) return;
+export function noteSongOpened(song: MadeSong, user: string = getAuthUser()): void {
+  if (!madeBy(song, personKey(user), songsStarted())) return;
   update(user, (person) => reach(person, 'songs', 1));
 }
 

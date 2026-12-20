@@ -10,9 +10,11 @@ import {
   noteMark,
   notePracticePass,
   noteSongOpened,
+  noteSongStarted,
   noteVisit,
   readAchievements,
   setAchievementNotices,
+  SONGS_STARTED_KEY,
 } from '../../utils/achievementLog';
 import { setAuthUser } from '../../api';
 
@@ -281,5 +283,87 @@ describe('a browser that will not keep it', () => {
   it('counts nothing for a nickname that is empty', () => {
     noteMark('demo', '   ');
     expect(localStorage.getItem(ACHIEVEMENTS_KEY)).toBeNull();
+  });
+});
+
+describe('under the default nickname', () => {
+  // A studio without a passphrase asks for no nickname: everybody there is "Friend", and a
+  // first visitor used to be credited with every song the others had made
+  beforeEach(() => {
+    localStorage.clear();
+    setAuthUser('Friend');
+  });
+
+  const friends = (id: string, extra: Record<string, unknown> = {}) =>
+    song('Friend', { id, ...extra });
+
+  it('credits a visitor with none of the library’s songs', () => {
+    noteLibrary([friends('a'), friends('b'), friends('c')]);
+
+    expect(readAchievements().marks.songs).toBeUndefined();
+    expect(earnedIds()).toEqual([]);
+  });
+
+  it('does not count a song the visitor only opened', () => {
+    noteSongOpened(friends('a'));
+
+    expect(earnedIds()).toEqual([]);
+  });
+
+  it('counts the songs this browser started, once they are finished', () => {
+    noteSongStarted('b');
+    noteLibrary([friends('a'), friends('b', { status: 'separating' })]);
+    expect(earnedIds()).toEqual([]);
+
+    noteLibrary([friends('a'), friends('b')]);
+
+    expect(readAchievements().marks.songs).toBe(1);
+    expect(earnedIds()).toEqual(['opening-night']);
+  });
+
+  it('counts a song this browser started the moment it is open and finished', () => {
+    noteSongStarted('b');
+
+    noteSongOpened(friends('b'));
+
+    expect(earnedIds()).toEqual(['opening-night']);
+  });
+
+  it('still counts the favourites kept under it', () => {
+    noteLibrary([friends('a', { favorited_by: ['Friend'] })]);
+
+    expect(readAchievements().marks).toEqual({ favorites: 1 });
+  });
+
+  it('remembers a started song once, and only the latest five hundred', () => {
+    noteSongStarted('a');
+    noteSongStarted('a');
+    expect(JSON.parse(localStorage.getItem(SONGS_STARTED_KEY) ?? '[]')).toEqual(['a']);
+
+    for (let n = 0; n < 505; n++) noteSongStarted(`song${n}`);
+    const kept = JSON.parse(localStorage.getItem(SONGS_STARTED_KEY) ?? '[]') as string[];
+    expect(kept).toHaveLength(500);
+    expect(kept).not.toContain('a');
+    expect(kept[kept.length - 1]).toBe('song504');
+  });
+
+  it('says nothing of a song with no id', () => {
+    noteSongStarted('');
+    noteSongStarted(undefined);
+
+    expect(localStorage.getItem(SONGS_STARTED_KEY)).toBeNull();
+  });
+});
+
+describe('under a nickname of one’s own', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setAuthUser('Sam');
+  });
+
+  it('counts the songs made under it wherever they were started', () => {
+    noteLibrary([song('Sam', { id: 'a' }), song('Sam', { id: 'b' })]);
+
+    expect(readAchievements().marks.songs).toBe(2);
   });
 });

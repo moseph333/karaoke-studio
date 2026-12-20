@@ -358,12 +358,16 @@ export const AppContent: React.FC = () => {
   const firstSong = useFirstSongGuide();
   // A finished song this nickname made is open: the first one is an achievement here and
   // now, without waiting for the library to count them
+  const openSongId = project?.id;
   const openSongStatus = project?.status;
   const openSongMaker = project?.created_by;
   useEffect(() => {
     if (!openSongStatus) return;
-    noteSongOpened({ status: openSongStatus, created_by: openSongMaker }, currentUser);
-  }, [openSongStatus, openSongMaker, currentUser]);
+    noteSongOpened(
+      { id: openSongId, status: openSongStatus, created_by: openSongMaker },
+      currentUser
+    );
+  }, [openSongId, openSongStatus, openSongMaker, currentUser]);
 
   // A song that is being made is waited for from here on: wherever the studio is when it
   // ends, in the library, in another song or behind another tab, it says so

@@ -13,6 +13,7 @@ import { useToast } from './useToast';
 import { SEPARATION_PRESET_ORDER, offeredPresets } from '../utils/quality';
 import { loadCapabilities } from './useCapabilities';
 import { watchSong } from '../utils/readyNotice';
+import { noteSongStarted } from '../utils/achievementLog';
 import type { RequestBody } from '../apiSchema';
 
 export const SEPARATION_QUALITY_STORAGE_KEY = 'karaoke_separation_quality';
@@ -109,6 +110,8 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         throw new Error(await readApiError(res, 'Failed to initiate processing'));
       }
       const data = await res.json();
+      // This browser's own song (a retry is of a song somebody already started)
+      if (!again) noteSongStarted(data.project_id);
       setProject({
         id: data.project_id,
         status: 'queued',
@@ -154,6 +157,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         throw new Error(await readApiError(res, 'Failed to upload audio track'));
       }
       const data = await res.json();
+      noteSongStarted(data.project_id);
       setProject({
         id: data.project_id,
         status: 'queued',
@@ -203,7 +207,10 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       if (!res.ok) throw new Error(await readApiError(res, 'Could not start the songs'));
       const data: AlbumSongsStarted = await res.json();
       // Each is announced when it is ready, not only the one that opens
-      data.projects.forEach((song) => watchSong(song.project_id));
+      data.projects.forEach((song) => {
+        watchSong(song.project_id);
+        if (!again) noteSongStarted(song.project_id);
+      });
       const first = data.projects[0];
       if (first) {
         setProject({

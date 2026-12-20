@@ -74,8 +74,12 @@ test.describe('accessibility', () => {
   });
 
   test('the achievements list, opened from the notice of one', async ({ page }) => {
-    // The demo library's songs are made under the nickname a first visit has, so the home
-    // screen says "Opening night" at once
+    // The demo library's songs are made under the nickname a first visit has, which makes
+    // them nobody's in particular: one counts as this visitor's only once this browser is
+    // the one that started it. Then the home screen says "Opening night" at once
+    await page.addInitScript(() =>
+      localStorage.setItem('karaoke_songs_started_v1', JSON.stringify(['demo']))
+    );
     await page.goto('/');
     await page.getByRole('button', { name: 'See achievements' }).click();
     const list = page.getByRole('dialog', { name: 'Achievements' });
