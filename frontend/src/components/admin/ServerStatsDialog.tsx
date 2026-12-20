@@ -12,8 +12,12 @@ import React from 'react';
 import { useServerStats } from '../../hooks/useServerStats';
 import {
   cloudWorkName,
+  failedSongs,
+  fellBack,
   otherJobsWords,
   presetName,
+  shortWords,
+  songWords,
   youTubeHealth,
   youTubeKindName,
   type ServerStats,
@@ -126,6 +130,80 @@ const Library: React.FC<{ library: ServerStats['library'] }> = ({ library }) => 
   );
 };
 
+const SONG_ROW = 'border-b border-theme-border-subtle py-2 text-sm';
+
+/** Whose song failed, where it stopped and why, the newest first. */
+const FailedSongs: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const songs = failedSongs(activity.failed_songs);
+  if (songs.length === 0) return null;
+  return (
+    <>
+      <h4 className={SUBHEADING}>The songs that failed</h4>
+      <ul
+        aria-label="The songs that failed, the newest first"
+        data-testid="server-stats-failed-songs"
+        className="border-t border-theme-border-subtle"
+      >
+        {songs.map((song, at) => (
+          <li key={`${song.at}-${at}`} className={SONG_ROW}>
+            <p className="break-words">
+              <span className="font-semibold text-theme-text">{songWords(song)}</span>{' '}
+              <span className="text-theme-text-muted">
+                {song.by ? `made by ${song.by}, ` : ''}
+                {momentWords(song.at)}
+              </span>
+            </p>
+            <p className="break-words text-theme-text">
+              {song.step ? `Failed while ${song.step}. ` : ''}
+              {song.reason}.
+            </p>
+            {song.error && (
+              <p className="break-words font-mono text-xs text-theme-text-muted">{song.error}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
+/** The ready songs that came out with less than was asked for. */
+const FellBack: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const short = fellBack(activity.fell_back);
+  if (!short) return null;
+  const counts = [
+    short.fast_stems > 0 ? `${plural(short.fast_stems, 'song')} got Fast stems` : '',
+    short.basic_timing > 0 ? `${plural(short.basic_timing, 'song')} got basic timing` : '',
+    short.by_ear > 0 ? `${plural(short.by_ear, 'song')} got lyrics written by ear` : '',
+  ].filter(Boolean);
+  return (
+    <>
+      <h4 className={SUBHEADING}>Ready, but with less than was asked for</h4>
+      <p className={NOTE} data-testid="server-stats-fell-back-counts">
+        {counts.join(', ')}.
+      </p>
+      <ul
+        aria-label="Ready songs that came out with less, the newest first"
+        data-testid="server-stats-fell-back"
+        className="mt-2 border-t border-theme-border-subtle"
+      >
+        {short.songs.map((song, at) => (
+          <li key={`${song.at}-${at}`} className={SONG_ROW}>
+            <p className="break-words">
+              <span className="font-semibold text-theme-text">{songWords(song)}</span>{' '}
+              <span className="text-theme-text-muted">
+                {song.by ? `made by ${song.by}, ` : ''}
+                {momentWords(song.at)}
+              </span>
+            </p>
+            <p className="text-theme-text">{shortWords(song)}.</p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
 const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
   const recent = activity.last_30_days;
   const others = otherJobsWords(recent.other_jobs);
@@ -174,7 +252,7 @@ const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => 
             label="Why songs failed, the commonest reason first"
             testId="server-stats-failures"
             rows={activity.failures.map((failure) => ({
-              key: failure.reason,
+              key: failure.cause ?? failure.reason,
               name: failure.reason,
               amount: failure.count,
               figure: plural(failure.count, 'time'),
@@ -182,6 +260,8 @@ const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => 
           />
         </>
       )}
+      <FailedSongs activity={activity} />
+      <FellBack activity={activity} />
       {others && <p className={`mt-4 ${NOTE}`}>Also finished: {others}.</p>}
       <p className={`mt-4 ${NOTE}`}>
         {activity.since

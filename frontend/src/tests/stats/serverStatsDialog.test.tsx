@@ -206,13 +206,55 @@ describe('the last 30 days', () => {
     expect(within(chart).getByText('Failed')).toBeInTheDocument();
   });
 
-  it('lists why songs failed, the commonest reason first', async () => {
+  it('lists why songs failed by cause, the commonest first', async () => {
     await openUnlocked();
 
     const rows = within(screen.getByTestId('server-stats-failures')).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('This video is not available');
+    expect(rows[0]).toHaveTextContent('The video is private, removed or blocked');
     expect(rows[0]).toHaveTextContent('2 times');
-    expect(rows[1]).toHaveTextContent('Sign in to Vimeo to download this video');
+    expect(rows[1]).toHaveTextContent('YouTube asked for a sign-in');
+  });
+
+  it('names the songs that failed: whose, where they stopped and why', async () => {
+    await openUnlocked();
+
+    const rows = within(screen.getByTestId('server-stats-failed-songs')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Jolene, Dolly Parton');
+    expect(rows[0]).toHaveTextContent(`made by Sam, ${momentWords(A_FRIDAY_NIGHT - 3600)}`);
+    expect(rows[0]).toHaveTextContent('Failed while downloading. YouTube asked for a sign-in.');
+    expect(rows[0]).toHaveTextContent('Sign in to confirm you’re not a bot');
+    // It failed before it had a name or said where it was
+    expect(rows[1]).toHaveTextContent('A song with no name yet');
+    expect(rows[1]).toHaveTextContent('made by Jo');
+    expect(rows[1]).not.toHaveTextContent('Failed while');
+    expect(rows[1]).toHaveTextContent('The video is private, removed or blocked.');
+  });
+
+  it('names the ready songs that came out with less than was asked for', async () => {
+    await openUnlocked();
+
+    expect(screen.getByTestId('server-stats-fell-back-counts')).toHaveTextContent(
+      '2 songs got Fast stems, 1 song got lyrics written by ear.'
+    );
+    const rows = within(screen.getByTestId('server-stats-fell-back')).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Dancing Queen, ABBA');
+    expect(rows[0]).toHaveTextContent('made by Jo');
+    expect(rows[0]).toHaveTextContent('Fast stems, lyrics by ear.');
+    expect(rows[1]).toHaveTextContent('Wagon Wheel');
+    expect(rows[1]).toHaveTextContent('Fast stems.');
+  });
+
+  it('draws neither list for a server older than them', async () => {
+    const stats = serverStats();
+    delete stats.activity.failed_songs;
+    delete stats.activity.fell_back;
+    server.stats = stats;
+    await openUnlocked();
+
+    expect(screen.getByTestId('server-stats-failures')).toBeInTheDocument();
+    expect(screen.queryByTestId('server-stats-failed-songs')).toBeNull();
+    expect(screen.queryByTestId('server-stats-fell-back')).toBeNull();
   });
 });
 
@@ -373,6 +415,8 @@ describe('a server just installed', () => {
     expect(figure('work', 'A song takes')).toHaveTextContent('No song yet');
     expect(section('work').getByText(/Nothing has been counted yet/)).toBeInTheDocument();
     expect(screen.queryByTestId('server-stats-failures')).toBeNull();
+    expect(screen.queryByTestId('server-stats-failed-songs')).toBeNull();
+    expect(screen.queryByTestId('server-stats-fell-back')).toBeNull();
     expect(screen.queryByTestId('server-stats-folders')).toBeNull();
     expect(section('shows').getByText(/No show has sung a song yet/)).toBeInTheDocument();
     // No day has anything, so the chart needs no key

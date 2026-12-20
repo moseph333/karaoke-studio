@@ -148,6 +148,7 @@ def settle_orphaned_intake(proj: dict, active_cancellations: dict) -> bool:
         return False
     if not _heartbeat_before_process_start(proj.get("heartbeat")):
         return False
+    proj["failed_step"] = status
     proj["status"] = "error"
     proj["error"] = INTERRUPTED_BY_RESTART
     proj["status_detail"] = f"Error: {INTERRUPTED_BY_RESTART}"

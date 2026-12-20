@@ -6,7 +6,9 @@ four questions the studio otherwise leaves to the logs:
 - **What is in the library** (read from the library as it is now): how many songs, how much
   music, how they were made, where they came from and who made them.
 - **What the server has been doing** (read from ``services/activity_log``): songs made and
-  songs that failed, day by day, why they failed, how long a song takes, videos exported.
+  songs that failed, day by day, why they failed (by cause, ``services/failure_causes``),
+  whose they were and at which step, which ready songs fell back to Fast stems, basic
+  timing or lyrics written by ear, how long a song takes, videos exported.
   ``job_ended`` writes these down, called by ``background_jobs.run_job`` when a job ends.
 - **What the cloud ran** (``cloud_job``, called by ``services/modal_jobs``): how long the
   cloud GPU and the cloud render machines worked, which is what a cloud bill counts.
@@ -34,7 +36,7 @@ from typing import Any
 
 from backend import config
 from backend.background_jobs import BUSY_PIPELINE_STATES, PROCESS_STARTED_AT_MS
-from backend.services import activity_log, show_stats, youtube_health
+from backend.services import activity_log, failure_causes, show_stats, youtube_health
 from backend.services.media_links import SITES, link_site
 from backend.services.separation_presets import PRESET_IDS
 
@@ -98,15 +100,24 @@ def _job_ended(name: str, args: tuple[Any, ...], seconds: float) -> None:
             return
         outcome = {"ready": "ready", "error": "failed"}.get(str(status), "cancelled")
         separation = proj.get("separation") if isinstance(proj.get("separation"), dict) else {}
+        failed = outcome == "failed"
         activity_log.record(
             "song",
             id=project_id,
             outcome=outcome,
             sec=seconds,
             via="album" if proj.get("album_track") else _INTAKES[name],
+            # Whose song it was and what it is called, so a failure names somebody to tell
+            title=proj.get("title"),
+            artist=proj.get("artist"),
+            by=_maker(proj),
             preset=separation.get("preset") if outcome == "ready" else None,
             length=proj.get("duration") if outcome == "ready" else None,
-            reason=proj.get("error") if outcome == "failed" else None,
+            reason=proj.get("error") if failed else None,
+            step=proj.get("failed_step") if failed else None,
+            cause=failure_causes.classify(proj.get("error")) if failed else None,
+            # A song that is ready but came out with less than was asked for
+            **(_fallbacks(proj) if outcome == "ready" else {}),
         )
     elif name == _RENDER:
         status = proj.get("render_status")
@@ -123,6 +134,32 @@ def _job_ended(name: str, args: tuple[Any, ...], seconds: float) -> None:
         job = proj.get(field) if isinstance(proj.get(field), dict) else {}
         outcome = {"done": "done", "error": "failed"}.get(str(job.get("status")), "cancelled")
         activity_log.record("job", id=project_id, what=what, outcome=outcome, sec=seconds)
+
+
+def _maker(proj: dict[str, Any]) -> str:
+    return " ".join(str(proj.get("created_by") or "").split()) or "Friend"
+
+
+# What a ready song can have come out with less of, by the event field that says so
+FALLBACKS = ("fast_stems", "basic_timing", "by_ear")
+
+
+def _fallbacks(proj: dict[str, Any]) -> dict[str, bool]:
+    """The ways a ready song fell short of what was asked for, each present only when true:
+    ``fast_stems`` (Balanced or Best was asked for and Fast ran), ``basic_timing`` (the
+    neural timing could not run, so the lines were timed by the sound's loudness alone) and
+    ``by_ear`` (no lyrics were found, so they were written from what was heard)."""
+    found: dict[str, bool] = {}
+    separation = proj.get("separation") if isinstance(proj.get("separation"), dict) else {}
+    wanted, ran = separation.get("requested"), separation.get("preset")
+    if ran == "fast" and wanted in PRESET_IDS and wanted != "fast":
+        found["fast_stems"] = True
+    report = proj.get("sync_report") if isinstance(proj.get("sync_report"), dict) else {}
+    if report.get("engine") == "dsp" and report.get("fallback_reason"):
+        found["basic_timing"] = True
+    if proj.get("lyric_source") == "heard":
+        found["by_ear"] = True
+    return found
 
 
 def cloud_job(what: str, seconds: float, ok: bool) -> None:
@@ -165,7 +202,7 @@ def _library(now: float) -> dict[str, Any]:
             "An album" if proj.get("album_track") else "An uploaded file"
         )
         sites[where] = sites.get(where, 0) + 1
-        maker = " ".join(str(proj.get("created_by") or "").split()) or "Friend"
+        maker = _maker(proj)
         makers[maker] = makers.get(maker, 0) + 1
 
     def added_within(days: int) -> int:
@@ -226,17 +263,81 @@ def _counts(events: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _cause_of(event: dict[str, Any]) -> failure_causes.Cause:
+    """Why a failed song failed. An event from before causes were kept is read by its text."""
+    known = event.get("cause")
+    return failure_causes.cause(
+        known if isinstance(known, str) else failure_causes.classify(event.get("reason"))
+    )
+
+
 def _failures(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Why songs failed, the commonest reason first, each with when it last did."""
-    reasons: dict[str, dict[str, Any]] = {}
+    """Why songs failed, by cause, the commonest first, each with when it last did. A
+    hundred videos YouTube refused are one row, not a hundred error texts."""
+    causes: dict[str, dict[str, Any]] = {}
     for event in events:
         if event["k"] != "song" or event.get("outcome") != "failed":
             continue
-        reason = str(event.get("reason") or "No reason was kept")
-        row = reasons.setdefault(reason, {"reason": reason, "count": 0, "last": 0})
+        cause = _cause_of(event)
+        row = causes.setdefault(
+            cause.id, {"cause": cause.id, "reason": cause.words, "count": 0, "last": 0}
+        )
         row["count"] += 1
         row["last"] = max(row["last"], event["t"])
-    return sorted(reasons.values(), key=lambda row: (-row["count"], -row["last"]))[:TOP]
+    return sorted(causes.values(), key=lambda row: (-row["count"], -row["last"]))[:TOP]
+
+
+def _text(event: dict[str, Any], name: str) -> str:
+    value = event.get(name)
+    return value if isinstance(value, str) else ""
+
+
+def _failed_songs(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The songs that failed, the newest first: whose, what it was called, the step it
+    failed at, the cause and the step's own words. A song its maker deleted afterwards is
+    still here: the event was written when it failed."""
+    failed = [e for e in events if e["k"] == "song" and e.get("outcome") == "failed"]
+    rows = []
+    for event in sorted(failed, key=lambda event: -event["t"])[:TOP]:
+        cause = _cause_of(event)
+        rows.append(
+            {
+                "at": event["t"],
+                "title": _text(event, "title"),
+                "artist": _text(event, "artist"),
+                "by": _text(event, "by"),
+                "step": failure_causes.step_words(event.get("step")),
+                "cause": cause.id,
+                "reason": cause.words,
+                "error": _text(event, "reason"),
+            }
+        )
+    return rows
+
+
+def _fell_back(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ready songs that came out with less than was asked for: how many of each kind,
+    and the newest of them by name."""
+    short = [
+        e
+        for e in events
+        if e["k"] == "song"
+        and e.get("outcome") == "ready"
+        and any(e.get(kind) is True for kind in FALLBACKS)
+    ]
+    return {
+        **{kind: sum(1 for e in short if e.get(kind) is True) for kind in FALLBACKS},
+        "songs": [
+            {
+                "at": event["t"],
+                "title": _text(event, "title"),
+                "artist": _text(event, "artist"),
+                "by": _text(event, "by"),
+                **{kind: event.get(kind) is True for kind in FALLBACKS},
+            }
+            for event in sorted(short, key=lambda event: -event["t"])[:TOP]
+        ],
+    }
 
 
 def _cloud(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -279,6 +380,8 @@ def _activity(now: float, tz_minutes: int) -> dict[str, Any]:
         "last_30_days": _counts(recent),
         "all": _counts(events),
         "failures": _failures(recent),
+        "failed_songs": _failed_songs(recent),
+        "fell_back": _fell_back(recent),
         "cloud_last_30_days": _cloud(recent),
         "cloud_all": _cloud(events),
     }
@@ -379,7 +482,8 @@ def forget_disk() -> None:
 def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
     """Everything the Server stats page shows: ``server`` (the version and since when it has
     been running), ``library``, ``activity`` (day by day for DAYS_LISTED days, the last 30
-    days and everything counted, why songs failed, what the cloud ran), ``disk``,
+    days and everything counted, why songs failed and whose they were, which ready songs
+    came out with less than was asked for, what the cloud ran), ``disk``,
     ``shows`` (every room's, over 30 nights, with the rooms themselves) and ``youtube``
     (see ``youtube_health.summary``)."""
     now = time.time() if now is None else now

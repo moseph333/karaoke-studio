@@ -61,7 +61,7 @@ No code changes. Every later phase leans on these.
       could not be read. The Server stats page says whether alerts are on, with **Send a test**. M
 - [ ] A full disk says "This server is out of room. Tell the person who runs it." and alerts
       the owner, instead of telling a guest to delete songs. S
-- [ ] The activity log says whose song failed, at which step and by which cause, and which
+- [x] The activity log says whose song failed, at which step and by which cause, and which
       "ready" songs fell back to Fast stems, rough timing or by-ear lyrics. M
 - [ ] Silence is noticed: the updater and the daily check report in, and a missing report
       alerts. Today a stopped timer or a failed `git fetch` says nothing. M
