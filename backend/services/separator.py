@@ -177,7 +177,7 @@ def _failure_hint(plan: SeparationPlan, returncode: Any, text: str) -> str | Non
             return "it ran out of memory. Close other heavy jobs or give the server more RAM"
         return "it ran out of memory. Try the Fast preset or give the server more RAM"
     if "no space left on device" in lower:
-        return "the disk is full. Free up space in the data folder and try again"
+        return "the disk is full. Tell the person who runs this server"
     if plan.engine == "roformer" and code == 3:
         return "the model weights are not downloaded and automatic download is disabled"
     if (plan.engine == "roformer" and code == 4) or "no module named" in lower:

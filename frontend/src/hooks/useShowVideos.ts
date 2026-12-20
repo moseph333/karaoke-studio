@@ -81,8 +81,8 @@ const NO_COPIES_KEPT = 409;
 
 /**
  * What a host is told when the server would not start a copy. Its own words are not passed
- * on: a full disk's tell the reader to delete songs, which is the owner's to do, not a
- * host's with a singer at the microphone.
+ * on: they are about a song being made, and a host with a singer at the microphone needs
+ * to hear what to pick instead.
  */
 export function copyRefusal(status: number | null): string {
   if (status === 507) {

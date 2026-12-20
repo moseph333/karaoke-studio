@@ -1291,7 +1291,7 @@ def _signal_cancel(active_cancellations: dict, key: str) -> None:
 # What a delete answers when even its retried save fails: unlike an edit, half of it happened
 DELETE_SAVE_FAILED_DETAIL = (
     "The song's files were removed, but the library could not be updated because the "
-    "server's disk is full. Free up space, then delete it again."
+    "server's disk is full. Tell the person who runs this server."
 )
 
 

@@ -3,7 +3,9 @@
 A full disk fails loudly where someone is waiting on the answer: request handlers that report an
 edit as saved use a strict save (HTTP 507 when the disk refuses the write) and roll the edit back
 in memory, and ensure_free_space refuses new songs, uploads, renders and re-separations once the
-data folder's disk drops below DISK_MIN_FREE_MB. Background and progress saves stay soft: they
+data folder's disk drops below DISK_MIN_FREE_MB. Both tell the person at the screen to tell
+whoever runs the server, and send the owner an alert (services/alerts): room is not a guest's
+to make. Background and progress saves stay soft: they
 log the failure and keep the newest state in memory for the next write."""
 
 import json
@@ -22,6 +24,7 @@ from fastapi import HTTPException
 
 from backend import config
 from backend.config import DATA_DIR, DOWNLOADS_DIR, OUTPUT_DIR, STEMS_DIR
+from backend.services import alerts
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -39,11 +42,17 @@ BACKUP_REFRESH_SEC = 60.0
 # time.monotonic() of the last write attempt, successful or not
 _last_save_at = 0.0
 
-# What a strict save answers when the disk refuses the write (HTTP 507)
+# What a strict save answers when the disk refuses the write (HTTP 507). Neither this nor
+# OUT_OF_ROOM_DETAIL tells the reader to delete songs: on a shared server they are other
+# people's, and room is the owner's to make, who is sent an alert instead
 SAVE_FAILED_DETAIL = (
     "The server could not write this change to its disk, which may be full, so it was not "
-    "saved. Free up space (delete songs you no longer need), then try again."
+    "saved. Tell the person who runs this server."
 )
+# What ensure_free_space answers below DISK_MIN_FREE_MB (HTTP 507)
+OUT_OF_ROOM_DETAIL = "This server is out of room. Tell the person who runs it."
+# One alert about a full disk in this long, however many people are refused meanwhile
+DISK_ALERT_EVERY_SEC = 6 * 3600.0
 # What a strict save answers when the write failed for any other reason (HTTP 500)
 SAVE_ERROR_DETAIL = "The server could not save this change."
 
@@ -212,6 +221,13 @@ def save_projects(*, strict: bool = False) -> bool:
             # Counted as a write: on a full disk, throttled progress saves then retry about
             # once a second instead of on every progress tick of every running job
             _last_save_at = time.monotonic()
+            if isinstance(e, OSError):
+                alerts.send(
+                    f"The library could not be written to the disk ({e}). The disk may be "
+                    "full: edits are refused and progress is kept in memory only.",
+                    key="library-not-written",
+                    every_sec=DISK_ALERT_EVERY_SEC,
+                )
             if strict:
                 if isinstance(e, OSError):
                     raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
@@ -261,13 +277,15 @@ def ensure_free_space() -> None:
         logger.warning(
             f"Refusing new work: {free_mb} MB free on the data disk, {min_free_mb} MB required"
         )
-        raise HTTPException(
-            status_code=507,
-            detail=(
-                f"The server is almost out of disk space ({free_mb} MB free, {min_free_mb} MB "
-                "required). Delete songs you no longer need, then try again."
-            ),
+        # The figures are the owner's to act on; the person at the screen can do nothing
+        # with them
+        alerts.send(
+            f"The disk is out of room: {free_mb} MB free, and new songs, uploads and videos "
+            f"need {min_free_mb} MB (DISK_MIN_FREE_MB). Somebody was just refused.",
+            key="disk-out-of-room",
+            every_sec=DISK_ALERT_EVERY_SEC,
         )
+        raise HTTPException(status_code=507, detail=OUT_OF_ROOM_DETAIL)
 
 
 def save_projects_throttled():

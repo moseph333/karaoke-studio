@@ -62,6 +62,7 @@ Any other address gets the message as a plain-text POST. The address is never wr
 
 - YouTube searches, song downloads, show video copies or house music downloads fail three times in a row for different songs, and again when they work again (at most once an hour each);
 - somebody's song fails for a reason that is the server's to look at (YouTube asking for a sign-in or not handing over the audio, no matching upload, a download that did not get through, the disk, the separation, audio that could not be read, anything unknown): whose song, what it is called, the step it stopped at and the step's own words, at most once an hour for each cause. A link that was a live stream, a private or removed video, a recording longer than the server downloads and a song a restart cut off send nothing;
+- the disk is out of room and somebody was refused a new song, upload or video, with how much is free and how much is needed, or the library could not be written to the disk (at most once in six hours each);
 - the daily check fails, still fails after yt-dlp changed, or passes again;
 - an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
 
@@ -89,7 +90,7 @@ npm run dev
 - **Python**: 3.11+ (3.12 recommended). On 3.10 the show stats, the server stats and the YouTube check fail
 - **Node.js**: 18+
 - **FFmpeg**: with `libass` (subtitle burn-in) and ideally `rubberband` (high-quality pitch shifting in renders)
-- **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.
+- **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Whoever is at the screen is told "This server is out of room. Tell the person who runs it.", never to delete songs, which on a shared server are other people's; the figures go to you as an [alert](SELF_HOSTING.md#phone-alerts). Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.
 - **GPU**: optional. Best separation and neural alignment are much faster on one.
 
 ## Models and licences
@@ -167,7 +168,7 @@ cp .env.example .env
 | `SHOW_VIDEO_CACHE_GB` | `3` | How many gigabytes of those copies are kept (`<data dir>/show_videos`). Past it the least recently used are removed, never the copy of a video still waiting in a night's queue, so the folder can stand over the limit during a busy night; `0` removes the limit. |
 | `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
 | `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) and of each file a venue's karaoke nights are kept in, in `<data dir>/snapshots`, the newest this many of each. One is made when the server starts and then once a day, only if the file changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
-| `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507`; edits are never blocked. `0` turns the check off. |
+| `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507` ("This server is out of room. Tell the person who runs it.") and an alert goes to `ALERT_WEBHOOK_URL`, at most one in six hours; edits are never blocked. `0` turns the check off. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
 | `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
 | `LOG_FILE` | *(on)* | The server also writes its log to `<data dir>/logs/server.log`, where an update leaves it (a container's own log goes with the container): 5 MB a file, the four before it kept as `server.log.1` to `server.log.4`. `off` writes no file. |

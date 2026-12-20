@@ -59,7 +59,7 @@ No code changes. Every later phase leans on these.
 
 - [ ] Alerts for a friend's failed song (throttled per cause), a low disk and a library that
       could not be read. The Server stats page says whether alerts are on, with **Send a test**. M
-- [ ] A full disk says "This server is out of room. Tell the person who runs it." and alerts
+- [x] A full disk says "This server is out of room. Tell the person who runs it." and alerts
       the owner, instead of telling a guest to delete songs. S
 - [x] The activity log says whose song failed, at which step and by which cause, and which
       "ready" songs fell back to Fast stems, rough timing or by-ear lyrics. M

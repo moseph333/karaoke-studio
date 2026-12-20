@@ -14,10 +14,9 @@ import { STAGE_LOOKS } from '../../theme/stageLooks';
 import { useTrackIntake } from '../../hooks/useTrackIntake';
 import { ToastProvider } from '../../hooks/useToast';
 
-const LOW_DISK =
-  'The server is almost out of disk space (100 MB free, 1024 MB required). Delete songs you no longer need, then try again.';
+const LOW_DISK = 'This server is out of room. Tell the person who runs it.';
 const SAVE_FAILED =
-  'The server could not write this change to its disk, which may be full, so it was not saved. Free up space (delete songs you no longer need), then try again.';
+  'The server could not write this change to its disk, which may be full, so it was not saved. Tell the person who runs this server.';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <ToastProvider>{children}</ToastProvider>

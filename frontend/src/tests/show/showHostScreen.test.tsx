@@ -479,7 +479,7 @@ describe('adding a singer', () => {
     fireEvent.click(host.getByRole('button', { name: 'Start the song' }));
     const said = await host.findByRole('alert');
     expect(said).toHaveTextContent('This server is out of room');
-    // The studio's own full-disk words tell the reader to delete songs: not a host's to do
+    // The server's own words are about a song being made: a host is told what to pick
     expect(said).not.toHaveTextContent('in its own words');
     expect(host.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
