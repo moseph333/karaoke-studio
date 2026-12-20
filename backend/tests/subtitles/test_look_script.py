@@ -11,6 +11,7 @@ from backend.services.ass_look import generate_look_ass, look_faces, look_fonts
 from backend.services.stage_looks import ASPECTS, LOOKS
 from backend.services.stage_timing import plan_timeline
 from backend.tests.helpers.ass_script import ass_events, parse_ass
+from backend.tests.helpers.budgets import within
 from backend.tools.look_frames import PART_NAMES, SONG_ARTIST, SONG_SECONDS, SONG_TITLE, demo_lines
 
 LINES = demo_lines()
@@ -341,6 +342,7 @@ def test_a_look_names_the_font_files_its_file_needs():
     assert "; Fonts: Newsreader Medium" in write("songbook")
 
 
+@pytest.mark.perf
 def test_a_thousand_lines_are_written_quickly():
     import time
 
@@ -363,7 +365,9 @@ def test_a_thousand_lines_are_written_quickly():
     for look_id in LOOKS:
         started = time.perf_counter()
         text = write(look_id, lines=many)
-        assert time.perf_counter() - started < 6.0, look_id
+        within(
+            time.perf_counter() - started, 6.0, f"writing a thousand lines in the {look_id} look"
+        )
         assert len({e.line for e in ass_events(text) if e.kind == "lyric"}) == 1000
 
 

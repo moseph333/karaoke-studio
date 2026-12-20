@@ -44,6 +44,7 @@ from backend.services.lyrics import (
     extract_primary_artist,
     generate_query_ladder,
 )
+from backend.tests.helpers.budgets import within
 
 # ==============================================================================
 # Hermetic Zero-Network Isolation Fixture
@@ -538,6 +539,7 @@ class TestTier5R3AdversarialLineSnapping:
 class TestTier5R4AdversarialWordSync:
     """White-box adversarial tests for spectral flux, voiced harmonic gating, and syllable DP."""
 
+    @pytest.mark.perf
     def test_r4_rapid_tempo_machine_gun_words_stress(self):
         """Stresses syllable DP with 16 rapid monosyllabic/bisyllabic words in a 1.2s window."""
         sr = 44100
@@ -578,7 +580,7 @@ class TestTier5R4AdversarialWordSync:
             line_end=1.50,
         )
         t_elapsed = time.perf_counter() - t0
-        assert t_elapsed < 0.08  # Under 80ms CPU execution
+        within(t_elapsed, 0.08, "aligning sixteen rapid words")
 
         assert len(aligned) == 16
         cur_t = 0.30
@@ -870,6 +872,7 @@ class TestTier5EndToEndChainAdversarial:
             for w in line.get("words", []):
                 WordTimingSchema(**w)
 
+    @pytest.mark.perf
     def test_tier5_adversarial_cpu_and_memory_efficiency(self, tmp_path):
         """Verifies full 3.5-minute track alignment with 50 lines completes in < 1.5s on CPU."""
         sr = 44100
@@ -906,4 +909,4 @@ class TestTier5EndToEndChainAdversarial:
 
         assert len(aligned) == 50
         # Check strict CPU execution budget: must be well under 2.0s
-        assert t_elapsed < 1.50, f"Alignment took {t_elapsed:.3f}s (budget: < 1.5s)"
+        within(t_elapsed, 1.50, "aligning an adversarial full track")

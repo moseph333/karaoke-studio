@@ -21,6 +21,7 @@ from backend.services.aligner import (
 )
 from backend.tests.helpers.audio_signals import generate_synthetic_benchmark_track
 from backend.tests.helpers.baseline_aligner import baseline_align_lyrics
+from backend.tests.helpers.budgets import within
 
 
 def test_benchmark_word_boundary_mae_and_onset_accuracy(tmp_path):
@@ -171,6 +172,7 @@ def test_benchmark_word_boundary_mae_and_onset_accuracy(tmp_path):
     assert pause_gap >= 0.40, f"Expected intra-line pause >= 0.40s, got {pause_gap:.3f}s"
 
 
+@pytest.mark.perf
 def test_benchmark_cpu_execution_speed_on_full_track(tmp_path):
     """
     R4 Acceptance Benchmark:
@@ -231,7 +233,7 @@ def test_benchmark_cpu_execution_speed_on_full_track(tmp_path):
 
     assert len(aligned) == 40
     # Must complete well below 2.0 seconds ceiling (typically ~0.20s - 0.35s)
-    assert elapsed < 2.0, f"Alignment took {elapsed:.3f}s, exceeding 2.0s CPU performance ceiling"
+    within(elapsed, 2.0, "aligning a full track")
 
     # Verify each line has valid words
     for line in aligned:
@@ -442,6 +444,7 @@ def test_benchmark_global_offset_multi_shift_recovery():
     assert max_error <= 0.150, f"Max error {max_error * 1000:.1f}ms exceeds 150ms limit"
 
 
+@pytest.mark.perf
 def test_benchmark_global_offset_execution_speed_budget():
     """
     R2 Performance Benchmark:
@@ -469,7 +472,7 @@ def test_benchmark_global_offset_execution_speed_budget():
     offset, confidence = estimate_global_offset(audio, sr, lines, max_offset=15.0)
     elapsed = time.perf_counter() - t_start
 
-    assert elapsed < 0.20, f"Execution time {elapsed:.3f}s exceeds 0.20s CPU budget"
+    within(elapsed, 0.20, "estimating the global offset")
     assert abs(offset) <= 0.10, f"Offset on aligned track should be ~0, got {offset}"
     assert confidence >= 0.50, f"Expected high confidence, got {confidence}"
 

@@ -57,6 +57,7 @@ from backend.services.chord_detector import (
     transpose_chord,
     transpose_chord_progression,
 )
+from backend.tests.helpers.budgets import within
 
 # ------------------------------------------------------------------------------
 # Audio synthesis helpers
@@ -812,6 +813,7 @@ class TestValidationAndExportAdversarial:
         # Transposition +3 semitones: C -> Eb (or D#), Am -> Cm
         assert "Cm" in body
 
+    @pytest.mark.perf
     def test_long_audio_stft_performance_and_memory(self):
         """10-minute simulated audio stream processed in CPU STFT under reasonable time."""
         detector = ChordDetector()
@@ -835,4 +837,4 @@ class TestValidationAndExportAdversarial:
         assert len(chords) > 0
         # 10 minutes of audio take about 2 seconds on a fast core; the limit leaves room
         # for a slow or busy one
-        assert elapsed < 15.0, f"10 min of audio took {elapsed:.2f}s, expected < 15.0s"
+        within(elapsed, 15.0, "detecting the chords of ten minutes of audio")

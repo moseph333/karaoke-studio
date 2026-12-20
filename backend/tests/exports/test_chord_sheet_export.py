@@ -17,6 +17,7 @@ from backend import config
 from backend.main import projects
 from backend.project_store import PROJECTS_LOCK, save_projects
 from backend.routers.exports import format_timestamp
+from backend.tests.helpers.budgets import within
 
 
 def create_mock_project(
@@ -497,6 +498,7 @@ def test_lyrics_in_any_script_come_through(client):
     assert "沈むように" in body and "溶けてゆくように" in body
 
 
+@pytest.mark.perf
 def test_large_song_stress_scalability(client):
     """Stress test with 500 lines and 2,000 chords to verify sub-second completion and linear scaling."""
     import time
@@ -538,7 +540,7 @@ def test_large_song_stress_scalability(client):
     elapsed = time.perf_counter() - t_start
 
     assert res.status_code == 200
-    assert elapsed < 1.0, f"Expected 500 lines / 2000 chords export in < 1.0s, took {elapsed:.3f}s"
+    within(elapsed, 1.0, "exporting a sheet of 500 lines and 2,000 chords")
     assert "This is lyric line number 499" in res.text
 
 

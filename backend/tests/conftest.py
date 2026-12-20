@@ -5,6 +5,21 @@ from fastapi.testclient import TestClient
 
 from backend import config
 from backend.main import active_cancellations, app, clear_all_login_failures, projects
+from backend.tests.helpers import budgets
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--perf-budgets",
+        action="store_true",
+        default=False,
+        help="fail a test that goes over a time budget (helpers/budgets.py); "
+        "without it an overrun is a warning, so a slow machine cannot fail the run",
+    )
+
+
+def pytest_configure(config):
+    budgets.ENFORCED = bool(config.getoption("--perf-budgets"))
 
 
 @pytest.fixture(autouse=True)
