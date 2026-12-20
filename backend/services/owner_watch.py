@@ -8,6 +8,9 @@ server: a check that raises is logged and tried again on the next round.
 - ``check_disk``: the data folder's disk has less than DISK_WARN_FREE_MB free. New songs
   are still taken (they stop below DISK_MIN_FREE_MB, which ``project_store.ensure_free_space``
   alerts about when somebody is refused), so this is the alert with time to act on it.
+- ``check_library``: neither projects.json nor its backup could be read
+  (``project_store.library_unread``). The load says so at once; this says it again once a
+  day while it lasts.
 """
 
 import logging
@@ -59,7 +62,14 @@ def check_disk() -> bool:
     return True
 
 
-CHECKS: tuple[Callable[[], object], ...] = (check_disk,)
+def check_library() -> bool:
+    """Alerts while the library on disk cannot be read. Returns whether it cannot."""
+    from backend import project_store
+
+    return project_store.tell_owner_library_unread()
+
+
+CHECKS: tuple[Callable[[], object], ...] = (check_disk, check_library)
 
 
 def run_checks() -> None:

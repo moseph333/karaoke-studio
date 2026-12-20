@@ -6,7 +6,11 @@ in memory, and ensure_free_space refuses new songs, uploads, renders and re-sepa
 data folder's disk drops below DISK_MIN_FREE_MB. Both tell the person at the screen to tell
 whoever runs the server, and send the owner an alert (services/alerts): room is not a guest's
 to make. Background and progress saves stay soft: they
-log the failure and keep the newest state in memory for the next write."""
+log the failure and keep the newest state in memory for the next write.
+
+A library that cannot be read is never written over: when neither projects.json nor its backup
+can be read, the library is empty in memory, every save is refused, new work is not started and
+the owner is sent an alert, until one of the files can be read again."""
 
 import json
 import logging
@@ -55,6 +59,19 @@ OUT_OF_ROOM_DETAIL = "This server is out of room. Tell the person who runs it."
 DISK_ALERT_EVERY_SEC = 6 * 3600.0
 # What a strict save answers when the write failed for any other reason (HTTP 500)
 SAVE_ERROR_DETAIL = "The server could not save this change."
+# What a save and new work answer while the library on disk cannot be read (HTTP 503)
+LIBRARY_UNREAD_DETAIL = (
+    "This server could not read its song library, so nothing can be saved or started. Tell "
+    "the person who runs it."
+)
+LIBRARY_UNREAD_ALERT_EVERY_SEC = 24 * 3600.0
+
+# The library files as they were when neither could be read: (projects.json, its backup),
+# each as _store_signature gives it. None while the library on disk is readable (or there is
+# none yet). While it is set, nothing is written over those files: memory then holds no songs
+# or only what was started since, and a save would replace a library that a person can still
+# repair, or put back from a snapshot, with an empty one
+_unread: tuple[Any, Any] | None = None
 
 _MISSING = object()
 
@@ -87,7 +104,9 @@ def load_projects() -> dict[str, dict[str, Any]]:
             try:
                 content = store_file.read_text(encoding="utf-8").strip()
                 if content:
-                    return json.loads(content)
+                    library = _as_library(json.loads(content))
+                    _note_read()
+                    return library
             except Exception as e:
                 unreadable = True
                 logger.error(
@@ -101,19 +120,97 @@ def load_projects() -> dict[str, dict[str, Any]]:
             try:
                 content = backup_file.read_text(encoding="utf-8").strip()
                 if content:
+                    library = _as_library(json.loads(content))
                     logger.info("Successfully recovered projects state from projects.json.bak")
-                    return json.loads(content)
+                    _note_read()
+                    return library
             except Exception as e:
                 unreadable = True
                 logger.error(f"Could not load backup projects.json.bak: {e}", exc_info=True)
 
         if unreadable:
-            logger.error(
-                "Neither projects.json nor its backup holds a library that can be read, so "
-                "the library is empty for now. The daily copies are in the data folder's "
-                "snapshots/ (docs/SELF_HOSTING.md: Restoring the library)"
-            )
+            _note_unread(store_file, backup_file)
+        else:
+            _note_read()
         return {}
+
+
+def _as_library(stored: Any) -> dict[str, dict[str, Any]]:
+    """What a library file holds, or a ValueError when it is not a library: a file that
+    parses as a list or a number is as unreadable as one that does not parse."""
+    if not isinstance(stored, dict):
+        raise ValueError(f"the file holds a {type(stored).__name__}, not a library of songs")
+    return stored
+
+
+def _signature_or_none(path: Path) -> tuple[str, int, int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
+def _note_read() -> None:
+    global _unread
+    if _unread is not None:
+        logger.info("The library on disk can be read again")
+        alerts.send("The song library can be read again.", key="library-read-again", every_sec=0)
+    _unread = None
+
+
+def _note_unread(store_file: Path, backup_file: Path) -> None:
+    """Remembers that neither library file could be read, says so in the log and to the
+    owner. Called with PROJECTS_LOCK held."""
+    global _unread
+    first = _unread is None
+    _unread = (_signature_or_none(store_file), _signature_or_none(backup_file))
+    if first:
+        logger.error(
+            "Neither projects.json nor its backup holds a library that can be read, so "
+            "the library is empty for now and nothing is saved over them. The daily copies "
+            "are in the data folder's snapshots/ (docs/SELF_HOSTING.md: Restoring the library)"
+        )
+    tell_owner_library_unread()
+
+
+def library_unread() -> bool:
+    """Whether the library on disk could not be read when it was last looked at. While true,
+    the library shows no songs, saves are refused and new work is not started."""
+    return _unread is not None
+
+
+def tell_owner_library_unread() -> bool:
+    """Sends the owner a line while the library cannot be read, at most one a day. Returns
+    whether it cannot. Also one of ``services/owner_watch``'s checks."""
+    if _unread is None:
+        return False
+    alerts.send(
+        "The song library (projects.json) and its backup could not be read. The server "
+        "shows no songs and saves nothing until one of them can be read again. The daily "
+        "copies are in snapshots/ in the data folder (docs/SELF_HOSTING.md: Restoring the "
+        "library).",
+        key="library-unread",
+        every_sec=LIBRARY_UNREAD_ALERT_EVERY_SEC,
+    )
+    return True
+
+
+def _read_again_if_changed(projs: dict[str, dict[str, Any]]) -> bool:
+    """While the library is unread: looks at the files again when one of them changed (the
+    owner put a copy back), and merges what they hold into memory once they can be read.
+    Returns whether the library is readable now. Called with PROJECTS_LOCK held."""
+    import backend.main as main_mod
+
+    if _unread is None:
+        return True
+    store_file = getattr(main_mod, "PROJECTS_STORE_FILE", PROJECTS_STORE_FILE)
+    backup_file = getattr(main_mod, "PROJECTS_BACKUP_FILE", PROJECTS_BACKUP_FILE)
+    if _unread == (_signature_or_none(store_file), _signature_or_none(backup_file)):
+        return False
+    for pid, proj in load_projects().items():
+        projs.setdefault(pid, proj)
+    return _unread is None
 
 
 def _backup_is_stale(backup_file: Path, max_age: float | None = None) -> bool:
@@ -177,7 +274,11 @@ def save_projects(*, strict: bool = False) -> bool:
     False: memory keeps the newest state and the next save writes it out. A request handler
     that reports an edit as saved passes strict=True, so a failed write becomes an error
     response instead: 507 when the disk refused it (OSError, usually a full disk), 500
-    otherwise. Make the edit inside restore_on_failed_save so memory still matches the disk."""
+    otherwise. Make the edit inside restore_on_failed_save so memory still matches the disk.
+
+    While the library on disk could not be read (``library_unread``), nothing is written: a
+    soft save returns False and a strict one answers 503. The files are looked at again when
+    one of them changes, so a copy put back by hand is taken up without a restart."""
     global _last_save_at
     import backend.main as main_mod
 
@@ -187,6 +288,12 @@ def save_projects(*, strict: bool = False) -> bool:
     projs = getattr(main_mod, "projects", projects)
 
     with PROJECTS_LOCK:
+        if not _read_again_if_changed(projs):
+            # Throttled progress saves then ask again about once a second, not on every tick
+            _last_save_at = time.monotonic()
+            if strict:
+                raise HTTPException(status_code=503, detail=LIBRARY_UNREAD_DETAIL)
+            return False
         try:
             # Deduplicate aliased keys
             unique_projects: dict[str, Any] = {}
@@ -261,7 +368,17 @@ def ensure_free_space() -> None:
 
     Called before a new song, an upload, a render or a re-separation starts writing media;
     edits to existing songs are never blocked. When the free space cannot be read, the
-    request goes through."""
+    request goes through.
+
+    It also refuses new work, with HTTP 503, while the library on disk could not be read:
+    a song made then could never be saved."""
+    if library_unread():
+        with PROJECTS_LOCK:
+            import backend.main as main_mod
+
+            readable = _read_again_if_changed(getattr(main_mod, "projects", projects))
+        if not readable:
+            raise HTTPException(status_code=503, detail=LIBRARY_UNREAD_DETAIL)
     min_free_mb = config.DISK_MIN_FREE_MB
     if min_free_mb <= 0:
         return
@@ -339,6 +456,12 @@ def merge_disk_projects(projs: dict[str, dict[str, Any]]) -> None:
         # Read before the file is: a change during the load is then merged by the next call
         signature = _store_signature(store_file)
         if signature and _merged is not None and _merged[0] is projs and _merged[1:] == signature:
+            return
+        if _unread is not None:
+            # Read again only once a file changed: a lookup must not parse a damaged library
+            # (and log it) on every miss
+            _read_again_if_changed(projs)
+            _merged = (projs, *signature) if signature and _unread is None else None
             return
         for pid, proj in load_projects().items():
             projs.setdefault(pid, proj)

@@ -216,6 +216,8 @@ def test_an_unreadable_store_is_kept_beside_the_backup_it_is_recovered_from():
 
 def test_the_copy_survives_the_save_that_replaces_the_store():
     _save_library("first")
+    # Recovered from the backup: only then is the damaged store written over at all
+    main_mod.PROJECTS_BACKUP_FILE.write_bytes(main_mod.PROJECTS_STORE_FILE.read_bytes())
     main_mod.PROJECTS_STORE_FILE.write_text("{ damaged", encoding="utf-8")
     load_projects()
 
