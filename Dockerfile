@@ -51,9 +51,13 @@ WORKDIR /app
 # the tests with: a build made today and one made next month hold the same packages
 COPY backend/constraints.txt /app/backend/
 
-# Install CPU-optimized PyTorch first to keep image lightweight (~1.5GB vs ~6GB)
-RUN pip install --no-cache-dir -c /app/backend/constraints.txt torch torchaudio \
-        --index-url https://download.pytorch.org/whl/cpu
+# Install CPU-optimized PyTorch first to keep image lightweight (~1.5GB vs ~6GB). PyTorch's
+# index is named beside PyPI, never in its place: it carries only some versions of what
+# torch needs, so alone it cannot give the versions the constraints name. Of the two builds
+# of the pinned torch, pip takes the CPU one from PyTorch's index ("2.15.0+cpu" is the
+# newer version to it than PyPI's "2.15.0", the 6 GB CUDA build).
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
+        -c /app/backend/constraints.txt torch torchaudio
 
 # Install backend dependencies (and the optional ML extras)
 COPY backend/requirements.txt backend/requirements-ml.txt /app/backend/

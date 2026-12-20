@@ -103,6 +103,23 @@ def test_the_image_installs_with_it_and_is_built_when_it_changes():
     assert "backend/constraints.txt" in (ROOT / ".github/workflows/image.yml").read_text()
 
 
+def test_no_pinned_install_looks_at_pytorch_s_index_alone():
+    """PyTorch's index holds torch and a few versions of what torch needs, not the ones
+    pinned here: an install told to look only there ("--index-url") cannot be resolved,
+    which failed the image's build. Beside PyPI ("--extra-index-url") it can, and the CPU
+    build is still the one taken as long as torch itself is pinned."""
+    texts = {
+        name: (ROOT / name).read_text()
+        for name in ("Dockerfile", "run.sh", ".github/workflows/ci.yml")
+    }
+    for name, text in texts.items():
+        commands = re.split(r"\n(?=\s*(?:RUN |COPY |ARG |ENV |- name:|pip install))", text)
+        for command in commands:
+            if "constraints.txt" in command and "pip install" in command:
+                assert not re.search(r"(?<!extra-)index-url", command), f"{name}: {command}"
+    assert {"torch", "torchaudio"} <= set(_pins())
+
+
 def test_run_sh_installs_with_it_and_can_do_without():
     script = (ROOT / "run.sh").read_text()
 
