@@ -45,14 +45,32 @@ echo "✅ Using Python: $($PYTHON --version)"
 
 # 3. Install Python dependencies on first run (and the optional ML extras when asked)
 TORCH_INDEX_URL="${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}"
+
+# Installs a requirements file at the versions the studio is tested with
+# (backend/constraints.txt, made on Python 3.12). Where those cannot be installed (another
+# Python, a platform a pinned release has no build for) it says so and installs the newest
+# versions that fit instead, as it did before the file existed. PINNED_VERSIONS=0 skips the
+# pinned try.
+install_requirements() {
+    if [ "${PINNED_VERSIONS:-1}" = "1" ]; then
+        if "$PYTHON" -m pip install --extra-index-url "$TORCH_INDEX_URL" \
+            -c backend/constraints.txt -r "$1"; then
+            return 0
+        fi
+        echo "⚠️  The tested versions (backend/constraints.txt) could not be installed here;"
+        echo "    installing the newest versions that fit instead."
+    fi
+    "$PYTHON" -m pip install --extra-index-url "$TORCH_INDEX_URL" -r "$1"
+}
+
 if ! "$PYTHON" -c "import fastapi, uvicorn, soundfile, demucs" &> /dev/null; then
     echo "📦 Installing Python dependencies (first run, this can take a while)..."
     "$PYTHON" -m pip install --upgrade pip
-    "$PYTHON" -m pip install --extra-index-url "$TORCH_INDEX_URL" -r backend/requirements.txt
+    install_requirements backend/requirements.txt
 fi
 if [ "${INSTALL_ML_EXTRAS:-0}" = "1" ] && ! "$PYTHON" -c "import audio_separator" &> /dev/null; then
     echo "📦 Installing optional ML extras for RoFormer separation..."
-    "$PYTHON" -m pip install --extra-index-url "$TORCH_INDEX_URL" -r backend/requirements-ml.txt
+    install_requirements backend/requirements-ml.txt
 fi
 
 # 3b. yt-dlp has to keep up with YouTube: a copy a few months old stops downloading. Its

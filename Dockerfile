@@ -47,16 +47,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
+# Every package is installed at the version backend/constraints.txt names, the ones CI ran
+# the tests with: a build made today and one made next month hold the same packages
+COPY backend/constraints.txt /app/backend/
+
 # Install CPU-optimized PyTorch first to keep image lightweight (~1.5GB vs ~6GB)
-RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -c /app/backend/constraints.txt torch torchaudio \
+        --index-url https://download.pytorch.org/whl/cpu
 
 # Install backend dependencies (and the optional ML extras)
 COPY backend/requirements.txt backend/requirements-ml.txt /app/backend/
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
-        -r /app/backend/requirements.txt \
+        -c /app/backend/constraints.txt -r /app/backend/requirements.txt \
     && if [ "$INSTALL_ML_EXTRAS" = "1" ]; then \
         pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
-            -r /app/backend/requirements-ml.txt; \
+            -c /app/backend/constraints.txt -r /app/backend/requirements-ml.txt; \
     fi
 
 # Pre-cache the Demucs weights so the Fast preset works offline from the first song.

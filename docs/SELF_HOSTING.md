@@ -16,6 +16,8 @@ Checks FFmpeg, creates the Python environment, installs dependencies (CPU PyTorc
 INSTALL_ML_EXTRAS=1 ./run.sh
 ```
 
+**The versions it installs.** `backend/constraints.txt` names the exact version of every Python package the studio is tested with, and `run.sh`, the Docker image and CI all install with it, so an install made today and one made next month hold the same packages (yt-dlp alone is always the newest, see below). The file was made on Python 3.12. Where those versions cannot be installed (another Python, a platform one of them has no build for), `run.sh` says so and installs the newest versions that fit instead; `PINNED_VERSIONS=0 ./run.sh` goes straight to that.
+
 ### Docker Compose
 
 ```bash
@@ -81,8 +83,8 @@ The script reads the address from `.env` itself. The server reads it when its co
 # Backend (port 8000)
 python3 -m venv venv
 source venv/bin/activate
-pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
-pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-ml.txt  # optional
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-ml.txt  # optional
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Frontend (proxies API requests to localhost:8000)
