@@ -2,6 +2,7 @@
 test line on request (`GET /api/admin/stats`'s `watch`, `POST /api/admin/alerts/test`)."""
 
 import json
+import time
 
 import pytest
 
@@ -108,13 +109,14 @@ def test_only_the_owner_sends_a_test(client, posts, monkeypatch):
 
 
 def test_the_daily_check_is_read_from_what_the_check_wrote(client, owner):
-    assert owner_watch.daily_check() == {"at": None, "ok": None, "failed": ""}
+    assert owner_watch.daily_check() == {"at": None, "ok": None, "failed": "", "quiet": False}
+    ran = int(time.time()) - 3600
 
     (config.DATA_DIR / "canary.json").write_text(
         json.dumps(
             {
                 "ok": False,
-                "checked_at": 1_797_000_000,
+                "checked_at": ran,
                 "steps": [
                     {"name": "search", "ok": True, "detail": "12 videos"},
                     {"name": "download", "ok": False, "detail": "Sign in to confirm"},
@@ -127,17 +129,36 @@ def test_the_daily_check_is_read_from_what_the_check_wrote(client, owner):
     watch = client.get("/api/admin/stats", headers=owner).json()["watch"]
 
     assert watch["daily_check"] == {
-        "at": 1_797_000_000,
+        "at": ran,
         "ok": False,
         "failed": "download: Sign in to confirm",
+        "quiet": False,
     }
 
 
 def test_a_check_that_passed_and_a_file_that_cannot_be_read(owner):
+    ran = int(time.time()) - 3600
     (config.DATA_DIR / "canary.json").write_text(
-        json.dumps({"ok": True, "checked_at": 1_797_000_000, "steps": []}), encoding="utf-8"
+        json.dumps({"ok": True, "checked_at": ran, "steps": []}), encoding="utf-8"
     )
-    assert owner_watch.daily_check() == {"at": 1_797_000_000, "ok": True, "failed": ""}
+    assert owner_watch.daily_check() == {"at": ran, "ok": True, "failed": "", "quiet": False}
 
     (config.DATA_DIR / "canary.json").write_text("{ not json", encoding="utf-8")
-    assert owner_watch.daily_check() == {"at": None, "ok": None, "failed": ""}
+    assert owner_watch.daily_check() == {"at": None, "ok": None, "failed": "", "quiet": False}
+
+
+def test_the_page_is_told_of_the_updater_s_last_run(client, owner):
+    ran = int(time.time()) - 600
+    (config.DATA_DIR / ".update_report").write_text(
+        json.dumps({"at": ran, "status": 0, "note": "Already at abc1234; nothing to update"}),
+        encoding="utf-8",
+    )
+
+    watch = client.get("/api/admin/stats", headers=owner).json()["watch"]
+
+    assert watch["updater"] == {
+        "at": ran,
+        "status": 0,
+        "note": "Already at abc1234; nothing to update",
+        "quiet": False,
+    }

@@ -53,6 +53,13 @@
 #    version that does not come back each send one line there. The server sends its own
 #    (YouTube failing, the daily check) to the same address.
 #
+# 10. Every run that gets the lock writes <data dir>/.update_report (when it ran, how it
+#    ended, its last line), which the server shows on the Server stats page and watches:
+#    no report for hours alerts the owner. A fetch that fails twice in a row, and a server
+#    whose container is there but has stopped writing its job report, each send one alert
+#    until they are over. UPDATE_HEARTBEAT_URL is asked (a plain GET) after every run that
+#    ended well, for a dead-man's switch outside this computer.
+#
 # Only one update runs at a time (a lock on <data dir>/.update_lock, where flock is
 # installed): a second call made while one is building or waiting leaves it to finish.
 #
@@ -68,7 +75,8 @@
 # image is kept under during an update, karaoke-studio-update:previous), YTDLP_REFRESH
 # (the build argument that makes the image install the newest yt-dlp when it changes; the
 # day by default), UPDATE_SELF_HEAL (1), UPDATE_REFRESH_GAP_SEC (21600),
-# UPDATE_CANARY_TIMEOUT_SEC (600) and ALERT_WEBHOOK_URL (empty: no alerts).
+# UPDATE_CANARY_TIMEOUT_SEC (600), ALERT_WEBHOOK_URL (empty: no alerts) and
+# UPDATE_HEARTBEAT_URL (empty: nothing is asked).
 set -euo pipefail
 
 # Everything runs from one function, parsed before the first line runs: the git reset below
@@ -87,7 +95,12 @@ main() {
       ;;
   esac
 
-  log() { echo "[update_when_idle] $(date '+%Y-%m-%dT%H:%M:%S%z') $*"; }
+  # The last line logged is what this run came to, for its report (below)
+  LAST_LINE=""
+  log() {
+    LAST_LINE="$*"
+    echo "[update_when_idle] $(date '+%Y-%m-%dT%H:%M:%S%z') $*"
+  }
 
   # A setting from the environment, else the last NAME=value line of .env, else the default
   setting() {
@@ -133,6 +146,48 @@ main() {
 
   DRAIN_FILE="$DATA_DIR/.update_draining"
   JOBS_FILE="$DATA_DIR/.jobs_active"
+
+  # Every run that got the lock reports in: when it ran, how it ended and its last line.
+  # The server reads the file (services/owner_watch.py), shows it on the Server stats page
+  # and alerts the owner when no run has reported for hours: a timer that stopped, or a
+  # script that dies before it gets here, used to say nothing at all
+  REPORT_FILE="$DATA_DIR/.update_report"
+  write_report() {
+    local status="$1" note
+    # Cut before the quotes are escaped, so the cut cannot fall inside an escape
+    note="${LAST_LINE//[[:cntrl:]]/ }"
+    note="${note:0:300}"
+    note="${note//\\/\\\\}"
+    note="${note//\"/\\\"}"
+    { printf '{"at": %s, "status": %s, "note": "%s"}\n' "$(date +%s)" "$status" "$note" \
+      >"$REPORT_FILE.tmp" && mv "$REPORT_FILE.tmp" "$REPORT_FILE"; } 2>/dev/null || true
+  }
+  # A dead-man's switch outside this computer (a healthchecks.io check, say), asked after
+  # every run that ended well: when neither this script nor the server can say anything,
+  # its silence is what tells the owner. The address is never logged
+  HEARTBEAT_URL="$(setting UPDATE_HEARTBEAT_URL "")"
+  finish() {
+    local status="$1"
+    write_report "$status"
+    if [[ "$status" == "0" && -n "$HEARTBEAT_URL" ]] && command -v curl >/dev/null 2>&1; then
+      curl --silent --max-time 10 --output /dev/null "$HEARTBEAT_URL" 9>&- || true
+    fi
+  }
+  # "null": the run is still going
+  write_report null
+  trap 'finish $?' EXIT
+
+  # One alert per trouble, not one per run: the marker is written when the alert is sent and
+  # removed when the trouble is over
+  alert_once() {
+    local marker="$DATA_DIR/.update_alerted_$1"
+    [[ -f "$marker" ]] && return 0
+    send_alert "$2"
+    { date +%s >"$marker"; } 2>/dev/null || true
+  }
+  alert_over() {
+    rm -f "$DATA_DIR/.update_alerted_$1"
+  }
   # The commit the running container was built from. The checkout cannot say: it moves to
   # the new commit before the build, and stays there when the build or the restart fails
   DEPLOYED_FILE="$DATA_DIR/.update_deployed"
@@ -523,8 +578,40 @@ main() {
     return 1
   }
 
-  # --tags: a release tag on the new commit must be here for the server's `git describe`
-  git fetch --quiet --tags origin "$BRANCH"
+  # The server writes its job report every few seconds. One that stopped being written
+  # while its container exists is a server that hangs or keeps dying, which nothing else
+  # tells the owner: the server cannot say so itself
+  SERVER_QUIET=300
+  if [[ -f "$JOBS_FILE" && -n "$(service_container)" ]]; then
+    QUIET_FOR=$(($(date +%s) - $(stat -c %Y "$JOBS_FILE" 2>/dev/null || date +%s)))
+    if ((QUIET_FOR > SERVER_QUIET)); then
+      CONTAINER_NOW="$(container_state)"
+      log "The server has not reported for $((QUIET_FOR / 60)) minutes" \
+        "(its container: ${CONTAINER_NOW:-unknown})"
+      alert_once server_quiet "The server has not reported for $((QUIET_FOR / 60)) minutes (its container: ${CONTAINER_NOW:-unknown}). It may be hanging or failing to start; its log is in the data folder's logs/."
+    else
+      alert_over server_quiet
+    fi
+  fi
+
+  # --tags: a release tag on the new commit must be here for the server's `git describe`.
+  # A fetch that fails ends the run, as before, but no longer without a word: the second
+  # run in a row that cannot fetch alerts, since one failure is usually the network
+  FETCH_FAILS_FILE="$DATA_DIR/.update_fetch_fails"
+  if ! git fetch --quiet --tags origin "$BRANCH"; then
+    FETCH_FAILS=0
+    [[ -f "$FETCH_FAILS_FILE" ]] && FETCH_FAILS="$(head -n 1 "$FETCH_FAILS_FILE" 2>/dev/null || echo 0)"
+    [[ "$FETCH_FAILS" =~ ^[0-9]+$ ]] || FETCH_FAILS=0
+    FETCH_FAILS=$((FETCH_FAILS + 1))
+    { printf '%s\n' "$FETCH_FAILS" >"$FETCH_FAILS_FILE"; } 2>/dev/null || true
+    log "git fetch failed ($FETCH_FAILS in a row); the server keeps running what it has"
+    if ((FETCH_FAILS >= 2)); then
+      alert_once fetch "The updater cannot fetch from the repository ($FETCH_FAILS runs in a row), so no update can arrive. The server keeps running what it has."
+    fi
+    exit 1
+  fi
+  rm -f "$FETCH_FAILS_FILE"
+  alert_over fetch
   LOCAL="$(git rev-parse HEAD)"
   REMOTE="$(git rev-parse "origin/$BRANCH")"
   DEPLOYED=""
@@ -576,7 +663,7 @@ main() {
   # The commit that was checked, even if the branch moved on meanwhile
   git reset --hard --quiet "$REMOTE"
 
-  trap 'rm -f "$DRAIN_FILE"' EXIT
+  trap 'status=$?; rm -f "$DRAIN_FILE"; finish "$status"' EXIT
 
   keep_running_image
   log "Building the new image; the running container keeps serving"

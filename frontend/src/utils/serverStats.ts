@@ -142,8 +142,13 @@ export interface OwnerWatch {
     /** Where they go: a host or "Telegram", never the address. */
     to: string;
   };
-  /** The last daily check of YouTube and the lyric lookup; `at` is null when none ran. */
-  dailyCheck: { at: number | null; ok: boolean; failed: string };
+  /** The last daily check of YouTube and the lyric lookup; `at` is null when none ran, and
+   *  `quiet` says none has run for two days. */
+  dailyCheck: { at: number | null; ok: boolean; failed: string; quiet: boolean };
+  /** The updater's last run: `at` is null when none ever reported, `failed` says it ended
+   *  badly, `note` is its last line and `quiet` that none has reported for hours. Null from
+   *  a server that says nothing of it. */
+  updater: { at: number | null; failed: boolean; note: string; quiet: boolean } | null;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -243,7 +248,20 @@ export function ownerWatch(value: unknown): OwnerWatch | null {
   const check = isObject(value.daily_check) ? value.daily_check : {};
   return {
     alerts: { on: value.alerts.on === true, to: text(value.alerts.to) },
-    dailyCheck: { at: moment(check.at), ok: check.ok === true, failed: text(check.failed) },
+    dailyCheck: {
+      at: moment(check.at),
+      ok: check.ok === true,
+      failed: text(check.failed),
+      quiet: check.quiet === true,
+    },
+    updater: isObject(value.updater)
+      ? {
+          at: moment(value.updater.at),
+          failed: typeof value.updater.status === 'number' && value.updater.status !== 0,
+          note: text(value.updater.note),
+          quiet: value.updater.quiet === true,
+        }
+      : null,
   };
 }
 

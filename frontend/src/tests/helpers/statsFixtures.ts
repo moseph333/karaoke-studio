@@ -217,7 +217,13 @@ export function serverStats(): ServerStats {
 export function alertsOn() {
   return {
     alerts: { on: true, to: 'ntfy.sh' },
-    daily_check: { at: A_FRIDAY_NIGHT + 8 * 3600, ok: true, failed: '' },
+    daily_check: { at: A_FRIDAY_NIGHT + 8 * 3600, ok: true, failed: '', quiet: false },
+    updater: {
+      at: A_FRIDAY_NIGHT + 9 * 3600,
+      status: 0,
+      note: 'Already at abc1234; nothing to update',
+      quiet: false,
+    },
   };
 }
 
@@ -225,7 +231,8 @@ export function alertsOn() {
 export function alertsOff() {
   return {
     alerts: { on: false, to: '' },
-    daily_check: { at: null, ok: null, failed: '' },
+    daily_check: { at: null, ok: null, failed: '', quiet: false },
+    updater: { at: null, status: null, note: '', quiet: false },
   };
 }
 

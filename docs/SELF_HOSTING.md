@@ -66,7 +66,10 @@ Any other address gets the message as a plain-text POST. The address is never wr
 - the disk is getting low (under `DISK_WARN_FREE_MB`, 3 GB by default, once a day), which is the one with time to act on it;
 - the disk is out of room and somebody was refused a new song, upload or video, with how much is free and how much is needed, or the library could not be written to the disk (at most once in six hours each);
 - the daily check fails, still fails after yt-dlp changed, or passes again;
+- silence: the updater has not run for three hours (`UPDATER_QUIET_SEC`; the server says this, once a day), the daily check has not run for two days though the updater runs, the updater could not fetch from the repository twice in a row, or the server's container is there but the server has stopped reporting for five minutes (the updater says these two, once each until they are over);
 - an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
+
+The server and the updater watch each other, since neither can say that it has stopped itself: every run of the script writes `<data dir>/.update_report`, which the server reads, and the server rewrites its job report every few seconds, which the script reads. When the whole computer is off neither can say anything, so set `UPDATE_HEARTBEAT_URL` as well if you want to hear of that: the script asks that address after every run that ended well, and a service such as healthchecks.io alerts you when it stops being asked.
 
 The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update). Then open the [Server stats](#server-stats) page and press **Send a test**: the page says whether alerts are on, and the test says whether the address takes them.
 
@@ -146,6 +149,8 @@ cp .env.example .env
 | `UPDATE_REFRESH_GAP_SEC` | `21600` | How long the script waits before it tries a refresh to the same yt-dlp again, after one did not build or come up. |
 | `UPDATE_CANARY_TIMEOUT_SEC` | `600` | How long the script lets the daily check, or the question about a newer yt-dlp, run in the container. |
 | `ALERT_WEBHOOK_URL` | *(empty)* | Where alerts go: an ntfy topic (`https://ntfy.sh/<topic>`) or a Telegram bot's `sendMessage` address with its `chat_id`. Empty sends none. See [Phone alerts](SELF_HOSTING.md#phone-alerts). |
+| `UPDATE_HEARTBEAT_URL` | *(empty)* | An address `scripts/update_when_idle.sh` asks (a plain GET) after every run that ended well: a dead-man's switch outside the server, such as a healthchecks.io check with a period of an hour. Its silence is what tells you when the whole computer is off. Never logged. |
+| `UPDATER_QUIET_SEC` | `10800` | How long the updater may go without reporting before the server alerts you (once a day while it lasts). Only on a server where it has reported at least once. `0` never alerts. |
 | `CANARY_VIDEO` | *(a 19-second video)* | The YouTube video (an id or a link) the daily check downloads. |
 | `UPDATE_REQUIRE_CI` | `1` | `scripts/update_when_idle.sh` moves to a new commit only once its CI run on GitHub has passed. `0` updates without asking. |
 | `UPDATE_CI_WAIT_SEC` | `900` | How long the script waits for a CI run that is still going before it leaves the update for its next call. |
@@ -268,7 +273,7 @@ Everything else in the tables above is read once at start-up or belongs to the h
 
 With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing. It shows:
 
-- **Alerts**: whether the server would tell you when something breaks. With `ALERT_WEBHOOK_URL` set it says where alerts go (the host only, never the address) and **Send a test** sends one line there and says whether the address took it. Without it the page says that alerts are off and what to set. Under that is when the daily check of YouTube and the lyric lookup last ran, and what failed if it did.
+- **Alerts**: whether the server would tell you when something breaks. With `ALERT_WEBHOOK_URL` set it says where alerts go (the host only, never the address) and **Send a test** sends one line there and says whether the address took it. Without it the page says that alerts are off and what to set. Under that is when the daily check of YouTube and the lyric lookup last ran, and what failed if it did, and when the updater last ran, with its last line. Either one going quiet is marked.
 - **The library**: how many songs and how much music, how many were added in the last 7 and 30 days, how their stems were made, where they came from and who made them.
 - **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, by cause, the commonest first (a hundred videos YouTube refused are one row). Under it are the songs that failed, the newest first, each with who made it, the step it failed at, the cause and the step's own words, and the songs that are ready but came out with less than was asked for: Fast stems where Balanced or Best was picked, timing without the neural aligner, or lyrics written from what was heard because none were found.
 - **The cloud**: how long the Modal machines ran, by what they did. This is time on a job, which is what the bill counts; waiting for a machine to start is left out.

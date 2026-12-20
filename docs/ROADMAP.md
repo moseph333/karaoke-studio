@@ -63,7 +63,7 @@ No code changes. Every later phase leans on these.
       the owner, instead of telling a guest to delete songs. S
 - [x] The activity log says whose song failed, at which step and by which cause, and which
       "ready" songs fell back to Fast stems, rough timing or by-ear lyrics. M
-- [ ] Silence is noticed: the updater and the daily check report in, and a missing report
+- [x] Silence is noticed: the updater and the daily check report in, and a missing report
       alerts. Today a stopped timer or a failed `git fetch` says nothing. M
 - [x] A log that survives updates: a rotating file in the data folder. S
 - [x] A health check that looks at the library, and an unreadable `projects.json` that refuses

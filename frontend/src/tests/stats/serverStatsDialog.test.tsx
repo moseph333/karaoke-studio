@@ -546,7 +546,12 @@ describe('whether the owner would be told', () => {
       ...serverStats(),
       watch: {
         ...alertsOn(),
-        daily_check: { at: A_FRIDAY_NIGHT, ok: false, failed: 'download: Sign in to confirm' },
+        daily_check: {
+          at: A_FRIDAY_NIGHT,
+          ok: false,
+          failed: 'download: Sign in to confirm',
+          quiet: false,
+        },
       },
     };
     await openUnlocked();
@@ -564,6 +569,78 @@ describe('whether the owner would be told', () => {
     expect(section('alerts').getByTestId('server-stats-daily-check')).toHaveTextContent(
       'has not run on this server yet'
     );
+  });
+
+  it('says when the updater last ran and what it came to', async () => {
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      `The updater last ran ${momentWords(A_FRIDAY_NIGHT + 9 * 3600)}.`
+    );
+    expect(
+      section('alerts').getByText('Already at abc1234; nothing to update')
+    ).toBeInTheDocument();
+  });
+
+  it('says so when the updater’s last run did not end well', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        updater: { at: A_FRIDAY_NIGHT, status: 1, note: 'The build failed', quiet: false },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      `The updater last ran ${momentWords(A_FRIDAY_NIGHT)} and did not end well.`
+    );
+    expect(section('alerts').getByText('The build failed')).toBeInTheDocument();
+  });
+
+  it('warns when the updater has stopped reporting', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        updater: { at: A_FRIDAY_NIGHT, status: 0, note: 'nothing to update', quiet: true },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByText(/its timer may have stopped/)).toBeInTheDocument();
+  });
+
+  it('warns when the daily check has stopped running', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        daily_check: { at: A_FRIDAY_NIGHT, ok: true, failed: '', quiet: true },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByText(/It should run every day/)).toBeInTheDocument();
+  });
+
+  it('says no updater has reported on a server without one', async () => {
+    server.stats = { ...serverStats(), watch: alertsOff() };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      'No updater has reported in on this server.'
+    );
+    expect(section('alerts').queryByText(/its timer may have stopped/)).toBeNull();
+  });
+
+  it('says nothing of the updater for a server that says nothing of it', async () => {
+    const { updater: _updater, ...watch } = alertsOn();
+    server.stats = { ...serverStats(), watch };
+    await openUnlocked();
+
+    expect(section('alerts').queryByTestId('server-stats-updater')).toBeNull();
+    expect(section('alerts').getByTestId('server-stats-daily-check')).toBeInTheDocument();
   });
 
   it('shows no alerts section for a server that says nothing of them', async () => {

@@ -485,6 +485,7 @@ const Alerts: React.FC<{ watch: unknown }> = ({ watch }) => {
   };
 
   const { at, ok, failed } = told.dailyCheck;
+  const { updater } = told;
   return (
     <Section id="alerts" title="Alerts">
       {told.alerts.on ? (
@@ -531,6 +532,29 @@ const Alerts: React.FC<{ watch: unknown }> = ({ watch }) => {
       </p>
       {at !== null && !ok && failed && (
         <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">{failed}</p>
+      )}
+      {at !== null && told.dailyCheck.quiet && (
+        <p role="status" className="mt-1 text-sm text-theme-warning">
+          That is more than two days ago. It should run every day.
+        </p>
+      )}
+      {updater && (
+        <p className={`mt-4 ${NOTE}`} data-testid="server-stats-updater">
+          {updater.at === null
+            ? 'No updater has reported in on this server.'
+            : `The updater last ran ${momentWords(updater.at)}${
+                updater.failed ? ' and did not end well' : ''
+              }.`}
+        </p>
+      )}
+      {updater && updater.at !== null && updater.note && (
+        <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">{updater.note}</p>
+      )}
+      {updater?.quiet && (
+        <p role="status" className="mt-1 text-sm text-theme-warning">
+          That is hours ago, and it should run every half hour: its timer may have stopped. Until it
+          runs, no update arrives and yt-dlp is not refreshed.
+        </p>
       )}
     </Section>
   );
