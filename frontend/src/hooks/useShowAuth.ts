@@ -33,6 +33,7 @@ import {
   setShowToken,
 } from '../api';
 import type { RequestBody } from '../apiSchema';
+import { SERVER_DID_NOT_ANSWER } from '../utils/signInRefusal';
 
 /** `ended`: the screen was open and the server has since stopped taking its sign-in. */
 export type ShowAccess = 'checking' | 'open' | 'locked' | 'ended';
@@ -213,7 +214,8 @@ export function useShowAuth(): UseShowAuth {
           }
           if (asShow.status === 429) return TOO_MANY;
           if (asShow.status === 401) return NOT_THE_SHOWS;
-          return await readApiError(asShow, NOT_THE_SHOWS);
+          // Anything else without the server's own words is not about the passphrase
+          return await readApiError(asShow, SERVER_DID_NOT_ANSWER);
         }
         const asStudio = await post('/api/auth/login', { password, username: getAuthUser() });
         if (asStudio.ok) {
@@ -227,7 +229,7 @@ export function useShowAuth(): UseShowAuth {
         }
         if (asStudio.status === 429) return TOO_MANY;
         if (asStudio.status === 401) return WRONG;
-        return await readApiError(asStudio, WRONG);
+        return await readApiError(asStudio, SERVER_DID_NOT_ANSWER);
       } catch {
         return NO_ANSWER;
       }

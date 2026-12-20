@@ -14,7 +14,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { apiFetch, getAuthUser, setAuthToken, setAuthUser, readApiError } from '../api';
+import { apiFetch, getAuthUser, setAuthToken, setAuthUser } from '../api';
 import { Dialog } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
@@ -22,7 +22,7 @@ import { ACHIEVEMENTS } from '../utils/achievements';
 import { readAchievements } from '../utils/achievementLog';
 import type { RequestBody } from '../apiSchema';
 import { fieldFocus } from './ui/variants';
-import { tooManyTries } from '../utils/tooManyTries';
+import { signInRefusal } from '../utils/signInRefusal';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -122,9 +122,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(
-          tooManyTries(res) ?? (await readApiError(res, 'Incorrect passphrase. Please try again.'))
-        );
+        // Only a 401 is about the passphrase: a proxy's error page while the server
+        // restarts must not read as a wrong one
+        throw new Error(await signInRefusal(res, 'Incorrect passphrase. Please try again.'));
       }
 
       const data = await res.json();
