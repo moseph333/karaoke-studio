@@ -381,6 +381,20 @@ SONG_SEARCH_COUNTRY = _song_search_country(os.getenv("SONG_SEARCH_COUNTRY"))
 DISK_MIN_FREE_MB = _min_free_mb(os.getenv("DISK_MIN_FREE_MB"))
 
 
+def _warn_free_mb(raw: str | None, min_free_mb: int) -> int:
+    """DISK_WARN_FREE_MB from its setting: whole MB, at least 0; unset or unreadable is three
+    times DISK_MIN_FREE_MB."""
+    try:
+        return max(0, int((raw or "").strip()))
+    except ValueError:
+        return 3 * min_free_mb
+
+
+# Free space (MB) below which the owner is sent an alert, while new songs are still taken:
+# room for a dozen songs to do something about it. 0 sends none.
+DISK_WARN_FREE_MB = _warn_free_mb(os.getenv("DISK_WARN_FREE_MB"), DISK_MIN_FREE_MB)
+
+
 # Allowed Origins for CORS (with support for comma-separated ALLOWED_ORIGINS env var)
 DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:5173",

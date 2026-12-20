@@ -62,6 +62,7 @@ Any other address gets the message as a plain-text POST. The address is never wr
 
 - YouTube searches, song downloads, show video copies or house music downloads fail three times in a row for different songs, and again when they work again (at most once an hour each);
 - somebody's song fails for a reason that is the server's to look at (YouTube asking for a sign-in or not handing over the audio, no matching upload, a download that did not get through, the disk, the separation, audio that could not be read, anything unknown): whose song, what it is called, the step it stopped at and the step's own words, at most once an hour for each cause. A link that was a live stream, a private or removed video, a recording longer than the server downloads and a song a restart cut off send nothing;
+- the disk is getting low (under `DISK_WARN_FREE_MB`, 3 GB by default, once a day), which is the one with time to act on it;
 - the disk is out of room and somebody was refused a new song, upload or video, with how much is free and how much is needed, or the library could not be written to the disk (at most once in six hours each);
 - the daily check fails, still fails after yt-dlp changed, or passes again;
 - an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
@@ -169,6 +170,7 @@ cp .env.example .env
 | `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
 | `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) and of each file a venue's karaoke nights are kept in, in `<data dir>/snapshots`, the newest this many of each. One is made when the server starts and then once a day, only if the file changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
 | `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507` ("This server is out of room. Tell the person who runs it.") and an alert goes to `ALERT_WEBHOOK_URL`, at most one in six hours; edits are never blocked. `0` turns the check off. |
+| `DISK_WARN_FREE_MB` | three times `DISK_MIN_FREE_MB` | Free space (MB) below which an alert goes to `ALERT_WEBHOOK_URL` once a day, while new songs are still taken: the server looks every ten minutes. `0` sends none. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
 | `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
 | `LOG_FILE` | *(on)* | The server also writes its log to `<data dir>/logs/server.log`, where an update leaves it (a container's own log goes with the container): 5 MB a file, the four before it kept as `server.log.1` to `server.log.4`. `off` writes no file. |

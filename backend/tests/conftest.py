@@ -65,6 +65,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # The free-space guard is off, so results never depend on the host's disk; tests that
     # cover it switch it on themselves
     monkeypatch.setattr(config, "DISK_MIN_FREE_MB", 0)
+    monkeypatch.setattr(config, "DISK_WARN_FREE_MB", 0)
     # Links download recordings of up to an hour, the default, whatever a developer's .env says
     monkeypatch.setattr(config, "MAX_SONG_MINUTES", 60)
     # The song search asks every catalog in the US store, remembers nothing between tests
@@ -154,6 +155,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend import logging_setup
 
     monkeypatch.setattr(logging_setup, "start_log_file", lambda data_dir: None)
+    # Nor a thread that checks a later test's disk; the tests of the checks run them
+    from backend.services import owner_watch
+
+    monkeypatch.setattr(owner_watch, "start", lambda: None)
     from backend.services import separator as separator_service
     from backend.services import sync_confidence, uploaded_backgrounds
     from backend.services.audio_mixer import reset_ffmpeg_probe

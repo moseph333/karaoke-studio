@@ -125,6 +125,7 @@ from backend.schemas import (
     VocalRangeData,
     WordTimingSchema,
 )
+from backend.services import owner_watch
 from backend.services.aligner import AudioAligner
 from backend.services.audio_mixer import AudioMixer
 from backend.services.chord_detector import (
@@ -218,6 +219,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 logger.info(f"Removed {removed} {removed_what} the previous process cut off")
         except Exception:
             logger.exception(f"Could not remove {failed_what} left by the previous process")
+    try:
+        # A low disk reaches the owner before it refuses a friend's song
+        owner_watch.start()
+    except Exception:
+        logger.exception("Could not start the checks that alert the owner")
     try:
         # Mixes past the per-song limit on songs no one has remixed since; on its own thread
         start_pruning_mixes_of_every_song()
