@@ -61,6 +61,7 @@ Set `ALERT_WEBHOOK_URL` in `.env` to hear about problems on your phone. Nothing 
 Any other address gets the message as a plain-text POST. The address is never written to a log, since it can hold a bot's token. You then get one line when:
 
 - YouTube searches, song downloads, show video copies or house music downloads fail three times in a row for different songs, and again when they work again (at most once an hour each);
+- somebody's song fails for a reason that is the server's to look at (YouTube asking for a sign-in or not handing over the audio, no matching upload, a download that did not get through, the disk, the separation, audio that could not be read, anything unknown): whose song, what it is called, the step it stopped at and the step's own words, at most once an hour for each cause. A link that was a live stream, a private or removed video, a recording longer than the server downloads and a song a restart cut off send nothing;
 - the daily check fails, still fails after yt-dlp changed, or passes again;
 - an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
 

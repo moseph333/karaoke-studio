@@ -9,7 +9,9 @@ four questions the studio otherwise leaves to the logs:
   songs that failed, day by day, why they failed (by cause, ``services/failure_causes``),
   whose they were and at which step, which ready songs fell back to Fast stems, basic
   timing or lyrics written by ear, how long a song takes, videos exported.
-  ``job_ended`` writes these down, called by ``background_jobs.run_job`` when a job ends.
+  ``job_ended`` writes these down, called by ``background_jobs.run_job`` when a job ends,
+  and sends the owner a line when a song failed for a reason that is the server's to look
+  at (``services/alerts``), at most one per cause an hour.
 - **What the cloud ran** (``cloud_job``, called by ``services/modal_jobs``): how long the
   cloud GPU and the cloud render machines worked, which is what a cloud bill counts.
 - **Where the disk went**: the data folder by what is in it, and what is free.
@@ -36,7 +38,7 @@ from typing import Any
 
 from backend import config
 from backend.background_jobs import BUSY_PIPELINE_STATES, PROCESS_STARTED_AT_MS
-from backend.services import activity_log, failure_causes, show_stats, youtube_health
+from backend.services import activity_log, alerts, failure_causes, show_stats, youtube_health
 from backend.services.media_links import SITES, link_site
 from backend.services.separation_presets import PRESET_IDS
 
@@ -47,6 +49,9 @@ DAYS_LISTED = 30
 TOP = 10
 # The data folder is measured at most this often: it is a walk over every file
 DISK_FRESH_SEC = 60.0
+
+# One alert per cause of failed songs in this long
+FAILED_SONG_ALERT_EVERY_SEC = 3600.0
 
 # The jobs run_job starts, by the function's name: what is written down for each
 _INTAKES = {"run_pipeline": "link", "run_local_pipeline": "upload"}
@@ -119,6 +124,8 @@ def _job_ended(name: str, args: tuple[Any, ...], seconds: float) -> None:
             # A song that is ready but came out with less than was asked for
             **(_fallbacks(proj) if outcome == "ready" else {}),
         )
+        if failed:
+            _tell_owner_a_song_failed(proj)
     elif name == _RENDER:
         status = proj.get("render_status")
         outcome = {"completed": "done", "error": "failed"}.get(str(status), "cancelled")
@@ -134,6 +141,36 @@ def _job_ended(name: str, args: tuple[Any, ...], seconds: float) -> None:
         job = proj.get(field) if isinstance(proj.get(field), dict) else {}
         outcome = {"done": "done", "error": "failed"}.get(str(job.get("status")), "cancelled")
         activity_log.record("job", id=project_id, what=what, outcome=outcome, sec=seconds)
+
+
+def failed_song_line(proj: dict[str, Any]) -> str:
+    """The one line the owner is sent for a failed song: whose it was, what it is called,
+    where it stopped, the cause and the step's own words."""
+    cause = failure_causes.cause(failure_causes.classify(proj.get("error")))
+    title = " ".join(str(proj.get("title") or "").split())
+    step = failure_causes.step_words(proj.get("failed_step"))
+    error = " ".join(str(proj.get("error") or "").split())
+    line = f"{_maker(proj)}'s song"
+    if title:
+        line += f" “{title}”"
+    line += f" failed while {step}." if step else " failed."
+    line += f" {cause.words}."
+    return f"{line} {error}" if error else line
+
+
+def _tell_owner_a_song_failed(proj: dict[str, Any]) -> None:
+    """Sends the owner a line about a failed song, at most one per cause in
+    FAILED_SONG_ALERT_EVERY_SEC: twenty songs that fail for one reason are one problem. A
+    refusal the person at the screen caused (a live stream, a private video, a recording
+    too long) and a song the restart cut off send none (``failure_causes``)."""
+    cause = failure_causes.cause(failure_causes.classify(proj.get("error")))
+    if not cause.tells_owner:
+        return
+    alerts.send(
+        failed_song_line(proj),
+        key=f"song-failed-{cause.id}",
+        every_sec=FAILED_SONG_ALERT_EVERY_SEC,
+    )
 
 
 def _maker(proj: dict[str, Any]) -> str:
