@@ -7,6 +7,9 @@
  * nickname it can be closed, and when the server has no passphrase it only asks for the
  * nickname. Opened that way on a server with a passphrase it also signs this browser out,
  * and on any server it says how many achievements the nickname has, with the way to them.
+ *
+ * The passphrase can be shown (Show, beside the field): it is a word somebody else chose,
+ * typed once, and a wrong try counts against the address.
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -58,6 +61,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const canSignOut = canDismiss && requirePassword && Boolean(onSignOut);
   const [signingOut, setSigningOut] = useState(false);
   const [password, setPassword] = useState('');
+  // The passphrase is somebody else's word, typed once, often on a phone: it can be shown
+  const [shown, setShown] = useState(false);
   const [username, setUsername] = useState(() => (getAuthUser() === 'Friend' ? '' : getAuthUser()));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -69,6 +74,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setPassword('');
+      setShown(false);
       setError(null);
       const savedUser = getAuthUser();
       setUsername(savedUser === 'Friend' ? '' : savedUser);
@@ -183,17 +189,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <label htmlFor="auth-password" className={labelCls}>
                 Studio passphrase
               </label>
-              <input
-                ref={passwordInputRef}
-                id="auth-password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-                className={inputCls}
-              />
+              <div className="flex items-stretch gap-2">
+                <input
+                  ref={passwordInputRef}
+                  id="auth-password"
+                  name="password"
+                  type={shown ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  required
+                  className={`${inputCls} min-w-0 flex-1`}
+                />
+                {/* Named by what it shows, with the rest for a screen reader: a label of its
+                    own would make this a second "passphrase" control for a password manager */}
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={() => setShown((was) => !was)}
+                  data-testid="auth-show-passphrase"
+                >
+                  {shown ? 'Hide' : 'Show'}
+                  <span className="sr-only"> passphrase</span>
+                </Button>
+              </div>
             </div>
           )}
 

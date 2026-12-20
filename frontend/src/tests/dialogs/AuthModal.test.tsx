@@ -89,6 +89,10 @@ describe('AuthModal (Hardened Studio Access Gate, Focus Trap & A11y)', () => {
     await user.type(passwordInput, 'studio-secret');
     expect(passwordInput).toHaveFocus();
 
+    // Show, beside the passphrase, comes between the two fields
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Show passphrase' })).toHaveFocus();
+
     await user.tab();
     expect(usernameInput).toHaveFocus();
     await user.type(usernameInput, 'Alex');

@@ -467,18 +467,18 @@ describe('Milestone 3 Challenger 2: Adversarial Evaluation of Layout Geometry & 
       );
 
       const resultInitial = assertTouchTargets(container, 44);
-      // 2 active elements: password input, username input (no close button)
-      expect(resultInitial.total).toBe(2);
+      // 3 active elements: password input, its Show button, username input (no close button)
+      expect(resultInitial.total).toBe(3);
       expect(resultInitial.failed).toHaveLength(0);
 
-      // 2. Type password and username to enable submit button -> 3 active elements, all compliant
+      // 2. Type password and username to enable submit button -> 4 active elements, all compliant
       const passwordInput = screen.getByLabelText(/studio passphrase/i);
       const usernameInput = screen.getByLabelText(/your nickname/i);
       fireEvent.change(passwordInput, { target: { value: 'secret123' } });
       fireEvent.change(usernameInput, { target: { value: 'Alex' } });
 
       const resultFilled = assertTouchTargets(container, 44);
-      expect(resultFilled.total).toBe(3);
+      expect(resultFilled.total).toBe(4);
       expect(resultFilled.failed).toHaveLength(0);
     });
 
