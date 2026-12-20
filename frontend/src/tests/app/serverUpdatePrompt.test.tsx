@@ -11,12 +11,14 @@ import {
   SERVER_UPDATE_CHECK_INTERVAL_MS,
   SERVER_UPDATE_FAILED_MESSAGE,
   SERVER_UPDATE_MIN_GAP_MS,
+  SERVER_UPDATE_OWNER_MESSAGE,
   SERVER_UPDATE_SIGN_IN_MESSAGE,
   SERVER_UPDATE_STARTED_MESSAGE,
   ServerUpdateStatus,
   serverUpdateMessage,
   useServerUpdatePrompt,
 } from '../../hooks/useServerUpdatePrompt';
+import { ADMIN_TOKEN_HEADER, clearAdminToken, setAdminToken } from '../../utils/adminSession';
 
 const AVAILABLE: ServerUpdateStatus = {
   self_update: true,
@@ -84,6 +86,7 @@ beforeEach(() => {
   health = AVAILABLE;
   updateStatus = 200;
   visibility = 'visible';
+  clearAdminToken();
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
   Object.defineProperty(document, 'visibilityState', {
@@ -172,6 +175,93 @@ describe('useServerUpdatePrompt', () => {
     await wait(SERVER_UPDATE_MIN_GAP_MS);
     await tabBecomesVisible();
     expect(screen.getByText(OFFER)).toBeInTheDocument();
+  });
+
+  describe('on a server with an owner', () => {
+    const OWNED: ServerUpdateStatus = { ...AVAILABLE, update_owner_only: true };
+
+    beforeEach(() => {
+      health = OWNED;
+    });
+
+    it('offers nothing in a browser that has not unlocked Server settings', async () => {
+      renderInBuiltPage();
+      await settle();
+
+      expect(healthCalls()).toBe(1);
+      expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+    });
+
+    it('stops asking the server to look at GitHub for a friend', async () => {
+      renderInBuiltPage();
+      await settle();
+
+      await wait(SERVER_UPDATE_CHECK_INTERVAL_MS);
+      await wait(SERVER_UPDATE_CHECK_INTERVAL_MS);
+
+      expect(healthCalls()).toBe(1);
+    });
+
+    it('offers Update now to the owner and sends the unlock with the request', async () => {
+      setAdminToken('owner-token');
+      renderInBuiltPage();
+      await settle();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+      await settle();
+
+      const post = fetchMock.mock.calls.find(([url]) => url === '/api/system/update');
+      expect(new Headers(post?.[1]?.headers).get(ADMIN_TOKEN_HEADER)).toBe('owner-token');
+      expect(screen.getByText(SERVER_UPDATE_STARTED_MESSAGE)).toBeInTheDocument();
+    });
+
+    it('offers it once the browser is unlocked, at the next look', async () => {
+      renderInBuiltPage();
+      await settle();
+      expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
+
+      setAdminToken('owner-token');
+      await tabBecomesVisible();
+
+      expect(screen.getByText(OFFER)).toBeInTheDocument();
+    });
+
+    it('says the update is the owner’s when the unlock has run out', async () => {
+      setAdminToken('expired-token');
+      updateStatus = 403;
+      renderInBuiltPage();
+      await settle();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+      await settle();
+
+      expect(screen.getByText(SERVER_UPDATE_OWNER_MESSAGE)).toBeInTheDocument();
+      expect(screen.queryByText(SERVER_UPDATE_SIGN_IN_MESSAGE)).not.toBeInTheDocument();
+    });
+
+    it('takes the offer away when the unlock is given up', async () => {
+      setAdminToken('owner-token');
+      renderInBuiltPage();
+      await settle();
+      expect(screen.getByText(OFFER)).toBeInTheDocument();
+
+      clearAdminToken();
+      await wait(SERVER_UPDATE_MIN_GAP_MS);
+      await tabBecomesVisible();
+
+      expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
+    });
+  });
+
+  it('sends no admin header from a browser that holds none', async () => {
+    renderInBuiltPage();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await settle();
+
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/system/update');
+    expect(new Headers(post?.[1]?.headers).has(ADMIN_TOKEN_HEADER)).toBe(false);
   });
 
   it('reports a failed request', async () => {

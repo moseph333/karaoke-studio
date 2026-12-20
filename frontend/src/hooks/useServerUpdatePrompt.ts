@@ -8,11 +8,17 @@
  * remote commit is offered once. "Update now" posts {"action": "update"} to /api/system/update;
  * once the server has rebuilt, useUpdatePrompt offers the reload into the new version.
  *
+ * Where the server has an owner (`update_owner_only`, set by ADMIN_PASSWORD) a restart is
+ * theirs to start, and the route refuses everybody else: the offer is made only in a browser
+ * that has unlocked Server settings, and the request carries that unlock. A friend's browser
+ * is offered nothing, and stops asking the server to look at GitHub for it.
+ *
  * Like useUpdatePrompt it does nothing outside a built page (the dev server, unit tests).
  */
 
 import { useEffect } from 'react';
 import { apiFetch } from '../api';
+import { adminHeaders, getAdminToken } from '../utils/adminSession';
 import { useToast } from './useToast';
 import { entryScript } from './useUpdatePrompt';
 
@@ -22,6 +28,8 @@ export const SERVER_UPDATE_MIN_GAP_MS = 2 * 60 * 1000;
 export const SERVER_UPDATE_STARTED_MESSAGE =
   'Updating the studio. It restarts once running jobs finish; you will be offered a reload when it is ready.';
 export const SERVER_UPDATE_SIGN_IN_MESSAGE = 'Sign in with the studio passphrase to update.';
+export const SERVER_UPDATE_OWNER_MESSAGE =
+  'Only the person who runs this server can update it. Unlock Server settings with the admin passphrase, then try again.';
 export const SERVER_UPDATE_FAILED_MESSAGE = 'Could not start the update. Try again in a moment.';
 
 export interface ServerUpdateStatus {
@@ -30,6 +38,8 @@ export interface ServerUpdateStatus {
   update_available?: boolean;
   updating?: boolean;
   self_update?: boolean;
+  /** Starting an update is the owner's alone here: the server has an admin passphrase. */
+  update_owner_only?: boolean;
   latest_version?: string;
   remote_commit?: string;
   /** An update waits for running jobs; new ones are paused (useUpdateDrainNotice). */
@@ -67,18 +77,25 @@ export function useServerUpdatePrompt(): void {
     let lastCheck = -Infinity;
     let offered: string | null = null;
     let toastId = '';
+    let ownerOnly = false; // what the server last said: only its owner may update it
 
     const startUpdate = async () => {
       try {
         const res = await apiFetch('/api/system/update', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
           body: JSON.stringify({ action: 'update' }),
         });
         if (!active) return;
         if (res.status === 401 || res.status === 403) {
-          offered = null; // offer again once signed in
-          showToast(SERVER_UPDATE_SIGN_IN_MESSAGE, 'warning', 8000);
+          offered = null; // offer again once signed in, or unlocked
+          showToast(
+            res.status === 403 && ownerOnly
+              ? SERVER_UPDATE_OWNER_MESSAGE
+              : SERVER_UPDATE_SIGN_IN_MESSAGE,
+            'warning',
+            8000
+          );
           return;
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -95,11 +112,24 @@ export function useServerUpdatePrompt(): void {
       const now = Date.now();
       if (started || checking || document.visibilityState === 'hidden') return;
       if (now - lastCheck < SERVER_UPDATE_MIN_GAP_MS) return;
+      // Not the owner's browser on a server that has one: nothing is offered (an offer made
+      // before the unlock was given up goes), and the server is not asked to look at GitHub
+      const notTheOwner = () => {
+        if (!ownerOnly || getAdminToken()) return false;
+        if (toastId) dismissToast(toastId);
+        offered = null;
+        lastCheck = -Infinity; // an unlock is acted on at the next look, not two minutes on
+        return true;
+      };
+      if (notTheOwner()) return;
       checking = true;
       lastCheck = now;
       const status = await fetchStatus();
       checking = false;
-      if (!active || !status?.self_update || !status.update_available || status.updating) return;
+      if (!active || !status) return;
+      ownerOnly = status.update_owner_only === true;
+      if (notTheOwner()) return;
+      if (!status.self_update || !status.update_available || status.updating) return;
       const target = status.remote_commit || status.latest_version || 'update';
       if (target === offered) return;
       offered = target;

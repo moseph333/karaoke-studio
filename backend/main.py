@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
 from backend import (
+    admin_auth,
     config,
     intake_restart,
     library_snapshots,
@@ -356,7 +357,7 @@ async def health_check(request: Request, check_remote: bool = False):
     # the git calls in a worker thread.
     force_remote = check_remote and authenticated_within_limit(request, config.APP_PASSWORD)
     info = await run_in_threadpool(config.check_for_updates, force_remote=force_remote)
-    answer = {**info, **_drain_status(), "library": "ok"}
+    answer = {**_update_status(info), "library": "ok"}
     if project_store.library_unread():
         # Docker's HEALTHCHECK asks this route, and the updater keeps a new version only once
         # Docker calls it healthy: a version that cannot read the library is put back
@@ -384,7 +385,21 @@ def _sent_auth_header(request: Request) -> bool:
         headers.get("x-app-password")
         or headers.get("x-session-token")
         or headers.get("authorization")
+        or headers.get(admin_auth.PASSWORD_HEADER)
+        or headers.get(admin_auth.TOKEN_HEADER)
     )
+
+
+UPDATE_OWNER_ONLY_DETAIL = (
+    "Only the person who runs this server can update it. "
+    "Unlock Server settings with the admin passphrase, then try again."
+)
+
+
+def _update_status(info: dict) -> dict:
+    """What the update routes and the health check say of updates: the versions, whether an
+    update waits for jobs, and whether starting one is the owner's alone here."""
+    return {**info, **_drain_status(), "update_owner_only": admin_auth.enabled()}
 
 
 def _drain_status() -> dict:
@@ -428,6 +443,11 @@ async def system_update_action(request: Request):
             action = str(body["action"]).strip().lower()
     # Both run git (ls-remote can take seconds): off the event loop
     if action == "update":
+        # A restart is the owner's to start where the server has one: the studio's passphrase
+        # is shared with every friend. Without ADMIN_PASSWORD there is no owner to ask for,
+        # and whoever is signed in may, as before. 403, never 401 (which signs a browser out)
+        if admin_auth.enabled() and not admin_auth.is_admin(request):
+            raise HTTPException(status_code=403, detail=UPDATE_OWNER_ONLY_DETAIL)
         client_ip = get_client_ip(request)
         logger.info(f"Update requested from {client_ip}")
         info = await run_in_threadpool(config.trigger_system_update)
@@ -437,7 +457,7 @@ async def system_update_action(request: Request):
         )
     else:
         info = await run_in_threadpool(config.check_for_updates, force_remote=True)
-    return {**info, **_drain_status()}
+    return _update_status(info)
 
 
 # Mount domain routers

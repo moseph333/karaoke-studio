@@ -71,7 +71,7 @@ No code changes. Every later phase leans on these.
 - [x] The updater checks free space and prunes Docker's build cache before a build, says so
       when CI holds a commit, alerts once for a failing build, and `--force` no longer ignores
       a show. M
-- [ ] **Update now** is offered to the owner only. S
+- [x] **Update now** is offered to the owner only. S
 - [ ] A friend edits and deletes only their own songs. M
 - [ ] A deleted song goes to a bin for a week. M, the owner's call
 - [ ] Sign-in: show the passphrase, say why the button is dimmed, and say "The server did not
