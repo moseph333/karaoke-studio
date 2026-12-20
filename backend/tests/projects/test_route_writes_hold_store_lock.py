@@ -12,6 +12,7 @@ from backend.routers import projects as projects_router
 from backend.routers import uploads
 from backend.routers.projects import update_project_metadata
 from backend.schemas import ProjectMetadataUpdate
+from backend.tests.helpers.plain_requests import from_nobody
 
 WAV = b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + bytes(64)
 
@@ -164,7 +165,9 @@ def test_cancel_routes_write_under_the_store_lock(
 def test_patch_returns_a_snapshot_not_the_stored_song(monkeypatch, song):
     held = _spy_saves(monkeypatch, projects_router)
 
-    result = update_project_metadata(song, ProjectMetadataUpdate(title="  Renamed  "))
+    result = update_project_metadata(
+        song, ProjectMetadataUpdate(title="  Renamed  "), from_nobody()
+    )
 
     stored = main_mod.projects[song]
     assert held == [True]

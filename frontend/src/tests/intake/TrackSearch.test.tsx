@@ -284,7 +284,7 @@ describe('TrackSearch', () => {
       await user.click(deleteBtn);
 
       expect(onOpenProject).not.toHaveBeenCalled();
-      expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
     });
 
     it('executes delete flow and removes project card from library', async () => {
@@ -298,9 +298,9 @@ describe('TrackSearch', () => {
       const deleteBtn = screen.getByRole('button', { name: /Delete project Bohemian Rhapsody/i });
       await user.click(deleteBtn);
 
-      expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
 
-      const confirmBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+      const confirmBtn = screen.getByRole('button', { name: /^Delete song$/i });
       await user.click(confirmBtn);
 
       await waitFor(() => {

@@ -65,6 +65,8 @@ export interface StudioModalsProps {
   onStartTour?: () => void;
   /** Opens the owner's Server settings page from Help (servers with an admin passphrase). */
   onOpenServerSettings?: () => void;
+  /** The nickname at this screen: a song is renamed and deleted by the one that made it. */
+  currentUser?: string;
   showStudioDeleteModal: boolean;
   onCloseStudioDelete: () => void;
   onStudioProjectDeleted: () => void;
@@ -113,6 +115,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   onShowFeature,
   onStartTour,
   onOpenServerSettings,
+  currentUser,
   showStudioDeleteModal,
   onCloseStudioDelete,
   onStudioProjectDeleted,
@@ -202,6 +205,8 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
         projectId={project?.id || ''}
         projectTitle={project?.title || ''}
         projectArtist={project?.artist}
+        madeBy={project?.created_by}
+        user={currentUser}
         onClose={onCloseStudioDelete}
         onDeleted={onStudioProjectDeleted}
       />
@@ -216,9 +221,11 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
                 title: project.title || '',
                 artist: project.artist || '',
                 part_names: project.part_names ?? {},
+                created_by: project.created_by,
               }
             : null
         }
+        user={currentUser}
         onClose={onCloseStudioEdit}
         onSaved={onStudioMetadataSaved}
       />

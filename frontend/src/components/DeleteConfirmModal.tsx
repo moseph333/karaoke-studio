@@ -1,13 +1,17 @@
 /**
- * Project Deletion Confirmation Modal Component
+ * Song Deletion Confirmation Modal Component
  *
- * Confirms before permanently removing a project and its generated stems and renders
- * from disk. Focus starts on Cancel; errors from the server are shown inline.
+ * Confirms before permanently removing a song and its generated stems and renders from
+ * disk, and says whose song it is: a song is deleted by the nickname that made it or by the
+ * server's owner, and the request says who asks. Focus starts on Cancel; errors from the
+ * server are shown inline.
  */
 
 import React, { useState, useRef } from 'react';
 import { Trash2, AlertTriangle } from 'lucide-react';
 import { apiFetch, readApiError } from '../api';
+import { adminHeaders } from '../utils/adminSession';
+import { DEFAULT_NICKNAME, isSongMaker, songMaker } from '../utils/songOwner';
 import { Dialog, DialogFooter, DialogHeader } from './ui/Dialog';
 import { Button } from './ui/Button';
 
@@ -16,6 +20,10 @@ export interface DeleteConfirmModalProps {
   projectId: string;
   projectTitle: string;
   projectArtist?: string;
+  /** The nickname the song was made under. */
+  madeBy?: string | null;
+  /** The nickname of whoever is at this screen: the request says who asks. */
+  user?: string;
   onClose: () => void;
   onDeleted: (deletedProjectId: string) => void;
 }
@@ -25,9 +33,12 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   projectId,
   projectTitle,
   projectArtist,
+  madeBy,
+  user = DEFAULT_NICKNAME,
   onClose,
   onDeleted,
 }) => {
+  const song = { created_by: madeBy };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
@@ -36,11 +47,13 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch(`/api/project/${projectId}`, {
+      // Who asks: the server deletes a song for its maker or for the owner
+      const res = await apiFetch(`/api/project/${projectId}?user=${encodeURIComponent(user)}`, {
         method: 'DELETE',
+        headers: adminHeaders(),
       });
       if (!res.ok) {
-        throw new Error(await readApiError(res, 'Failed to delete project'));
+        throw new Error(await readApiError(res, 'Could not delete the song'));
       }
       onDeleted(projectId);
       onClose();
@@ -62,7 +75,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       initialFocusRef={cancelBtnRef}
     >
       <DialogHeader
-        title="Delete Project?"
+        title="Delete this song?"
         titleId="delete-confirm-title"
         description="Permanent removal from studio"
         onClose={onClose}
@@ -78,12 +91,14 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           {projectArtist && (
             <p className="break-words text-xs text-theme-text-muted">{projectArtist}</p>
           )}
+          <p className="break-words text-xs text-theme-text-muted" data-testid="delete-made-by">
+            {isSongMaker(song, user) ? 'You made this song.' : `${songMaker(song)} made this song.`}
+          </p>
         </div>
 
         <p id="delete-confirm-desc" className="text-sm leading-relaxed text-theme-text-muted">
-          Are you sure you want to permanently delete this project? All associated media files
-          (vocal/instrumental stems, master audio, and rendered karaoke videos) will be wiped from
-          disk. This action cannot be undone.
+          It is deleted for everybody who uses this studio, with its stems, mixes and videos. This
+          cannot be undone.
         </p>
 
         {error && (
@@ -115,7 +130,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           loadingLabel="Deleting..."
           leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
         >
-          Delete Project
+          Delete song
         </Button>
       </DialogFooter>
     </Dialog>

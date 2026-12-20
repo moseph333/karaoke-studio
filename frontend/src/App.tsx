@@ -63,6 +63,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './utils/cn';
 import { hasVocalLevels } from './utils/vocalLevels';
 import { isFavorite, saveFavorite } from './utils/favorites';
+import { canChangeSong } from './utils/songOwner';
 import { requestDemoSong } from './utils/demoSong';
 import { stillBeingMade, watchSong } from './utils/readyNotice';
 import { useReadyNotice } from './hooks/useReadyNotice';
@@ -659,6 +660,8 @@ export const AppContent: React.FC = () => {
 
   // The open song's heart: one of this nickname's favourites or not
   const favorite = isFavorite(project, currentUser);
+  // Its bin: a song is deleted by the nickname that made it, or by the server's owner
+  const songIsMine = project ? canChangeSong(project, currentUser) : false;
   const toggleFavorite = () => {
     if (!project) return;
     const songId = project.id;
@@ -758,7 +761,7 @@ export const AppContent: React.FC = () => {
     theme,
     onOpenExport: () => setIsExportOpen(true),
     onOpenEdit: () => setShowStudioEditModal(true),
-    onOpenDelete: () => setShowStudioDeleteModal(true),
+    onOpenDelete: songIsMine ? () => setShowStudioDeleteModal(true) : undefined,
     onOpenHelp: () => {
       setHelpTab('shortcuts');
       setShowHelpModal(true);
@@ -949,7 +952,7 @@ export const AppContent: React.FC = () => {
                   onDetectChords={() => void handleDetectChords()}
                   detectingChords={detectingChords}
                   onOpenEditModal={handlers.openEditModal}
-                  onOpenDeleteModal={handlers.openDeleteModal}
+                  onOpenDeleteModal={songIsMine ? handlers.openDeleteModal : undefined}
                   onOpenCheckup={handlers.openCheckup}
                   favorite={favorite}
                   onToggleFavorite={handlers.toggleFavorite}
@@ -1037,6 +1040,7 @@ export const AppContent: React.FC = () => {
           onShowFeature={handlers.showFeature}
           onStartTour={guideScreen ? handlers.startTour : undefined}
           onOpenServerSettings={adminEnabled ? handlers.openServerSettings : undefined}
+          currentUser={currentUser}
           showStudioDeleteModal={showStudioDeleteModal}
           onCloseStudioDelete={() => setShowStudioDeleteModal(false)}
           onStudioProjectDeleted={handleStudioProjectDeleted}

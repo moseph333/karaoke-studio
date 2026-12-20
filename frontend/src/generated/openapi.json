@@ -1075,6 +1075,19 @@
             ],
             "description": "Optional updated track title (max 300 chars)",
             "title": "Title"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The nickname the change comes from. A new title or artist is taken only from the nickname that made the song, or from the server's owner",
+            "title": "User"
           }
         },
         "title": "ProjectMetadataUpdate",
@@ -4319,6 +4332,25 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise)",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise)",
+              "title": "User"
+            }
           }
         ],
         "responses": {
@@ -4385,7 +4417,7 @@
         ]
       },
       "patch": {
-        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.\n\nA new title or artist is taken only from the nickname that made the song (`user`) or\nfrom the server's owner (403 otherwise); part names and the key are anybody's to set.",
         "operationId": "update_project_metadata_api_project__project_id__patch",
         "parameters": [
           {
@@ -5603,7 +5635,7 @@
     },
     "/api/project/{project_id}/metadata": {
       "post": {
-        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.\n\nA new title or artist is taken only from the nickname that made the song (`user`) or\nfrom the server's owner (403 otherwise); part names and the key are anybody's to set.",
         "operationId": "update_project_metadata_api_project__project_id__metadata_post",
         "parameters": [
           {

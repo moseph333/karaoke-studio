@@ -30,6 +30,7 @@ import {
 import { ProjectState } from '../../types';
 import { apiFetch, readApiError } from '../../api';
 import { DeleteConfirmModal } from '../DeleteConfirmModal';
+import { canChangeSong } from '../../utils/songOwner';
 import { EditMetadataModal } from '../EditMetadataModal';
 import { FavoriteButton } from '../FavoriteButton';
 import { IconButton } from '../ui/IconButton';
@@ -732,7 +733,8 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     </span>
 
                     {/* The heart is always there (lit on a favourite); the pencil and the bin
-                      wait for the pointer */}
+                      wait for the pointer, and are only on a song this nickname made (or
+                      every song, for the server's owner) */}
                     <FavoriteButton
                       title={p.title || p.id}
                       favorite={isFavorite(p, currentUser)}
@@ -740,31 +742,37 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                       size="sm"
                       className="shrink-0"
                     />
-                    <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        label={`Edit metadata for ${p.title || p.id}`}
-                        tooltip="Edit song title and artist"
-                        icon={<Pencil className="h-4 w-4" />}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingProject(p);
-                        }}
-                      />
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        label={`Delete project ${p.title || p.id}`}
-                        tooltip="Delete project and media files"
-                        icon={<Trash2 className="h-4 w-4" />}
-                        className="hover:text-theme-danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeletingProject(p);
-                        }}
-                      />
-                    </div>
+                    {canChangeSong(p, currentUser) ? (
+                      <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                        <IconButton
+                          variant="ghost"
+                          size="sm"
+                          label={`Edit metadata for ${p.title || p.id}`}
+                          tooltip="Edit song title and artist"
+                          icon={<Pencil className="h-4 w-4" />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingProject(p);
+                          }}
+                        />
+                        <IconButton
+                          variant="ghost"
+                          size="sm"
+                          label={`Delete project ${p.title || p.id}`}
+                          tooltip="Delete project and media files"
+                          icon={<Trash2 className="h-4 w-4" />}
+                          className="hover:text-theme-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeletingProject(p);
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      // Somebody else's song keeps the two buttons' room, so the hearts of
+                      // a list stay in one column
+                      <div aria-hidden="true" className="w-[88px] shrink-0 mouse:w-[64px]" />
+                    )}
                   </li>
                 );
               })}
@@ -778,6 +786,8 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
         projectId={deletingProject?.id || ''}
         projectTitle={deletingProject?.title || ''}
         projectArtist={deletingProject?.artist}
+        madeBy={deletingProject?.created_by}
+        user={currentUser}
         onClose={() => setDeletingProject(null)}
         onDeleted={handleProjectDeleted}
       />
@@ -790,9 +800,11 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                 id: editingProject.id,
                 title: editingProject.title || '',
                 artist: editingProject.artist || '',
+                created_by: editingProject.created_by,
               }
             : null
         }
+        user={currentUser}
         onClose={() => setEditingProject(null)}
         onSaved={handleMetadataSaved}
       />

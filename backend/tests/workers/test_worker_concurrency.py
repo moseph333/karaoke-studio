@@ -8,6 +8,7 @@ import pytest
 
 import backend.main as main_mod
 from backend.main import RenderRequest
+from backend.tests.helpers.plain_requests import from_nobody
 
 DUMMY_LYRICS = {"source": "test", "synced": True, "lines": []}
 
@@ -369,7 +370,7 @@ def test_delete_project_while_queued(monkeypatch):
     assert main_mod.projects["p2"]["status"] == "queued"
 
     # Delete p2 while queued
-    main_mod.delete_project("p2")
+    main_mod.delete_project("p2", from_nobody(), None)
     assert "p2" not in main_mod.projects
 
     # Release Job 1

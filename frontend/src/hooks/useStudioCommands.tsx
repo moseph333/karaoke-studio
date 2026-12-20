@@ -81,7 +81,8 @@ export interface UseStudioCommandsOptions {
   theme: UseVisualThemeReturn;
   onOpenExport: () => void;
   onOpenEdit: () => void;
-  onOpenDelete: () => void;
+  /** Opens the delete dialog (adds "Delete project…"); absent for somebody else's song. */
+  onOpenDelete?: () => void;
   onOpenHelp: () => void;
   /** Opens the song check-up (adds "Song check-up…"). */
   onOpenCheckup?: () => void;
@@ -498,14 +499,16 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
         run: opts.onToggleFavorite,
       });
     }
-    add({
-      id: 'delete-project',
-      title: 'Delete project…',
-      group: 'Song',
-      icon: <Trash2 />,
-      keywords: ['remove'],
-      run: opts.onOpenDelete,
-    });
+    if (opts.onOpenDelete) {
+      add({
+        id: 'delete-project',
+        title: 'Delete project…',
+        group: 'Song',
+        icon: <Trash2 />,
+        keywords: ['remove'],
+        run: opts.onOpenDelete,
+      });
+    }
 
     // Navigate (switches the phone tabs; focuses the panel everywhere)
     (

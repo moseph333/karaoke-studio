@@ -344,6 +344,9 @@ export interface paths {
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
+         *
+         *     A new title or artist is taken only from the nickname that made the song (`user`) or
+         *     from the server's owner (403 otherwise); part names and the key are anybody's to set.
          */
         patch: operations["update_project_metadata_api_project__project_id__patch"];
         trace?: never;
@@ -779,6 +782,9 @@ export interface paths {
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
+         *
+         *     A new title or artist is taken only from the nickname that made the song (`user`) or
+         *     from the server's owner (403 otherwise); part names and the key are anybody's to set.
          */
         post: operations["update_project_metadata_api_project__project_id__metadata_post"];
         delete?: never;
@@ -3030,6 +3036,11 @@ export interface components {
              * @description Optional updated track title (max 300 chars)
              */
             title?: string | null;
+            /**
+             * User
+             * @description The nickname the change comes from. A new title or artist is taken only from the nickname that made the song, or from the server's owner
+             */
+            user?: string | null;
         };
         /** RealignLineRequest */
         RealignLineRequest: {
@@ -4874,7 +4885,10 @@ export interface operations {
     };
     delete_project_api_project__project_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise) */
+                user?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
