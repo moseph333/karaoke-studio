@@ -175,15 +175,59 @@ def test_a_show_that_is_on_leaves_the_update_for_a_later_run(install):
     assert (install.checkout / "app.txt").read_text() == "v2\n"
 
 
-def test_force_updates_during_a_show(install):
+def test_force_waits_for_a_show_too(install):
+    # "Update now" in the studio ends in --force: nobody's press may stop a song in a room
     install.push_new_commit()
     install.write_jobs(0, show=True)
 
     res = install.run("--force", UPDATE_DRAIN_MAX_SEC="0")
 
     assert res.returncode == 0, res.stderr
+    assert "A show is on" in res.stdout
+    assert "--force-during-show restarts under it" in res.stdout
+    assert install.compose_calls() == []
+    assert (install.checkout / "app.txt").read_text() == "v1\n"
+
+
+def test_a_forced_update_that_met_a_show_is_carried_out_by_the_first_run_after_it(install):
+    # No new commit: only the kept wish makes the later, unforced run rebuild
+    install.write_jobs(0, show=True)
+    install.run("--force")
+    assert (install.data / ".update_force_pending").exists()
+
+    with FakeServer(install, count=0):
+        after = install.run()
+
+    assert after.returncode == 0, after.stderr
+    assert "A forced update is waiting since a show was on" in after.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert not (install.data / ".update_force_pending").exists()
+
+    # And it is carried out once
+    with FakeServer(install, count=0):
+        again = install.run()
+    assert "nothing to update" in again.stdout
+    assert len(install.compose_calls()) == 2
+
+
+def test_force_during_show_restarts_under_a_show(install):
+    install.push_new_commit()
+    install.write_jobs(0, show=True)
+
+    res = install.run("--force-during-show", UPDATE_DRAIN_MAX_SEC="0")
+
+    assert res.returncode == 0, res.stderr
     assert "A show is on" not in res.stdout
     assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert not (install.data / ".update_force_pending").exists()
+
+
+def test_an_unknown_flag_says_which_flags_there_are(install):
+    res = install.run("--now")
+
+    assert res.returncode == 2
+    assert "usage:" in res.stderr and "--force-during-show" in res.stderr
+    assert install.compose_calls() == []
 
 
 def test_a_report_the_server_stopped_writing_says_nothing_about_a_show(install):
@@ -244,13 +288,30 @@ def test_a_show_that_begins_while_jobs_are_waited_for_is_not_interrupted(install
     assert not (install.data / ".update_draining").exists()
 
 
-def test_force_does_not_stop_waiting_for_a_show(install):
+def test_force_stops_waiting_for_jobs_when_a_show_begins(install):
+    install.push_new_commit()
+
+    with FakeServer(install, count=1) as server:
+        beat = server.install.write_jobs
+        begun = threading.Event()
+        server.install.write_jobs = lambda count, **_report: beat(count, show=begun.is_set())
+        threading.Timer(1.0, begun.set).start()
+        res = install.run("--force", UPDATE_DRAIN_MAX_SEC="3")
+
+    assert res.returncode == 0, res.stderr
+    assert "A show began while jobs were waited for" in res.stdout
+    assert "will be interrupted" not in res.stdout
+    assert install.compose_calls() == ["build marker=absent"]
+    assert (install.data / ".update_force_pending").exists()
+
+
+def test_force_during_show_does_not_stop_waiting_for_a_show(install):
     install.push_new_commit()
 
     with FakeServer(install, count=1) as server:
         beat = server.install.write_jobs
         server.install.write_jobs = lambda count, **_report: beat(count, show=True)
-        res = install.run("--force", UPDATE_DRAIN_MAX_SEC="1")
+        res = install.run("--force-during-show", UPDATE_DRAIN_MAX_SEC="1")
 
     assert res.returncode == 0, res.stderr
     assert "will be interrupted" in res.stdout

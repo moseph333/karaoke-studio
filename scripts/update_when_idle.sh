@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Updates a Docker Compose install of Karaoke Studio without cutting off other people's jobs.
 #
-#   scripts/update_when_idle.sh            # update if origin/main has a new commit
-#   scripts/update_when_idle.sh --force    # rebuild and restart even without one
+#   scripts/update_when_idle.sh                      # update if origin/main has a new commit
+#   scripts/update_when_idle.sh --force              # rebuild and restart even without one
+#   scripts/update_when_idle.sh --force-during-show  # the same, even under a karaoke night
 #
 # 1. Fetches origin/main and stops if the running container was already built from it
 #    (unless --force). What runs is the commit in <data dir>/.update_deployed, written after
@@ -16,8 +17,9 @@
 #    <data dir>/.update_ci_hold): then it stays until a result can be read again.
 #    --force does not skip this; UPDATE_REQUIRE_CI=0 does.
 #    While a karaoke night is on (the server's job report says "show": true) it stops
-#    here, before anything is built or paused, and leaves the update for a later run;
-#    --force goes ahead.
+#    here, before anything is built or paused, and leaves the update for a later run.
+#    --force waits as well, and is carried out by the first run after the night (kept in
+#    <data dir>/.update_force_pending); only --force-during-show goes ahead.
 # 3. Resets the checkout and builds the new image while the old container keeps serving.
 #    A night that began during the build stops it here too: the next run restarts.
 # 4. Writes <data dir>/.update_draining: the running server stops accepting new songs,
@@ -92,12 +94,21 @@ main() {
   REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   cd "$REPO_DIR"
 
+  # --force rebuilds and restarts without a new commit, and tries a commit that did not come
+  # up again. It still waits for a karaoke night to end, as every update does: "Update now"
+  # in the studio ends in --force, and anybody signed in could press it over a song.
+  # --force-during-show is --force that restarts under a night too, for the owner at a shell
   FORCE=0
+  DURING_SHOW=0
   case "${1:-}" in
     --force) FORCE=1 ;;
+    --force-during-show)
+      FORCE=1
+      DURING_SHOW=1
+      ;;
     "") ;;
     *)
-      echo "usage: $0 [--force]" >&2
+      echo "usage: $0 [--force | --force-during-show]" >&2
       exit 2
       ;;
   esac
@@ -153,6 +164,20 @@ main() {
 
   DRAIN_FILE="$DATA_DIR/.update_draining"
   JOBS_FILE="$DATA_DIR/.jobs_active"
+  # A forced update that met a night: the request that asked for it is gone by the next
+  # run, so the wish is kept here and the first run after the night carries it out
+  FORCE_PENDING_FILE="$DATA_DIR/.update_force_pending"
+  if [[ "$FORCE" -eq 0 && -f "$FORCE_PENDING_FILE" ]]; then
+    FORCE=1
+    log "A forced update is waiting since a show was on; it is tried again now"
+  fi
+  wait_for_the_show() {
+    if ((FORCE)); then
+      { date +%s >"$FORCE_PENDING_FILE"; } 2>/dev/null || true
+      log "The forced update is kept for the first run after the show." \
+        "--force-during-show restarts under it"
+    fi
+  }
 
   # Every run that got the lock reports in: when it ran, how it ended and its last line.
   # The server reads the file (services/owner_watch.py), shows it on the Server stats page
@@ -714,11 +739,14 @@ main() {
     git fetch --quiet --tags origin "$BRANCH" || true
   fi
   # A karaoke night is on: a restart would stop the song in the room, so the update is left
-  # for a later run (this script runs again on its timer). --force goes ahead.
-  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+  # for a later run (this script runs again on its timer). --force waits too; only
+  # --force-during-show goes ahead.
+  if ((DURING_SHOW == 0)) && show_is_on; then
     log "A show is on; leaving the update to ${REMOTE:0:7} for a later run"
+    wait_for_the_show
     exit 0
   fi
+  rm -f "$FORCE_PENDING_FILE"
   if ((REFRESH)); then
     log "Rebuilding ${DEPLOYED:0:7} with yt-dlp $REFRESH_LATEST"
     { printf '%s %s\n' "$(date +%s)" "$REFRESH_LATEST" >"$TRIED_FILE.tmp" &&
@@ -758,10 +786,11 @@ main() {
 
   # The image took minutes to build, and a night may have begun meanwhile. Nothing has been
   # paused yet: the next run finds the image built and restarts then
-  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+  if ((DURING_SHOW == 0)) && show_is_on; then
     log "A show began while the image was built; leaving the restart for a later run"
     # A refresh that never reached the restart is tried again on the next call
     ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+    wait_for_the_show
     exit 0
   fi
 
@@ -795,9 +824,10 @@ main() {
     fi
     # A night that began while jobs were waited for: its song is not a job to interrupt at
     # the limit. Leaving takes the pause off (the trap above); a later run restarts
-    if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+    if ((DURING_SHOW == 0)) && show_is_on; then
       log "A show began while jobs were waited for; leaving the restart for a later run"
       ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+      wait_for_the_show
       exit 0
     fi
     if ((ELAPSED >= MAX_WAIT)); then
