@@ -16,7 +16,7 @@ Checks FFmpeg, creates the Python environment, installs dependencies (CPU PyTorc
 INSTALL_ML_EXTRAS=1 ./run.sh
 ```
 
-**The versions it installs.** `backend/constraints.txt` names the exact version of every Python package the studio is tested with, and `run.sh`, the Docker image and CI all install with it, so an install made today and one made next month hold the same packages (yt-dlp alone is always the newest, see below). The file was made on Python 3.12. Where those versions cannot be installed (another Python, a platform one of them has no build for), `run.sh` says so and installs the newest versions that fit instead; `PINNED_VERSIONS=0 ./run.sh` goes straight to that.
+**The versions it installs.** `backend/constraints.txt` names the exact version of every Python package the studio is tested with, and `run.sh`, the Docker image and CI all install with it, so an install made today and one made next month hold the same packages (yt-dlp alone is always the newest, see below). The file was made on Python 3.12. Where those versions cannot be installed (another Python, a platform one of them has no build for), `run.sh` says so and installs the newest versions that fit instead; `PINNED_VERSIONS=0 ./run.sh` goes straight to that. On GitHub, Dependabot opens a pull request each Monday with the newer versions there are (`.github/dependabot.yml`); a fork that does not want them deletes that file.
 
 ### Docker Compose
 
