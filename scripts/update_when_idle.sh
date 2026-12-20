@@ -49,9 +49,10 @@
 #    container (python -m backend.tools.canary), which alerts the owner when it fails.
 #    UPDATE_SELF_HEAL=0 turns all of this off.
 # 9. With ALERT_WEBHOOK_URL set (an ntfy topic, or a Telegram bot's sendMessage address with
-#    its chat_id), a build that fails, a container that does not come up and an old
-#    version that does not come back each send one line there. The server sends its own
-#    (YouTube failing, the daily check) to the same address.
+#    its chat_id), a build that fails, a commit whose CI run failed, a container that does
+#    not come up and an old version that does not come back each send one line there. A
+#    failed build and a failed CI run are said once per commit, though every run meets them
+#    again. The server sends its own (YouTube failing, the daily check) to the same address.
 #
 # 10. Every run that gets the lock writes <data dir>/.update_report (when it ran, how it
 #    ended, its last line), which the server shows on the Server stats page and watches:
@@ -184,12 +185,13 @@ main() {
   trap 'finish $?' EXIT
 
   # One alert per trouble, not one per run: the marker is written when the alert is sent and
-  # removed when the trouble is over
+  # removed when the trouble is over. With a third argument the trouble is that one thing
+  # (a commit): the same name alerts again for another
   alert_once() {
-    local marker="$DATA_DIR/.update_alerted_$1"
-    [[ -f "$marker" ]] && return 0
+    local marker="$DATA_DIR/.update_alerted_$1" what="${3:-1}"
+    [[ -f "$marker" && "$(head -n 1 "$marker" 2>/dev/null)" == "$what" ]] && return 0
     send_alert "$2"
-    { date +%s >"$marker"; } 2>/dev/null || true
+    { printf '%s\n' "$what" >"$marker"; } 2>/dev/null || true
   }
   alert_over() {
     rm -f "$DATA_DIR/.update_alerted_$1"
@@ -462,11 +464,14 @@ main() {
       case "$verdict" in
         passed)
           rm -f "$CI_HOLD_FILE"
+          alert_over ci_failed
           log "CI passed for $short"
           return 0
           ;;
         failed:*)
           ci_hold "$sha"
+          # Once per commit: the timer comes back to the same red commit every half hour
+          alert_once ci_failed "CI did not pass for $short (${verdict#failed:}), so the server stays on ${DEPLOYED:0:7}. A fix pushed to $BRANCH goes out by itself." "$sha"
           log "CI did not pass for $short (${verdict#failed:}); staying on ${DEPLOYED:0:7}." \
             "Push a fix, or set UPDATE_REQUIRE_CI=0 to update anyway"
           return 1
@@ -739,14 +744,17 @@ main() {
     export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
   fi
   if ! compose build; then
-    log "The build failed; the running container keeps serving"
+    # Every later run builds again until one succeeds, so the alert is once per build that
+    # fails: per commit, or per yt-dlp a refresh was for
     if ((REFRESH)); then
-      send_alert "Rebuilding with yt-dlp $REFRESH_LATEST failed; the server keeps running ${DEPLOYED:0:7}."
+      alert_once build_failed "Rebuilding with yt-dlp $REFRESH_LATEST failed; the server keeps running ${DEPLOYED:0:7}." "yt-dlp $REFRESH_LATEST"
     else
-      send_alert "The update to ${REMOTE:0:7} did not build; the server keeps running ${DEPLOYED:0:7}."
+      alert_once build_failed "The update to ${REMOTE:0:7} did not build; the server keeps running ${DEPLOYED:0:7}. Every run tries again, and this is said once." "$REMOTE"
     fi
+    log "The build failed; the running container keeps serving"
     exit 1
   fi
+  alert_over build_failed
 
   # The image took minutes to build, and a night may have begun meanwhile. Nothing has been
   # paused yet: the next run finds the image built and restarts then
