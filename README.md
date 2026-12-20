@@ -88,7 +88,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | | |
 | :--- | :--- |
 | [docs/FEATURES.md](docs/FEATURES.md) | Every feature in detail: stems and vocal parts, whole albums, lyrics and sync, practice, the five looks, exports, the library, achievements, karaoke nights, phones, keyboard shortcuts |
-| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings and Server stats pages, restoring the library, the API, tools |
+| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings and Server stats pages, the bin that keeps a deleted song for a week, restoring the library, the API, tools |
 | [docs/WHATS_NEW.md](docs/WHATS_NEW.md) | Highlights of each release; every change is in [CHANGELOG.md](CHANGELOG.md) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built: routes, background jobs, worker protocols, the design system |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Where it is going: what is being worked on now, what comes next, the bigger bets and what is left out on purpose |

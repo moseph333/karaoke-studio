@@ -3841,6 +3841,126 @@
         ]
       }
     },
+    "/api/admin/bin": {
+      "delete": {
+        "description": "Deletes everything in the bin for good. Answers the bin as it is now.",
+        "operationId": "empty_bin_api_admin_bin_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Empty Bin",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "The deleted songs the server still keeps: `songs`, newest first, each with its bin\n`entry`, `title`, `artist`, who made and who deleted it, `deleted_at`, the `seconds_left`\nbefore it is removed for good and its `bytes`; `keep_days` (BIN_KEEP_DAYS, 0 when the bin\nis off) and the `bytes` of all of it. Only the owner reads it.",
+        "operationId": "read_bin_api_admin_bin_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/bin/{entry}": {
+      "delete": {
+        "description": "Deletes one song of the bin for good. 404 when it is not there. Answers the bin as it\nis now.",
+        "operationId": "delete_from_bin_api_admin_bin__entry__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "title": "Entry",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete From Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/bin/{entry}/restore": {
+      "post": {
+        "description": "Puts a deleted song back in the library with its files, as it was. 404 when it is not\nin the bin, 409 when a song with its id is in the library again, 507 when the library\ncould not be saved (the song then stays in the bin). Answers the bin as it is now.",
+        "operationId": "restore_from_bin_api_admin_bin__entry__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "title": "Entry",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore From Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/login": {
       "post": {
         "description": "Trades the admin passphrase for a token the page sends as X-Admin-Token.",

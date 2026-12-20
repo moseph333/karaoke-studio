@@ -158,15 +158,18 @@ describe('the delete dialog', () => {
   });
 
   it('shows the server’s refusal as it is', async () => {
-    fetchMock.mockImplementationOnce(
-      async () =>
-        new Response(
-          JSON.stringify({
-            detail:
-              'Miho made this song. Only Miho or the person who runs this server can delete it.',
-          }),
-          { status: 403, headers: { 'Content-Type': 'application/json' } }
-        )
+    // The dialog also asks what a delete means on this server: only the delete is refused
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) =>
+      init?.method === 'DELETE'
+        ? new Response(
+            JSON.stringify({
+              detail:
+                'Miho made this song. Only Miho or the person who runs this server can delete it.',
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          )
+        : answer(url, init)
     );
     open('Miho', 'Ken');
 
@@ -175,6 +178,7 @@ describe('the delete dialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Miho made this song. Only Miho or the person who runs this server can delete it.'
     );
+    fetchMock.mockImplementation(answer);
   });
 });
 

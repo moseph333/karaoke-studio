@@ -80,6 +80,7 @@ from backend.services import (
     intake_lyrics,
     remote_render,
     show_hold,
+    song_bin,
     song_owner,
     uploaded_backgrounds,
     web_images,
@@ -1370,8 +1371,14 @@ def delete_project(
         _remove_stored_song(main_mod.projects, pid, tid)
         saved = save_projects()
 
-    # 3. Clean up on-disk media artifacts
-    cleanup_project_disk_artifacts(pid, tid, proj)
+    # 3. The song's files: a finished song is kept in the bin for a week, where the owner can
+    # bring it back (services/song_bin); anything else, and a song that could not be moved
+    # there, is removed from the disk
+    # (not when the library could not be saved: that is a full disk, and only removing the
+    # files makes the room the retry below needs)
+    binned = song_bin.put(proj, song_owner.who(user, request)) if saved else None
+    if not binned:
+        cleanup_project_disk_artifacts(pid, tid, proj)
 
     if not saved:
         # projects.json still lists the song (usually a full disk, which the cleanup has just
@@ -1390,11 +1397,14 @@ def delete_project(
     logger.info(
         f"Deleted song {pid} ({proj.get('artist') or '?'} - {proj.get('title') or '?'}), "
         f"made by {song_owner.maker(proj)}, for {song_owner.who(user, request)}"
+        + (f"; kept in the bin as {binned}" if binned else "")
     )
     return {
         "status": "deleted",
         "project_id": pid,
         "message": f"Project {project_id} deleted successfully",
+        # How many days the owner can still bring it back; 0 when it is gone for good
+        "kept_days": song_bin.keep_days() if binned else 0,
     }
 
 

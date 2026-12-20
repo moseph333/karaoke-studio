@@ -43,6 +43,7 @@ import { cn } from '../../utils/cn';
 import { coverArt } from '../../utils/coverArt';
 import { isFavorite, saveFavorite } from '../../utils/favorites';
 import { noteLibrary } from '../../utils/achievementLog';
+import { LIBRARY_CHANGED_EVENT } from '../../utils/songBin';
 import { SONG_FINISHED_EVENT, stillBeingMade } from '../../utils/readyNotice';
 import { formatTime } from '../../utils/format';
 import { useToast } from '../../hooks/useToast';
@@ -248,7 +249,12 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
   useEffect(() => {
     const refresh = () => void fetchLibrary({ quiet: true });
     window.addEventListener(SONG_FINISHED_EVENT, refresh);
-    return () => window.removeEventListener(SONG_FINISHED_EVENT, refresh);
+    // The owner put a deleted song back from the Server stats page
+    window.addEventListener(LIBRARY_CHANGED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(SONG_FINISHED_EVENT, refresh);
+      window.removeEventListener(LIBRARY_CHANGED_EVENT, refresh);
+    };
   }, []);
 
   const myProjects = useMemo(
@@ -787,6 +793,7 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
         projectTitle={deletingProject?.title || ''}
         projectArtist={deletingProject?.artist}
         madeBy={deletingProject?.created_by}
+        status={deletingProject?.status}
         user={currentUser}
         onClose={() => setDeletingProject(null)}
         onDeleted={handleProjectDeleted}

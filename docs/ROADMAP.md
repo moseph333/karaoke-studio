@@ -73,7 +73,7 @@ No code changes. Every later phase leans on these.
       a show. M
 - [x] **Update now** is offered to the owner only. S
 - [x] A friend edits and deletes only their own songs. M
-- [ ] A deleted song goes to a bin for a week. M, the owner's call
+- [x] A deleted song goes to a bin for a week. M, the owner's call
 - [x] Sign-in: show the passphrase, say why the button is dimmed, and say "The server did not
       answer" while it restarts. "Opening night" no longer goes to somebody who made nothing. S
 - [x] Rate limits honour `X-Forwarded-For` only from the proxy, or port 8000 is bound to it. S

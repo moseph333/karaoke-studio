@@ -6,8 +6,9 @@
  * long the cloud machines ran, where the disk went, what every room's shows have sung, and
  * whether YouTube still answers this server, and whether the server would tell its owner
  * when something breaks.
- * It opens locked like Server settings, by the same admin passphrase, and changes nothing:
- * its one button sends the owner a test alert.
+ * It opens locked like Server settings, by the same admin passphrase. It changes two things:
+ * one button sends the owner a test alert, and Deleted songs (`DeletedSongs`) puts a deleted
+ * song back or removes it for good.
  */
 
 import React, { useState } from 'react';
@@ -42,6 +43,8 @@ import { StatFigures } from '../stats/StatFigures';
 import { Button } from '../ui/Button';
 import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
 import { AdminGate } from './AdminGate';
+import { DeletedSongs } from './DeletedSongs';
+import { NOTE, Section, SUBHEADING } from './statsSection';
 
 export interface ServerStatsDialogProps {
   isOpen: boolean;
@@ -49,23 +52,6 @@ export interface ServerStatsDialogProps {
   /** Goes to the owner's other page, Server settings. */
   onOpenSettings?: () => void;
 }
-
-const HEADING = 'ks-display border-b-2 border-theme-border pb-1 text-[24px] text-theme-text';
-const SUBHEADING = 'mt-5 text-sm font-semibold text-theme-text';
-const NOTE = 'text-sm text-theme-text-muted';
-
-const Section: React.FC<{ id: string; title: string; children: React.ReactNode }> = ({
-  id,
-  title,
-  children,
-}) => (
-  <section aria-labelledby={`server-stats-${id}`} data-testid={`server-stats-${id}`}>
-    <h3 id={`server-stats-${id}`} className={HEADING}>
-      {title}
-    </h3>
-    <div className="mt-3">{children}</div>
-  </section>
-);
 
 const Library: React.FC<{ library: ServerStats['library'] }> = ({ library }) => {
   const waiting = [
@@ -607,6 +593,7 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
             <Work activity={stats.activity} />
             <Cloud activity={stats.activity} />
             <Disk disk={stats.disk} />
+            <DeletedSongs />
             <Shows shows={stats.shows} />
             <YouTube youtube={stats.youtube} />
           </div>

@@ -227,6 +227,9 @@ export interface StudioCapabilities {
   alignment: AlignmentCapabilities;
   /** Missing on servers from before song loops. */
   song_loop?: SongLoopCapability;
+  /** How many days a deleted song stays in the owner's bin; 0 when a delete is final.
+   *  Missing on servers from before the bin. */
+  bin_days?: number;
 }
 
 /** A server setting's value: a switch, whole minutes, one option, or some of the options. */

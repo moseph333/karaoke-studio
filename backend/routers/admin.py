@@ -17,7 +17,14 @@ from backend.auth import (
 )
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.schemas import AdminLoginRequest, AdminSettingsUpdate
-from backend.services import admin_settings, alerts, owner_watch, server_stats, show_stats
+from backend.services import (
+    admin_settings,
+    alerts,
+    owner_watch,
+    server_stats,
+    show_stats,
+    song_bin,
+)
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -113,3 +120,50 @@ def send_test_alert(request: Request):
         f"{'sent' if sent else 'the address did not take it'}"
     )
     return {"sent": sent, "to": alerts.destination()}
+
+
+NOT_IN_BIN_DETAIL = "That song is not in the bin any more."
+
+
+@router.get("/api/admin/bin", dependencies=[Depends(admin_auth.require_admin)])
+def read_bin():
+    """The deleted songs the server still keeps: `songs`, newest first, each with its bin
+    `entry`, `title`, `artist`, who made and who deleted it, `deleted_at`, the `seconds_left`
+    before it is removed for good and its `bytes`; `keep_days` (BIN_KEEP_DAYS, 0 when the bin
+    is off) and the `bytes` of all of it. Only the owner reads it."""
+    return song_bin.listing()
+
+
+@router.post("/api/admin/bin/{entry}/restore", dependencies=[Depends(admin_auth.require_admin)])
+def restore_from_bin(entry: str, request: Request):
+    """Puts a deleted song back in the library with its files, as it was. 404 when it is not
+    in the bin, 409 when a song with its id is in the library again, 507 when the library
+    could not be saved (the song then stays in the bin). Answers the bin as it is now."""
+    try:
+        song = song_bin.restore(entry)
+    except song_bin.NotInBin as exc:
+        raise HTTPException(status_code=404, detail=NOT_IN_BIN_DETAIL) from exc
+    except song_bin.InTheWay as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    logger.info(f"Song {song.get('id')} restored from the bin from {get_client_ip(request)}")
+    return {"restored": song.get("id"), **song_bin.listing()}
+
+
+@router.delete("/api/admin/bin/{entry}", dependencies=[Depends(admin_auth.require_admin)])
+def delete_from_bin(entry: str, request: Request):
+    """Deletes one song of the bin for good. 404 when it is not there. Answers the bin as it
+    is now."""
+    try:
+        song_bin.remove(entry)
+    except song_bin.NotInBin as exc:
+        raise HTTPException(status_code=404, detail=NOT_IN_BIN_DETAIL) from exc
+    logger.info(f"Bin entry {entry} deleted for good from {get_client_ip(request)}")
+    return song_bin.listing()
+
+
+@router.delete("/api/admin/bin", dependencies=[Depends(admin_auth.require_admin)])
+def empty_bin(request: Request):
+    """Deletes everything in the bin for good. Answers the bin as it is now."""
+    count = song_bin.empty()
+    logger.info(f"The bin was emptied from {get_client_ip(request)}: {count} song(s)")
+    return song_bin.listing()

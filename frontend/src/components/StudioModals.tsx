@@ -206,6 +206,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
         projectTitle={project?.title || ''}
         projectArtist={project?.artist}
         madeBy={project?.created_by}
+        status={project?.status}
         user={currentUser}
         onClose={onCloseStudioDelete}
         onDeleted={onStudioProjectDeleted}

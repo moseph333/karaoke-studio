@@ -9,6 +9,7 @@ the server does not offer (SEPARATION_PRESETS) are left out.
 
 from typing import Any
 
+from backend.services import song_bin
 from backend.services.alignment_config import alignment_capabilities
 from backend.services.separation_presets import (
     CPU_REALTIME_FACTORS,
@@ -76,4 +77,6 @@ def get_capabilities() -> dict[str, Any]:
         "alignment": alignment_capabilities(),
         "song_loop": song_loop_capability(),
         "show": show_capability(),
+        # How many days a deleted song stays in the owner's bin (0: a delete is final)
+        "bin_days": song_bin.keep_days(),
     }

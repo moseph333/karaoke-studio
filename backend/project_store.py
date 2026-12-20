@@ -391,6 +391,15 @@ def ensure_free_space() -> None:
         logger.warning(f"Could not read the free disk space of {data_dir}: {e}")
         return
     if free_mb < min_free_mb:
+        # Deleted songs kept in the bin give way before anybody is refused
+        from backend.services import song_bin
+
+        if song_bin.make_room():
+            try:
+                free_mb = shutil.disk_usage(data_dir).free // (1024 * 1024)
+            except OSError:
+                return
+    if free_mb < min_free_mb:
         logger.warning(
             f"Refusing new work: {free_mb} MB free on the data disk, {min_free_mb} MB required"
         )
@@ -504,15 +513,30 @@ def update_project_chords(project_id: str, chords: list[dict[str, Any]]) -> dict
         return proj
 
 
-def cleanup_project_disk_artifacts(
+# Where a re-separation makes its stems before it swaps them in (backend/reseparation.py)
+STAGING_DIR_NAME = ".staging"
+_SONG_PATH_KEYS = (
+    "audio_path",
+    "thumbnail_path",
+    "vocals_path",
+    "instrumental_path",
+    "master_audio_path",
+    "video_path",
+)
+
+
+def song_disk_items(
     project_id: str,
     track_id: str | None = None,
     proj: dict[str, Any] | None = None,
-) -> None:
-    """Safely removes all media files associated with project_id (and unshared track_id)
+) -> list[Path]:
+    """The files and folders that are this song's alone: its stems folder (and the staged
+    stems of an unfinished re-separation), everything named after it in DOWNLOADS_DIR and
+    OUTPUT_DIR, and the files its entry names. Nothing another project names or shares
+    through a track id is listed, and nothing is listed twice or inside a folder that is.
 
-    from DOWNLOADS_DIR, STEMS_DIR, and OUTPUT_DIR without affecting other projects.
-    """
+    It is what a delete removes (``cleanup_project_disk_artifacts``) and what the bin keeps
+    (``services/song_bin``)."""
     import backend.main as main_mod
 
     projs = getattr(main_mod, "projects", projects)
@@ -534,14 +558,7 @@ def cleanup_project_disk_artifacts(
     other_ids: set[str] = set()
 
     for op in other_projects:
-        for key in (
-            "audio_path",
-            "thumbnail_path",
-            "vocals_path",
-            "instrumental_path",
-            "master_audio_path",
-            "video_path",
-        ):
+        for key in _SONG_PATH_KEYS:
             val = op.get(key)
             if val:
                 try:
@@ -553,7 +570,9 @@ def cleanup_project_disk_artifacts(
         if op.get("track_id"):
             other_ids.add(str(op["track_id"]))
 
-    # 1. Cleanup STEMS_DIR: STEMS_DIR / pid (and STEMS_DIR / tid if not referenced by others)
+    items: list[Path] = []
+
+    # 1. STEMS_DIR / pid (and STEMS_DIR / tid if not referenced by others)
     stem_targets = [pid]
     if tid and tid not in other_ids and tid not in stem_targets:
         stem_targets.append(tid)
@@ -574,11 +593,13 @@ def cleanup_project_disk_artifacts(
                                 f"Could not resolve {f} while deleting {pid}", exc_info=True
                             )
                 if not has_external_ref:
-                    shutil.rmtree(stem_subdir, ignore_errors=True)
+                    items.append(stem_subdir)
             # Half-made stems from an unfinished re-separation
-            shutil.rmtree(stems_dir / ".staging" / ident, ignore_errors=True)
+            staging = stems_dir / STAGING_DIR_NAME / ident
+            if staging.exists():
+                items.append(staging)
 
-    # 2. Cleanup flat directories: DOWNLOADS_DIR and OUTPUT_DIR
+    # 2. The flat directories: DOWNLOADS_DIR and OUTPUT_DIR
     target_prefixes = [f"{pid}.", f"{pid}_"]
     exact_names = {pid}
     if tid and tid not in other_ids:
@@ -594,34 +615,49 @@ def cleanup_project_disk_artifacts(
                 matches = (name in exact_names) or any(
                     name.startswith(pfx) for pfx in target_prefixes
                 )
-                if matches:
-                    resolved = item.resolve()
-                    if resolved not in other_referenced_paths:
-                        if item.is_file() or item.is_symlink():
-                            item.unlink(missing_ok=True)
-                        elif item.is_dir():
-                            shutil.rmtree(item, ignore_errors=True)
+                if matches and item.resolve() not in other_referenced_paths:
+                    items.append(item)
             except Exception as e:
-                logger.warning(f"Error checking/removing disk item {item}: {e}")
+                logger.warning(f"Error checking disk item {item}: {e}")
 
-    # 3. Explicitly clean files recorded directly in proj metadata if passed
+    # 3. The files the entry itself names, wherever they are
     if proj:
-        for key in (
-            "audio_path",
-            "thumbnail_path",
-            "vocals_path",
-            "instrumental_path",
-            "master_audio_path",
-            "video_path",
-        ):
+        listed = {item.resolve() for item in items}
+        for key in _SONG_PATH_KEYS:
             val = proj.get(key)
-            if val:
-                try:
-                    p = Path(val).resolve()
-                    if p.exists() and p not in other_referenced_paths:
-                        if p.is_file() or p.is_symlink():
-                            p.unlink(missing_ok=True)
-                        elif p.is_dir():
-                            shutil.rmtree(p, ignore_errors=True)
-                except Exception as e:
-                    logger.warning(f"Error removing metadata-referenced file {val}: {e}")
+            if not val:
+                continue
+            try:
+                path = Path(val).resolve()
+                inside = path in listed or any(parent in listed for parent in path.parents)
+                if path.exists() and not inside and path not in other_referenced_paths:
+                    items.append(path)
+                    listed.add(path)
+            except Exception as e:
+                logger.warning(f"Error checking metadata-referenced file {val}: {e}")
+
+    return items
+
+
+def remove_disk_item(item: Path) -> None:
+    """Deletes one file, link or folder. A failure is logged, not raised."""
+    try:
+        if item.is_file() or item.is_symlink():
+            item.unlink(missing_ok=True)
+        elif item.is_dir():
+            shutil.rmtree(item, ignore_errors=True)
+    except Exception as e:
+        logger.warning(f"Error removing disk item {item}: {e}")
+
+
+def cleanup_project_disk_artifacts(
+    project_id: str,
+    track_id: str | None = None,
+    proj: dict[str, Any] | None = None,
+) -> None:
+    """Safely removes all media files associated with project_id (and unshared track_id)
+
+    from DOWNLOADS_DIR, STEMS_DIR, and OUTPUT_DIR without affecting other projects.
+    """
+    for item in song_disk_items(project_id, track_id, proj):
+        remove_disk_item(item)

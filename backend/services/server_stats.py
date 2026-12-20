@@ -79,6 +79,7 @@ _FOLDERS = (
     ("alignment_cache", "Lyric timing cache"),
     ("backgrounds", "Uploaded backgrounds"),
     ("snapshots", "Library snapshots"),
+    ("bin", "Deleted songs (the bin)"),
 )
 
 

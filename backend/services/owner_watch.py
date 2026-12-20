@@ -219,11 +219,20 @@ def send_test() -> bool:
     return alerts.send("This is a test from the Server stats page. Alerts reach you.", wait=True)
 
 
+def sweep_bin() -> int:
+    """Removes the deleted songs that have been in the bin longer than BIN_KEEP_DAYS.
+    Returns how many went. Not an alert: the bin is the owner's, and it empties itself."""
+    from backend.services import song_bin
+
+    return song_bin.sweep()
+
+
 CHECKS: tuple[Callable[[], object], ...] = (
     check_disk,
     check_library,
     check_updater,
     check_daily_check,
+    sweep_bin,
 )
 
 
