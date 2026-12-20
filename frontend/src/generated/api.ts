@@ -2669,10 +2669,7 @@ export interface components {
             created_by?: string | null;
             /** Custom Lyrics */
             custom_lyrics?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Separation Quality */
             separation_quality?: string | null;
@@ -2687,10 +2684,7 @@ export interface components {
             created_by?: string | null;
             /** Custom Lyrics */
             custom_lyrics?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Separation Quality */
             separation_quality?: string | null;
@@ -2699,18 +2693,12 @@ export interface components {
         };
         /** Body_upload_background_api_upload_background_post */
         Body_upload_background_api_upload_background_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_instrumental_api_upload_instrumental_post */
         Body_upload_instrumental_api_upload_instrumental_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Project Id */
             project_id: string;
