@@ -59,6 +59,11 @@
 #    whose container is there but has stopped writing its job report, each send one alert
 #    until they are over. UPDATE_HEARTBEAT_URL is asked (a plain GET) after every run that
 #    ended well, for a dead-man's switch outside this computer.
+# 11. Before a build it looks at the free space where Docker keeps its images. With less
+#    than UPDATE_BUILD_MIN_FREE_MB (6144; 0 never looks) it removes Docker's unused build
+#    cache and unnamed images, then all build cache, and if that is still not enough it
+#    leaves the build for a later run and alerts once: a build that fills the disk would
+#    take the running server's saves with it.
 #
 # Only one update runs at a time (a lock on <data dir>/.update_lock, where flock is
 # installed): a second call made while one is building or waiting leaves it to finish.
@@ -76,7 +81,8 @@
 # (the build argument that makes the image install the newest yt-dlp when it changes; the
 # day by default), UPDATE_SELF_HEAL (1), UPDATE_REFRESH_GAP_SEC (21600),
 # UPDATE_CANARY_TIMEOUT_SEC (600), ALERT_WEBHOOK_URL (empty: no alerts) and
-# UPDATE_HEARTBEAT_URL (empty: nothing is asked).
+# UPDATE_HEARTBEAT_URL (empty: nothing is asked), UPDATE_BUILD_MIN_FREE_MB (6144) and
+# UPDATE_DF_CMD ("df").
 set -euo pipefail
 
 # Everything runs from one function, parsed before the first line runs: the git reset below
@@ -246,6 +252,61 @@ main() {
     [[ -n "$image_id" && -n "$name" ]] || return 0
     docker_cli tag "$image_id" "$ROLLBACK_IMAGE" >/dev/null 2>&1 || return 0
     OLD_IMAGE="$name"
+  }
+
+  # A build writes gigabytes where Docker keeps its images, on a disk the songs share. One
+  # that runs out of room half way fails, and one that fills the disk takes the running
+  # server's saves with it. So before a build: with less than UPDATE_BUILD_MIN_FREE_MB free,
+  # Docker's unused build cache and unnamed images are removed (the next build is slower,
+  # nothing else is lost), and with still too little the build is left for a later run
+  BUILD_MIN_FREE="$(setting UPDATE_BUILD_MIN_FREE_MB 6144)"
+  [[ "$BUILD_MIN_FREE" =~ ^[0-9]+$ ]] || BUILD_MIN_FREE=6144
+  read -r -a DF <<<"${UPDATE_DF_CMD:-df}"
+
+  # MB free where Docker keeps its images, else on the data folder's disk; nothing when it
+  # cannot be read
+  free_mb() {
+    local dir out
+    dir="$(docker_cli info --format '{{.DockerRootDir}}' 2>/dev/null)" || dir=""
+    [[ -n "$dir" && -d "$dir" ]] || dir="$DATA_DIR"
+    out="$("${DF[@]}" -Pm "$dir" 2>/dev/null | awk 'NR == 2 { print $4 }')" || out=""
+    [[ "$out" =~ ^[0-9]+$ ]] && printf '%s' "$out"
+    return 0
+  }
+
+  make_room_to_build() {
+    local free
+    ((BUILD_MIN_FREE > 0)) || return 0
+    free="$(free_mb)"
+    if [[ -z "$free" ]]; then
+      log "Could not read the free disk space; building without knowing it"
+      return 0
+    fi
+    if ((free >= BUILD_MIN_FREE)); then
+      alert_over no_room_to_build
+      return 0
+    fi
+    log "$free MB free, and a build wants $BUILD_MIN_FREE MB: removing Docker's unused build" \
+      "cache and unnamed images"
+    docker_cli builder prune --force >/dev/null 2>&1 || true
+    docker_cli image prune --force >/dev/null 2>&1 || true
+    free="$(free_mb)"
+    if [[ -n "$free" ]] && ((free < BUILD_MIN_FREE)); then
+      # Every layer no image uses: the next build starts from nothing, which takes longer
+      log "$free MB free after that: removing all of Docker's build cache"
+      docker_cli builder prune --all --force >/dev/null 2>&1 || true
+      free="$(free_mb)"
+    fi
+    if [[ -n "$free" ]] && ((free < BUILD_MIN_FREE)); then
+      # A refresh that never built is tried again on the next call
+      ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+      alert_once no_room_to_build "The disk has $free MB free, too little to build an update ($BUILD_MIN_FREE MB, UPDATE_BUILD_MIN_FREE_MB), even after Docker's build cache was removed. The server keeps running ${DEPLOYED:0:7}; no update arrives until there is room."
+      log "$free MB free is too little to build (UPDATE_BUILD_MIN_FREE_MB=$BUILD_MIN_FREE);" \
+        "the server keeps running ${DEPLOYED:0:7}"
+      exit 1
+    fi
+    log "${free:-An unknown number of} MB free now; building"
+    alert_over no_room_to_build
   }
 
   # "<status> <health> <restarts>" of the service's container as Docker tells it, or
@@ -665,6 +726,7 @@ main() {
 
   trap 'status=$?; rm -f "$DRAIN_FILE"; finish "$status"' EXIT
 
+  make_room_to_build
   keep_running_image
   log "Building the new image; the running container keeps serving"
   # The day, as a build argument: the image's yt-dlp layer is built again when it changes,

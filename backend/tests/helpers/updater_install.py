@@ -117,6 +117,13 @@ class Install:
             '        else cat "$state_dir/state_new"; fi ;;\n'
             "    esac ;;\n"
             f'  tag) if [[ "$2" == {ROLLBACK_IMAGE} ]]; then touch "$state_dir/rolled_back"; fi ;;\n'
+            # Removing build cache frees what the test said it would (with_disk)
+            "  builder)\n"
+            '    if [[ "$*" == *--all* && -f "$state_dir/free_after_all" ]]; then\n'
+            '      cp "$state_dir/free_after_all" "$state_dir/free_mb"\n'
+            '    elif [[ "$*" != *--all* && -f "$state_dir/free_after_prune" ]]; then\n'
+            '      cp "$state_dir/free_after_prune" "$state_dir/free_mb"\n'
+            "    fi ;;\n"
             '  logs) echo "ImportError: cannot import name app" ;;\n'
             "esac\n"
             "exit 0\n"
@@ -141,6 +148,26 @@ class Install:
         (self.docker_state / "state_new").write_text(new + "\n")
         (self.docker_state / "state_old").write_text(old + "\n")
         (self.docker_state / "rolled_back").unlink(missing_ok=True)
+
+    def with_disk(self, free_mb: int, after_prune: int | None = None, after_all: int | None = None):
+        """Gives the script a df that says free_mb is free, then after_prune once Docker's
+        unused build cache was removed and after_all once all of it was. Returns the
+        settings to run the script with."""
+        (self.docker_state / "free_mb").write_text(f"{free_mb}\n")
+        if after_prune is not None:
+            (self.docker_state / "free_after_prune").write_text(f"{after_prune}\n")
+        if after_all is not None:
+            (self.docker_state / "free_after_all").write_text(f"{after_all}\n")
+        df = self.docker_state.parent / "fake_df.sh"
+        df.write_text(
+            "#!/usr/bin/env bash\n"
+            f'state_dir="{self.docker_state}"\n'
+            'echo "$*" >> "$state_dir/df.log"\n'
+            'echo "Filesystem 1048576-blocks Used Available Capacity Mounted on"\n'
+            'echo "/dev/sda1 40000 1 $(cat "$state_dir/free_mb") 1% /"\n'
+        )
+        df.chmod(0o755)
+        return {"UPDATE_DF_CMD": str(df), "UPDATE_BUILD_MIN_FREE_MB": "6144"}
 
     def with_tool(self, newer: str | None = None, canary_exit: int = 0) -> None:
         """What the container's python -m backend.tools.canary answers: newer is the yt-dlp
@@ -188,6 +215,9 @@ class Install:
             # The yt-dlp refresh and daily check have tests of their own (with_tool)
             "UPDATE_SELF_HEAL": "0",
             "ALERT_WEBHOOK_URL": "",
+            # The free space of the computer the tests run on is not theirs to depend on;
+            # the tests of the check give the script a df of their own (with_disk)
+            "UPDATE_BUILD_MIN_FREE_MB": "0",
             **env,
         }
         return subprocess.run(
