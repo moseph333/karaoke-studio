@@ -76,7 +76,7 @@ No code changes. Every later phase leans on these.
 - [ ] A deleted song goes to a bin for a week. M, the owner's call
 - [x] Sign-in: show the passphrase, say why the button is dimmed, and say "The server did not
       answer" while it restarts. "Opening night" no longer goes to somebody who made nothing. S
-- [ ] Rate limits honour `X-Forwarded-For` only from the proxy, or port 8000 is bound to it. S
+- [x] Rate limits honour `X-Forwarded-For` only from the proxy, or port 8000 is bound to it. S
 
 **Structural item:** pin the Python packages (one lock or constraints file used by CI, the
 image and `run.sh`), add automated dependency updates, and move the wall-clock tests out of

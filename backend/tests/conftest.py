@@ -90,6 +90,8 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # So do the login limits and the proxy hops the rate limit trusts: one proxy in front,
     # five failures a minute (backend.auth reads them from config on every call)
     monkeypatch.setattr(config, "FORWARDED_TRUSTED_HOPS", 1)
+    # No list of trusted proxies: the forwarded header is believed from the test client
+    monkeypatch.setattr(config, "FORWARDED_TRUSTED_PROXIES", None)
     monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5)
     monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 60.0)
     # Any Host header is answered (TestClient sends "testserver"), whatever .env says
