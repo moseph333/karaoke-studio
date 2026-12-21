@@ -163,7 +163,7 @@ cp .env.example .env
 | `UPDATE_CI_TOKEN` | *(empty)* | GitHub token the script reads the CI result with. Only a private repository needs one (read access to Actions); without it GitHub answers 404 and the update goes ahead unchecked. |
 | `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `5` / `60.0` | Wrong passphrases allowed per IP and window, at login or in a header or cookie on any route (each distinct value counts once per window), before HTTP `429`. A client over the limit gets `429` even with the right passphrase. A sign-in that is already made (a token that is still good) keeps working, so one person guessing does not sign out everybody else behind the same address, such as a bar's Wi-Fi. |
 | `FORWARDED_TRUSTED_HOPS` | `1` | Reverse proxies in front of the app that append to `X-Forwarded-For`; the rate limit keys on the entry this many places from the end. `2` for cloudflared in front of Nginx Proxy Manager, but only if Nginx Proxy Manager gets traffic from cloudflared alone: a client that reaches it directly (on the LAN, say) can pick its own rate-limit key with a forged header, so use `1` there. `0` to ignore the header and use the socket address. |
-| `FORWARDED_TRUSTED_PROXIES` | *(empty)* | The proxies whose `X-Forwarded-For` is believed, by the address their requests come from: addresses and networks, comma-separated (`172.18.0.3`, `172.16.0.0/12`, `fd00::/8`). Empty believes the header from anybody, which is safe only while nothing but the proxy can reach the app's port. Set it when the port is also open to the LAN (Docker publishes `8000` on every interface by default): a client that connects directly is then counted under its own address, and can no longer give every wrong passphrase a different one. With Docker the proxy's address is the one it has on the Docker network (`docker network inspect` shows it; the compose network's whole range is the simple choice for a cloudflared container beside the app). An entry that cannot be read is left out and logged at startup; if none can be read, the header is believed from nobody. |
+| `FORWARDED_TRUSTED_PROXIES` | *(empty)* | The proxies whose `X-Forwarded-For` is believed, by the address their requests come from: addresses and networks, comma-separated (`192.168.1.20`, `172.30.0.10`, `fd00:5::/64`). Empty believes the header from anybody, which is safe only while nothing but the proxy can reach the app's port. Set it when the port is also open to the LAN (Docker publishes `8000` on every interface by default): a client that connects directly is then counted under its own address, and can no longer give every wrong passphrase a different one. Name each proxy by its own address, never Docker's whole range or a network's gateway: see [The proxies in front of the server](#the-proxies-in-front-of-the-server). An entry that cannot be read is left out and logged at startup; if none can be read, the header is believed from nobody. |
 | `MAX_JSON_BODY_MB` | `16` | Largest request body outside the upload routes (which keep their own limits plus 1 MB); larger bodies get HTTP `413` before they are read. |
 | `PAGE_CONTENT_SECURITY_POLICY` | *(built in)* | The `Content-Security-Policy` sent with the studio's pages. The built-in one runs script only from this server and YouTube's player (a show's karaoke videos), so text in a title or a lyric can never run as script. Set a policy of your own to replace it, or `off` to send none. |
 | `ALLOWED_ORIGINS` | *(local dev origins)* | Comma-separated origins allowed to call the API from another site's pages (CORS), such as a frontend dev server on another port. Empty allows `localhost` and `127.0.0.1` on ports 5173, 3000 and 8000. `*` is ignored. The studio's own pages never need this. |
@@ -254,6 +254,37 @@ cp .env.example .env
 | `LISTEN_MODEL_DIR` | `<data dir>/models/whisper` | Where the Whisper models live |
 | `LISTEN_TIMEOUT_SEC` / `LISTEN_STALL_SEC` | `1800` / `600` | Stop listening to a song that takes too long or prints nothing; the song is made without the check |
 | `ALIGNMENT_SONG_PASS` | `1` | Also place every line in the whole song with the neural model, so lines far from the first estimate (and lyrics timed for another version) are found |
+
+### The proxies in front of the server
+
+The limit on wrong passphrases counts by the visitor's address, which a proxy passes on in `X-Forwarded-For`. `FORWARDED_TRUSTED_PROXIES` says whose header is believed. Name each proxy by the address its requests reach the server from. The server's log names it on every request line, before the request itself (`172.30.0.10:41234 - "GET /api/auth/status …"`; the lines from `127.0.0.1` are Docker's health check), so open the studio through the proxy and read:
+
+```bash
+docker compose logs --tail 50 karaoke-studio
+```
+
+- **A proxy on another machine** (Nginx Proxy Manager in a container host of its own): that machine's address.
+- **The cloudflared container of `--profile tunnel`:** its address on the Compose network. Docker hands those out in the order the containers start, so give it one that stays, in a `docker-compose.override.yml` beside the compose file:
+
+  ```yaml
+  services:
+    cloudflared:
+      networks:
+        default:
+          ipv4_address: 172.30.0.10
+  networks:
+    default:
+      ipam:
+        config:
+          - subnet: 172.30.0.0/24
+  ```
+
+  Then set `FORWARDED_TRUSTED_PROXIES=172.30.0.10`. Any private range that no other network on the machine uses will do. The network has to be made again for it: `docker compose --profile tunnel down`, then `docker compose --profile tunnel up -d`.
+- **A proxy that is a container on the same machine:** have it join the server's network and reach the server by name (`http://karaoke-studio:8000`), so that it has an address of its own there. Through the published port it has none (see below).
+
+Do not name Docker's whole range (`172.16.0.0/12`), a Compose network's range or its gateway (the network's first address, such as `172.18.0.1`). Docker passes three kinds of connection to a published port on through the gateway, and the server sees each as coming from it: one made to the machine's IPv6 address while the network has only IPv4 (Docker's default), one from a container on another network of the same machine, and one the machine makes to itself at `127.0.0.1`. With the gateway believed, anybody on the LAN who reaches port 8000 over IPv6 is believed too, and can give every wrong passphrase another address.
+
+With more than one proxy, `FORWARDED_TRUSTED_HOPS` is one number for all of them. A tunnel that ends at the server and an Nginx Proxy Manager for the LAN are one hop each, which is the default. A tunnel that ends at Nginx Proxy Manager is two hops for visitors from outside and one for the LAN: keep `1` there (everybody from outside then shares one count), or point the tunnel at the server.
 
 ### Server settings
 
