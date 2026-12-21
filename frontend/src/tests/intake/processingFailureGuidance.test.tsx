@@ -102,7 +102,8 @@ describe('explainProcessingError', () => {
       'That recording is 95 minutes long. The longest this server downloads is 60 minutes.',
       /longer than this server downloads/,
     ],
-    ['[Errno 28] No space left on device', /disk space/],
+    ['[Errno 28] No space left on device', /out of room/],
+    ['This server is out of room. Tell the person who runs it.', /out of room/],
     ['No separation engine can run: fast: demucs is not installed', /Separating the vocals/],
     ['Stem separation failed: worker exited with code -9', /Separating the vocals/],
     ['Demucs failed (exit 1)', /Separating the vocals/],
@@ -117,6 +118,17 @@ describe('explainProcessingError', () => {
     const explanation = explainProcessingError(error);
     expect(explanation.summary).toMatch(summary);
     expect(explanation.advice.length).toBeGreaterThan(10);
+  });
+
+  it('sends a full disk to the person who runs the server, not to the library', () => {
+    for (const uploaded of [false, true]) {
+      const { summary, advice } = explainProcessingError('[Errno 28] No space left on device', {
+        uploaded,
+      });
+      expect(summary).toBe('This server is out of room.');
+      expect(advice).toMatch(/^Tell the person who runs it\./);
+      expect(advice).not.toMatch(/delete/i);
+    }
   });
 
   it('answers a missing error like an unknown one', () => {
@@ -191,7 +203,8 @@ describe('the failed screen', () => {
   it.each([
     ['Read timed out.', /Something went wrong/],
     ['Stem separation failed: worker exited with code -9', /Separating the vocals/],
-    ['[Errno 28] No space left on device', /disk space/],
+    ['[Errno 28] No space left on device', /out of room/],
+    ['This server is out of room. Tell the person who runs it.', /out of room/],
     ['ffmpeg: Invalid data found when processing input', /could not be read/],
   ])(
     'explains %j for an uploaded file without talking about links or retrying',

@@ -4,16 +4,26 @@
  * The owner's other page: what this server holds, what it has made and what that took. The
  * library as it is now, the last 30 days of songs made and songs that failed (and why), how
  * long the cloud machines ran, where the disk went, what every room's shows have sung, and
- * whether YouTube still answers this server.
- * It opens locked like Server settings, by the same admin passphrase, and changes nothing.
+ * whether YouTube still answers this server, and whether the server would tell its owner
+ * when something breaks.
+ * It opens locked like Server settings, by the same admin passphrase. It changes two things:
+ * one button sends the owner a test alert, and Deleted songs (`DeletedSongs`) puts a deleted
+ * song back or removes it for good.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
+import { apiFetch, readApiError } from '../../api';
+import { adminHeaders } from '../../utils/adminSession';
 import { useServerStats } from '../../hooks/useServerStats';
 import {
   cloudWorkName,
+  failedSongs,
+  fellBack,
   otherJobsWords,
+  ownerWatch,
   presetName,
+  shortWords,
+  songWords,
   youTubeHealth,
   youTubeKindName,
   type ServerStats,
@@ -33,6 +43,8 @@ import { StatFigures } from '../stats/StatFigures';
 import { Button } from '../ui/Button';
 import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
 import { AdminGate } from './AdminGate';
+import { DeletedSongs } from './DeletedSongs';
+import { NOTE, Section, SUBHEADING } from './statsSection';
 
 export interface ServerStatsDialogProps {
   isOpen: boolean;
@@ -40,23 +52,6 @@ export interface ServerStatsDialogProps {
   /** Goes to the owner's other page, Server settings. */
   onOpenSettings?: () => void;
 }
-
-const HEADING = 'ks-display border-b-2 border-theme-border pb-1 text-[24px] text-theme-text';
-const SUBHEADING = 'mt-5 text-sm font-semibold text-theme-text';
-const NOTE = 'text-sm text-theme-text-muted';
-
-const Section: React.FC<{ id: string; title: string; children: React.ReactNode }> = ({
-  id,
-  title,
-  children,
-}) => (
-  <section aria-labelledby={`server-stats-${id}`} data-testid={`server-stats-${id}`}>
-    <h3 id={`server-stats-${id}`} className={HEADING}>
-      {title}
-    </h3>
-    <div className="mt-3">{children}</div>
-  </section>
-);
 
 const Library: React.FC<{ library: ServerStats['library'] }> = ({ library }) => {
   const waiting = [
@@ -126,6 +121,80 @@ const Library: React.FC<{ library: ServerStats['library'] }> = ({ library }) => 
   );
 };
 
+const SONG_ROW = 'border-b border-theme-border-subtle py-2 text-sm';
+
+/** Whose song failed, where it stopped and why, the newest first. */
+const FailedSongs: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const songs = failedSongs(activity.failed_songs);
+  if (songs.length === 0) return null;
+  return (
+    <>
+      <h4 className={SUBHEADING}>The songs that failed</h4>
+      <ul
+        aria-label="The songs that failed, the newest first"
+        data-testid="server-stats-failed-songs"
+        className="border-t border-theme-border-subtle"
+      >
+        {songs.map((song, at) => (
+          <li key={`${song.at}-${at}`} className={SONG_ROW}>
+            <p className="break-words">
+              <span className="font-semibold text-theme-text">{songWords(song)}</span>{' '}
+              <span className="text-theme-text-muted">
+                {song.by ? `made by ${song.by}, ` : ''}
+                {momentWords(song.at)}
+              </span>
+            </p>
+            <p className="break-words text-theme-text">
+              {song.step ? `Failed while ${song.step}. ` : ''}
+              {song.reason}.
+            </p>
+            {song.error && (
+              <p className="break-words font-mono text-xs text-theme-text-muted">{song.error}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
+/** The ready songs that came out with less than was asked for. */
+const FellBack: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+  const short = fellBack(activity.fell_back);
+  if (!short) return null;
+  const counts = [
+    short.fast_stems > 0 ? `${plural(short.fast_stems, 'song')} got Fast stems` : '',
+    short.basic_timing > 0 ? `${plural(short.basic_timing, 'song')} got basic timing` : '',
+    short.by_ear > 0 ? `${plural(short.by_ear, 'song')} got lyrics written by ear` : '',
+  ].filter(Boolean);
+  return (
+    <>
+      <h4 className={SUBHEADING}>Ready, but with less than was asked for</h4>
+      <p className={NOTE} data-testid="server-stats-fell-back-counts">
+        {counts.join(', ')}.
+      </p>
+      <ul
+        aria-label="Ready songs that came out with less, the newest first"
+        data-testid="server-stats-fell-back"
+        className="mt-2 border-t border-theme-border-subtle"
+      >
+        {short.songs.map((song, at) => (
+          <li key={`${song.at}-${at}`} className={SONG_ROW}>
+            <p className="break-words">
+              <span className="font-semibold text-theme-text">{songWords(song)}</span>{' '}
+              <span className="text-theme-text-muted">
+                {song.by ? `made by ${song.by}, ` : ''}
+                {momentWords(song.at)}
+              </span>
+            </p>
+            <p className="text-theme-text">{shortWords(song)}.</p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
 const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
   const recent = activity.last_30_days;
   const others = otherJobsWords(recent.other_jobs);
@@ -174,7 +243,7 @@ const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => 
             label="Why songs failed, the commonest reason first"
             testId="server-stats-failures"
             rows={activity.failures.map((failure) => ({
-              key: failure.reason,
+              key: failure.cause ?? failure.reason,
               name: failure.reason,
               amount: failure.count,
               figure: plural(failure.count, 'time'),
@@ -182,6 +251,8 @@ const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => 
           />
         </>
       )}
+      <FailedSongs activity={activity} />
+      <FellBack activity={activity} />
       {others && <p className={`mt-4 ${NOTE}`}>Also finished: {others}.</p>}
       <p className={`mt-4 ${NOTE}`}>
         {activity.since
@@ -357,6 +428,124 @@ const YouTube: React.FC<{ youtube: unknown }> = ({ youtube }) => {
   );
 };
 
+type TestOutcome = { ok: boolean; words: string } | null;
+
+/** Whether the server would tell its owner when something breaks, which nothing else on the
+ *  page says: without an alert address a failed song is known only to whoever made it. */
+const Alerts: React.FC<{ watch: unknown }> = ({ watch }) => {
+  const told = ownerWatch(watch);
+  const [sending, setSending] = useState(false);
+  const [outcome, setOutcome] = useState<TestOutcome>(null);
+  if (!told) return null;
+
+  const sendTest = async () => {
+    setSending(true);
+    setOutcome(null);
+    try {
+      const res = await apiFetch('/api/admin/alerts/test', {
+        method: 'POST',
+        headers: adminHeaders(),
+      });
+      if (!res.ok) {
+        setOutcome({ ok: false, words: await readApiError(res, 'The test could not be sent.') });
+        return;
+      }
+      const { sent } = (await res.json()) as { sent?: unknown };
+      setOutcome(
+        sent === true
+          ? { ok: true, words: 'Sent. It should be on your phone now.' }
+          : {
+              ok: false,
+              words:
+                'The alert address did not take the message. The server’s log says how it answered.',
+            }
+      );
+    } catch (err) {
+      setOutcome({
+        ok: false,
+        words: err instanceof Error ? err.message : 'The test could not be sent.',
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const { at, ok, failed } = told.dailyCheck;
+  const { updater } = told;
+  return (
+    <Section id="alerts" title="Alerts">
+      {told.alerts.on ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-theme-text">
+            Alerts are on{told.alerts.to ? `, and go to ${told.alerts.to}` : ''}. You are told when
+            a song fails, when the disk is getting low and when YouTube stops answering.
+          </p>
+          <Button
+            variant="secondary"
+            loading={sending}
+            loadingLabel="Sending"
+            onClick={() => void sendTest()}
+          >
+            Send a test
+          </Button>
+        </div>
+      ) : (
+        <p
+          role="status"
+          className="text-sm text-theme-warning"
+          data-testid="server-stats-alerts-off"
+        >
+          Alerts are off, so nothing tells you when a song fails, when the disk is getting low or
+          when YouTube stops answering. To turn them on, set ALERT_WEBHOOK_URL in the server’s .env
+          file to the address of an ntfy topic (https://ntfy.sh/a-name-you-choose) or of a Telegram
+          bot, and restart the server.
+        </p>
+      )}
+      {outcome && (
+        <p
+          role={outcome.ok ? 'status' : 'alert'}
+          className={`mt-2 text-sm ${outcome.ok ? 'text-theme-text' : 'text-theme-danger'}`}
+        >
+          {outcome.words}
+        </p>
+      )}
+      <p className={`mt-4 ${NOTE}`} data-testid="server-stats-daily-check">
+        {at === null
+          ? 'The daily check of YouTube and the lyric lookup has not run on this server yet. The updater runs it once a day.'
+          : `The daily check of YouTube and the lyric lookup last ran ${momentWords(at)} and ${
+              ok ? 'passed' : 'failed'
+            }.`}
+      </p>
+      {at !== null && !ok && failed && (
+        <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">{failed}</p>
+      )}
+      {at !== null && told.dailyCheck.quiet && (
+        <p role="status" className="mt-1 text-sm text-theme-warning">
+          That is more than two days ago. It should run every day.
+        </p>
+      )}
+      {updater && (
+        <p className={`mt-4 ${NOTE}`} data-testid="server-stats-updater">
+          {updater.at === null
+            ? 'No updater has reported in on this server.'
+            : `The updater last ran ${momentWords(updater.at)}${
+                updater.failed ? ' and did not end well' : ''
+              }.`}
+        </p>
+      )}
+      {updater && updater.at !== null && updater.note && (
+        <p className="mt-1 break-words font-mono text-xs text-theme-text-muted">{updater.note}</p>
+      )}
+      {updater?.quiet && (
+        <p role="status" className="mt-1 text-sm text-theme-warning">
+          That is hours ago, and it should run every half hour: its timer may have stopped. Until it
+          runs, no update arrives and yt-dlp is not refreshed.
+        </p>
+      )}
+    </Section>
+  );
+};
+
 export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
   isOpen,
   onClose,
@@ -399,10 +588,12 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
       {phase === 'ready' && stats && (
         <>
           <div className="space-y-8">
+            <Alerts watch={stats.watch} />
             <Library library={stats.library} />
             <Work activity={stats.activity} />
             <Cloud activity={stats.activity} />
             <Disk disk={stats.disk} />
+            <DeletedSongs />
             <Shows shows={stats.shows} />
             <YouTube youtube={stats.youtube} />
           </div>

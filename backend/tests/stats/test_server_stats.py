@@ -151,18 +151,125 @@ def test_a_day_is_the_askers():
     assert day_of(-300) == "2025-12-04"
 
 
-def test_why_songs_failed_is_told_the_commonest_reason_first():
-    _made(NOON, "failed", reason="The download failed")
-    _made(NOON - DAY, "failed", reason="No lyrics were found")
-    _made(NOON - 2 * DAY, "failed", reason="The download failed")
+def test_why_songs_failed_is_told_by_cause_the_commonest_first():
+    _made(NOON, "failed", cause="network", reason="ERROR: [youtube] abc: timed out")
+    _made(NOON - DAY, "failed", cause="youtube_sign_in", reason="Sign in to confirm")
+    _made(NOON - 2 * DAY, "failed", cause="network", reason="ERROR: [youtube] xyz: timed out")
     _made(NOON - 3 * DAY, "failed")
-    _made(NOON - 90 * DAY, "failed", reason="Long ago")
+    _made(NOON - 90 * DAY, "failed", cause="disk", reason="Long ago")
 
     assert server_stats.summary(now=NOON)["activity"]["failures"] == [
-        {"reason": "The download failed", "count": 2, "last": NOON},
-        {"reason": "No lyrics were found", "count": 1, "last": NOON - DAY},
-        {"reason": "No reason was kept", "count": 1, "last": NOON - 3 * DAY},
+        {
+            "cause": "network",
+            "reason": "The download did not get through",
+            "count": 2,
+            "last": NOON,
+        },
+        {
+            "cause": "youtube_sign_in",
+            "reason": "YouTube asked for a sign-in",
+            "count": 1,
+            "last": NOON - DAY,
+        },
+        {
+            "cause": "other",
+            "reason": "Something else went wrong",
+            "count": 1,
+            "last": NOON - 3 * DAY,
+        },
     ]
+
+
+def test_a_failure_from_before_causes_were_kept_is_read_by_its_text():
+    _made(NOON, "failed", reason="ERROR: [youtube] abc: Sign in to confirm you’re not a bot")
+    _made(NOON, "failed", cause="a cause a later version knows", reason="?")
+
+    causes = [row["cause"] for row in server_stats.summary(now=NOON)["activity"]["failures"]]
+
+    assert sorted(causes) == ["other", "youtube_sign_in"]
+
+
+def test_the_songs_that_failed_are_listed_with_whose_they_were_and_where_they_failed():
+    _made(
+        NOON - DAY,
+        "failed",
+        title="Dancing Queen",
+        artist="ABBA",
+        by="Ana",
+        step="separating",
+        cause="separation",
+        reason="Stem separation failed: out of memory",
+    )
+    _made(NOON, "failed", title="Jolene", by="Lee", step="downloading", cause="network")
+    _made(NOON - 2 * DAY, "failed")
+    _made(NOON, title="Ready", by="Ana")
+
+    assert server_stats.summary(now=NOON)["activity"]["failed_songs"] == [
+        {
+            "at": NOON,
+            "title": "Jolene",
+            "artist": "",
+            "by": "Lee",
+            "step": "downloading",
+            "cause": "network",
+            "reason": "The download did not get through",
+            "error": "",
+        },
+        {
+            "at": NOON - DAY,
+            "title": "Dancing Queen",
+            "artist": "ABBA",
+            "by": "Ana",
+            "step": "separating the vocals",
+            "cause": "separation",
+            "reason": "Separating the vocals failed",
+            "error": "Stem separation failed: out of memory",
+        },
+        {
+            "at": NOON - 2 * DAY,
+            "title": "",
+            "artist": "",
+            "by": "",
+            "step": "",
+            "cause": "other",
+            "reason": "Something else went wrong",
+            "error": "",
+        },
+    ]
+
+
+def test_ready_songs_that_came_out_with_less_are_counted_and_named():
+    _made(NOON, title="Whole", by="Ana")
+    _made(NOON - DAY, title="Fast and by ear", by="Lee", fast_stems=True, by_ear=True)
+    _made(NOON, title="Basic timing", by="Ana", basic_timing=True)
+    _made(NOON, "failed", title="Failed", fast_stems=True)
+    _made(NOON - 90 * DAY, title="Long ago", fast_stems=True)
+
+    assert server_stats.summary(now=NOON)["activity"]["fell_back"] == {
+        "fast_stems": 1,
+        "basic_timing": 1,
+        "by_ear": 1,
+        "songs": [
+            {
+                "at": NOON,
+                "title": "Basic timing",
+                "artist": "",
+                "by": "Ana",
+                "fast_stems": False,
+                "basic_timing": True,
+                "by_ear": False,
+            },
+            {
+                "at": NOON - DAY,
+                "title": "Fast and by ear",
+                "artist": "",
+                "by": "Lee",
+                "fast_stems": True,
+                "basic_timing": False,
+                "by_ear": True,
+            },
+        ],
+    }
 
 
 def test_other_jobs_that_finished_are_counted_by_what_they_were():
@@ -216,6 +323,57 @@ async def test_a_failed_upload_keeps_its_reason_and_a_deleted_one_was_cancelled(
     )
     assert "preset" not in failed
     assert cancelled["outcome"] == "cancelled"
+
+
+@pytest.mark.anyio
+async def test_a_failed_song_says_whose_it_was_where_it_failed_and_why():
+    def run_pipeline(project_id: str, url: str) -> None:
+        main_mod.projects[project_id].update(
+            status="error",
+            failed_step="downloading",
+            error="ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you’re not a bot",
+        )
+
+    _song("a", status="queued", title="Never Gonna Give You Up", artist="Rick Astley")
+    main_mod.projects["a"]["created_by"] = "  Ana  "
+    await run_job(run_pipeline, "a", "https://example.com")
+
+    (event,) = _events("song")
+    assert (event["title"], event["artist"], event["by"]) == (
+        "Never Gonna Give You Up",
+        "Rick Astley",
+        "Ana",
+    )
+    assert (event["step"], event["cause"]) == ("downloading", "youtube_sign_in")
+    assert "Sign in to confirm" in event["reason"]
+
+
+@pytest.mark.anyio
+async def test_a_ready_song_says_what_it_fell_back_to():
+    def run_pipeline(project_id: str, url: str) -> None:
+        main_mod.projects[project_id].update(status="ready")
+
+    _song(
+        "short",
+        status="queued",
+        separation={"preset": "fast", "requested": "best", "fallback_reason": "no GPU"},
+        sync_report={"engine": "dsp", "requested_engine": "auto", "fallback_reason": "no model"},
+        lyric_source="heard",
+    )
+    _song(
+        "whole",
+        status="queued",
+        separation={"preset": "fast", "requested": "fast"},
+        sync_report={"engine": "dsp", "requested_engine": "dsp", "fallback_reason": None},
+        lyric_source="lrclib",
+    )
+    await run_job(run_pipeline, "short", "u")
+    await run_job(run_pipeline, "whole", "u")
+
+    short, whole = _events("song")
+    assert (short["fast_stems"], short["basic_timing"], short["by_ear"]) == (True, True, True)
+    assert not {"fast_stems", "basic_timing", "by_ear", "step", "cause"} & set(whole)
+    assert whole["by"] == "Friend"
 
 
 @pytest.mark.anyio
@@ -469,7 +627,15 @@ def test_the_owner_reads_the_page(owner):
     res = owner.get(URL, params={"tz": -300})
 
     assert res.status_code == 200, res.text
-    assert set(res.json()) == {"server", "library", "activity", "disk", "shows", "youtube"}
+    assert set(res.json()) == {
+        "server",
+        "library",
+        "activity",
+        "disk",
+        "shows",
+        "youtube",
+        "watch",
+    }
     assert res.json()["library"]["songs"] == 1
 
 

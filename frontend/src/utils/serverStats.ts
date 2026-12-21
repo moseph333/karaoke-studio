@@ -49,9 +49,47 @@ export interface ActivityStats {
   days: Array<{ day: string; songs: number; failed: number; videos: number }>;
   last_30_days: WorkCounts;
   all: WorkCounts;
-  failures: Array<{ reason: string; count: number }>;
+  /** Why songs failed, by cause; `reason` is the cause in words. */
+  failures: Array<{ reason: string; count: number; cause?: string }>;
+  /** Absent from an older server. Read it with `failedSongs`. */
+  failed_songs?: unknown;
+  /** Absent from an older server. Read it with `fellBack`. */
+  fell_back?: unknown;
   cloud_last_30_days: CloudRun[];
   cloud_all: CloudRun[];
+}
+
+/** A song that failed: whose it was, what it is called, where it stopped and why. */
+export interface FailedSong {
+  at: number;
+  title: string;
+  artist: string;
+  by: string;
+  /** The step in words ("downloading"); '' when the song did not say. */
+  step: string;
+  /** The cause in words. */
+  reason: string;
+  /** The failing step's own text; '' when none was kept. */
+  error: string;
+}
+
+/** A ready song that came out with less than was asked for. */
+export interface ShortSong {
+  at: number;
+  title: string;
+  artist: string;
+  by: string;
+  fast_stems: boolean;
+  basic_timing: boolean;
+  by_ear: boolean;
+}
+
+/** The ready songs of 30 days that fell back to something lesser: how many, and the newest. */
+export interface FellBack {
+  fast_stems: number;
+  basic_timing: number;
+  by_ear: number;
+  songs: ShortSong[];
 }
 
 export interface DiskStats {
@@ -93,6 +131,24 @@ export interface ServerStats {
   shows: ShowStats & { rooms: Array<{ room: string; songs: number }> };
   /** Absent from a server older than the page. Read it with `youTubeHealth`. */
   youtube?: unknown;
+  /** Absent from a server older than the page. Read it with `ownerWatch`. */
+  watch?: unknown;
+}
+
+/** What watches the server for its owner: whether alerts are on, and the daily check. */
+export interface OwnerWatch {
+  alerts: {
+    on: boolean;
+    /** Where they go: a host or "Telegram", never the address. */
+    to: string;
+  };
+  /** The last daily check of YouTube and the lyric lookup; `at` is null when none ran, and
+   *  `quiet` says none has run for two days. */
+  dailyCheck: { at: number | null; ok: boolean; failed: string; quiet: boolean };
+  /** The updater's last run: `at` is null when none ever reported, `failed` says it ended
+   *  badly, `note` is its last line and `quiet` that none has reported for hours. Null from
+   *  a server that says nothing of it. */
+  updater: { at: number | null; failed: boolean; note: string; quiet: boolean } | null;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -181,6 +237,100 @@ export function youTubeHealth(value: unknown): YouTubeHealth | null {
     old: value.old === true,
     kinds,
   };
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** What the server said of its alerts and its daily check, or null when it said nothing the
+ *  page can read (an older server says nothing at all). */
+export function ownerWatch(value: unknown): OwnerWatch | null {
+  if (!isObject(value) || !isObject(value.alerts)) return null;
+  const check = isObject(value.daily_check) ? value.daily_check : {};
+  return {
+    alerts: { on: value.alerts.on === true, to: text(value.alerts.to) },
+    dailyCheck: {
+      at: moment(check.at),
+      ok: check.ok === true,
+      failed: text(check.failed),
+      quiet: check.quiet === true,
+    },
+    updater: isObject(value.updater)
+      ? {
+          at: moment(value.updater.at),
+          failed: typeof value.updater.status === 'number' && value.updater.status !== 0,
+          note: text(value.updater.note),
+          quiet: value.updater.quiet === true,
+        }
+      : null,
+  };
+}
+
+/** The songs that failed in 30 days, the newest first; none from a server that lists none. */
+export function failedSongs(value: unknown): FailedSong[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isObject).flatMap((entry) => {
+    const at = moment(entry.at);
+    if (at === null) return [];
+    return [
+      {
+        at,
+        title: text(entry.title),
+        artist: text(entry.artist),
+        by: text(entry.by),
+        step: text(entry.step),
+        reason: text(entry.reason),
+        error: text(entry.error),
+      },
+    ];
+  });
+}
+
+/** The ready songs that came out with less, or null when the server counted none (or is
+ *  older than the count). */
+export function fellBack(value: unknown): FellBack | null {
+  if (!isObject(value)) return null;
+  const songs = (Array.isArray(value.songs) ? value.songs : [])
+    .filter(isObject)
+    .flatMap((entry) => {
+      const at = moment(entry.at);
+      if (at === null) return [];
+      return [
+        {
+          at,
+          title: text(entry.title),
+          artist: text(entry.artist),
+          by: text(entry.by),
+          fast_stems: entry.fast_stems === true,
+          basic_timing: entry.basic_timing === true,
+          by_ear: entry.by_ear === true,
+        },
+      ];
+    });
+  const found = {
+    fast_stems: count(value.fast_stems),
+    basic_timing: count(value.basic_timing),
+    by_ear: count(value.by_ear),
+    songs,
+  };
+  return found.fast_stems + found.basic_timing + found.by_ear > 0 ? found : null;
+}
+
+/** "Jolene, Dolly Parton": a song by its title and artist; "A song with no name yet" for
+ *  one that failed before it had either. */
+export function songWords(song: { title: string; artist: string }): string {
+  if (!song.title) return 'A song with no name yet';
+  return song.artist ? `${song.title}, ${song.artist}` : song.title;
+}
+
+/** "Fast stems, lyrics by ear": what a ready song fell back to. */
+export function shortWords(song: ShortSong): string {
+  const parts = [
+    song.fast_stems ? 'Fast stems' : '',
+    song.basic_timing ? 'basic timing' : '',
+    song.by_ear ? 'lyrics by ear' : '',
+  ].filter(Boolean);
+  const words = parts.join(', ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function presetName(preset: string): string {

@@ -657,6 +657,8 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
                     proj["status_detail"] = "Processing was cancelled by user"
                     proj["progress"] = 0
                 else:
+                    # Where it was when it failed, for the activity log and the owner's alert
+                    proj["failed_step"] = proj.get("status")
                     proj["status"] = "error"
                     proj["error"] = public_error(e)
                     proj["status_detail"] = f"Error: {public_error(e)}"
@@ -905,6 +907,8 @@ def run_local_pipeline(
                     proj["status_detail"] = "Processing was cancelled by user"
                     proj["progress"] = 0
                 else:
+                    # Where it was when it failed, for the activity log and the owner's alert
+                    proj["failed_step"] = proj.get("status")
                     proj["status"] = "error"
                     proj["error"] = public_error(e)
                     proj["status_detail"] = f"Error: {public_error(e)}"

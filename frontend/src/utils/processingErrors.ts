@@ -113,10 +113,11 @@ const RULES: { test: RegExp; summary: string; advice: string; uploadAdvice?: str
     advice: 'Go back to the library and open it again. If it is not there, add it again.',
   },
   {
-    test: /no space left|disk (is )?(almost )?full|not enough (free )?(disk )?space/i,
-    summary: 'The server ran out of disk space.',
-    advice: 'Delete songs you no longer need from the library, then try again.',
-    uploadAdvice: 'Delete songs you no longer need from the library first.',
+    // Room is the owner's to make: on a shared server the songs are other people's
+    test: /no space left|disk (is )?(almost )?full|not enough (free )?(disk )?space|out of room/i,
+    summary: 'This server is out of room.',
+    advice: 'Tell the person who runs it. The song can be made once there is room again.',
+    uploadAdvice: 'Tell the person who runs it.',
   },
   {
     test: /no separation engine|stem separation|\bdemucs\b|roformer|separation (timed out|stalled|failed)|out of memory|\bcuda\b/i,
@@ -167,7 +168,7 @@ export function explainProcessingError(
 
 const RESTART = /interrupted by a server restart/i;
 const SEPARATION = RULES.find((r) => r.summary.startsWith('Separating the vocals'))!.test;
-const DISK = RULES.find((r) => r.summary.startsWith('The server ran out of disk'))!.test;
+const DISK = RULES.find((r) => r.summary.startsWith('This server is out of room'))!.test;
 
 /** The song failed while its vocals were being separated from the music: the Fast preset,
  * the lightest one, is the one to try it again with. */

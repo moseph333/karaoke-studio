@@ -7,11 +7,14 @@
  * nickname it can be closed, and when the server has no passphrase it only asks for the
  * nickname. Opened that way on a server with a passphrase it also signs this browser out,
  * and on any server it says how many achievements the nickname has, with the way to them.
+ *
+ * The passphrase can be shown (Show, beside the field): it is a word somebody else chose,
+ * typed once, and a wrong try counts against the address.
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { apiFetch, getAuthUser, setAuthToken, setAuthUser, readApiError } from '../api';
+import { apiFetch, getAuthUser, setAuthToken, setAuthUser } from '../api';
 import { Dialog } from './ui/Dialog';
 import { Button } from './ui/Button';
 import { TEXT_LIMITS } from '../utils/textLimits';
@@ -19,7 +22,7 @@ import { ACHIEVEMENTS } from '../utils/achievements';
 import { readAchievements } from '../utils/achievementLog';
 import type { RequestBody } from '../apiSchema';
 import { fieldFocus } from './ui/variants';
-import { tooManyTries } from '../utils/tooManyTries';
+import { signInRefusal } from '../utils/signInRefusal';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -58,6 +61,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const canSignOut = canDismiss && requirePassword && Boolean(onSignOut);
   const [signingOut, setSigningOut] = useState(false);
   const [password, setPassword] = useState('');
+  // The passphrase is somebody else's word, typed once, often on a phone: it can be shown
+  const [shown, setShown] = useState(false);
   const [username, setUsername] = useState(() => (getAuthUser() === 'Friend' ? '' : getAuthUser()));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -69,6 +74,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setPassword('');
+      setShown(false);
       setError(null);
       const savedUser = getAuthUser();
       setUsername(savedUser === 'Friend' ? '' : savedUser);
@@ -116,9 +122,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(
-          tooManyTries(res) ?? (await readApiError(res, 'Incorrect passphrase. Please try again.'))
-        );
+        // Only a 401 is about the passphrase: a proxy's error page while the server
+        // restarts must not read as a wrong one
+        throw new Error(await signInRefusal(res, 'Incorrect passphrase. Please try again.'));
       }
 
       const data = await res.json();
@@ -136,6 +142,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setLoading(false);
     }
   };
+
+  // What the button is dimmed for, in the order the fields are in
+  const needsPassphrase = requirePassword && !password.trim();
+  const needsNickname = !username.trim();
+  const toDo = canDismiss ? 'switch' : 'enter';
+  const waitingFor =
+    needsPassphrase && needsNickname
+      ? `Type the passphrase and a nickname to ${toDo}.`
+      : needsPassphrase
+        ? `Type the passphrase to ${toDo}.`
+        : needsNickname
+          ? `Type a nickname to ${toDo}.`
+          : null;
 
   return (
     <Dialog
@@ -183,17 +202,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <label htmlFor="auth-password" className={labelCls}>
                 Studio passphrase
               </label>
-              <input
-                ref={passwordInputRef}
-                id="auth-password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-                className={inputCls}
-              />
+              <div className="flex items-stretch gap-2">
+                <input
+                  ref={passwordInputRef}
+                  id="auth-password"
+                  name="password"
+                  type={shown ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  required
+                  className={`${inputCls} min-w-0 flex-1`}
+                />
+                {/* Named by what it shows, with the rest for a screen reader: a label of its
+                    own would make this a second "passphrase" control for a password manager */}
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={() => setShown((was) => !was)}
+                  data-testid="auth-show-passphrase"
+                >
+                  {shown ? 'Hide' : 'Show'}
+                  <span className="sr-only"> passphrase</span>
+                </Button>
+              </div>
             </div>
           )}
 
@@ -225,11 +260,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="submit"
             variant="primary"
             fullWidth
-            disabled={(requirePassword && !password.trim()) || !username.trim()}
+            disabled={Boolean(waitingFor)}
+            aria-describedby={waitingFor ? 'auth-waiting-for' : undefined}
             loading={loading}
           >
             {canDismiss ? 'Switch Profile' : 'Enter Studio'}
           </Button>
+          {/* A dimmed button says nothing by itself: this says what it waits for */}
+          {waitingFor && (
+            <p id="auth-waiting-for" className="text-sm text-theme-text-muted">
+              {waitingFor}
+            </p>
+          )}
           {canDismiss && (
             <Button variant="ghost" fullWidth onClick={onClose}>
               Cancel

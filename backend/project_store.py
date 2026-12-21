@@ -3,8 +3,14 @@
 A full disk fails loudly where someone is waiting on the answer: request handlers that report an
 edit as saved use a strict save (HTTP 507 when the disk refuses the write) and roll the edit back
 in memory, and ensure_free_space refuses new songs, uploads, renders and re-separations once the
-data folder's disk drops below DISK_MIN_FREE_MB. Background and progress saves stay soft: they
-log the failure and keep the newest state in memory for the next write."""
+data folder's disk drops below DISK_MIN_FREE_MB. Both tell the person at the screen to tell
+whoever runs the server, and send the owner an alert (services/alerts): room is not a guest's
+to make. Background and progress saves stay soft: they
+log the failure and keep the newest state in memory for the next write.
+
+A library that cannot be read is never written over: when neither projects.json nor its backup
+can be read, the library is empty in memory, every save is refused, new work is not started and
+the owner is sent an alert, until one of the files can be read again."""
 
 import json
 import logging
@@ -22,6 +28,7 @@ from fastapi import HTTPException
 
 from backend import config
 from backend.config import DATA_DIR, DOWNLOADS_DIR, OUTPUT_DIR, STEMS_DIR
+from backend.services import alerts
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -39,13 +46,32 @@ BACKUP_REFRESH_SEC = 60.0
 # time.monotonic() of the last write attempt, successful or not
 _last_save_at = 0.0
 
-# What a strict save answers when the disk refuses the write (HTTP 507)
+# What a strict save answers when the disk refuses the write (HTTP 507). Neither this nor
+# OUT_OF_ROOM_DETAIL tells the reader to delete songs: on a shared server they are other
+# people's, and room is the owner's to make, who is sent an alert instead
 SAVE_FAILED_DETAIL = (
     "The server could not write this change to its disk, which may be full, so it was not "
-    "saved. Free up space (delete songs you no longer need), then try again."
+    "saved. Tell the person who runs this server."
 )
+# What ensure_free_space answers below DISK_MIN_FREE_MB (HTTP 507)
+OUT_OF_ROOM_DETAIL = "This server is out of room. Tell the person who runs it."
+# One alert about a full disk in this long, however many people are refused meanwhile
+DISK_ALERT_EVERY_SEC = 6 * 3600.0
 # What a strict save answers when the write failed for any other reason (HTTP 500)
 SAVE_ERROR_DETAIL = "The server could not save this change."
+# What a save and new work answer while the library on disk cannot be read (HTTP 503)
+LIBRARY_UNREAD_DETAIL = (
+    "This server could not read its song library, so nothing can be saved or started. Tell "
+    "the person who runs it."
+)
+LIBRARY_UNREAD_ALERT_EVERY_SEC = 24 * 3600.0
+
+# The library files as they were when neither could be read: (projects.json, its backup),
+# each as _store_signature gives it. None while the library on disk is readable (or there is
+# none yet). While it is set, nothing is written over those files: memory then holds no songs
+# or only what was started since, and a save would replace a library that a person can still
+# repair, or put back from a snapshot, with an empty one
+_unread: tuple[Any, Any] | None = None
 
 _MISSING = object()
 
@@ -78,7 +104,9 @@ def load_projects() -> dict[str, dict[str, Any]]:
             try:
                 content = store_file.read_text(encoding="utf-8").strip()
                 if content:
-                    return json.loads(content)
+                    library = _as_library(json.loads(content))
+                    _note_read()
+                    return library
             except Exception as e:
                 unreadable = True
                 logger.error(
@@ -92,19 +120,97 @@ def load_projects() -> dict[str, dict[str, Any]]:
             try:
                 content = backup_file.read_text(encoding="utf-8").strip()
                 if content:
+                    library = _as_library(json.loads(content))
                     logger.info("Successfully recovered projects state from projects.json.bak")
-                    return json.loads(content)
+                    _note_read()
+                    return library
             except Exception as e:
                 unreadable = True
                 logger.error(f"Could not load backup projects.json.bak: {e}", exc_info=True)
 
         if unreadable:
-            logger.error(
-                "Neither projects.json nor its backup holds a library that can be read, so "
-                "the library is empty for now. The daily copies are in the data folder's "
-                "snapshots/ (docs/SELF_HOSTING.md: Restoring the library)"
-            )
+            _note_unread(store_file, backup_file)
+        else:
+            _note_read()
         return {}
+
+
+def _as_library(stored: Any) -> dict[str, dict[str, Any]]:
+    """What a library file holds, or a ValueError when it is not a library: a file that
+    parses as a list or a number is as unreadable as one that does not parse."""
+    if not isinstance(stored, dict):
+        raise ValueError(f"the file holds a {type(stored).__name__}, not a library of songs")
+    return stored
+
+
+def _signature_or_none(path: Path) -> tuple[str, int, int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
+def _note_read() -> None:
+    global _unread
+    if _unread is not None:
+        logger.info("The library on disk can be read again")
+        alerts.send("The song library can be read again.", key="library-read-again", every_sec=0)
+    _unread = None
+
+
+def _note_unread(store_file: Path, backup_file: Path) -> None:
+    """Remembers that neither library file could be read, says so in the log and to the
+    owner. Called with PROJECTS_LOCK held."""
+    global _unread
+    first = _unread is None
+    _unread = (_signature_or_none(store_file), _signature_or_none(backup_file))
+    if first:
+        logger.error(
+            "Neither projects.json nor its backup holds a library that can be read, so "
+            "the library is empty for now and nothing is saved over them. The daily copies "
+            "are in the data folder's snapshots/ (docs/SELF_HOSTING.md: Restoring the library)"
+        )
+    tell_owner_library_unread()
+
+
+def library_unread() -> bool:
+    """Whether the library on disk could not be read when it was last looked at. While true,
+    the library shows no songs, saves are refused and new work is not started."""
+    return _unread is not None
+
+
+def tell_owner_library_unread() -> bool:
+    """Sends the owner a line while the library cannot be read, at most one a day. Returns
+    whether it cannot. Also one of ``services/owner_watch``'s checks."""
+    if _unread is None:
+        return False
+    alerts.send(
+        "The song library (projects.json) and its backup could not be read. The server "
+        "shows no songs and saves nothing until one of them can be read again. The daily "
+        "copies are in snapshots/ in the data folder (docs/SELF_HOSTING.md: Restoring the "
+        "library).",
+        key="library-unread",
+        every_sec=LIBRARY_UNREAD_ALERT_EVERY_SEC,
+    )
+    return True
+
+
+def _read_again_if_changed(projs: dict[str, dict[str, Any]]) -> bool:
+    """While the library is unread: looks at the files again when one of them changed (the
+    owner put a copy back), and merges what they hold into memory once they can be read.
+    Returns whether the library is readable now. Called with PROJECTS_LOCK held."""
+    import backend.main as main_mod
+
+    if _unread is None:
+        return True
+    store_file = getattr(main_mod, "PROJECTS_STORE_FILE", PROJECTS_STORE_FILE)
+    backup_file = getattr(main_mod, "PROJECTS_BACKUP_FILE", PROJECTS_BACKUP_FILE)
+    if _unread == (_signature_or_none(store_file), _signature_or_none(backup_file)):
+        return False
+    for pid, proj in load_projects().items():
+        projs.setdefault(pid, proj)
+    return _unread is None
 
 
 def _backup_is_stale(backup_file: Path, max_age: float | None = None) -> bool:
@@ -168,7 +274,11 @@ def save_projects(*, strict: bool = False) -> bool:
     False: memory keeps the newest state and the next save writes it out. A request handler
     that reports an edit as saved passes strict=True, so a failed write becomes an error
     response instead: 507 when the disk refused it (OSError, usually a full disk), 500
-    otherwise. Make the edit inside restore_on_failed_save so memory still matches the disk."""
+    otherwise. Make the edit inside restore_on_failed_save so memory still matches the disk.
+
+    While the library on disk could not be read (``library_unread``), nothing is written: a
+    soft save returns False and a strict one answers 503. The files are looked at again when
+    one of them changes, so a copy put back by hand is taken up without a restart."""
     global _last_save_at
     import backend.main as main_mod
 
@@ -178,6 +288,12 @@ def save_projects(*, strict: bool = False) -> bool:
     projs = getattr(main_mod, "projects", projects)
 
     with PROJECTS_LOCK:
+        if not _read_again_if_changed(projs):
+            # Throttled progress saves then ask again about once a second, not on every tick
+            _last_save_at = time.monotonic()
+            if strict:
+                raise HTTPException(status_code=503, detail=LIBRARY_UNREAD_DETAIL)
+            return False
         try:
             # Deduplicate aliased keys
             unique_projects: dict[str, Any] = {}
@@ -212,6 +328,13 @@ def save_projects(*, strict: bool = False) -> bool:
             # Counted as a write: on a full disk, throttled progress saves then retry about
             # once a second instead of on every progress tick of every running job
             _last_save_at = time.monotonic()
+            if isinstance(e, OSError):
+                alerts.send(
+                    f"The library could not be written to the disk ({e}). The disk may be "
+                    "full: edits are refused and progress is kept in memory only.",
+                    key="library-not-written",
+                    every_sec=DISK_ALERT_EVERY_SEC,
+                )
             if strict:
                 if isinstance(e, OSError):
                     raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from e
@@ -245,7 +368,17 @@ def ensure_free_space() -> None:
 
     Called before a new song, an upload, a render or a re-separation starts writing media;
     edits to existing songs are never blocked. When the free space cannot be read, the
-    request goes through."""
+    request goes through.
+
+    It also refuses new work, with HTTP 503, while the library on disk could not be read:
+    a song made then could never be saved."""
+    if library_unread():
+        with PROJECTS_LOCK:
+            import backend.main as main_mod
+
+            readable = _read_again_if_changed(getattr(main_mod, "projects", projects))
+        if not readable:
+            raise HTTPException(status_code=503, detail=LIBRARY_UNREAD_DETAIL)
     min_free_mb = config.DISK_MIN_FREE_MB
     if min_free_mb <= 0:
         return
@@ -258,16 +391,27 @@ def ensure_free_space() -> None:
         logger.warning(f"Could not read the free disk space of {data_dir}: {e}")
         return
     if free_mb < min_free_mb:
+        # Deleted songs kept in the bin give way before anybody is refused
+        from backend.services import song_bin
+
+        if song_bin.make_room():
+            try:
+                free_mb = shutil.disk_usage(data_dir).free // (1024 * 1024)
+            except OSError:
+                return
+    if free_mb < min_free_mb:
         logger.warning(
             f"Refusing new work: {free_mb} MB free on the data disk, {min_free_mb} MB required"
         )
-        raise HTTPException(
-            status_code=507,
-            detail=(
-                f"The server is almost out of disk space ({free_mb} MB free, {min_free_mb} MB "
-                "required). Delete songs you no longer need, then try again."
-            ),
+        # The figures are the owner's to act on; the person at the screen can do nothing
+        # with them
+        alerts.send(
+            f"The disk is out of room: {free_mb} MB free, and new songs, uploads and videos "
+            f"need {min_free_mb} MB (DISK_MIN_FREE_MB). Somebody was just refused.",
+            key="disk-out-of-room",
+            every_sec=DISK_ALERT_EVERY_SEC,
         )
+        raise HTTPException(status_code=507, detail=OUT_OF_ROOM_DETAIL)
 
 
 def save_projects_throttled():
@@ -322,6 +466,12 @@ def merge_disk_projects(projs: dict[str, dict[str, Any]]) -> None:
         signature = _store_signature(store_file)
         if signature and _merged is not None and _merged[0] is projs and _merged[1:] == signature:
             return
+        if _unread is not None:
+            # Read again only once a file changed: a lookup must not parse a damaged library
+            # (and log it) on every miss
+            _read_again_if_changed(projs)
+            _merged = (projs, *signature) if signature and _unread is None else None
+            return
         for pid, proj in load_projects().items():
             projs.setdefault(pid, proj)
         _merged = (projs, *signature) if signature else None
@@ -363,15 +513,30 @@ def update_project_chords(project_id: str, chords: list[dict[str, Any]]) -> dict
         return proj
 
 
-def cleanup_project_disk_artifacts(
+# Where a re-separation makes its stems before it swaps them in (backend/reseparation.py)
+STAGING_DIR_NAME = ".staging"
+_SONG_PATH_KEYS = (
+    "audio_path",
+    "thumbnail_path",
+    "vocals_path",
+    "instrumental_path",
+    "master_audio_path",
+    "video_path",
+)
+
+
+def song_disk_items(
     project_id: str,
     track_id: str | None = None,
     proj: dict[str, Any] | None = None,
-) -> None:
-    """Safely removes all media files associated with project_id (and unshared track_id)
+) -> list[Path]:
+    """The files and folders that are this song's alone: its stems folder (and the staged
+    stems of an unfinished re-separation), everything named after it in DOWNLOADS_DIR and
+    OUTPUT_DIR, and the files its entry names. Nothing another project names or shares
+    through a track id is listed, and nothing is listed twice or inside a folder that is.
 
-    from DOWNLOADS_DIR, STEMS_DIR, and OUTPUT_DIR without affecting other projects.
-    """
+    It is what a delete removes (``cleanup_project_disk_artifacts``) and what the bin keeps
+    (``services/song_bin``)."""
     import backend.main as main_mod
 
     projs = getattr(main_mod, "projects", projects)
@@ -393,14 +558,7 @@ def cleanup_project_disk_artifacts(
     other_ids: set[str] = set()
 
     for op in other_projects:
-        for key in (
-            "audio_path",
-            "thumbnail_path",
-            "vocals_path",
-            "instrumental_path",
-            "master_audio_path",
-            "video_path",
-        ):
+        for key in _SONG_PATH_KEYS:
             val = op.get(key)
             if val:
                 try:
@@ -412,7 +570,9 @@ def cleanup_project_disk_artifacts(
         if op.get("track_id"):
             other_ids.add(str(op["track_id"]))
 
-    # 1. Cleanup STEMS_DIR: STEMS_DIR / pid (and STEMS_DIR / tid if not referenced by others)
+    items: list[Path] = []
+
+    # 1. STEMS_DIR / pid (and STEMS_DIR / tid if not referenced by others)
     stem_targets = [pid]
     if tid and tid not in other_ids and tid not in stem_targets:
         stem_targets.append(tid)
@@ -433,11 +593,13 @@ def cleanup_project_disk_artifacts(
                                 f"Could not resolve {f} while deleting {pid}", exc_info=True
                             )
                 if not has_external_ref:
-                    shutil.rmtree(stem_subdir, ignore_errors=True)
+                    items.append(stem_subdir)
             # Half-made stems from an unfinished re-separation
-            shutil.rmtree(stems_dir / ".staging" / ident, ignore_errors=True)
+            staging = stems_dir / STAGING_DIR_NAME / ident
+            if staging.exists():
+                items.append(staging)
 
-    # 2. Cleanup flat directories: DOWNLOADS_DIR and OUTPUT_DIR
+    # 2. The flat directories: DOWNLOADS_DIR and OUTPUT_DIR
     target_prefixes = [f"{pid}.", f"{pid}_"]
     exact_names = {pid}
     if tid and tid not in other_ids:
@@ -453,34 +615,49 @@ def cleanup_project_disk_artifacts(
                 matches = (name in exact_names) or any(
                     name.startswith(pfx) for pfx in target_prefixes
                 )
-                if matches:
-                    resolved = item.resolve()
-                    if resolved not in other_referenced_paths:
-                        if item.is_file() or item.is_symlink():
-                            item.unlink(missing_ok=True)
-                        elif item.is_dir():
-                            shutil.rmtree(item, ignore_errors=True)
+                if matches and item.resolve() not in other_referenced_paths:
+                    items.append(item)
             except Exception as e:
-                logger.warning(f"Error checking/removing disk item {item}: {e}")
+                logger.warning(f"Error checking disk item {item}: {e}")
 
-    # 3. Explicitly clean files recorded directly in proj metadata if passed
+    # 3. The files the entry itself names, wherever they are
     if proj:
-        for key in (
-            "audio_path",
-            "thumbnail_path",
-            "vocals_path",
-            "instrumental_path",
-            "master_audio_path",
-            "video_path",
-        ):
+        listed = {item.resolve() for item in items}
+        for key in _SONG_PATH_KEYS:
             val = proj.get(key)
-            if val:
-                try:
-                    p = Path(val).resolve()
-                    if p.exists() and p not in other_referenced_paths:
-                        if p.is_file() or p.is_symlink():
-                            p.unlink(missing_ok=True)
-                        elif p.is_dir():
-                            shutil.rmtree(p, ignore_errors=True)
-                except Exception as e:
-                    logger.warning(f"Error removing metadata-referenced file {val}: {e}")
+            if not val:
+                continue
+            try:
+                path = Path(val).resolve()
+                inside = path in listed or any(parent in listed for parent in path.parents)
+                if path.exists() and not inside and path not in other_referenced_paths:
+                    items.append(path)
+                    listed.add(path)
+            except Exception as e:
+                logger.warning(f"Error checking metadata-referenced file {val}: {e}")
+
+    return items
+
+
+def remove_disk_item(item: Path) -> None:
+    """Deletes one file, link or folder. A failure is logged, not raised."""
+    try:
+        if item.is_file() or item.is_symlink():
+            item.unlink(missing_ok=True)
+        elif item.is_dir():
+            shutil.rmtree(item, ignore_errors=True)
+    except Exception as e:
+        logger.warning(f"Error removing disk item {item}: {e}")
+
+
+def cleanup_project_disk_artifacts(
+    project_id: str,
+    track_id: str | None = None,
+    proj: dict[str, Any] | None = None,
+) -> None:
+    """Safely removes all media files associated with project_id (and unshared track_id)
+
+    from DOWNLOADS_DIR, STEMS_DIR, and OUTPUT_DIR without affecting other projects.
+    """
+    for item in song_disk_items(project_id, track_id, proj):
+        remove_disk_item(item)

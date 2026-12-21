@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Updates a Docker Compose install of Karaoke Studio without cutting off other people's jobs.
 #
-#   scripts/update_when_idle.sh            # update if origin/main has a new commit
-#   scripts/update_when_idle.sh --force    # rebuild and restart even without one
+#   scripts/update_when_idle.sh                      # update if origin/main has a new commit
+#   scripts/update_when_idle.sh --force              # rebuild and restart even without one
+#   scripts/update_when_idle.sh --force-during-show  # the same, even under a karaoke night
 #
 # 1. Fetches origin/main and stops if the running container was already built from it
 #    (unless --force). What runs is the commit in <data dir>/.update_deployed, written after
@@ -16,8 +17,9 @@
 #    <data dir>/.update_ci_hold): then it stays until a result can be read again.
 #    --force does not skip this; UPDATE_REQUIRE_CI=0 does.
 #    While a karaoke night is on (the server's job report says "show": true) it stops
-#    here, before anything is built or paused, and leaves the update for a later run;
-#    --force goes ahead.
+#    here, before anything is built or paused, and leaves the update for a later run.
+#    --force waits as well, and is carried out by the first run after the night (kept in
+#    <data dir>/.update_force_pending); only --force-during-show goes ahead.
 # 3. Resets the checkout and builds the new image while the old container keeps serving.
 #    A night that began during the build stops it here too: the next run restarts.
 # 4. Writes <data dir>/.update_draining: the running server stops accepting new songs,
@@ -33,6 +35,9 @@
 #    The commit is then written to <data dir>/.update_failed and left alone until a newer
 #    commit arrives or --force asks for it again. A start that compose itself refuses goes
 #    back the same way, but the commit is not marked: the next call tries it again.
+#    When the container that was serving was already unhealthy while running (the server's
+#    own health check fails, as while it cannot read its library), a new one that runs and
+#    is unhealthy too stays, with an alert: going back would mend nothing.
 # 8. Between commits it keeps yt-dlp working (UPDATE_SELF_HEAL=1, the default): YouTube
 #    changes under yt-dlp every few weeks, and before this a server with nothing new on main
 #    kept the yt-dlp of its last update. Once a day, and on every call while the server
@@ -46,9 +51,22 @@
 #    container (python -m backend.tools.canary), which alerts the owner when it fails.
 #    UPDATE_SELF_HEAL=0 turns all of this off.
 # 9. With ALERT_WEBHOOK_URL set (an ntfy topic, or a Telegram bot's sendMessage address with
-#    its chat_id), a build that fails, a container that does not come up and an old
-#    version that does not come back each send one line there. The server sends its own
-#    (YouTube failing, the daily check) to the same address.
+#    its chat_id), a build that fails, a commit whose CI run failed, a container that does
+#    not come up and an old version that does not come back each send one line there. A
+#    failed build and a failed CI run are said once per commit, though every run meets them
+#    again. The server sends its own (YouTube failing, the daily check) to the same address.
+#
+# 10. Every run that gets the lock writes <data dir>/.update_report (when it ran, how it
+#    ended, its last line), which the server shows on the Server stats page and watches:
+#    no report for hours alerts the owner. A fetch that fails twice in a row, and a server
+#    whose container is there but has stopped writing its job report, each send one alert
+#    until they are over. UPDATE_HEARTBEAT_URL is asked (a plain GET) after every run that
+#    ended well, for a dead-man's switch outside this computer.
+# 11. Before a build it looks at the free space where Docker keeps its images. With less
+#    than UPDATE_BUILD_MIN_FREE_MB (6144; 0 never looks) it removes Docker's unused build
+#    cache and unnamed images, then all build cache, and if that is still not enough it
+#    leaves the build for a later run and alerts once: a build that fills the disk would
+#    take the running server's saves with it.
 #
 # Only one update runs at a time (a lock on <data dir>/.update_lock, where flock is
 # installed): a second call made while one is building or waiting leaves it to finish.
@@ -65,7 +83,9 @@
 # image is kept under during an update, karaoke-studio-update:previous), YTDLP_REFRESH
 # (the build argument that makes the image install the newest yt-dlp when it changes; the
 # day by default), UPDATE_SELF_HEAL (1), UPDATE_REFRESH_GAP_SEC (21600),
-# UPDATE_CANARY_TIMEOUT_SEC (600) and ALERT_WEBHOOK_URL (empty: no alerts).
+# UPDATE_CANARY_TIMEOUT_SEC (600), ALERT_WEBHOOK_URL (empty: no alerts) and
+# UPDATE_HEARTBEAT_URL (empty: nothing is asked), UPDATE_BUILD_MIN_FREE_MB (6144) and
+# UPDATE_DF_CMD ("df").
 set -euo pipefail
 
 # Everything runs from one function, parsed before the first line runs: the git reset below
@@ -74,17 +94,31 @@ main() {
   REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   cd "$REPO_DIR"
 
+  # --force rebuilds and restarts without a new commit, and tries a commit that did not come
+  # up again. It still waits for a karaoke night to end, as every update does: "Update now"
+  # in the studio ends in --force, and anybody signed in could press it over a song.
+  # --force-during-show is --force that restarts under a night too, for the owner at a shell
   FORCE=0
+  DURING_SHOW=0
   case "${1:-}" in
     --force) FORCE=1 ;;
+    --force-during-show)
+      FORCE=1
+      DURING_SHOW=1
+      ;;
     "") ;;
     *)
-      echo "usage: $0 [--force]" >&2
+      echo "usage: $0 [--force | --force-during-show]" >&2
       exit 2
       ;;
   esac
 
-  log() { echo "[update_when_idle] $(date '+%Y-%m-%dT%H:%M:%S%z') $*"; }
+  # The last line logged is what this run came to, for its report (below)
+  LAST_LINE=""
+  log() {
+    LAST_LINE="$*"
+    echo "[update_when_idle] $(date '+%Y-%m-%dT%H:%M:%S%z') $*"
+  }
 
   # A setting from the environment, else the last NAME=value line of .env, else the default
   setting() {
@@ -130,6 +164,63 @@ main() {
 
   DRAIN_FILE="$DATA_DIR/.update_draining"
   JOBS_FILE="$DATA_DIR/.jobs_active"
+  # A forced update that met a night: the request that asked for it is gone by the next
+  # run, so the wish is kept here and the first run after the night carries it out
+  FORCE_PENDING_FILE="$DATA_DIR/.update_force_pending"
+  if [[ "$FORCE" -eq 0 && -f "$FORCE_PENDING_FILE" ]]; then
+    FORCE=1
+    log "A forced update is waiting since a show was on; it is tried again now"
+  fi
+  wait_for_the_show() {
+    if ((FORCE)); then
+      { date +%s >"$FORCE_PENDING_FILE"; } 2>/dev/null || true
+      log "The forced update is kept for the first run after the show." \
+        "--force-during-show restarts under it"
+    fi
+  }
+
+  # Every run that got the lock reports in: when it ran, how it ended and its last line.
+  # The server reads the file (services/owner_watch.py), shows it on the Server stats page
+  # and alerts the owner when no run has reported for hours: a timer that stopped, or a
+  # script that dies before it gets here, used to say nothing at all
+  REPORT_FILE="$DATA_DIR/.update_report"
+  write_report() {
+    local status="$1" note
+    # Cut before the quotes are escaped, so the cut cannot fall inside an escape
+    note="${LAST_LINE//[[:cntrl:]]/ }"
+    note="${note:0:300}"
+    note="${note//\\/\\\\}"
+    note="${note//\"/\\\"}"
+    { printf '{"at": %s, "status": %s, "note": "%s"}\n' "$(date +%s)" "$status" "$note" \
+      >"$REPORT_FILE.tmp" && mv "$REPORT_FILE.tmp" "$REPORT_FILE"; } 2>/dev/null || true
+  }
+  # A dead-man's switch outside this computer (a healthchecks.io check, say), asked after
+  # every run that ended well: when neither this script nor the server can say anything,
+  # its silence is what tells the owner. The address is never logged
+  HEARTBEAT_URL="$(setting UPDATE_HEARTBEAT_URL "")"
+  finish() {
+    local status="$1"
+    write_report "$status"
+    if [[ "$status" == "0" && -n "$HEARTBEAT_URL" ]] && command -v curl >/dev/null 2>&1; then
+      curl --silent --max-time 10 --output /dev/null "$HEARTBEAT_URL" 9>&- || true
+    fi
+  }
+  # "null": the run is still going
+  write_report null
+  trap 'finish $?' EXIT
+
+  # One alert per trouble, not one per run: the marker is written when the alert is sent and
+  # removed when the trouble is over. With a third argument the trouble is that one thing
+  # (a commit): the same name alerts again for another
+  alert_once() {
+    local marker="$DATA_DIR/.update_alerted_$1" what="${3:-1}"
+    [[ -f "$marker" && "$(head -n 1 "$marker" 2>/dev/null)" == "$what" ]] && return 0
+    send_alert "$2"
+    { printf '%s\n' "$what" >"$marker"; } 2>/dev/null || true
+  }
+  alert_over() {
+    rm -f "$DATA_DIR/.update_alerted_$1"
+  }
   # The commit the running container was built from. The checkout cannot say: it moves to
   # the new commit before the build, and stays there when the build or the restart fails
   DEPLOYED_FILE="$DATA_DIR/.update_deployed"
@@ -170,6 +261,7 @@ main() {
   # made from is kept as ROLLBACK_IMAGE; empty while there is nothing to go back to
   OLD_IMAGE=""
   HEALTH_NOTE=""
+  HEALTH_DIED=0
 
   service_container() {
     compose ps -a -q "$SERVICE" 2>/dev/null | head -n 1
@@ -189,20 +281,95 @@ main() {
     OLD_IMAGE="$name"
   }
 
+  # A build writes gigabytes where Docker keeps its images, on a disk the songs share. One
+  # that runs out of room half way fails, and one that fills the disk takes the running
+  # server's saves with it. So before a build: with less than UPDATE_BUILD_MIN_FREE_MB free,
+  # Docker's unused build cache and unnamed images are removed (the next build is slower,
+  # nothing else is lost), and with still too little the build is left for a later run
+  BUILD_MIN_FREE="$(setting UPDATE_BUILD_MIN_FREE_MB 6144)"
+  [[ "$BUILD_MIN_FREE" =~ ^[0-9]+$ ]] || BUILD_MIN_FREE=6144
+  read -r -a DF <<<"${UPDATE_DF_CMD:-df}"
+
+  # MB free where Docker keeps its images, else on the data folder's disk; nothing when it
+  # cannot be read
+  free_mb() {
+    local dir out
+    dir="$(docker_cli info --format '{{.DockerRootDir}}' 2>/dev/null)" || dir=""
+    [[ -n "$dir" && -d "$dir" ]] || dir="$DATA_DIR"
+    out="$("${DF[@]}" -Pm "$dir" 2>/dev/null | awk 'NR == 2 { print $4 }')" || out=""
+    [[ "$out" =~ ^[0-9]+$ ]] && printf '%s' "$out"
+    return 0
+  }
+
+  make_room_to_build() {
+    local free
+    ((BUILD_MIN_FREE > 0)) || return 0
+    free="$(free_mb)"
+    if [[ -z "$free" ]]; then
+      log "Could not read the free disk space; building without knowing it"
+      return 0
+    fi
+    if ((free >= BUILD_MIN_FREE)); then
+      alert_over no_room_to_build
+      return 0
+    fi
+    log "$free MB free, and a build wants $BUILD_MIN_FREE MB: removing Docker's unused build" \
+      "cache and unnamed images"
+    docker_cli builder prune --force >/dev/null 2>&1 || true
+    docker_cli image prune --force >/dev/null 2>&1 || true
+    free="$(free_mb)"
+    if [[ -n "$free" ]] && ((free < BUILD_MIN_FREE)); then
+      # Every layer no image uses: the next build starts from nothing, which takes longer
+      log "$free MB free after that: removing all of Docker's build cache"
+      docker_cli builder prune --all --force >/dev/null 2>&1 || true
+      free="$(free_mb)"
+    fi
+    if [[ -n "$free" ]] && ((free < BUILD_MIN_FREE)); then
+      # A refresh that never built is tried again on the next call
+      ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+      alert_once no_room_to_build "The disk has $free MB free, too little to build an update ($BUILD_MIN_FREE MB, UPDATE_BUILD_MIN_FREE_MB), even after Docker's build cache was removed. The server keeps running ${DEPLOYED:0:7}; no update arrives until there is room."
+      log "$free MB free is too little to build (UPDATE_BUILD_MIN_FREE_MB=$BUILD_MIN_FREE);" \
+        "the server keeps running ${DEPLOYED:0:7}"
+      exit 1
+    fi
+    log "${free:-An unknown number of} MB free now; building"
+    alert_over no_room_to_build
+  }
+
+  # "<status> <health> <restarts>" of the service's container as Docker tells it, or
+  # nothing when there is no container or Docker cannot be asked
+  container_state() {
+    local cid
+    cid="$(service_container)" || cid=""
+    [[ -n "$cid" ]] || return 0
+    docker_cli inspect --format \
+      '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' \
+      "$cid" 2>/dev/null || true
+  }
+
+  # Whether the container that is serving now is already one Docker calls unhealthy, while
+  # it runs: its health check fails for something a restart does not mend (it could not read
+  # its library, say). The new version is then not judged by a check the old one fails too
+  WAS_UNHEALTHY=0
+  note_health_before() {
+    local status health restarts
+    read -r status health restarts <<<"$(container_state)"
+    if [[ "$status" == "running" && "$health" == "unhealthy" ]]; then
+      WAS_UNHEALTHY=1
+      log "The running container is not healthy as it is; the new one is not held to that"
+    fi
+  }
+
   # Returns 0 once Docker calls the service's container healthy (or there is nothing to
-  # ask), 1 when it is not by UPDATE_HEALTH_WAIT_SEC or keeps dying; HEALTH_NOTE says which
+  # ask), 1 when it is not by UPDATE_HEALTH_WAIT_SEC or keeps dying; HEALTH_NOTE says which,
+  # and HEALTH_DIED is 1 when it kept dying
   came_up() {
-    local started elapsed cid state status health restarts
+    local started elapsed state status health restarts
+    HEALTH_DIED=0
     ((HEALTH_WAIT > 0)) || return 0
     started="$(date +%s)"
     while :; do
-      cid="$(service_container)" || cid=""
-      state=""
-      if [[ -n "$cid" ]]; then
-        state="$(docker_cli inspect --format \
-          '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' \
-          "$cid" 2>/dev/null)" || state=""
-      fi
+      state="$(container_state)"
       if [[ -z "$state" ]]; then
         log "Docker does not say how the container is doing; taking it as started"
         return 0
@@ -217,6 +384,7 @@ main() {
       fi
       if [[ "$restarts" =~ ^[0-9]+$ ]] && ((restarts >= HEALTH_MAX_RESTARTS)); then
         HEALTH_NOTE="it stopped and was restarted $restarts times"
+        HEALTH_DIED=1
         return 1
       fi
       if ((elapsed >= HEALTH_WAIT)); then
@@ -321,11 +489,14 @@ main() {
       case "$verdict" in
         passed)
           rm -f "$CI_HOLD_FILE"
+          alert_over ci_failed
           log "CI passed for $short"
           return 0
           ;;
         failed:*)
           ci_hold "$sha"
+          # Once per commit: the timer comes back to the same red commit every half hour
+          alert_once ci_failed "CI did not pass for $short (${verdict#failed:}), so the server stays on ${DEPLOYED:0:7}. A fix pushed to $BRANCH goes out by itself." "$sha"
           log "CI did not pass for $short (${verdict#failed:}); staying on ${DEPLOYED:0:7}." \
             "Push a fix, or set UPDATE_REQUIRE_CI=0 to update anyway"
           return 1
@@ -498,8 +669,40 @@ main() {
     return 1
   }
 
-  # --tags: a release tag on the new commit must be here for the server's `git describe`
-  git fetch --quiet --tags origin "$BRANCH"
+  # The server writes its job report every few seconds. One that stopped being written
+  # while its container exists is a server that hangs or keeps dying, which nothing else
+  # tells the owner: the server cannot say so itself
+  SERVER_QUIET=300
+  if [[ -f "$JOBS_FILE" && -n "$(service_container)" ]]; then
+    QUIET_FOR=$(($(date +%s) - $(stat -c %Y "$JOBS_FILE" 2>/dev/null || date +%s)))
+    if ((QUIET_FOR > SERVER_QUIET)); then
+      CONTAINER_NOW="$(container_state)"
+      log "The server has not reported for $((QUIET_FOR / 60)) minutes" \
+        "(its container: ${CONTAINER_NOW:-unknown})"
+      alert_once server_quiet "The server has not reported for $((QUIET_FOR / 60)) minutes (its container: ${CONTAINER_NOW:-unknown}). It may be hanging or failing to start; its log is in the data folder's logs/."
+    else
+      alert_over server_quiet
+    fi
+  fi
+
+  # --tags: a release tag on the new commit must be here for the server's `git describe`.
+  # A fetch that fails ends the run, as before, but no longer without a word: the second
+  # run in a row that cannot fetch alerts, since one failure is usually the network
+  FETCH_FAILS_FILE="$DATA_DIR/.update_fetch_fails"
+  if ! git fetch --quiet --tags origin "$BRANCH"; then
+    FETCH_FAILS=0
+    [[ -f "$FETCH_FAILS_FILE" ]] && FETCH_FAILS="$(head -n 1 "$FETCH_FAILS_FILE" 2>/dev/null || echo 0)"
+    [[ "$FETCH_FAILS" =~ ^[0-9]+$ ]] || FETCH_FAILS=0
+    FETCH_FAILS=$((FETCH_FAILS + 1))
+    { printf '%s\n' "$FETCH_FAILS" >"$FETCH_FAILS_FILE"; } 2>/dev/null || true
+    log "git fetch failed ($FETCH_FAILS in a row); the server keeps running what it has"
+    if ((FETCH_FAILS >= 2)); then
+      alert_once fetch "The updater cannot fetch from the repository ($FETCH_FAILS runs in a row), so no update can arrive. The server keeps running what it has."
+    fi
+    exit 1
+  fi
+  rm -f "$FETCH_FAILS_FILE"
+  alert_over fetch
   LOCAL="$(git rev-parse HEAD)"
   REMOTE="$(git rev-parse "origin/$BRANCH")"
   DEPLOYED=""
@@ -536,11 +739,14 @@ main() {
     git fetch --quiet --tags origin "$BRANCH" || true
   fi
   # A karaoke night is on: a restart would stop the song in the room, so the update is left
-  # for a later run (this script runs again on its timer). --force goes ahead.
-  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+  # for a later run (this script runs again on its timer). --force waits too; only
+  # --force-during-show goes ahead.
+  if ((DURING_SHOW == 0)) && show_is_on; then
     log "A show is on; leaving the update to ${REMOTE:0:7} for a later run"
+    wait_for_the_show
     exit 0
   fi
+  rm -f "$FORCE_PENDING_FILE"
   if ((REFRESH)); then
     log "Rebuilding ${DEPLOYED:0:7} with yt-dlp $REFRESH_LATEST"
     { printf '%s %s\n' "$(date +%s)" "$REFRESH_LATEST" >"$TRIED_FILE.tmp" &&
@@ -551,8 +757,9 @@ main() {
   # The commit that was checked, even if the branch moved on meanwhile
   git reset --hard --quiet "$REMOTE"
 
-  trap 'rm -f "$DRAIN_FILE"' EXIT
+  trap 'status=$?; rm -f "$DRAIN_FILE"; finish "$status"' EXIT
 
+  make_room_to_build
   keep_running_image
   log "Building the new image; the running container keeps serving"
   # The day, as a build argument: the image's yt-dlp layer is built again when it changes,
@@ -565,21 +772,25 @@ main() {
     export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
   fi
   if ! compose build; then
-    log "The build failed; the running container keeps serving"
+    # Every later run builds again until one succeeds, so the alert is once per build that
+    # fails: per commit, or per yt-dlp a refresh was for
     if ((REFRESH)); then
-      send_alert "Rebuilding with yt-dlp $REFRESH_LATEST failed; the server keeps running ${DEPLOYED:0:7}."
+      alert_once build_failed "Rebuilding with yt-dlp $REFRESH_LATEST failed; the server keeps running ${DEPLOYED:0:7}." "yt-dlp $REFRESH_LATEST"
     else
-      send_alert "The update to ${REMOTE:0:7} did not build; the server keeps running ${DEPLOYED:0:7}."
+      alert_once build_failed "The update to ${REMOTE:0:7} did not build; the server keeps running ${DEPLOYED:0:7}. Every run tries again, and this is said once." "$REMOTE"
     fi
+    log "The build failed; the running container keeps serving"
     exit 1
   fi
+  alert_over build_failed
 
   # The image took minutes to build, and a night may have begun meanwhile. Nothing has been
   # paused yet: the next run finds the image built and restarts then
-  if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+  if ((DURING_SHOW == 0)) && show_is_on; then
     log "A show began while the image was built; leaving the restart for a later run"
     # A refresh that never reached the restart is tried again on the next call
     ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+    wait_for_the_show
     exit 0
   fi
 
@@ -613,9 +824,10 @@ main() {
     fi
     # A night that began while jobs were waited for: its song is not a job to interrupt at
     # the limit. Leaving takes the pause off (the trap above); a later run restarts
-    if [[ "$FORCE" -eq 0 ]] && show_is_on; then
+    if ((DURING_SHOW == 0)) && show_is_on; then
       log "A show began while jobs were waited for; leaving the restart for a later run"
       ((REFRESH == 0)) || rm -f "$TRIED_FILE"
+      wait_for_the_show
       exit 0
     fi
     if ((ELAPSED >= MAX_WAIT)); then
@@ -633,6 +845,7 @@ main() {
   # A start compose itself refuses (a port taken, a compose file it cannot read) may have
   # stopped the old container already, so it takes the way back too
   UP_FAILED=0
+  note_health_before
   compose up -d || UP_FAILED=1
   if ((UP_FAILED == 0)) && came_up; then
     record_deployed "$REMOTE"
@@ -664,6 +877,17 @@ main() {
   else
     log "${REMOTE:0:7} did not come up: $HEALTH_NOTE. The container's last lines:"
     show_container_log
+    if ((WAS_UNHEALTHY)) && ((HEALTH_DIED == 0)); then
+      # It runs and fails the health check the old version failed too: going back would
+      # change nothing, and marking the commit failed would hold a good one back
+      record_deployed "$REMOTE"
+      rm -f "$FAILED_FILE"
+      [[ -z "$OLD_IMAGE" ]] || docker_cli rmi "$ROLLBACK_IMAGE" >/dev/null 2>&1 || true
+      log "The server was not healthy before this update either, so ${REMOTE:0:7} stays." \
+        "Its log and GET /api/health say what is wrong"
+      send_alert "The server was not healthy before the update to ${REMOTE:0:7} and is not after it ($HEALTH_NOTE). The update stays; GET /api/health and the server's log say what is wrong."
+      exit 1
+    fi
     if [[ -z "$OLD_IMAGE" ]]; then
       # Nothing ran before it, so it is what is deployed, such as it is
       record_deployed "$REMOTE"

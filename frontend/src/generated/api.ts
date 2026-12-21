@@ -4,6 +4,98 @@
  */
 
 export interface paths {
+    "/api/admin/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Alert
+         * @description Sends a test line to ALERT_WEBHOOK_URL and waits for the answer: `sent` says whether
+         *     the address took it, `to` where it went (a host, never the address). 409 while alerts
+         *     are off.
+         */
+        post: operations["send_test_alert_api_admin_alerts_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/bin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Bin
+         * @description The deleted songs the server still keeps: `songs`, newest first, each with its bin
+         *     `entry`, `title`, `artist`, who made and who deleted it, `deleted_at`, the `seconds_left`
+         *     before it is removed for good and its `bytes`; `keep_days` (BIN_KEEP_DAYS, 0 when the bin
+         *     is off) and the `bytes` of all of it. Only the owner reads it.
+         */
+        get: operations["read_bin_api_admin_bin_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Empty Bin
+         * @description Deletes everything in the bin for good. Answers the bin as it is now.
+         */
+        delete: operations["empty_bin_api_admin_bin_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/bin/{entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete From Bin
+         * @description Deletes one song of the bin for good. 404 when it is not there. Answers the bin as it
+         *     is now.
+         */
+        delete: operations["delete_from_bin_api_admin_bin__entry__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/bin/{entry}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore From Bin
+         * @description Puts a deleted song back in the library with its files, as it was. 404 when it is not
+         *     in the bin, 409 when a song with its id is in the library again, 507 when the library
+         *     could not be saved (the song then stays in the bin). Answers the bin as it is now.
+         */
+        post: operations["restore_from_bin_api_admin_bin__entry__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/login": {
         parameters: {
             query?: never;
@@ -62,8 +154,9 @@ export interface paths {
          *     how they were made, where they came from, who made them), `activity` (songs made and
          *     failed day by day for 30 days, the last 30 days and everything counted, why songs
          *     failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
-         *     what is free) and `shows` (what every room's shows have sung in 30 nights). Days are the
-         *     asker's (`tz`). Only the owner reads it.
+         *     what is free), `shows` (what every room's shows have sung in 30 nights), `youtube`
+         *     (whether it still answers) and `watch` (whether alerts are on, and the last daily
+         *     check). Days are the asker's (`tz`). Only the owner reads it.
          */
         get: operations["read_stats_api_admin_stats_get"];
         put?: never;
@@ -321,6 +414,9 @@ export interface paths {
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
+         *
+         *     A new title or artist is taken only from the nickname that made the song (`user`) or
+         *     from the server's owner (403 otherwise); part names and the key are anybody's to set.
          */
         patch: operations["update_project_metadata_api_project__project_id__patch"];
         trace?: never;
@@ -756,6 +852,9 @@ export interface paths {
          *
          *     Persists changes atomically to projects.json under PROJECTS_LOCK and
          *     refreshes the embedded YouTube metadata package if present.
+         *
+         *     A new title or artist is taken only from the nickname that made the song (`user`) or
+         *     from the server's owner (403 otherwise); part names and the key are anybody's to set.
          */
         post: operations["update_project_metadata_api_project__project_id__metadata_post"];
         delete?: never;
@@ -2570,10 +2669,7 @@ export interface components {
             created_by?: string | null;
             /** Custom Lyrics */
             custom_lyrics?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Separation Quality */
             separation_quality?: string | null;
@@ -2588,10 +2684,7 @@ export interface components {
             created_by?: string | null;
             /** Custom Lyrics */
             custom_lyrics?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Separation Quality */
             separation_quality?: string | null;
@@ -2600,18 +2693,12 @@ export interface components {
         };
         /** Body_upload_background_api_upload_background_post */
         Body_upload_background_api_upload_background_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_instrumental_api_upload_instrumental_post */
         Body_upload_instrumental_api_upload_instrumental_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Project Id */
             project_id: string;
@@ -3007,6 +3094,11 @@ export interface components {
              * @description Optional updated track title (max 300 chars)
              */
             title?: string | null;
+            /**
+             * User
+             * @description The nickname the change comes from. A new title or artist is taken only from the nickname that made the song, or from the server's owner
+             */
+            user?: string | null;
         };
         /** RealignLineRequest */
         RealignLineRequest: {
@@ -4379,6 +4471,128 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    send_test_alert_api_admin_alerts_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    read_bin_api_admin_bin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    empty_bin_api_admin_bin_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    delete_from_bin_api_admin_bin__entry__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_from_bin_api_admin_bin__entry__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_login_api_admin_login_post: {
         parameters: {
             query?: never;
@@ -4831,7 +5045,10 @@ export interface operations {
     };
     delete_project_api_project__project_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise) */
+                user?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;

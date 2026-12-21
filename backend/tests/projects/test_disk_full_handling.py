@@ -16,6 +16,7 @@ import backend.main as main_mod
 from backend import config, master_audio, project_store
 from backend.pipeline import _progress_updater
 from backend.project_store import (
+    DISK_ALERT_EVERY_SEC,
     SAVE_ERROR_DETAIL,
     SAVE_FAILED_DETAIL,
     ensure_free_space,
@@ -27,6 +28,7 @@ from backend.project_store import (
 )
 from backend.routers import projects as projects_router
 from backend.routers import quality as quality_router
+from backend.services import alerts
 
 WAV = b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + bytes(64)
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(64)
@@ -376,7 +378,7 @@ def test_a_reload_during_the_cleanup_does_not_bring_the_deleted_song_back(
 
 def _assert_low_disk_detail(res):
     assert res.status_code == 507, res.text
-    assert "100 MB free, 1024 MB required" in res.json()["detail"]
+    assert res.json()["detail"] == "This server is out of room. Tell the person who runs it."
 
 
 def test_a_new_song_is_refused_on_a_low_disk(client, monkeypatch, low_disk):
@@ -597,3 +599,75 @@ def test_the_guard_reads_the_real_disk_of_the_data_folder(monkeypatch):
     with pytest.raises(HTTPException) as caught:
         ensure_free_space()
     assert caught.value.status_code == 507
+
+
+# --- Who is told ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Every line the server sends to the alert address."""
+    lines: list[str] = []
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://ntfy.sh/karaoke-test-topic")
+    monkeypatch.setattr(alerts, "_post", lambda url, text: lines.append(text) or True)
+    real_send = alerts.send
+    monkeypatch.setattr(alerts, "send", lambda text, **kw: real_send(text, **{**kw, "wait": True}))
+    return lines
+
+
+def test_nobody_at_the_screen_is_told_to_delete_songs(client, low_disk):
+    refused = client.post("/api/process", json={"url_or_id": "dQw4w9WgXcQ"}).json()["detail"]
+
+    assert refused == project_store.OUT_OF_ROOM_DETAIL
+    for words in (refused, SAVE_FAILED_DETAIL, projects_router.DELETE_SAVE_FAILED_DETAIL):
+        assert "delete" not in words.lower()
+        assert "free up" not in words.lower()
+        assert "person who runs" in words
+        assert "MB" not in words
+
+
+def test_a_refusal_for_room_tells_the_owner_once_with_the_figures(
+    client, monkeypatch, low_disk, sent
+):
+    clock = [1000.0]
+    monkeypatch.setattr(alerts.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(main_mod, "run_pipeline", lambda *args: None)
+
+    client.post("/api/process", json={"url_or_id": "dQw4w9WgXcQ"})
+    client.post("/api/process", json={"url_or_id": "9bZkp7q19f0"})
+
+    assert sent == [
+        "Karaoke Studio: The disk is out of room: 100 MB free, and new songs, uploads and "
+        "videos need 1024 MB (DISK_MIN_FREE_MB). Somebody was just refused."
+    ]
+
+    clock[0] += DISK_ALERT_EVERY_SEC + 1
+    client.post("/api/process", json={"url_or_id": "dQw4w9WgXcQ"})
+    assert len(sent) == 2
+
+
+def test_a_library_the_disk_refuses_to_write_tells_the_owner_once(disk_full, sent):
+    main_mod.projects["a"] = {"id": "a", "status": "ready"}
+
+    assert save_projects() is False
+    assert save_projects() is False
+
+    assert len(sent) == 1
+    assert "The library could not be written to the disk" in sent[0]
+    assert "No space left on device" in sent[0]
+
+
+def test_a_save_that_fails_for_another_reason_tells_nobody_about_the_disk(sent):
+    main_mod.projects["a"] = {"id": "a", "unserialisable": object()}
+
+    assert save_projects() is False
+
+    assert sent == []
+
+
+def test_room_to_spare_tells_nobody(monkeypatch, sent):
+    monkeypatch.setattr(config, "DISK_MIN_FREE_MB", 1)
+
+    ensure_free_space()
+
+    assert sent == []

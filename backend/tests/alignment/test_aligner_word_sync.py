@@ -56,6 +56,7 @@ from backend.tests.helpers.audio_signals import (
     create_synthetic_vocal_signal,
     write_test_wav,
 )
+from backend.tests.helpers.budgets import within
 
 
 def _assert_strict_monotonic_and_valid(
@@ -439,6 +440,7 @@ class TestInvariantsAndAudioExtremes:
 class TestEndToEndPerformanceBudget:
     """Stress tests whole-track CPU execution budget (< 2.0s CPU) across standard sample rates."""
 
+    @pytest.mark.perf
     @pytest.mark.parametrize("sr", [16000, 44100, 48000])
     def test_full_track_alignment_under_2_seconds_cpu(self, tmp_path, sr: int):
         """
@@ -486,5 +488,5 @@ class TestEndToEndPerformanceBudget:
         print(
             f"\n[Perf SR {sr}Hz] CPU time: {cpu_time:.3f}s, Wall time: {wall_time:.3f}s (Budget: < 2.0s)"
         )
-        assert cpu_time < 2.0, f"CPU time {cpu_time:.3f}s exceeded 2.0s budget at {sr}Hz"
-        assert wall_time < 2.0, f"Wall time {wall_time:.3f}s exceeded 2.0s budget at {sr}Hz"
+        within(cpu_time, 2.0, f"aligning a full track at {sr} Hz (CPU time)")
+        within(wall_time, 2.0, f"aligning a full track at {sr} Hz")

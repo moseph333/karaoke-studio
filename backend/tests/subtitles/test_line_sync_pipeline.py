@@ -43,6 +43,7 @@ from backend.services.stage_layout import line_text, place_rows_line
 from backend.services.stage_looks import LOOKS
 from backend.services.video_renderer import VideoRenderer
 from backend.tests.helpers.ass_script import AssEvent, ass_events, parse_ass
+from backend.tests.helpers.budgets import within
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1108,6 +1109,7 @@ class TestMilestone2Iteration2EmpiricalSuite:
         assert "File call" in file_content
         assert "\\kf" not in file_content
 
+    @pytest.mark.perf
     def test_sub_centisecond_precision_and_scale_stress(self):
         """Covers sub-centisecond timestamp rounding, minute/hour rollover, and 1000-line performance."""
         import time
@@ -1143,7 +1145,7 @@ class TestMilestone2Iteration2EmpiricalSuite:
         elapsed = time.perf_counter() - t0
 
         # Must execute within 1.0 second on CPU
-        assert elapsed < 1.0, f"Generating 1000 lines took {elapsed:.2f}s, expected < 1.0s"
+        within(elapsed, 1.0, "generating subtitles for 1,000 lines")
         rows = lyric_rows(ass_str)
         assert {row.line for row in rows} == set(range(1000))
         for row in rows:

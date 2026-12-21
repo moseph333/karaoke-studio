@@ -1,5 +1,6 @@
 """Central configuration for directory paths, authentication secrets, rate limits, worker concurrency limits, default video/audio specifications, and allowed CORS origins."""
 
+import ipaddress
 import json
 import logging
 import os
@@ -13,6 +14,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_APP_VERSION = "v2.33.0"  # x-release-please-version
 
 logger = logging.getLogger("karaoke_backend")
+
+IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 # git failures already reported, so a broken git behind every update check warns once each
 _git_failures_logged: set[str] = set()
 
@@ -290,6 +293,31 @@ try:
 except (ValueError, TypeError):
     FORWARDED_TRUSTED_HOPS = 1
 
+
+def parse_trusted_proxies(raw: str | None) -> tuple[IPNetwork, ...] | None:
+    """FORWARDED_TRUSTED_PROXIES from its setting: the addresses and networks (CIDR) whose
+    X-Forwarded-For is believed, separated by commas. Unset or empty is None: the header is
+    believed from anybody, as it was before the setting existed. An entry that cannot be read
+    is left out and logged, so a setting with only such entries believes nobody."""
+    entries = [entry.strip() for entry in (raw or "").split(",") if entry.strip()]
+    if not entries:
+        return None
+    networks = []
+    for entry in entries:
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            logger.warning(
+                "FORWARDED_TRUSTED_PROXIES: %r is not an address or a network; left out", entry
+            )
+    return tuple(networks)
+
+
+# The proxies in front of the app, by the address their requests come from. When set,
+# X-Forwarded-For is read only on a request from one of them, so a client that reaches the
+# app's port directly cannot name an address of its choosing and dodge the rate limits.
+FORWARDED_TRUSTED_PROXIES = parse_trusted_proxies(os.getenv("FORWARDED_TRUSTED_PROXIES"))
+
 # What the studio streams while you sing: "wav" (the master mix itself, the default) or
 # "aac" (a 160 kbps .m4a copy, about an eighth of the size, which every new mix takes a few
 # seconds longer to make). Exports, renders and the waveform always use the WAV.
@@ -379,6 +407,20 @@ SONG_SEARCH_COUNTRY = _song_search_country(os.getenv("SONG_SEARCH_COUNTRY"))
 # re-separations are refused with HTTP 507; edits to existing songs are never blocked. 0 turns
 # the check off.
 DISK_MIN_FREE_MB = _min_free_mb(os.getenv("DISK_MIN_FREE_MB"))
+
+
+def _warn_free_mb(raw: str | None, min_free_mb: int) -> int:
+    """DISK_WARN_FREE_MB from its setting: whole MB, at least 0; unset or unreadable is three
+    times DISK_MIN_FREE_MB."""
+    try:
+        return max(0, int((raw or "").strip()))
+    except ValueError:
+        return 3 * min_free_mb
+
+
+# Free space (MB) below which the owner is sent an alert, while new songs are still taken:
+# room for a dozen songs to do something about it. 0 sends none.
+DISK_WARN_FREE_MB = _warn_free_mb(os.getenv("DISK_WARN_FREE_MB"), DISK_MIN_FREE_MB)
 
 
 # Allowed Origins for CORS (with support for comma-separated ALLOWED_ORIGINS env var)

@@ -9,7 +9,8 @@ import userEvent from '@testing-library/user-event';
 import App from '../../App';
 import { ToastProvider } from '../../hooks/useToast';
 import { DEMO_SONG_ID } from '../../utils/demoSong';
-import { readAchievements } from '../../utils/achievementLog';
+import { noteSongStarted, readAchievements } from '../../utils/achievementLog';
+import { setAuthUser } from '../../api';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -110,6 +111,8 @@ describe('somebody new', () => {
   });
 
   it('earns "Opening night" when a song of their own is open and finished', async () => {
+    // Made in this browser, under the nickname a studio without a passphrase gives
+    noteSongStarted(mySong.id);
     serve({ [mySong.id]: { ...mySong, summary: true } });
     window.history.replaceState(null, '', `/?project=${mySong.id}`);
     renderApp();
@@ -117,6 +120,42 @@ describe('somebody new', () => {
     await screen.findByRole('heading', { level: 1, name: 'Harbor Lights' });
 
     await toastSaying(/Achievement: Opening night\. You made your first song\./);
+  });
+
+  it('earns it under a nickname of their own on any device', async () => {
+    setAuthUser('Sam');
+    const sams = { ...mySong, created_by: 'Sam' };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      if (url.includes('/api/projects')) return json({ [sams.id]: { ...sams, summary: true } });
+      if (url.endsWith(`/api/project/${sams.id}`)) return json(sams);
+      return json({});
+    });
+    window.history.replaceState(null, '', `/?project=${sams.id}`);
+    renderApp();
+
+    await screen.findByRole('heading', { level: 1, name: 'Harbor Lights' });
+
+    await toastSaying(/Achievement: Opening night\. You made your first song\./);
+  });
+
+  it('is not credited with the songs other visitors made under the default nickname', async () => {
+    // A studio without a passphrase asks for no nickname, so every song there is "Friend"'s.
+    // A first visitor made none of them, in the library or opened
+    const user = userEvent.setup();
+    serve({ [mySong.id]: { ...mySong, summary: true } });
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Harbor Lights' }));
+    await screen.findByRole('heading', { level: 1, name: 'Harbor Lights' });
+
+    expect(readAchievements().earned).toEqual({});
+    expect(readAchievements().marks.songs).toBeUndefined();
+    expect(
+      Array.from(document.querySelectorAll('[data-toast-type]')).filter((toast) =>
+        /Achievement/.test(toast.textContent ?? '')
+      )
+    ).toHaveLength(0);
   });
 
   it('is told nothing on a first visit to an empty studio', async () => {
@@ -132,9 +171,19 @@ describe('a regular', () => {
   const library = Object.fromEntries(
     Array.from({ length: 12 }, (_, n) => [
       `mine${n}`,
-      { ...mySong, id: `mine${n}`, title: `Song ${n}`, favorited_by: ['Friend'], summary: true },
+      {
+        ...mySong,
+        id: `mine${n}`,
+        title: `Song ${n}`,
+        created_by: 'Sam',
+        favorited_by: ['Sam'],
+        summary: true,
+      },
     ])
   );
+
+  // A regular has a nickname: the songs made under it are theirs on any device
+  beforeEach(() => setAuthUser('Sam'));
 
   it('is told once of what their library had earned before achievements arrived', async () => {
     serve(library);
@@ -172,9 +221,9 @@ describe('a regular', () => {
     renderApp();
     await toastSaying(/^4 achievements: /);
 
-    await user.click(screen.getByRole('button', { name: /Logged in as Friend/ }));
+    await user.click(screen.getByRole('button', { name: /Logged in as Sam/ }));
     const profile = await screen.findByRole('dialog', { name: 'Switch Profile' });
-    expect(profile).toHaveTextContent(/4 of \d+ achievements earned under Friend\./);
+    expect(profile).toHaveTextContent(/4 of \d+ achievements earned under Sam\./);
 
     await user.click(within(profile).getByRole('button', { name: 'Achievements' }));
 

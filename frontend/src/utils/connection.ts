@@ -57,6 +57,24 @@ function stopTimer(): void {
   timer = undefined;
 }
 
+/**
+ * The studio's own 503: it answers, but could not read its song library. A proxy's 502 or
+ * 503 for a server that is down carries no such body, and still counts as no answer.
+ */
+async function saysItsLibraryIsUnread(res: Response): Promise<boolean> {
+  if (res.status !== 503) return false;
+  try {
+    const body: unknown = await res.json();
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      (body as { library?: unknown }).library === 'unread'
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Asked of the server itself, never of `navigator.onLine`: a studio run on this computer
 // answers with no network at all
 async function serverAnswers(): Promise<boolean> {
@@ -64,7 +82,7 @@ async function serverAnswers(): Promise<boolean> {
   const timeout = window.setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
   try {
     const res = await fetch(CHECK_URL, { cache: 'no-store', signal: controller.signal });
-    return res.ok;
+    return res.ok || (await saysItsLibraryIsUnread(res));
   } catch {
     return false;
   } finally {

@@ -174,7 +174,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -248,7 +247,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -286,7 +284,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -301,7 +298,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1075,6 +1071,19 @@
             ],
             "description": "Optional updated track title (max 300 chars)",
             "title": "Title"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The nickname the change comes from. A new title or artist is taken only from the nickname that made the song, or from the server's owner",
+            "title": "User"
           }
         },
         "title": "ProjectMetadataUpdate",
@@ -3808,6 +3817,146 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/alerts/test": {
+      "post": {
+        "description": "Sends a test line to ALERT_WEBHOOK_URL and waits for the answer: `sent` says whether\nthe address took it, `to` where it went (a host, never the address). 409 while alerts\nare off.",
+        "operationId": "send_test_alert_api_admin_alerts_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Send Test Alert",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/bin": {
+      "delete": {
+        "description": "Deletes everything in the bin for good. Answers the bin as it is now.",
+        "operationId": "empty_bin_api_admin_bin_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Empty Bin",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "The deleted songs the server still keeps: `songs`, newest first, each with its bin\n`entry`, `title`, `artist`, who made and who deleted it, `deleted_at`, the `seconds_left`\nbefore it is removed for good and its `bytes`; `keep_days` (BIN_KEEP_DAYS, 0 when the bin\nis off) and the `bytes` of all of it. Only the owner reads it.",
+        "operationId": "read_bin_api_admin_bin_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/bin/{entry}": {
+      "delete": {
+        "description": "Deletes one song of the bin for good. 404 when it is not there. Answers the bin as it\nis now.",
+        "operationId": "delete_from_bin_api_admin_bin__entry__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "title": "Entry",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete From Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/bin/{entry}/restore": {
+      "post": {
+        "description": "Puts a deleted song back in the library with its files, as it was. 404 when it is not\nin the bin, 409 when a song with its id is in the library again, 507 when the library\ncould not be saved (the song then stays in the bin). Answers the bin as it is now.",
+        "operationId": "restore_from_bin_api_admin_bin__entry__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "title": "Entry",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore From Bin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/login": {
       "post": {
         "description": "Trades the admin passphrase for a token the page sends as X-Admin-Token.",
@@ -3908,7 +4057,7 @@
     },
     "/api/admin/stats": {
       "get": {
-        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free) and `shows` (what every room's shows have sung in 30 nights). Days are the\nasker's (`tz`). Only the owner reads it.",
+        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free), `shows` (what every room's shows have sung in 30 nights), `youtube`\n(whether it still answers) and `watch` (whether alerts are on, and the last daily\ncheck). Days are the asker's (`tz`). Only the owner reads it.",
         "operationId": "read_stats_api_admin_stats_get",
         "parameters": [
           {
@@ -4299,6 +4448,25 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise)",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The nickname the request comes from. A song is deleted only by the nickname that made it, or by the server's owner (403 otherwise)",
+              "title": "User"
+            }
           }
         ],
         "responses": {
@@ -4365,7 +4533,7 @@
         ]
       },
       "patch": {
-        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.\n\nA new title or artist is taken only from the nickname that made the song (`user`) or\nfrom the server's owner (403 otherwise); part names and the key are anybody's to set.",
         "operationId": "update_project_metadata_api_project__project_id__patch",
         "parameters": [
           {
@@ -5583,7 +5751,7 @@
     },
     "/api/project/{project_id}/metadata": {
       "post": {
-        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.",
+        "description": "Updates a project's title, artist, singer part names and/or the key set by hand.\n\nPersists changes atomically to projects.json under PROJECTS_LOCK and\nrefreshes the embedded YouTube metadata package if present.\n\nA new title or artist is taken only from the nickname that made the song (`user`) or\nfrom the server's owner (403 otherwise); part names and the key are anybody's to set.",
         "operationId": "update_project_metadata_api_project__project_id__metadata_post",
         "parameters": [
           {

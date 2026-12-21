@@ -13,6 +13,7 @@ import { ProjectState } from '../../types';
 import { apiFetch, readApiError } from '../../api';
 import { cn } from '../../utils/cn';
 import { TEXT_LIMITS } from '../../utils/textLimits';
+import { noteSongStarted } from '../../utils/achievementLog';
 import { fieldFocus, focusRing } from '../ui/variants';
 import { useFocusKept } from '../../hooks/useFocusKept';
 
@@ -189,6 +190,7 @@ export const LocalAudioUploader: React.FC<LocalAudioUploaderProps> = ({
           throw new Error(await readApiError(res, 'Upload failed'));
         }
         const data = await res.json();
+        noteSongStarted(data.project_id);
         if (onOpenProject && data.project_id) {
           onOpenProject({
             id: data.project_id,

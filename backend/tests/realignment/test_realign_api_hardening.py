@@ -29,6 +29,7 @@ from backend.services.aligner import (
     refine_line_boundaries,
 )
 from backend.tests.helpers.audio_signals import create_synthetic_vocal_signal
+from backend.tests.helpers.budgets import within
 
 
 @pytest.fixture(autouse=True)
@@ -589,6 +590,7 @@ class TestTier5SampleRatesAndBitDepths:
 class TestTier5ConcurrentBatchAlignment:
     """Stress testing parallel multi-track alignment under heavy concurrent CPU load."""
 
+    @pytest.mark.perf
     def test_concurrent_batch_multi_track_alignment(self, tmp_path: Path):
         """Batch-aligns 8 independent vocal tracks concurrently across 4 worker threads."""
         sr = 44100
@@ -654,9 +656,7 @@ class TestTier5ConcurrentBatchAlignment:
 
         assert len(results) == num_tracks
         # Verify throughput: 8 tracks (200 total audio seconds) aligned in under 6.0s wall time
-        assert t_wall_total < 6.0, (
-            f"Concurrent alignment took {t_wall_total:.2f}s, exceeding 6.0s limit"
-        )
+        within(t_wall_total, 6.0, "aligning several tracks at once")
 
         for idx, lines, _dur_sec in results:
             assert len(lines) == 4, f"Track {idx} missing lines"
@@ -710,6 +710,7 @@ class TestTier5ConcurrentBatchAlignment:
 class TestTier5PerformanceBudgetWorstCase:
     """Rigorous empirical verification of the CPU performance budget under worst-case acoustic stress."""
 
+    @pytest.mark.perf
     def test_four_minute_full_song_under_two_seconds_cpu(self, tmp_path: Path):
         """
         Worst-case budget verification:
@@ -776,16 +777,12 @@ class TestTier5PerformanceBudgetWorstCase:
         aligner = AudioAligner()
 
         t_cpu_start = time.process_time()
-        t_wall_start = time.perf_counter()
         aligned = aligner.align_lyrics(str(wav_path), lines)
         cpu_time = time.process_time() - t_cpu_start
-        wall_time = time.perf_counter() - t_wall_start
 
         # Check line count and performance budget
         assert len(aligned) == num_lines
-        assert cpu_time < 2.0, (
-            f"CPU budget exceeded: {cpu_time:.4f}s >= 2.0s (wall time: {wall_time:.4f}s)"
-        )
+        within(cpu_time, 2.0, "aligning a four minute song (CPU time)")
 
         # Check strict monotonicity across all 40 lines and 320 words
         for line in aligned:
@@ -796,6 +793,7 @@ class TestTier5PerformanceBudgetWorstCase:
                 assert words[w_idx]["start_time"] < words[w_idx]["end_time"]
                 assert words[w_idx]["start_time"] >= 0.0
 
+    @pytest.mark.perf
     def test_word_dense_rapid_polysyllabic_line_efficiency(self):
         """Single line with 25 rapid words in 5 seconds completes in < 0.08s CPU."""
         sr = 44100
@@ -843,7 +841,7 @@ class TestTier5PerformanceBudgetWorstCase:
         cpu_time = time.process_time() - t_cpu_start
 
         assert len(words) == 25
-        assert cpu_time < 0.08, f"Word-dense DP alignment took {cpu_time:.4f}s >= 0.08s"
+        within(cpu_time, 0.08, "aligning a word-dense line (CPU time)")
         for i in range(len(words) - 1):
             assert words[i]["end_time"] <= words[i + 1]["start_time"]
             assert words[i]["start_time"] < words[i]["end_time"]

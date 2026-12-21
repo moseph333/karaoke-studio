@@ -21,7 +21,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from backend import config, intake_restart, library_snapshots, show_auth, update_drain
+from backend import (
+    admin_auth,
+    config,
+    intake_restart,
+    library_snapshots,
+    logging_setup,
+    project_store,
+    show_auth,
+    update_drain,
+)
 from backend.auth import (
     LOGIN_RATE_LIMIT_LOCK,
     _last_rate_limit_cleanup,
@@ -118,6 +127,7 @@ from backend.schemas import (
     VocalRangeData,
     WordTimingSchema,
 )
+from backend.services import owner_watch
 from backend.services.aligner import AudioAligner
 from backend.services.audio_mixer import AudioMixer
 from backend.services.chord_detector import (
@@ -178,6 +188,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     re-separations, and the mixer's unfinished files. Then trims every song's cached mixes in
     a background thread."""
     try:
+        # The same lines as stderr, in the data folder, where an update leaves them
+        log_file = logging_setup.start_log_file(config.DATA_DIR)
+        if log_file:
+            logger.info(f"Server {config.APP_VERSION} started; its log is also kept in {log_file}")
+    except Exception:
+        logger.exception("Could not start keeping a log file")
+    try:
         # The library as this process found it, copied once a day (off the event loop)
         library_snapshots.start()
     except Exception:
@@ -204,6 +221,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 logger.info(f"Removed {removed} {removed_what} the previous process cut off")
         except Exception:
             logger.exception(f"Could not remove {failed_what} left by the previous process")
+    try:
+        # A low disk reaches the owner before it refuses a friend's song
+        owner_watch.start()
+    except Exception:
+        logger.exception("Could not start the checks that alert the owner")
     try:
         # Mixes past the per-song limit on songs no one has remixed since; on its own thread
         start_pruning_mixes_of_every_song()
@@ -335,7 +357,19 @@ async def health_check(request: Request, check_remote: bool = False):
     # the git calls in a worker thread.
     force_remote = check_remote and authenticated_within_limit(request, config.APP_PASSWORD)
     info = await run_in_threadpool(config.check_for_updates, force_remote=force_remote)
-    return {**info, **_drain_status()}
+    answer = {**_update_status(info), "library": "ok"}
+    if project_store.library_unread():
+        # Docker's HEALTHCHECK asks this route, and the updater keeps a new version only once
+        # Docker calls it healthy: a version that cannot read the library is put back
+        return JSONResponse(
+            status_code=503,
+            content={
+                **answer,
+                "library": "unread",
+                "detail": project_store.LIBRARY_UNREAD_DETAIL,
+            },
+        )
+    return answer
 
 
 def _json_content_type(request: Request) -> bool:
@@ -351,7 +385,21 @@ def _sent_auth_header(request: Request) -> bool:
         headers.get("x-app-password")
         or headers.get("x-session-token")
         or headers.get("authorization")
+        or headers.get(admin_auth.PASSWORD_HEADER)
+        or headers.get(admin_auth.TOKEN_HEADER)
     )
+
+
+UPDATE_OWNER_ONLY_DETAIL = (
+    "Only the person who runs this server can update it. "
+    "Unlock Server settings with the admin passphrase, then try again."
+)
+
+
+def _update_status(info: dict) -> dict:
+    """What the update routes and the health check say of updates: the versions, whether an
+    update waits for jobs, and whether starting one is the owner's alone here."""
+    return {**info, **_drain_status(), "update_owner_only": admin_auth.enabled()}
 
 
 def _drain_status() -> dict:
@@ -395,6 +443,11 @@ async def system_update_action(request: Request):
             action = str(body["action"]).strip().lower()
     # Both run git (ls-remote can take seconds): off the event loop
     if action == "update":
+        # A restart is the owner's to start where the server has one: the studio's passphrase
+        # is shared with every friend. Without ADMIN_PASSWORD there is no owner to ask for,
+        # and whoever is signed in may, as before. 403, never 401 (which signs a browser out)
+        if admin_auth.enabled() and not admin_auth.is_admin(request):
+            raise HTTPException(status_code=403, detail=UPDATE_OWNER_ONLY_DETAIL)
         client_ip = get_client_ip(request)
         logger.info(f"Update requested from {client_ip}")
         info = await run_in_threadpool(config.trigger_system_update)
@@ -404,7 +457,7 @@ async def system_update_action(request: Request):
         )
     else:
         info = await run_in_threadpool(config.check_for_updates, force_remote=True)
-    return {**info, **_drain_status()}
+    return _update_status(info)
 
 
 # Mount domain routers

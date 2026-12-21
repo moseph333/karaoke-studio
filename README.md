@@ -64,7 +64,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | What you notice | What to do |
 | :--- | :--- |
 | There are no lyrics | **Re-import** in the timeline: search with a simpler title or the original artist, or paste the lyrics (plain text or LRC). Pasted words are timed to the singing. Where the singing was written down (cloud GPU or the server's CPU) the words are written down as heard instead: read them through. |
-| The lyrics are for another song or version | Fix the title or artist with the pencil next to the title, then **Re-import → Re-query LRCLIB** and apply the listing that matches what is sung. A new song takes the matching listing by itself, and the check-up says when none matched and which lines are not sung. If you have listened and the lyrics are right, **These lyrics are right** in the check-up stops the warning until the words change. |
+| The lyrics are for another song or version | Fix the title or artist with the pencil next to the title (on a song you made; ask whoever made it, or the person who runs the server, otherwise), then **Re-import → Re-query LRCLIB** and apply the listing that matches what is sung. A new song takes the matching listing by itself, and the check-up says when none matched and which lines are not sung. If you have listened and the lyrics are right, **These lyrics are right** in the check-up stops the warning until the words change. |
 | The words are early or late through the whole song | **Offset** shifts every line; start with 0.1 to 0.5 s. If the gap changes through the song, re-align all lines from the Re-import dialog or the command palette. |
 | One part is out of time | **Needs review** filters the unsure lines. A line's **⋯** menu has **Re-align this line**; you can also nudge it, expand it to move words, or use **Tap sync** for a long stretch. A flagged line that is fine has **Looks right** under it, which stops flagging it until it changes. |
 | Some sung parts have no words | The **Vocals without lyrics** notice above the timeline plays each stretch. Insert a line there, type the words and re-align the line. Lines the studio added there by ear are marked **Heard, check the words**. |
@@ -88,7 +88,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | | |
 | :--- | :--- |
 | [docs/FEATURES.md](docs/FEATURES.md) | Every feature in detail: stems and vocal parts, whole albums, lyrics and sync, practice, the five looks, exports, the library, achievements, karaoke nights, phones, keyboard shortcuts |
-| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings and Server stats pages, restoring the library, the API, tools |
+| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running a server: Docker, updates that wait for running jobs, models and their licences, every setting, the Server settings and Server stats pages, the bin that keeps a deleted song for a week, restoring the library, the API, tools |
 | [docs/WHATS_NEW.md](docs/WHATS_NEW.md) | Highlights of each release; every change is in [CHANGELOG.md](CHANGELOG.md) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built: routes, background jobs, worker protocols, the design system |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Where it is going: what is being worked on now, what comes next, the bigger bets and what is left out on purpose |

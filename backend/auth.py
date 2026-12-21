@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -42,13 +43,33 @@ _SESSION_SECRET_LOCK = threading.Lock()
 _session_secrets: dict[str, bytes] = {}
 
 
+def _from_trusted_proxy(request: Request) -> bool:
+    """Whether the request came from a proxy whose X-Forwarded-For is believed: anybody while
+    FORWARDED_TRUSTED_PROXIES is unset, else only an address in it."""
+    trusted = config.FORWARDED_TRUSTED_PROXIES
+    if trusted is None:
+        return True
+    try:
+        peer = ipaddress.ip_address((request.client.host if request.client else "").strip())
+    except ValueError:
+        return False
+    # A dual-stack socket reports an IPv4 peer as ::ffff:a.b.c.d
+    if isinstance(peer, ipaddress.IPv6Address) and peer.ipv4_mapped:
+        peer = peer.ipv4_mapped
+    return any(peer.version == network.version and peer in network for network in trusted)
+
+
 def get_client_ip(request: Request) -> str:
     # Each proxy appends the address it received the request from. With N trusted proxies in
     # front of us (FORWARDED_TRUSTED_HOPS), the Nth entry from the end was written by the
     # outermost one; entries before it come from the client and could be forged to dodge the
     # rate limit. 0 ignores the header; a shorter header than expected uses its first entry.
+    # With FORWARDED_TRUSTED_PROXIES set the header is read only on a request that came from
+    # one of them: anybody else who reaches the port is known by the address they came from.
     hops = config.FORWARDED_TRUSTED_HOPS
-    xff = request.headers.get("x-forwarded-for") if hops > 0 else None
+    xff = None
+    if hops > 0 and _from_trusted_proxy(request):
+        xff = request.headers.get("x-forwarded-for")
     if xff:
         entries = [entry.strip() for entry in xff.split(",") if entry.strip()]
         if entries:

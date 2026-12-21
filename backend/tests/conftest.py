@@ -5,6 +5,21 @@ from fastapi.testclient import TestClient
 
 from backend import config
 from backend.main import active_cancellations, app, clear_all_login_failures, projects
+from backend.tests.helpers import budgets
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--perf-budgets",
+        action="store_true",
+        default=False,
+        help="fail a test that goes over a time budget (helpers/budgets.py); "
+        "without it an overrun is a warning, so a slow machine cannot fail the run",
+    )
+
+
+def pytest_configure(config):
+    budgets.ENFORCED = bool(config.getoption("--perf-budgets"))
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +80,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # The free-space guard is off, so results never depend on the host's disk; tests that
     # cover it switch it on themselves
     monkeypatch.setattr(config, "DISK_MIN_FREE_MB", 0)
+    monkeypatch.setattr(config, "DISK_WARN_FREE_MB", 0)
     # Links download recordings of up to an hour, the default, whatever a developer's .env says
     monkeypatch.setattr(config, "MAX_SONG_MINUTES", 60)
     # The song search asks every catalog in the US store, remembers nothing between tests
@@ -89,6 +105,8 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # So do the login limits and the proxy hops the rate limit trusts: one proxy in front,
     # five failures a minute (backend.auth reads them from config on every call)
     monkeypatch.setattr(config, "FORWARDED_TRUSTED_HOPS", 1)
+    # No list of trusted proxies: the forwarded header is believed from the test client
+    monkeypatch.setattr(config, "FORWARDED_TRUSTED_PROXIES", None)
     monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5)
     monkeypatch.setattr(config, "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 60.0)
     # Any Host header is answered (TestClient sends "testserver"), whatever .env says
@@ -149,6 +167,15 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(update_drain, "start_jobs_heartbeat", lambda: None)
     # Nor a thread copying a library; tests of the snapshots call take_snapshot themselves
     monkeypatch.setattr(library_snapshots, "start", lambda: None)
+    # Nor a log file that goes on being written after the test's folder is gone; the tests
+    # of the log file start one themselves
+    from backend import logging_setup
+
+    monkeypatch.setattr(logging_setup, "start_log_file", lambda data_dir: None)
+    # Nor a thread that checks a later test's disk; the tests of the checks run them
+    from backend.services import owner_watch
+
+    monkeypatch.setattr(owner_watch, "start", lambda: None)
     from backend.services import separator as separator_service
     from backend.services import sync_confidence, uploaded_backgrounds
     from backend.services.audio_mixer import reset_ffmpeg_probe
@@ -163,6 +190,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # Progress saves are throttled against the previous write; start every test unthrottled
     monkeypatch.setattr(project_store, "_last_save_at", 0.0)
     monkeypatch.setattr(project_store, "_merged", None)
+    monkeypatch.setattr(project_store, "_unread", None)
     # Demucs commands must not depend on which Demucs version is installed; tests that cover
     # the 4.1 quality flags switch them on themselves
     monkeypatch.setattr(separator_service, "demucs_supports_quality_flags", lambda: False)

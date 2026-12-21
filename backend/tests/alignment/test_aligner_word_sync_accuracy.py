@@ -28,6 +28,7 @@ from backend.tests.helpers.audio_signals import (
     create_synthetic_vocal_signal,
     write_test_wav,
 )
+from backend.tests.helpers.budgets import within
 
 # ==============================================================================
 # 1. Word Boundary Accuracy: Breath Noise & Drum Transient Bleed (MAE <= 100ms)
@@ -563,6 +564,7 @@ class TestStrictTimestampMonotonicityFuzzing:
 class TestCPUPerformanceBenchmark:
     """Benchmarks CPU execution time against the < 2.0s requirement."""
 
+    @pytest.mark.perf
     def test_full_song_alignment_cpu_speed_3_5_min(self, tmp_path):
         """
         Benchmark: Complete forced alignment of a 3.5-minute (210s) vocal track
@@ -616,10 +618,9 @@ class TestCPUPerformanceBenchmark:
         assert len(aligned) == len(lines)
         for line in aligned:
             assert len(line["words"]) == 5
-        assert t_elapsed < 2.0, (
-            f"Whole-track alignment took {t_elapsed:.3f}s, exceeding 2.0s budget!"
-        )
+        within(t_elapsed, 2.0, "aligning a 3.5 minute song")
 
+    @pytest.mark.perf
     def test_marathon_song_alignment_cpu_speed_5_0_min(self, tmp_path):
         """
         Stress Benchmark: 5.0-minute (300s) track containing ~70 lyric lines.
@@ -664,7 +665,7 @@ class TestCPUPerformanceBenchmark:
             f"\n[CPU Benchmark 5.0m] Aligned {len(aligned)} lines in {t_elapsed:.3f}s (Budget: < 2.0s)"
         )
         assert len(aligned) == len(lines)
-        assert t_elapsed < 2.0, f"5-minute alignment took {t_elapsed:.3f}s, exceeding 2.0s budget!"
+        within(t_elapsed, 2.0, "aligning a 5 minute song")
 
 
 # ==============================================================================

@@ -23,7 +23,8 @@ import { coverArt } from '../utils/coverArt';
 export interface StudioMetaHeaderProps {
   project: ProjectState;
   onOpenEditModal: () => void;
-  onOpenDeleteModal: () => void;
+  /** Opens the delete dialog; the bin is left out without it (somebody else's song). */
+  onOpenDeleteModal?: () => void;
   /** Opens the song check-up; its button is left out without it. */
   onOpenCheckup?: () => void;
   /** Practice is showing; its button is left out without `onTogglePractice`. */
@@ -200,14 +201,16 @@ export const StudioMetaHeader: React.FC<StudioMetaHeaderProps> = ({
           tooltip="Edit song title and artist"
           onClick={onOpenEditModal}
         />
-        <IconButton
-          icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-          label={`Delete project ${project.title || ''}`.trim() || 'Delete project'}
-          tooltip="Delete project and media files"
-          tooltipAlign="end"
-          onClick={onOpenDeleteModal}
-          className="hover:text-theme-danger"
-        />
+        {onOpenDeleteModal && (
+          <IconButton
+            icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+            label={`Delete project ${project.title || ''}`.trim() || 'Delete project'}
+            tooltip="Delete project and media files"
+            tooltipAlign="end"
+            onClick={onOpenDeleteModal}
+            className="hover:text-theme-danger"
+          />
+        )}
       </div>
     </div>
   );

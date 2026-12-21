@@ -28,6 +28,7 @@ import backend.main as main_mod
 from backend import config
 from backend.main import PROJECTS_LOCK, projects, save_projects
 from backend.services.chord_detector import ChordDetector
+from backend.tests.helpers.budgets import within
 
 
 def create_synthetic_wav(
@@ -312,6 +313,7 @@ class TestIntervalValidationFuzzing:
         res_inj = client.post(f"/api/project/{pid}/chords", json={"chords": injection_chords})
         assert res_inj.status_code in (200, 422)  # Either accepted as string or 422, NEVER 500
 
+    @pytest.mark.perf
     def test_huge_monotonic_payload_performance(self, client: TestClient, base_project_with_stem):
         pid, _ = base_project_with_stem
 
@@ -326,7 +328,7 @@ class TestIntervalValidationFuzzing:
 
         assert res.status_code == 200
         assert res.json()["chords_count"] == 2000
-        assert elapsed < 3.0, f"2,000 interval validation took too long: {elapsed:.2f}s"
+        within(elapsed, 3.0, "validating 2,000 chord intervals")
 
         # Verify retrieval of huge payload
         res_get = client.get(f"/api/project/{pid}/chords")

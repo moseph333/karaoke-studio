@@ -48,7 +48,8 @@ export interface StudioWorkspaceProps {
   onDetectChords?: () => void;
   detectingChords?: boolean;
   onOpenEditModal: () => void;
-  onOpenDeleteModal: () => void;
+  /** Left out for somebody else's song: only its maker and the owner delete it. */
+  onOpenDeleteModal?: () => void;
   /** Opens the song check-up from the header's status badges. */
   onOpenCheckup?: () => void;
   /** The song is one of the current nickname's favourites, and the heart that changes it. */

@@ -1,0 +1,102 @@
+# Newer versions of what the studio is built from, proposed once a week.
+#
+# Each place gets at most two pull requests: one with every minor and patch release, one with
+# the major ones (which are the ones that need reading). Nothing merges by itself, and since a
+# push to main deploys, merging one is a deploy like any other: CI has to pass on it first.
+#
+# The commits are "chore(deps): ...", so release-please cuts no release for them.
+
+version: 2
+
+updates:
+  # backend/constraints.txt holds the exact versions; the requirements files hold ranges,
+  # which stay as they are while a new release still fits them
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    versioning-strategy: increase-if-necessary
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Never pinned: the image and run.sh always take the newest (see the Dockerfile)
+      - dependency-name: yt-dlp
+      - dependency-name: yt-dlp-ejs
+      - dependency-name: deno
+    groups:
+      python-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      python-major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      frontend-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      frontend-major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directory: /browser-tests
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      browser-tests-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      browser-tests-major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The image's two base images. A new Python or Node line (3.13, 22) is a decision, not an
+  # update: CI and the cloud image name the same lines, so those are left to be changed by hand
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      base-images:
+        patterns: ["*"]

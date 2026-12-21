@@ -1,0 +1,58 @@
+name: Time budgets
+
+# The tests that say how long something may take ("a full song aligns in under two
+# seconds"), with their budgets held: `pytest -m perf --perf-budgets`. They measure the runner
+# as much as the code, so they are not in ci.yml, where the same tests run with an overrun as
+# a warning. The host's updater deploys a commit of main once ci.yml has passed on it
+# (scripts/update_when_idle.sh) and looks at no other workflow: a red run here says the code
+# got slower, or the runner was busy, and holds nothing back.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays, so a slow drift shows even in a quiet week
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budgets:
+    name: Time budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
+
+      - name: Install system dependencies (FFmpeg with libass)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libass-dev
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
+
+      # --no-cov: a part of the suite cannot reach the coverage the whole of it is held to
+      - name: Hold the time budgets
+        run: pytest -m perf --perf-budgets --no-cov

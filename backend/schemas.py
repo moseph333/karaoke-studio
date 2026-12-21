@@ -1337,6 +1337,12 @@ class ProjectMetadataUpdate(BaseModel):
         description="The key the song is in, set by hand (e.g. 'Bb Major', 'F# Minor'); it "
         "wins over the key read from the chords. An empty value takes the choice back",
     )
+    user: str | None = Field(
+        default=None,
+        max_length=TEXT_LIMITS["singer"],
+        description="The nickname the change comes from. A new title or artist is taken only "
+        "from the nickname that made the song, or from the server's owner",
+    )
 
     @field_validator("key")
     @classmethod

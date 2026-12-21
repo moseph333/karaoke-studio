@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 import backend.main as main_mod
 from backend.main import RenderRequest
+from backend.tests.helpers.plain_requests import from_nobody
 
 DUMMY_LYRICS = {"source": "test", "synced": True, "lines": []}
 
@@ -336,7 +337,7 @@ def test_adversarial_zero_permit_leak_50_job_stress_matrix(monkeypatch, tmp_path
 
         # Check if this pid is supposed to be deleted while active
         if pid in active_del_events:
-            main_mod.delete_project(pid)
+            main_mod.delete_project(pid, from_nobody(), None)
             time.sleep(0.01)
             raise RuntimeError("Project deleted during separation")
 
@@ -453,7 +454,7 @@ def test_adversarial_zero_permit_leak_50_job_stress_matrix(monkeypatch, tmp_path
     for i in range(5):
         pid = f"queued_del_{i}"
         _create_test_project(pid, status="queued")
-        main_mod.delete_project(pid)
+        main_mod.delete_project(pid, from_nobody(), None)
         threads.append(
             threading.Thread(
                 target=main_mod.run_pipeline,
@@ -772,7 +773,7 @@ def test_adversarial_project_deletion_while_queued_pipeline(monkeypatch):
     assert main_mod.projects["del_queued_proj"]["status"] == "queued"
 
     # Delete project via API while queued
-    del_res = main_mod.delete_project("del_queued_proj")
+    del_res = main_mod.delete_project("del_queued_proj", from_nobody(), None)
     assert del_res["status"] == "deleted"
     assert "del_queued_proj" not in main_mod.projects
 
@@ -833,7 +834,7 @@ def test_adversarial_project_deletion_while_queued_render(monkeypatch):
     time.sleep(0.1)
 
     # Delete project r_del_queued
-    main_mod.delete_project("r_del_queued")
+    main_mod.delete_project("r_del_queued", from_nobody(), None)
     assert "r_del_queued" not in main_mod.projects
 
     b_release.set()
@@ -1153,7 +1154,7 @@ def test_adversarial_project_deletion_while_queued_local_pipeline(monkeypatch, t
     time.sleep(0.1)
     assert main_mod.projects["del_queued_local"]["status"] == "queued"
 
-    main_mod.delete_project("del_queued_local")
+    main_mod.delete_project("del_queued_local", from_nobody(), None)
     assert "del_queued_local" not in main_mod.projects
 
     b_release.set()
@@ -1201,7 +1202,7 @@ def test_adversarial_active_cancellations_zero_leak(monkeypatch, tmp_path):
     for i in range(5):
         pid = f"mem_del_{i}"
         _create_test_project(pid, status="queued")
-        main_mod.delete_project(pid)
+        main_mod.delete_project(pid, from_nobody(), None)
         threads.append(
             threading.Thread(
                 target=main_mod.run_pipeline,

@@ -75,7 +75,39 @@ export interface AdminServer {
   /** What `GET /api/admin/stats` answers, and how often it was asked. */
   stats: unknown;
   statsRequests: string[];
+  /** How many test alerts the page asked for, and what the next one is answered. */
+  testAlerts: number;
+  testAlertAnswer: () => Response;
+  /** What `GET /api/admin/bin` answers (the deleted songs the server keeps); null is a
+   *  server from before the bin, which answers 404. A restore or a delete takes the song out. */
+  bin: BinAnswer | null;
+  /** Every request the page made about the bin, as "METHOD path". */
+  binRequests: string[];
+  /** Answers the next change to the bin with this instead (a song in the way, a full disk). */
+  failNextBinChange: { status: number; detail: string } | null;
   spy: MockInstance<typeof fetch>;
+}
+
+export interface BinAnswer {
+  keep_days: number;
+  songs: Array<Record<string, unknown> & { entry: string; bytes: number }>;
+  bytes: number;
+}
+
+/** A song in the bin, as the server lists it: deleted a day ago, six days left. */
+export function binnedSong(id: string, title: string, over: Record<string, unknown> = {}) {
+  return {
+    entry: `1764968400-${id}`,
+    id,
+    title,
+    artist: 'The Band',
+    made_by: 'Miho',
+    deleted_by: 'Ken',
+    deleted_at: 1_764_968_400,
+    seconds_left: 6 * 24 * 3600,
+    bytes: 52_428_800,
+    ...over,
+  };
 }
 
 /** A stand-in for the server behind the page: the studio is open (no studio passphrase), the
@@ -89,6 +121,11 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
     capabilityRequests: 0,
     stats: serverStats(),
     statsRequests: [],
+    testAlerts: 0,
+    testAlertAnswer: () => json({ sent: true, to: 'ntfy.sh' }),
+    bin: { keep_days: 7, songs: [], bytes: 0 },
+    binRequests: [],
+    failNextBinChange: null,
     spy: undefined as unknown as MockInstance<typeof fetch>,
   };
   const isOwner = (init?: RequestInit) =>
@@ -112,6 +149,32 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
         return password === ADMIN_PASSPHRASE
           ? json({ status: 'ok', token: ADMIN_TOKEN })
           : json({ detail: 'Incorrect admin passphrase' }, 403);
+      }
+      if (url.includes('/api/admin/alerts/test')) {
+        if (!isOwner(init)) return refuse();
+        server.testAlerts += 1;
+        return server.testAlertAnswer();
+      }
+      if (url.includes('/api/admin/bin')) {
+        if (!isOwner(init)) return refuse();
+        const path = new URL(url, 'http://studio.test').pathname;
+        server.binRequests.push(`${method} ${path}`);
+        const bin = server.bin;
+        if (!bin) return json({ detail: 'Not Found' }, 404);
+        if (method === 'GET') return json(bin);
+        if (server.failNextBinChange) {
+          const { status, detail } = server.failNextBinChange;
+          server.failNextBinChange = null;
+          return json({ detail }, status);
+        }
+        const [, entry] = /\/api\/admin\/bin\/([^/]+)/.exec(path) ?? [];
+        const named = entry ? decodeURIComponent(entry) : null;
+        if (named && !bin.songs.some((song) => song.entry === named)) {
+          return json({ detail: 'That song is not in the bin any more.' }, 404);
+        }
+        bin.songs = named ? bin.songs.filter((song) => song.entry !== named) : [];
+        bin.bytes = bin.songs.reduce((sum, song) => sum + song.bytes, 0);
+        return json(path.endsWith('/restore') ? { restored: named, ...bin } : bin);
       }
       if (url.includes('/api/admin/stats')) {
         if (!isOwner(init)) return refuse();

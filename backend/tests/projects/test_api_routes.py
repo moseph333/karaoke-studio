@@ -53,7 +53,8 @@ def test_project_factory(tmp_path: Path):
         status: str = "ready",
         with_stems: bool = True,
         with_master: bool = True,
-        created_by: str = "StudioTester",
+        # The nickname of a request that names nobody: a song is deleted by its maker
+        created_by: str = "Friend",
         lines: list | None = None,
     ) -> dict:
         pid = project_id or f"proj_{uuid.uuid4().hex[:8]}"

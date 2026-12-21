@@ -27,6 +27,7 @@ from backend.services.chord_detector import (
     transpose_chord,
     transpose_chord_progression,
 )
+from backend.tests.helpers.budgets import within
 
 # ==============================================================================
 # Helper Synthesizers
@@ -194,6 +195,7 @@ def test_nan_and_inf_scrubbing_clean_signals():
 # ==============================================================================
 
 
+@pytest.mark.perf
 def test_extreme_audio_16_minutes():
     """Audio exceeding 15 minutes must complete deterministically without OOM or time overflow."""
     detector = ChordDetector()
@@ -210,7 +212,7 @@ def test_extreme_audio_16_minutes():
 
     # Must complete in reasonable time (< 25 seconds for 16 minutes: about 3 s on a fast
     # core, with room for a slow or busy one)
-    assert (t1 - t0) < 25.0
+    within(t1 - t0, 25.0, "detecting the chords of sixteen minutes of audio")
     assert len(segs) >= 1
     assert segs[0]["start"] == 0.0
     assert abs(segs[-1]["end"] - dur) <= 0.05

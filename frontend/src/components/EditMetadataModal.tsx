@@ -3,11 +3,17 @@
  *
  * Edits a song's title and artist, and in the studio the names of its singer parts, and
  * saves them with PATCH /api/project/:id. Focus starts on the title field.
+ *
+ * A song's title and artist are its maker's to change (and the server owner's): for anybody
+ * else the two fields are read-only and say whose they are, and the part names, which are
+ * anybody's, still save.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
 import { apiFetch, readApiError } from '../api';
+import { adminHeaders } from '../utils/adminSession';
+import { DEFAULT_NICKNAME, canChangeSong, songMaker } from '../utils/songOwner';
 import type { PartNames } from '../types';
 import { Dialog, DialogFooter, DialogHeader } from './ui/Dialog';
 import { Button } from './ui/Button';
@@ -23,7 +29,11 @@ export interface EditMetadataModalProps {
     artist?: string;
     /** Given (even empty) in the studio, where the singer parts can be named. */
     part_names?: PartNames | null;
+    /** The nickname the song was made under. */
+    created_by?: string | null;
   } | null;
+  /** The nickname of whoever is at this screen: the request says who asks. */
+  user?: string;
   onClose: () => void;
   onSaved: (updatedProject: EditedMetadata) => void;
 }
@@ -55,6 +65,7 @@ const labelCls = 'flex items-center gap-1.5 text-xs font-semibold text-theme-tex
 export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
   isOpen,
   project,
+  user = DEFAULT_NICKNAME,
   onClose,
   onSaved,
 }) => {
@@ -87,6 +98,9 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
 
   if (!project) return null;
 
+  /** Somebody else's song: its title and artist are shown, not changed. */
+  const locked = !canChangeSong(project, user);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
@@ -111,10 +125,12 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
     try {
       const res = await apiFetch(`/api/project/${project.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
         body: JSON.stringify({
           title: cleanTitle,
           artist: cleanArtist,
+          // Who asks: a new title or artist is taken from the song's maker or the owner
+          user,
           // Every shown part is sent: an emptied name goes back to the default label
           ...(withParts && {
             part_names: Object.fromEntries(
@@ -193,8 +209,15 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               placeholder="e.g. Bohemian Rhapsody"
               maxLength={TEXT_LIMITS.title}
               required
+              readOnly={locked}
               aria-invalid={missing === 'title' ? true : undefined}
-              aria-describedby={missing === 'title' ? 'edit-project-title-error' : undefined}
+              aria-describedby={
+                missing === 'title'
+                  ? 'edit-project-title-error'
+                  : locked
+                    ? 'edit-project-locked'
+                    : undefined
+              }
               className={inputCls}
             />
             {missing === 'title' && (
@@ -220,8 +243,15 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               placeholder="e.g. Queen"
               maxLength={TEXT_LIMITS.artist}
               required
+              readOnly={locked}
               aria-invalid={missing === 'artist' ? true : undefined}
-              aria-describedby={missing === 'artist' ? 'edit-project-artist-error' : undefined}
+              aria-describedby={
+                missing === 'artist'
+                  ? 'edit-project-artist-error'
+                  : locked
+                    ? 'edit-project-locked'
+                    : undefined
+              }
               className={inputCls}
             />
             {missing === 'artist' && (
@@ -230,6 +260,12 @@ export const EditMetadataModal: React.FC<EditMetadataModalProps> = ({
               </p>
             )}
           </div>
+
+          {locked && (
+            <p id="edit-project-locked" className="text-sm text-theme-text-muted">
+              {songMaker(project)} made this song, so its title and artist are theirs to change.
+            </p>
+          )}
 
           {withParts &&
             PART_FIELDS.map(({ role, label, placeholder }) => (

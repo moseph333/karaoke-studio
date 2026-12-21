@@ -19,6 +19,8 @@ import {
 import { dayWords, momentWords } from '../../utils/statsFormat';
 import {
   A_FRIDAY_NIGHT,
+  alertsOff,
+  alertsOn,
   emptyServerStats,
   serverStats,
   youTubeFailing,
@@ -206,13 +208,55 @@ describe('the last 30 days', () => {
     expect(within(chart).getByText('Failed')).toBeInTheDocument();
   });
 
-  it('lists why songs failed, the commonest reason first', async () => {
+  it('lists why songs failed by cause, the commonest first', async () => {
     await openUnlocked();
 
     const rows = within(screen.getByTestId('server-stats-failures')).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('This video is not available');
+    expect(rows[0]).toHaveTextContent('The video is private, removed or blocked');
     expect(rows[0]).toHaveTextContent('2 times');
-    expect(rows[1]).toHaveTextContent('Sign in to Vimeo to download this video');
+    expect(rows[1]).toHaveTextContent('YouTube asked for a sign-in');
+  });
+
+  it('names the songs that failed: whose, where they stopped and why', async () => {
+    await openUnlocked();
+
+    const rows = within(screen.getByTestId('server-stats-failed-songs')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Jolene, Dolly Parton');
+    expect(rows[0]).toHaveTextContent(`made by Sam, ${momentWords(A_FRIDAY_NIGHT - 3600)}`);
+    expect(rows[0]).toHaveTextContent('Failed while downloading. YouTube asked for a sign-in.');
+    expect(rows[0]).toHaveTextContent('Sign in to confirm you’re not a bot');
+    // It failed before it had a name or said where it was
+    expect(rows[1]).toHaveTextContent('A song with no name yet');
+    expect(rows[1]).toHaveTextContent('made by Jo');
+    expect(rows[1]).not.toHaveTextContent('Failed while');
+    expect(rows[1]).toHaveTextContent('The video is private, removed or blocked.');
+  });
+
+  it('names the ready songs that came out with less than was asked for', async () => {
+    await openUnlocked();
+
+    expect(screen.getByTestId('server-stats-fell-back-counts')).toHaveTextContent(
+      '2 songs got Fast stems, 1 song got lyrics written by ear.'
+    );
+    const rows = within(screen.getByTestId('server-stats-fell-back')).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Dancing Queen, ABBA');
+    expect(rows[0]).toHaveTextContent('made by Jo');
+    expect(rows[0]).toHaveTextContent('Fast stems, lyrics by ear.');
+    expect(rows[1]).toHaveTextContent('Wagon Wheel');
+    expect(rows[1]).toHaveTextContent('Fast stems.');
+  });
+
+  it('draws neither list for a server older than them', async () => {
+    const stats = serverStats();
+    delete stats.activity.failed_songs;
+    delete stats.activity.fell_back;
+    server.stats = stats;
+    await openUnlocked();
+
+    expect(screen.getByTestId('server-stats-failures')).toBeInTheDocument();
+    expect(screen.queryByTestId('server-stats-failed-songs')).toBeNull();
+    expect(screen.queryByTestId('server-stats-fell-back')).toBeNull();
   });
 });
 
@@ -373,6 +417,8 @@ describe('a server just installed', () => {
     expect(figure('work', 'A song takes')).toHaveTextContent('No song yet');
     expect(section('work').getByText(/Nothing has been counted yet/)).toBeInTheDocument();
     expect(screen.queryByTestId('server-stats-failures')).toBeNull();
+    expect(screen.queryByTestId('server-stats-failed-songs')).toBeNull();
+    expect(screen.queryByTestId('server-stats-fell-back')).toBeNull();
     expect(screen.queryByTestId('server-stats-folders')).toBeNull();
     expect(section('shows').getByText(/No show has sung a song yet/)).toBeInTheDocument();
     // No day has anything, so the chart needs no key
@@ -426,5 +472,183 @@ describe('on a phone', () => {
     await openUnlocked({ onOpenSettings: vi.fn() });
 
     assertZeroHorizontalOverflow(screen.getByRole('dialog', { name: 'Server stats' }), 375);
+  });
+});
+
+describe('whether the owner would be told', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  it('says alerts are on and where they go, never the address', async () => {
+    await openUnlocked();
+
+    expect(section('alerts').getByText(/Alerts are on, and go to ntfy\.sh\./)).toBeInTheDocument();
+    expect(section('alerts').queryByTestId('server-stats-alerts-off')).toBeNull();
+  });
+
+  it('sends a test when asked and says it went', async () => {
+    await openUnlocked();
+
+    await userEvent.click(section('alerts').getByRole('button', { name: 'Send a test' }));
+
+    expect(await section('alerts').findByRole('status')).toHaveTextContent(
+      'Sent. It should be on your phone now.'
+    );
+    expect(server.testAlerts).toBe(1);
+  });
+
+  it('says so when the alert address did not take the test', async () => {
+    server.testAlertAnswer = () => json({ sent: false, to: 'ntfy.sh' });
+    await openUnlocked();
+
+    await userEvent.click(section('alerts').getByRole('button', { name: 'Send a test' }));
+
+    expect(await section('alerts').findByRole('alert')).toHaveTextContent(
+      'The alert address did not take the message.'
+    );
+  });
+
+  it('shows the server’s own words when it refuses the test', async () => {
+    server.testAlertAnswer = () => json({ detail: 'Alerts are off. Set ALERT_WEBHOOK_URL.' }, 409);
+    await openUnlocked();
+
+    await userEvent.click(section('alerts').getByRole('button', { name: 'Send a test' }));
+
+    expect(await section('alerts').findByRole('alert')).toHaveTextContent(
+      'Alerts are off. Set ALERT_WEBHOOK_URL.'
+    );
+  });
+
+  it('says alerts are off, what that means and what to set, with no test to send', async () => {
+    server.stats = { ...serverStats(), watch: alertsOff() };
+    await openUnlocked();
+
+    const off = section('alerts').getByTestId('server-stats-alerts-off');
+    expect(off).toHaveTextContent('Alerts are off, so nothing tells you when a song fails');
+    expect(off).toHaveTextContent('ALERT_WEBHOOK_URL');
+    expect(section('alerts').queryByRole('button', { name: 'Send a test' })).toBeNull();
+    expect(server.testAlerts).toBe(0);
+  });
+
+  it('says when the daily check last ran and that it passed', async () => {
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-daily-check')).toHaveTextContent(
+      `last ran ${momentWords(A_FRIDAY_NIGHT + 8 * 3600)} and passed.`
+    );
+  });
+
+  it('says what failed in a daily check that failed', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        daily_check: {
+          at: A_FRIDAY_NIGHT,
+          ok: false,
+          failed: 'download: Sign in to confirm',
+          quiet: false,
+        },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-daily-check')).toHaveTextContent(
+      `last ran ${momentWords(A_FRIDAY_NIGHT)} and failed.`
+    );
+    expect(section('alerts').getByText('download: Sign in to confirm')).toBeInTheDocument();
+  });
+
+  it('says a daily check that never ran has not run', async () => {
+    server.stats = { ...serverStats(), watch: alertsOff() };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-daily-check')).toHaveTextContent(
+      'has not run on this server yet'
+    );
+  });
+
+  it('says when the updater last ran and what it came to', async () => {
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      `The updater last ran ${momentWords(A_FRIDAY_NIGHT + 9 * 3600)}.`
+    );
+    expect(
+      section('alerts').getByText('Already at abc1234; nothing to update')
+    ).toBeInTheDocument();
+  });
+
+  it('says so when the updater’s last run did not end well', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        updater: { at: A_FRIDAY_NIGHT, status: 1, note: 'The build failed', quiet: false },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      `The updater last ran ${momentWords(A_FRIDAY_NIGHT)} and did not end well.`
+    );
+    expect(section('alerts').getByText('The build failed')).toBeInTheDocument();
+  });
+
+  it('warns when the updater has stopped reporting', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        updater: { at: A_FRIDAY_NIGHT, status: 0, note: 'nothing to update', quiet: true },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByText(/its timer may have stopped/)).toBeInTheDocument();
+  });
+
+  it('warns when the daily check has stopped running', async () => {
+    server.stats = {
+      ...serverStats(),
+      watch: {
+        ...alertsOn(),
+        daily_check: { at: A_FRIDAY_NIGHT, ok: true, failed: '', quiet: true },
+      },
+    };
+    await openUnlocked();
+
+    expect(section('alerts').getByText(/It should run every day/)).toBeInTheDocument();
+  });
+
+  it('says no updater has reported on a server without one', async () => {
+    server.stats = { ...serverStats(), watch: alertsOff() };
+    await openUnlocked();
+
+    expect(section('alerts').getByTestId('server-stats-updater')).toHaveTextContent(
+      'No updater has reported in on this server.'
+    );
+    expect(section('alerts').queryByText(/its timer may have stopped/)).toBeNull();
+  });
+
+  it('says nothing of the updater for a server that says nothing of it', async () => {
+    const { updater: _updater, ...watch } = alertsOn();
+    server.stats = { ...serverStats(), watch };
+    await openUnlocked();
+
+    expect(section('alerts').queryByTestId('server-stats-updater')).toBeNull();
+    expect(section('alerts').getByTestId('server-stats-daily-check')).toBeInTheDocument();
+  });
+
+  it('shows no alerts section for a server that says nothing of them', async () => {
+    const { watch: _watch, ...older } = serverStats();
+    server.stats = older;
+    await openUnlocked();
+
+    expect(screen.queryByTestId('server-stats-alerts')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'The library' })).toBeInTheDocument();
   });
 });

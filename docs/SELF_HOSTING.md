@@ -16,6 +16,8 @@ Checks FFmpeg, creates the Python environment, installs dependencies (CPU PyTorc
 INSTALL_ML_EXTRAS=1 ./run.sh
 ```
 
+**The versions it installs.** `backend/constraints.txt` names the exact version of every Python package the studio is tested with, and `run.sh`, the Docker image and CI all install with it, so an install made today and one made next month hold the same packages (yt-dlp alone is always the newest, see below). The file was made on Python 3.12. Where those versions cannot be installed (another Python, a platform one of them has no build for), `run.sh` says so and installs the newest versions that fit instead; `PINNED_VERSIONS=0 ./run.sh` goes straight to that. On GitHub, Dependabot opens a pull request each Monday with the newer versions there are (`.github/dependabot.yml`); a fork that does not want them deletes that file.
+
 ### Docker Compose
 
 ```bash
@@ -32,11 +34,11 @@ docker compose --profile tunnel up -d
 
 ### Updating a shared server
 
-To update a shared instance without cutting off anyone's song import or render, run `scripts/update_when_idle.sh` from the checkout (from cron or a systemd timer, say) instead of `git pull && docker compose up -d --build`. While a karaoke night is on it does nothing and leaves the update for a later run (`--force` goes ahead anyway). Otherwise it builds the new image while the old container keeps serving, then pauses new songs, uploads, renders, re-made stems, vocal splits, song loops, album songs and a show's video and house music downloads (everyone sees a notice; editing and playback keep working), waits until the running jobs finish or `UPDATE_DRAIN_MAX_SEC` passes, and only then recreates the container. If the build fails, or compose refuses to start the new container, the old container keeps serving and the next run tries again. A new version that starts but never comes up healthy is not tried again (see below). `--force` rebuilds without a new commit. Every build it makes installs the newest yt-dlp (it passes the day as `YTDLP_REFRESH`; set that variable yourself to keep the copy an earlier build installed), so `--force` is also how a server with nothing new to deploy gets a yt-dlp that works again.
+To update a shared instance without cutting off anyone's song import or render, run `scripts/update_when_idle.sh` from the checkout (from cron or a systemd timer, say) instead of `git pull && docker compose up -d --build`. While a karaoke night is on it does nothing and leaves the update for a later run. `--force` waits for the night as well, and the first run after it carries the forced update out; `--force-during-show` is the one that restarts under a song, for you at a shell. Otherwise it builds the new image while the old container keeps serving, then pauses new songs, uploads, renders, re-made stems, vocal splits, song loops, album songs and a show's video and house music downloads (everyone sees a notice; editing and playback keep working), waits until the running jobs finish or `UPDATE_DRAIN_MAX_SEC` passes, and only then recreates the container. Before it builds it looks at the free space where Docker keeps its images, which on a small server is the disk the songs are on: with less than `UPDATE_BUILD_MIN_FREE_MB` (6 GB) it removes Docker's unused build cache and unnamed images, then all of the build cache (the next build takes longer, nothing else is lost), and if there is still too little it leaves the build for a later run and sends one alert, since a build that fills the disk would stop the running server saving. If the build fails, or compose refuses to start the new container, the old container keeps serving and the next run tries again. A new version that starts but never comes up healthy is not tried again (see below). `--force` rebuilds without a new commit. Every build it makes installs the newest yt-dlp (it passes the day as `YTDLP_REFRESH`; set that variable yourself to keep the copy an earlier build installed), so `--force` is also how a server with nothing new to deploy gets a yt-dlp that works again.
 
-After the restart the script waits for Docker to call the new container healthy (`UPDATE_HEALTH_WAIT_SEC`). If it is not by then, or keeps dying and being restarted, the script prints the container's last log lines, puts the checkout and the old image back, starts the old version again and exits 1. That commit is then left alone until a newer one arrives or `--force` asks for it again, so a version that cannot start takes the server down for a few minutes once, not on every run. An update that comes up removes the image it replaced. Only one update runs at a time: a call made while another is building or waiting leaves it to finish.
+After the restart the script waits for Docker to call the new container healthy (`UPDATE_HEALTH_WAIT_SEC`). If it is not by then, or keeps dying and being restarted, the script prints the container's last log lines, puts the checkout and the old image back, starts the old version again and exits 1. That commit is then left alone until a newer one arrives or `--force` asks for it again, so a version that cannot start takes the server down for a few minutes once, not on every run. Healthy means `GET /api/health` answers 200, which it does not while the server cannot read its song library (it answers 503 and says so), so a new version that cannot read the library is put back too. If the server was already running unhealthy before the update, a new version that runs and is unhealthy as well stays, and you are sent an alert: the old one would be no better. An update that comes up removes the image it replaced. Only one update runs at a time: a call made while another is building or waiting leaves it to finish.
 
-When the checkout's origin is on GitHub, the script moves to a new commit only once that commit's CI run has passed. A failed run keeps the install on the version it is running, and a run that is still going is waited for (`UPDATE_CI_WAIT_SEC`), then left for the next call. A commit whose run was seen failed or still going stays held back on later calls that cannot read a result. Otherwise, if there is no result to read (GitHub's API cannot be reached, or the commit has no CI run), the update goes ahead and the log says so. `UPDATE_REQUIRE_CI=0` turns the check off; `--force` does not.
+When the checkout's origin is on GitHub, the script moves to a new commit only once that commit's CI run has passed. A failed run keeps the install on the version it is running and sends one alert for that commit, and a run that is still going is waited for (`UPDATE_CI_WAIT_SEC`), then left for the next call. A commit whose run was seen failed or still going stays held back on later calls that cannot read a result. Otherwise, if there is no result to read (GitHub's API cannot be reached, or the commit has no CI run), the update goes ahead and the log says so. `UPDATE_REQUIRE_CI=0` turns the check off; `--force` does not.
 
 #### Keeping it working between updates
 
@@ -46,6 +48,10 @@ YouTube changes under yt-dlp every few weeks, often while `main` has nothing new
 - **A daily check.** Once a day, and after every update, it runs `python -m backend.tools.canary` in the container: a YouTube search, the download of a 19-second video, and the lyric lookup for a well-known song, from the server's own address. The result goes to `<data dir>/canary.json`. Run it yourself any time with `docker compose exec karaoke-studio python -m backend.tools.canary` (exit 0 passed, 1 failed). Without Docker, run the same command from cron.
 
 `UPDATE_SELF_HEAL=0` turns both off.
+
+#### The server's log
+
+`docker compose logs karaoke-studio` shows what the running container wrote, and every update starts a new container, so last night's lines were gone by morning. The server therefore also writes its log to `<data dir>/logs/server.log`, which an update leaves alone: the app's own lines with their tracebacks and uvicorn's errors, not the line per request. A file holds 5 MB and the four before it are kept beside it (`server.log.1` is the newest of them), about 25 MB in all. `LOG_FILE=off` writes no file.
 
 #### Phone alerts
 
@@ -57,10 +63,19 @@ Set `ALERT_WEBHOOK_URL` in `.env` to hear about problems on your phone. Nothing 
 Any other address gets the message as a plain-text POST. The address is never written to a log, since it can hold a bot's token. You then get one line when:
 
 - YouTube searches, song downloads, show video copies or house music downloads fail three times in a row for different songs, and again when they work again (at most once an hour each);
+- somebody's song fails for a reason that is the server's to look at (YouTube asking for a sign-in or not handing over the audio, no matching upload, a download that did not get through, the disk, the separation, audio that could not be read, anything unknown): whose song, what it is called, the step it stopped at and the step's own words, at most once an hour for each cause. A link that was a live stream, a private or removed video, a recording longer than the server downloads and a song a restart cut off send nothing;
+- the library file and its backup could not be read (at once, then once a day), and when it can be read again: see [Restoring the library](#restoring-the-library);
+- the disk is getting low (under `DISK_WARN_FREE_MB`, 3 GB by default, once a day), which is the one with time to act on it;
+- the disk is out of room and somebody was refused a new song, upload or video, with how much is free and how much is needed, or the library could not be written to the disk (at most once in six hours each);
 - the daily check fails, still fails after yt-dlp changed, or passes again;
-- an update or a yt-dlp refresh does not build, does not come up and goes back, or the old version does not come back either.
+- silence: the updater has not run for three hours (`UPDATER_QUIET_SEC`; the server says this, once a day), the daily check has not run for two days though the updater runs, the updater could not fetch from the repository twice in a row, or the server's container is there but the server has stopped reporting for five minutes (the updater says these two, once each until they are over);
+- the disk has too little room to build an update, even after Docker's build cache was removed (once, until there is room);
+- a commit's CI run failed, so the updater holds it back (once per commit);
+- an update or a yt-dlp refresh does not build (once per commit or yt-dlp version, though every run builds it again), does not come up and goes back, or the old version does not come back either.
 
-The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update).
+The server and the updater watch each other, since neither can say that it has stopped itself: every run of the script writes `<data dir>/.update_report`, which the server reads, and the server rewrites its job report every few seconds, which the script reads. When the whole computer is off neither can say anything, so set `UPDATE_HEARTBEAT_URL` as well if you want to hear of that: the script asks that address after every run that ended well, and a service such as healthchecks.io alerts you when it stops being asked.
+
+The script reads the address from `.env` itself. The server reads it when its container starts, so after adding it run `docker compose up -d` once (or wait for the next update). Then open the [Server stats](#server-stats) page and press **Send a test**: the page says whether alerts are on, and the test says whether the address takes them.
 
 ### Manual development setup
 
@@ -68,8 +83,8 @@ The script reads the address from `.env` itself. The server reads it when its co
 # Backend (port 8000)
 python3 -m venv venv
 source venv/bin/activate
-pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
-pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-ml.txt  # optional
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-ml.txt  # optional
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Frontend (proxies API requests to localhost:8000)
@@ -84,7 +99,7 @@ npm run dev
 - **Python**: 3.11+ (3.12 recommended). On 3.10 the show stats, the server stats and the YouTube check fail
 - **Node.js**: 18+
 - **FFmpeg**: with `libass` (subtitle burn-in) and ideally `rubberband` (high-quality pitch shifting in renders)
-- **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.
+- **Disk space**: about 4 GB for dependencies and model weights, plus room for your songs. New songs, uploads, renders and re-separations stop while less than `DISK_MIN_FREE_MB` (1 GB by default) is free, and an edit that cannot be saved reports an error instead of being lost. Whoever is at the screen is told "This server is out of room. Tell the person who runs it.", never to delete songs, which on a shared server are other people's; the figures go to you as an [alert](SELF_HOSTING.md#phone-alerts). Each song keeps about `MIX_CACHE_PER_SONG` key and guide mixes (6 by default; a song's current mix and any used in the last minute are never deleted, so it can hold a few more): extra ones go after each remix and re-separation, and for every song shortly after the server starts. A render deletes its scratch mix when it ends, and the server deletes what a restart left half-made (videos, mixes, re-separated stems) when it starts.
 - **GPU**: optional. Best separation and neural alignment are much faster on one.
 
 ## Models and licences
@@ -128,16 +143,19 @@ cp .env.example .env
 | :--- | :--- | :--- |
 | `PORT` | `8000` | Docker only: the port on the host that reaches the studio. The server inside the container, and `./run.sh`, always listen on 8000. |
 | `APP_PASSWORD` | *(empty)* | Optional shared passphrase (`HttpOnly` cookie session). Leave blank for open local access. |
-| `ADMIN_PASSWORD` | *(empty)* | The owner's passphrase for the [Server settings](SELF_HOSTING.md#server-settings) page, asked for on top of `APP_PASSWORD`. Empty turns the page off: no server setting can be changed from the studio. |
+| `ADMIN_PASSWORD` | *(empty)* | The owner's passphrase for the [Server settings](SELF_HOSTING.md#server-settings) page, asked for on top of `APP_PASSWORD`. It is also what makes starting an update the owner's alone (`SELF_UPDATE`), and what lets you rename or delete a song somebody else made: a browser where Server settings was unlocked has the pencil and the bin on every song, everybody else on their own. Empty turns the page off: no server setting can be changed from the studio, and there is no owner to tell from a friend. |
 | `SHOW_PASSWORD` | *(empty)* | A passphrase that only runs [a karaoke night](FEATURES.md#a-karaoke-night): it opens the host screen, reads the songs and plays them, and can change or delete nothing. For a venue's host, in place of `APP_PASSWORD`. While it is set it is the only passphrase that runs a show: the host screen and the phone remote ask for it even from somebody signed in to the studio, and `APP_PASSWORD` alone can no longer host a night, save its queue or steer it (it still opens the studio and reads the night). Empty: the host screen takes `APP_PASSWORD`. |
 | `SESSION_SECRET` | *(empty)* | Server secret session tokens are signed with, together with the passphrase. Empty uses a random secret the server creates in `<data dir>/.session_secret` on first sign-in. Changing either signs everyone out. |
-| `SELF_UPDATE` | *(off)* | `1` where a host service applies updates written to `<data dir>/.update_requested` (as on the homelab). The studio then shows an **Update now** toast when GitHub's `main` is ahead of the running build. |
+| `SELF_UPDATE` | *(off)* | `1` where a host service applies updates written to `<data dir>/.update_requested` (as on the homelab). The studio then shows an **Update now** toast when GitHub's `main` is ahead of the running build: with `ADMIN_PASSWORD` set, only in a browser that has unlocked Server settings, and the request is refused (403) from anybody else. Without it, anybody signed in is offered the update. |
 | `UPDATE_DRAIN_MAX_SEC` | `2700` | How long `scripts/update_when_idle.sh` waits for running jobs before it restarts the server anyway (jobs still running then are interrupted). New jobs stay paused while it waits. A karaoke night that begins during the wait is never interrupted: the pause ends and a later run restarts. |
 | `UPDATE_HEALTH_WAIT_SEC` | `180` | How long `scripts/update_when_idle.sh` waits for Docker to call the updated container healthy before it puts the old version back. `0` skips the check and never goes back. |
+| `UPDATE_BUILD_MIN_FREE_MB` | `6144` | Free space (MB) `scripts/update_when_idle.sh` wants where Docker keeps its images before it builds. With less it removes Docker's unused build cache and unnamed images, then all build cache; with still less it does not build, and alerts once. `0` never looks. |
 | `UPDATE_SELF_HEAL` | `1` | Between commits, `scripts/update_when_idle.sh` builds in a newer yt-dlp (daily, and while YouTube is failing) and runs the daily YouTube and lyrics check. `0` turns both off. See [Keeping it working between updates](SELF_HOSTING.md#keeping-it-working-between-updates). |
 | `UPDATE_REFRESH_GAP_SEC` | `21600` | How long the script waits before it tries a refresh to the same yt-dlp again, after one did not build or come up. |
 | `UPDATE_CANARY_TIMEOUT_SEC` | `600` | How long the script lets the daily check, or the question about a newer yt-dlp, run in the container. |
 | `ALERT_WEBHOOK_URL` | *(empty)* | Where alerts go: an ntfy topic (`https://ntfy.sh/<topic>`) or a Telegram bot's `sendMessage` address with its `chat_id`. Empty sends none. See [Phone alerts](SELF_HOSTING.md#phone-alerts). |
+| `UPDATE_HEARTBEAT_URL` | *(empty)* | An address `scripts/update_when_idle.sh` asks (a plain GET) after every run that ended well: a dead-man's switch outside the server, such as a healthchecks.io check with a period of an hour. Its silence is what tells you when the whole computer is off. Never logged. |
+| `UPDATER_QUIET_SEC` | `10800` | How long the updater may go without reporting before the server alerts you (once a day while it lasts). Only on a server where it has reported at least once. `0` never alerts. |
 | `CANARY_VIDEO` | *(a 19-second video)* | The YouTube video (an id or a link) the daily check downloads. |
 | `UPDATE_REQUIRE_CI` | `1` | `scripts/update_when_idle.sh` moves to a new commit only once its CI run on GitHub has passed. `0` updates without asking. |
 | `UPDATE_CI_WAIT_SEC` | `900` | How long the script waits for a CI run that is still going before it leaves the update for its next call. |
@@ -145,6 +163,7 @@ cp .env.example .env
 | `UPDATE_CI_TOKEN` | *(empty)* | GitHub token the script reads the CI result with. Only a private repository needs one (read access to Actions); without it GitHub answers 404 and the update goes ahead unchecked. |
 | `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `5` / `60.0` | Wrong passphrases allowed per IP and window, at login or in a header or cookie on any route (each distinct value counts once per window), before HTTP `429`. A client over the limit gets `429` even with the right passphrase. A sign-in that is already made (a token that is still good) keeps working, so one person guessing does not sign out everybody else behind the same address, such as a bar's Wi-Fi. |
 | `FORWARDED_TRUSTED_HOPS` | `1` | Reverse proxies in front of the app that append to `X-Forwarded-For`; the rate limit keys on the entry this many places from the end. `2` for cloudflared in front of Nginx Proxy Manager, but only if Nginx Proxy Manager gets traffic from cloudflared alone: a client that reaches it directly (on the LAN, say) can pick its own rate-limit key with a forged header, so use `1` there. `0` to ignore the header and use the socket address. |
+| `FORWARDED_TRUSTED_PROXIES` | *(empty)* | The proxies whose `X-Forwarded-For` is believed, by the address their requests come from: addresses and networks, comma-separated (`192.168.1.20`, `172.30.0.10`, `fd00:5::/64`). Empty believes the header from anybody, which is safe only while nothing but the proxy can reach the app's port. Set it when the port is also open to the LAN (Docker publishes `8000` on every interface by default): a client that connects directly is then counted under its own address, and can no longer give every wrong passphrase a different one. Name each proxy by its own address, never Docker's whole range or a network's gateway: see [The proxies in front of the server](#the-proxies-in-front-of-the-server). An entry that cannot be read is left out and logged at startup; if none can be read, the header is believed from nobody. |
 | `MAX_JSON_BODY_MB` | `16` | Largest request body outside the upload routes (which keep their own limits plus 1 MB); larger bodies get HTTP `413` before they are read. |
 | `PAGE_CONTENT_SECURITY_POLICY` | *(built in)* | The `Content-Security-Policy` sent with the studio's pages. The built-in one runs script only from this server and YouTube's player (a show's karaoke videos), so text in a title or a lyric can never run as script. Set a policy of your own to replace it, or `off` to send none. |
 | `ALLOWED_ORIGINS` | *(local dev origins)* | Comma-separated origins allowed to call the API from another site's pages (CORS), such as a frontend dev server on another port. Empty allows `localhost` and `127.0.0.1` on ports 5173, 3000 and 8000. `*` is ignored. The studio's own pages never need this. |
@@ -162,9 +181,12 @@ cp .env.example .env
 | `SHOW_VIDEO_CACHE_GB` | `3` | How many gigabytes of those copies are kept (`<data dir>/show_videos`). Past it the least recently used are removed, never the copy of a video still waiting in a night's queue, so the folder can stand over the limit during a busy night; `0` removes the limit. |
 | `SONG_SEARCH_COUNTRY` | `us` | The iTunes Store whose songs are searched, as a two-letter country code (`gb`, `jp`, ...). |
 | `LIBRARY_SNAPSHOT_DAYS` | `14` | Daily copies of the library (`projects.json`, gzipped) and of each file a venue's karaoke nights are kept in, in `<data dir>/snapshots`, the newest this many of each. One is made when the server starts and then once a day, only if the file changed. `0` makes none. See [Restoring the library](#restoring-the-library). |
-| `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it, new songs, uploads, renders and re-separations are refused with HTTP `507`; edits are never blocked. `0` turns the check off. |
+| `BIN_KEEP_DAYS` | `7` | How many days a deleted song is kept in the bin (`<data dir>/bin`), where the owner can put it back from the [Server stats](#server-stats) page. Only finished songs are kept: one that failed or was still being made, and the demo song, are deleted at once. `0` switches the bin off, so every delete is final; what is already in it is then removed within ten minutes. See [Deleted songs](#deleted-songs). |
+| `DISK_MIN_FREE_MB` | `1024` | Free space (MB) to keep on the data folder's disk. Below it the bin of deleted songs is emptied first; if that is not enough, new songs, uploads, renders and re-separations are refused with HTTP `507` ("This server is out of room. Tell the person who runs it.") and an alert goes to `ALERT_WEBHOOK_URL`, at most one in six hours; edits are never blocked. `0` turns the check off. |
+| `DISK_WARN_FREE_MB` | three times `DISK_MIN_FREE_MB` | Free space (MB) below which an alert goes to `ALERT_WEBHOOK_URL` once a day, while new songs are still taken: the server looks every ten minutes. `0` sends none. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | *(empty)* | Cloudflare tunnel token (Docker `--profile tunnel`) |
 | `LOG_LEVEL` | `INFO` | Level of the app's own log lines |
+| `LOG_FILE` | *(on)* | The server also writes its log to `<data dir>/logs/server.log`, where an update leaves it (a container's own log goes with the container): 5 MB a file, the four before it kept as `server.log.1` to `server.log.4`. `off` writes no file. |
 
 **Stem separation**
 
@@ -233,6 +255,37 @@ cp .env.example .env
 | `LISTEN_TIMEOUT_SEC` / `LISTEN_STALL_SEC` | `1800` / `600` | Stop listening to a song that takes too long or prints nothing; the song is made without the check |
 | `ALIGNMENT_SONG_PASS` | `1` | Also place every line in the whole song with the neural model, so lines far from the first estimate (and lyrics timed for another version) are found |
 
+### The proxies in front of the server
+
+The limit on wrong passphrases counts by the visitor's address, which a proxy passes on in `X-Forwarded-For`. `FORWARDED_TRUSTED_PROXIES` says whose header is believed. Name each proxy by the address its requests reach the server from. The server's log names it on every request line, before the request itself (`172.30.0.10:41234 - "GET /api/auth/status …"`; the lines from `127.0.0.1` are Docker's health check), so open the studio through the proxy and read:
+
+```bash
+docker compose logs --tail 50 karaoke-studio
+```
+
+- **A proxy on another machine** (Nginx Proxy Manager in a container host of its own): that machine's address.
+- **The cloudflared container of `--profile tunnel`:** its address on the Compose network. Docker hands those out in the order the containers start, so give it one that stays, in a `docker-compose.override.yml` beside the compose file:
+
+  ```yaml
+  services:
+    cloudflared:
+      networks:
+        default:
+          ipv4_address: 172.30.0.10
+  networks:
+    default:
+      ipam:
+        config:
+          - subnet: 172.30.0.0/24
+  ```
+
+  Then set `FORWARDED_TRUSTED_PROXIES=172.30.0.10`. Any private range that no other network on the machine uses will do. The network has to be made again for it: `docker compose --profile tunnel down`, then `docker compose --profile tunnel up -d`.
+- **A proxy that is a container on the same machine:** have it join the server's network and reach the server by name (`http://karaoke-studio:8000`), so that it has an address of its own there. Through the published port it has none (see below).
+
+Do not name Docker's whole range (`172.16.0.0/12`), a Compose network's range or its gateway (the network's first address, such as `172.18.0.1`). Docker passes three kinds of connection to a published port on through the gateway, and the server sees each as coming from it: one made to the machine's IPv6 address while the network has only IPv4 (Docker's default), one from a container on another network of the same machine, and one the machine makes to itself at `127.0.0.1`. With the gateway believed, anybody on the LAN who reaches port 8000 over IPv6 is believed too, and can give every wrong passphrase another address.
+
+With more than one proxy, `FORWARDED_TRUSTED_HOPS` is one number for all of them. A tunnel that ends at the server and an Nginx Proxy Manager for the LAN are one hop each, which is the default. A tunnel that ends at Nginx Proxy Manager is two hops for visitors from outside and one for the LAN: keep `1` there (everybody from outside then shares one count), or point the tunnel at the server.
+
 ### Server settings
 
 Set `ADMIN_PASSWORD` and the studio gains a **Server settings** page for the server's owner, where options are turned on or off and defaults are set while the server runs, without editing `.env` or restarting. Open it from the command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>, "Server settings"), from the link in Help's footer, or at `/?admin=1`. It asks for the admin passphrase once per browser (the unlock lasts seven days) and then lists:
@@ -250,26 +303,41 @@ For example, to stop offering the heavy video model for song loops and make the 
 - A setting changed on the page says what the server's own setting (its `.env` or the built-in default) is. **Reset** removes the saved value so that one applies again.
 - Turning a cloud option on still needs the Modal credentials on the server; the page says when they are missing.
 - Without `ADMIN_PASSWORD` the page is off and the studio does not offer it. The admin passphrase is separate from the studio's: singers who know `APP_PASSWORD` cannot change settings. Wrong guesses are rate limited like studio ones, counted apart from them.
-- Scripts can read and change the same settings with `GET` and `PUT /api/admin/settings`, sending the passphrase in `X-Admin-Password` (and the studio's in `X-App-Password` when it has one).
+- Scripts can read and change the same settings with `GET` and `PUT /api/admin/settings`, sending the passphrase in `X-Admin-Password` (and the studio's in `X-App-Password` when it has one). A script that renames or deletes somebody else's song sends `X-Admin-Password` as well, or names the song's maker (`user` in the `PATCH` body, `?user=` on the `DELETE`). A script that starts an update (`POST /api/system/update` with `{"action": "update"}`) sends both headers too: with `ADMIN_PASSWORD` set the studio's passphrase alone gets 403.
 
 Everything else in the tables above is read once at start-up or belongs to the host (paths, secrets, job slots, upload limits) and stays in `.env`.
 
 ### Server stats
 
-With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing. It shows:
+With `ADMIN_PASSWORD` set the owner also has a **Server stats** page, behind the same admin passphrase: open it from the command palette ("Server stats"), from the button in Server settings, or at `/?admin=stats`. It changes nothing but the bin of deleted songs. It shows:
 
+- **Alerts**: whether the server would tell you when something breaks. With `ALERT_WEBHOOK_URL` set it says where alerts go (the host only, never the address) and **Send a test** sends one line there and says whether the address took it. Without it the page says that alerts are off and what to set. Under that is when the daily check of YouTube and the lyric lookup last ran, and what failed if it did, and when the updater last ran, with its last line. Either one going quiet is marked.
 - **The library**: how many songs and how much music, how many were added in the last 7 and 30 days, how their stems were made, where they came from and who made them.
-- **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, the commonest reason first.
+- **The last 30 days**: songs made, how long a song takes from asked for to ready, videos exported, a column for each day with the failures on top, and why songs failed, by cause, the commonest first (a hundred videos YouTube refused are one row). Under it are the songs that failed, the newest first, each with who made it, the step it failed at, the cause and the step's own words, and the songs that are ready but came out with less than was asked for: Fast stems where Balanced or Best was picked, timing without the neural aligner, or lyrics written from what was heard because none were found.
 - **The cloud**: how long the Modal machines ran, by what they did. This is time on a job, which is what the bill counts; waiting for a machine to start is left out.
 - **The disk**: what the studio's files add up to by kind (stems, downloaded audio, mixes and videos, copies of karaoke videos, ...), how much is free, and a warning when that is under `DISK_MIN_FREE_MB`.
+- **Deleted songs**: the bin. Every finished song somebody deleted in the last `BIN_KEEP_DAYS` days, with who made it, who deleted it and when, how long it still has and what it takes on the disk, and **Restore**, **Delete for good** and **Empty the bin**. See [Deleted songs](#deleted-songs).
 - **Shows**: what every room's shows sang in 30 nights. Each venue reads its own room's numbers from **Stats** on the host screen.
 - **YouTube**: which yt-dlp is installed and how old it is, and how the searches, song downloads, copies of karaoke videos and house music fetched since the server started have ended. When one of them has failed three times in a row for different songs, the page says so in red, since when, with yt-dlp's own words: one song that fails looks like a bad link to whoever asked for it, and this is where the owner sees that all of them do. A yt-dlp over two months old is called old. The cure is nearly always an update (`scripts/update_when_idle.sh --force`, or a rebuild with a new `YTDLP_REFRESH`). These counts are kept in memory and start again with the server.
 
-The library and the disk are read as they are when the page opens. Everything else is counted from `<data dir>/activity.jsonl`, to which the server appends a line when a song is made or fails, a video is exported, a cloud machine finishes or a singer finishes a song. Counting starts when the server first runs a version that has the page: nothing earlier is known. The file holds no audio and no lyrics (song titles, singers' names as typed, reasons for failures), is safe to delete (the counts start again), and is cut to its newer half past 16 MB, which is years of a busy venue. Scripts can read the same numbers with `GET /api/admin/stats`, sending the passphrase in `X-Admin-Password`.
+The library and the disk are read as they are when the page opens. Everything else is counted from `<data dir>/activity.jsonl`, to which the server appends a line when a song is made or fails, a video is exported, a cloud machine finishes or a singer finishes a song. Counting starts when the server first runs a version that has the page: nothing earlier is known. The file holds no audio and no lyrics (song titles and artists, the nicknames songs were made under, singers' names as typed, reasons for failures), is safe to delete (the counts start again), and is cut to its newer half past 16 MB, which is years of a busy venue. Scripts can read the same numbers with `GET /api/admin/stats`, sending the passphrase in `X-Admin-Password`.
+
+### Deleted songs
+
+A finished song that somebody deletes leaves the library at once, for everybody, but the server keeps it for a week (`BIN_KEEP_DAYS`): its entry, with the lyrics and the hand-fixed timing, and every file of it (the audio, the stems, the mixes, the videos) are moved to `<data dir>/bin`. The delete dialog tells whoever deletes that the person who runs the server can put the song back for that long. The **Deleted songs** section of the Server stats page lists what is kept; **Restore** puts a song back in the library exactly as it was, **Delete for good** removes one now, and **Empty the bin** removes all of them. A song is removed for good by itself once its days are over (the server looks every ten minutes).
+
+What to know:
+
+- Only finished songs are kept. A song that failed, was cancelled or was still being made is deleted at once, as is the demo song (it is made again in a second).
+- The bin counts against the disk. When a new song, an upload, a render or a re-separation finds less than `DISK_MIN_FREE_MB` free, the server empties the bin before it refuses anything, so a deleted song is kept for up to a week and never at the price of a new one. The **Disk** section shows what the bin holds.
+- Moving a song to the bin is a rename inside the data folder, so it is instant and takes no extra room. It needs the data folder to be one filesystem, which it is unless you mounted `stems/` or `output/` from another disk; there a song cannot be moved, and is deleted at once as before (the server's log says so).
+- A restore is refused while a song with the same id is in the library again (somebody pasted the same link after the delete): delete that one first, or leave the old one in the bin.
+- Only the owner sees and empties the bin, with the admin passphrase: it needs `ADMIN_PASSWORD`. Without one, deleted songs are still kept for the week and can be put back by hand with the server stopped: each is a folder `bin/<time>-<song id>/` holding `song.json` (the song's entry, under `song`, and where each file was) and `files/` (the files, at their paths in the data folder).
+- Scripts use `GET /api/admin/bin`, `POST /api/admin/bin/{entry}/restore`, `DELETE /api/admin/bin/{entry}` and `DELETE /api/admin/bin`, sending the passphrase in `X-Admin-Password`.
 
 ### Restoring the library
 
-The library is one file, `projects.json` in the data folder, with every song's lyrics, timing and settings; the audio, stems and videos are files beside it. `projects.json.bak` follows it within a minute, which recovers a file cut off mid-write. For anything slower to notice (songs deleted by mistake, a library that came up empty after an update), the server keeps a copy per day in `<data dir>/snapshots` (`LIBRARY_SNAPSHOT_DAYS`), named for the day it was made: `projects-2026-11-28.json.gz` is the library as it stood when the server first looked that day. To go back to one, stop the server first (a running server writes its own copy of the library over the file):
+The library is one file, `projects.json` in the data folder, with every song's lyrics, timing and settings; the audio, stems and videos are files beside it. `projects.json.bak` follows it within a minute, which recovers a file cut off mid-write. A song deleted by mistake within the last week is in [the bin](#deleted-songs) with its files, which is the quicker way back. For anything slower to notice (a song deleted longer ago, a library that came up empty after an update), the server keeps a copy per day in `<data dir>/snapshots` (`LIBRARY_SNAPSHOT_DAYS`), named for the day it was made: `projects-2026-11-28.json.gz` is the library as it stood when the server first looked that day. To go back to one, stop the server first (a running server writes its own copy of the library over the file):
 
 ```bash
 docker compose stop karaoke-studio
@@ -280,7 +348,7 @@ rm -f projects.json.bak
 docker compose start karaoke-studio
 ```
 
-Songs made after the snapshot are not in it; their files stay in the data folder, and pasting the link again makes the song anew. A song deleted after the snapshot comes back in the list without its files: delete it again or re-import it. Snapshots hold the library only, so back the data folder up as a whole for the audio. A `projects.json` the server could not read is kept beside it as `projects.json.damaged-<date>-<time>` before the next save replaces it.
+Songs made after the snapshot are not in it; their files stay in the data folder, and pasting the link again makes the song anew. A song deleted after the snapshot comes back in the list without its files: delete it again or re-import it. Snapshots hold the library only, so back the data folder up as a whole for the audio. A `projects.json` the server could not read is kept beside it as `projects.json.damaged-<date>-<time>`, and the server goes on with `projects.json.bak`. When neither can be read, the server writes over neither: the library shows no songs, saving an edit or starting a song answers "This server could not read its song library, so nothing can be saved or started. Tell the person who runs it.", and you are sent an [alert](#phone-alerts) at once and once a day after. Put a snapshot back as above. The server takes a copy put back while it runs as soon as something is saved or looked up, but stopping it first is the safe order.
 
 A venue's karaoke nights are kept the same way, in six files beside the library: `show_night.json` (the night, with the sign-up code printed on the venue's slips), `show_history.json` (what was sung), `show_music.json` (the house music and walk-up songs), `show_blocklist.json` (the do-not-play list), `show_requests.json` (the songs people asked for) and `show_video_memory.json` (the videos used, with the host's likes). Each has a `.bak` beside it, the file as it stood one change earlier, which the server reads by itself when the file is damaged or cannot be read; a damaged one is kept as `<name>.damaged-<date>-<time>`. Each also gets a copy per day in `snapshots/` (`show_history-2026-11-28.json.gz`), restored like the library's: stop the server, `gunzip -c snapshots/show_history-2026-11-28.json.gz > show_history.json`, remove `show_history.json.bak` and start the server again.
 

@@ -153,10 +153,10 @@ describe('Studio Dashboard Lifecycle & Header Controls', () => {
     await user.click(deleteBtn);
 
     // Delete confirmation modal opens
-    expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
     expect(screen.getByText(/Permanent removal from studio/i)).toBeInTheDocument();
 
-    const confirmDeleteBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+    const confirmDeleteBtn = screen.getByRole('button', { name: /^Delete song$/i });
     await user.click(confirmDeleteBtn);
 
     // Window.confirm should NEVER be called on deletion

@@ -4,7 +4,9 @@ The friends who use a server find out that YouTube stopped answering when their 
 The owner finds out only if somebody tells them, or if they open the Server stats page. With
 ``ALERT_WEBHOOK_URL`` set, the server sends one line instead: when downloads from YouTube
 start failing and when they work again (``services/youtube_health.py``), and
-``python -m backend.tools.canary`` when its daily check fails or passes again.
+``python -m backend.tools.canary`` when its daily check fails or passes again, and when
+somebody's song fails for a reason that is the server's to look at
+(``services/server_stats.py``, one line per cause an hour).
 ``scripts/update_when_idle.sh`` sends its own (an update that did not come up) the same way.
 
 Two kinds of address are understood:
@@ -52,6 +54,15 @@ def webhook_url() -> str:
 
 def configured() -> bool:
     return bool(webhook_url())
+
+
+def destination() -> str:
+    """Where alerts go, for the owner's page: the address's host and never the address,
+    which holds a bot's token or a topic nobody else should know. "" while alerts are off."""
+    url = webhook_url()
+    if not url:
+        return ""
+    return "Telegram" if _is_telegram(url) else _host(url)
 
 
 def _is_telegram(url: str) -> bool:

@@ -61,6 +61,7 @@ from backend.reseparation import cancel_key as reseparation_cancel_key
 from backend.reseparation import settle_stale_job
 from backend.schemas import (
     FAVORITES_MAX,
+    TEXT_LIMITS,
     ChordsUpdateRequest,
     FavoriteRequest,
     KeyRecommendationRequest,
@@ -79,6 +80,8 @@ from backend.services import (
     intake_lyrics,
     remote_render,
     show_hold,
+    song_bin,
+    song_owner,
     uploaded_backgrounds,
     web_images,
 )
@@ -589,11 +592,14 @@ def force_redetect_chords(project_id: str):
 
 @router.patch("/api/project/{project_id}")
 @router.post("/api/project/{project_id}/metadata")
-def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
+def update_project_metadata(project_id: str, req: ProjectMetadataUpdate, request: Request):
     """Updates a project's title, artist, singer part names and/or the key set by hand.
 
     Persists changes atomically to projects.json under PROJECTS_LOCK and
     refreshes the embedded YouTube metadata package if present.
+
+    A new title or artist is taken only from the nickname that made the song (`user`) or
+    from the server's owner (403 otherwise); part names and the key are anybody's to set.
     """
     proj = find_project(project_id)
     if not proj:
@@ -612,6 +618,14 @@ def update_project_metadata(project_id: str, req: ProjectMetadataUpdate):
         raise HTTPException(status_code=400, detail="Title cannot be empty")
     if req.artist is not None and not new_artist:
         raise HTTPException(status_code=400, detail="Artist cannot be empty")
+
+    # A song's name is its maker's. A request that sends the title and artist as they are
+    # (the studio's dialog sends both along with the part names) renames nothing
+    renames = (new_title is not None and new_title != (proj.get("title") or "")) or (
+        new_artist is not None and new_artist != (proj.get("artist") or "")
+    )
+    if renames:
+        song_owner.require(proj, req.user, request, "rename")
 
     with PROJECTS_LOCK:
         # Looked up again under the lock, in case the song was deleted meanwhile
@@ -1291,7 +1305,7 @@ def _signal_cancel(active_cancellations: dict, key: str) -> None:
 # What a delete answers when even its retried save fails: unlike an edit, half of it happened
 DELETE_SAVE_FAILED_DETAIL = (
     "The song's files were removed, but the library could not be updated because the "
-    "server's disk is full. Free up space, then delete it again."
+    "server's disk is full. Tell the person who runs this server."
 )
 
 
@@ -1310,12 +1324,22 @@ def _remove_stored_song(projs: dict, pid: str, tid: str | None) -> None:
 
 
 @router.delete("/api/project/{project_id}")
-def delete_project(project_id: str):
+def delete_project(
+    project_id: str,
+    request: Request,
+    user: str | None = Query(
+        default=None,
+        max_length=TEXT_LIMITS["singer"],
+        description="The nickname the request comes from. A song is deleted only by the "
+        "nickname that made it, or by the server's owner (403 otherwise)",
+    ),
+):
     import backend.main as main_mod
 
     proj = find_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
+    song_owner.require(proj, user, request, "delete")
     # A show that is on is about to sing it, or is singing it now
     held = show_hold.reason(proj, show_hold.DELETE)
     if held:
@@ -1347,8 +1371,14 @@ def delete_project(project_id: str):
         _remove_stored_song(main_mod.projects, pid, tid)
         saved = save_projects()
 
-    # 3. Clean up on-disk media artifacts
-    cleanup_project_disk_artifacts(pid, tid, proj)
+    # 3. The song's files: a finished song is kept in the bin for a week, where the owner can
+    # bring it back (services/song_bin); anything else, and a song that could not be moved
+    # there, is removed from the disk
+    # (not when the library could not be saved: that is a full disk, and only removing the
+    # files makes the room the retry below needs)
+    binned = song_bin.put(proj, song_owner.who(user, request)) if saved else None
+    if not binned:
+        cleanup_project_disk_artifacts(pid, tid, proj)
 
     if not saved:
         # projects.json still lists the song (usually a full disk, which the cleanup has just
@@ -1364,11 +1394,17 @@ def delete_project(project_id: str):
                 # The edit message ("it was not saved") would be wrong: the files are gone
                 raise HTTPException(status_code=507, detail=DELETE_SAVE_FAILED_DETAIL) from e
 
-    logger.info(f"Deleted song {pid} ({proj.get('artist') or '?'} - {proj.get('title') or '?'})")
+    logger.info(
+        f"Deleted song {pid} ({proj.get('artist') or '?'} - {proj.get('title') or '?'}), "
+        f"made by {song_owner.maker(proj)}, for {song_owner.who(user, request)}"
+        + (f"; kept in the bin as {binned}" if binned else "")
+    )
     return {
         "status": "deleted",
         "project_id": pid,
         "message": f"Project {project_id} deleted successfully",
+        # How many days the owner can still bring it back; 0 when it is gone for good
+        "kept_days": song_bin.keep_days() if binned else 0,
     }
 
 

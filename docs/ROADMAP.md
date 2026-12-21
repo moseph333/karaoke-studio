@@ -57,30 +57,31 @@ No code changes. Every later phase leans on these.
 
 ### Phase 1. Failures reach the owner, and friends cannot break things
 
-- [ ] Alerts for a friend's failed song (throttled per cause), a low disk and a library that
+- [x] Alerts for a friend's failed song (throttled per cause), a low disk and a library that
       could not be read. The Server stats page says whether alerts are on, with **Send a test**. M
-- [ ] A full disk says "This server is out of room. Tell the person who runs it." and alerts
+- [x] A full disk says "This server is out of room. Tell the person who runs it." and alerts
       the owner, instead of telling a guest to delete songs. S
-- [ ] The activity log says whose song failed, at which step and by which cause, and which
+- [x] The activity log says whose song failed, at which step and by which cause, and which
       "ready" songs fell back to Fast stems, rough timing or by-ear lyrics. M
-- [ ] Silence is noticed: the updater and the daily check report in, and a missing report
+- [x] Silence is noticed: the updater and the daily check report in, and a missing report
       alerts. Today a stopped timer or a failed `git fetch` says nothing. M
-- [ ] A log that survives updates: a rotating file in the data folder. S
-- [ ] A health check that looks at the library, and an unreadable `projects.json` that refuses
+- [x] A log that survives updates: a rotating file in the data folder. S
+- [x] A health check that looks at the library, and an unreadable `projects.json` that refuses
       to be overwritten by an empty one, as the show files already do. S
-- [ ] The updater checks free space and prunes Docker's build cache before a build, says so
+- [x] The updater checks free space and prunes Docker's build cache before a build, says so
       when CI holds a commit, alerts once for a failing build, and `--force` no longer ignores
       a show. M
-- [ ] **Update now** is offered to the owner only. S
-- [ ] A friend edits and deletes only their own songs. M
-- [ ] A deleted song goes to a bin for a week. M, the owner's call
-- [ ] Sign-in: show the passphrase, say why the button is dimmed, and say "The server did not
+- [x] **Update now** is offered to the owner only. S
+- [x] A friend edits and deletes only their own songs. M
+- [x] A deleted song goes to a bin for a week. M, the owner's call
+- [x] Sign-in: show the passphrase, say why the button is dimmed, and say "The server did not
       answer" while it restarts. "Opening night" no longer goes to somebody who made nothing. S
-- [ ] Rate limits honour `X-Forwarded-For` only from the proxy, or port 8000 is bound to it. S
+- [x] Rate limits honour `X-Forwarded-For` only from the proxy, or port 8000 is bound to it. S
 
 **Structural item:** pin the Python packages (one lock or constraints file used by CI, the
 image and `run.sh`), add automated dependency updates, and move the wall-clock tests out of
-the job that gates a deploy. M
+the job that gates a deploy. M Done: `backend/constraints.txt`, `.github/dependabot.yml`
+and `.github/workflows/perf.yml`.
 
 ### Phase 2. A song that cannot start says why, and YouTube trouble is survivable
 

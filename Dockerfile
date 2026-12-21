@@ -47,16 +47,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install CPU-optimized PyTorch first to keep image lightweight (~1.5GB vs ~6GB)
-RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+# Every package is installed at the version backend/constraints.txt names, the ones CI ran
+# the tests with: a build made today and one made next month hold the same packages
+COPY backend/constraints.txt /app/backend/
+
+# Install CPU-optimized PyTorch first to keep image lightweight (~1.5GB vs ~6GB). PyTorch's
+# index is named beside PyPI, never in its place: it carries only some versions of what
+# torch needs, so alone it cannot give the versions the constraints name. Of the two builds
+# of the pinned torch, pip takes the CPU one from PyTorch's index ("2.15.0+cpu" is the
+# newer version to it than PyPI's "2.15.0", the 6 GB CUDA build).
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
+        -c /app/backend/constraints.txt torch torchaudio
 
 # Install backend dependencies (and the optional ML extras)
 COPY backend/requirements.txt backend/requirements-ml.txt /app/backend/
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
-        -r /app/backend/requirements.txt \
+        -c /app/backend/constraints.txt -r /app/backend/requirements.txt \
     && if [ "$INSTALL_ML_EXTRAS" = "1" ]; then \
         pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
-            -r /app/backend/requirements-ml.txt; \
+            -c /app/backend/constraints.txt -r /app/backend/requirements-ml.txt; \
     fi
 
 # Pre-cache the Demucs weights so the Fast preset works offline from the first song.

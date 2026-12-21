@@ -151,7 +151,7 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
       // 1. Direct button click
       await user.click(deleteBtn);
       expect(onOpenProject).not.toHaveBeenCalled();
-      expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
 
       // Dismiss modal
       await user.click(screen.getByRole('button', { name: /Cancel/i }));
@@ -162,7 +162,7 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
       if (svgIcon) {
         fireEvent.click(svgIcon);
         expect(onOpenProject).not.toHaveBeenCalled();
-        expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /Cancel/i }));
       }
 
@@ -210,7 +210,7 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
         />
       );
 
-      const confirmBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+      const confirmBtn = screen.getByRole('button', { name: /^Delete song$/i });
 
       // First click triggers loading state
       fireEvent.click(confirmBtn);
@@ -331,7 +331,8 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
           }
 
           if (urlStr.includes('/api/project/proj-adv-100') && method === 'GET') {
-            return new Response(JSON.stringify(mockProject), {
+            // Made under this browser's own nickname: only a song's maker has the bin
+            return new Response(JSON.stringify({ ...mockProject, created_by: 'Friend' }), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
             });
@@ -358,9 +359,12 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
       const user = userEvent.setup();
       render(<App />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Adversarial Test Track')).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Adversarial Test Track')).toBeInTheDocument();
+        },
+        { timeout: 5000 }
+      );
 
       // 1. Trigger dirty state in LyricTimelineEditor by nudging a timing line
       const nudgeButtons = screen.getAllByRole('button', { name: /nudge line/i });
@@ -386,9 +390,9 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
       await user.click(deleteBtn);
 
       // Delete confirmation modal appears
-      expect(screen.getByRole('heading', { name: /Delete Project\?/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Delete this song\?/i })).toBeInTheDocument();
 
-      const confirmDeleteBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+      const confirmDeleteBtn = screen.getByRole('button', { name: /^Delete song$/i });
       await user.click(confirmDeleteBtn);
 
       // Verify that window.confirm was NOT called during deletion!
@@ -430,14 +434,14 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
         name: /Close delete confirmation dialog/i,
       });
       const cancelBtn = screen.getByRole('button', { name: /^Cancel$/i });
-      const deleteBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+      const deleteBtn = screen.getByRole('button', { name: /^Delete song$/i });
 
       // Initial focus is on cancel button
       await waitFor(() => {
         expect(document.activeElement).toBe(cancelBtn);
       });
 
-      // Press Tab -> advances to Delete Project button
+      // Press Tab -> advances to Delete song button
       await user.tab();
       expect(document.activeElement).toBe(deleteBtn);
 
@@ -532,7 +536,7 @@ describe('Milestone 1 Challenger 2: Adversarial Frontend Controls & Stress Harne
         name: /Close delete confirmation dialog/i,
       });
       const cancelBtn = screen.getByRole('button', { name: /^Cancel$/i });
-      const deleteBtn = screen.getByRole('button', { name: /^Delete Project$/i });
+      const deleteBtn = screen.getByRole('button', { name: /^Delete song$/i });
 
       expect(closeBtn.className).toContain('min-h-[44px]');
       expect(closeBtn.className).toContain('min-w-[44px]');

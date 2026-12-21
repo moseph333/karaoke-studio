@@ -17,6 +17,7 @@ import pytest
 import soundfile as sf
 
 from backend.services.aligner import AudioAligner
+from backend.tests.helpers.budgets import within
 
 
 # ==============================================================================
@@ -425,6 +426,7 @@ def test_challenge3_monotonicity_invariance_extreme_inputs(tmp_path, case_id, se
 # ==============================================================================
 # CHALLENGE 4: Programmatic Synthetic Benchmark Reproduction & Real Stem Timing
 # ==============================================================================
+@pytest.mark.perf
 def test_challenge4_synthetic_benchmark_and_real_stem_runtime(tmp_path):
     """
     Challenge 4:
@@ -598,9 +600,7 @@ def test_challenge4_synthetic_benchmark_and_real_stem_runtime(tmp_path):
     print(f"Average CPU Runtime on Real Stem: {avg_runtime:.4f}s (Threshold: < 2.0s)")
 
     assert len(real_aligned) == len(real_lines_input)
-    assert avg_runtime < 2.0, (
-        f"Challenge 4 FAILED: Average runtime {avg_runtime:.4f}s exceeds 2.0s CPU ceiling"
-    )
+    within(avg_runtime, 2.0, "aligning a synthetic track, on average")
 
     # Verify real stem aligned monotonicity
     for line in real_aligned:

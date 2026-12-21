@@ -28,6 +28,7 @@ from backend.services.aligner import (
 )
 from backend.services.lyrics import LyricsNormalizer, LyricsService
 from backend.tests.helpers.audio_signals import create_synthetic_vocal_signal, write_test_wav
+from backend.tests.helpers.budgets import within
 
 # ==============================================================================
 # Helper Utilities: Feature Detection & Progressive Testability Accessors
@@ -705,6 +706,7 @@ class TestTier2R1Boundaries:
         res_empty = service.fetch_lyrics("Title", "Artist", 200.0)
         assert res_empty["source"] in ["none", "syncedlyrics"]
 
+    @pytest.mark.perf
     def test_r1_massive_candidate_pool_stability(self):
         """R1 Boundary 6: Scoring 200 candidates completes instantaneously without memory issues."""
         service = LyricsService()
@@ -722,7 +724,7 @@ class TestTier2R1Boundaries:
         best = service.rank_candidates(candidates, "Song Version 50", "Artist", 190.0)
         t_elapsed = time.perf_counter() - t0
         assert best is not None
-        assert t_elapsed < 0.20  # Under 200ms
+        within(t_elapsed, 0.20, "aligning words over a massive candidate pool")
 
 
 class TestTier2R2Boundaries:
@@ -1287,6 +1289,7 @@ class TestTier4RealWorldScenarios:
         word_mae = float(np.mean(errors))
         assert word_mae <= 0.100, f"Word boundary MAE {word_mae * 1000:.1f}ms exceeds 100ms target"
 
+    @pytest.mark.perf
     def test_tier4_benchmark_cpu_execution_speed_under_2_seconds(self, tmp_path):
         """
         Benchmark R4: Complete alignment of a full 3.5-minute (210s) vocal track
@@ -1324,6 +1327,4 @@ class TestTier4RealWorldScenarios:
         t_elapsed = time.perf_counter() - t0
 
         assert len(aligned) == len(lines)
-        assert t_elapsed < 2.0, (
-            f"Full track alignment took {t_elapsed:.2f}s, exceeding 2.0s CPU budget"
-        )
+        within(t_elapsed, 2.0, "aligning a full track")
