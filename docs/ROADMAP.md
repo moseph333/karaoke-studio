@@ -185,6 +185,11 @@ section cannot stop the room's song. L
 
 **Structural item:** browser errors reach the owner (an error handler, a report route, source
 maps), and the frontend toolchain catches up (Node, the linter, React). L
+What each update needs was measured in December 2026 and is written beside its hold in
+`.github/dependabot.yml`: React 19 (46 type errors, nine tests, `inert`), Tailwind 4 (a new
+configuration), ESLint 9 or later (a new configuration file, 175 findings of the new hooks
+rules), Vite, Vitest and jsdom together (126 tests), and TypeScript 6, which waits for
+openapi-typescript. Each is a pull request of its own that takes its holds out.
 
 ---
 

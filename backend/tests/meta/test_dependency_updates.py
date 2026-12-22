@@ -7,6 +7,7 @@ the repository installs something from but one: the pinned Python packages have 
 together, which Dependabot does not do, so .github/workflows/pins.yml proposes those.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -53,6 +54,51 @@ def test_each_is_asked_for_once_a_week():
 
 def _version_updates() -> list[dict]:
     return [entry for entry in UPDATES if entry["open-pull-requests-limit"] > 0]
+
+
+def _held(entry: dict) -> dict[str, tuple[int, ...]]:
+    """The packages an entry keeps below a version, with that version."""
+    held = {}
+    for rule in entry.get("ignore", []):
+        for version in rule.get("versions", []):
+            assert version.startswith(">="), f"{rule['dependency-name']}: {version}"
+            held[rule["dependency-name"]] = _numbers(version)
+    return held
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version.split("-")[0])[:3])
+
+
+def _in_use(directory: str) -> dict[str, tuple[int, ...]]:
+    """The version each package of a folder's package.json asks for."""
+    package = json.loads((ROOT / directory.strip("/") / "package.json").read_text())
+    named = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
+    return {name: _numbers(asked) for name, asked in named.items()}
+
+
+def test_a_held_package_is_one_the_folder_still_uses_below_the_version_it_is_held_at():
+    """A hold is written as the first version kept out (">=19"), so fixes inside the line
+    in use are still proposed. Once package.json has moved past it the migration is done,
+    and a hold left behind would keep the next one out without anybody having chosen that:
+    this fails until its line is taken out of dependabot.yml."""
+    for entry in UPDATES:
+        if entry["package-ecosystem"] != "npm":
+            continue
+        in_use = _in_use(entry["directory"])
+        for name, first_kept_out in _held(entry).items():
+            assert name in in_use, f"{name} is held in {entry['directory']} and not used there"
+            assert in_use[name] < first_kept_out, f"{name} has moved: take its hold out"
+
+
+def test_the_lint_plugin_that_needs_eslint_9_is_held_while_eslint_is_8():
+    """eslint-plugin-react-refresh 0.5 asks for ESLint 9. It is a "minor" update only
+    because a 0.x package has no majors, so it came with the minor and patch updates and
+    `npm ci` refused the whole pull request."""
+    (frontend,) = [entry for entry in UPDATES if entry.get("directory") == "/frontend"]
+
+    if _in_use("/frontend")["eslint"] < (9,):
+        assert _held(frontend)["eslint-plugin-react-refresh"] == (0, 5, 0)
 
 
 def test_updates_come_grouped_and_never_one_pull_request_a_package():

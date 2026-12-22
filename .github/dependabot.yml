@@ -4,6 +4,10 @@
 # the major ones (which are the ones that need reading). Nothing merges by itself, and since a
 # push to main deploys, merging one is a deploy like any other: CI has to pass on it first.
 #
+# Two things it does not propose. The Python versions, which .github/workflows/pins.yml
+# proposes instead (see the pip entry), and the frontend packages held under `ignore`, each
+# of which needs code changed with it.
+#
 # The commits are "chore(deps): ...", so release-please cuts no release for them.
 
 version: 2
@@ -41,6 +45,71 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Held back, each for a reason that was measured. One package that cannot be installed
+    # fails every check of the pull request it is grouped into, so the updates that are ready
+    # waited on these. A hold names the first version it keeps out, so fixes inside the line
+    # in use still come, and tests/meta/test_dependency_updates.py fails once package.json
+    # has moved past one: that is when its line here goes.
+    ignore:
+      # Asks for ESLint 9 (it came as a "minor" because a 0.x package has no majors), and
+      # `npm ci` refused the eleven updates grouped with it
+      - dependency-name: eslint-plugin-react-refresh
+        versions: [">=0.5.0"]
+      # The rest are migrations, not updates: code has to change with each. They are the
+      # toolchain item of docs/ROADMAP.md (Phase 5); lift a family's holds in the pull
+      # request that does its migration.
+      #
+      # React 19: 46 type errors (a ref may be null, `inert` is a boolean) and nine failing
+      # tests, and the page behind a fullscreen stage would stop being inert. lucide-react
+      # 0.363 does not allow it either
+      - dependency-name: react
+        versions: [">=19.0.0"]
+      - dependency-name: react-dom
+        versions: [">=19.0.0"]
+      - dependency-name: "@types/react"
+        versions: [">=19.0.0"]
+      - dependency-name: "@types/react-dom"
+        versions: [">=19.0.0"]
+      # Tailwind 4 is no longer a PostCSS plugin and moves its configuration into CSS: no
+      # stylesheet builds. tailwind-merge 3 reads classes as Tailwind 4 means them and drops
+      # the `outline` that draws a focus ring here
+      - dependency-name: tailwindcss
+        versions: [">=4.0.0"]
+      - dependency-name: tailwind-merge
+        versions: [">=3.0.0"]
+      # ESLint 9 and later read only the new configuration file (eslint.config.*), so
+      # nothing is linted; with one written, react-hooks 7's recommended rules report 175
+      # errors in the code as it is. The plugins below were measured with it and move with it
+      - dependency-name: eslint
+        versions: [">=9.0.0"]
+      - dependency-name: "@typescript-eslint/eslint-plugin"
+        versions: [">=8.0.0"]
+      - dependency-name: "@typescript-eslint/parser"
+        versions: [">=8.0.0"]
+      - dependency-name: eslint-plugin-react-hooks
+        versions: [">=5.0.0"]
+      - dependency-name: eslint-config-prettier
+        versions: [">=10.0.0"]
+      # Vite 8, Vitest 5 and jsdom 31 together: the bundle builds, but 126 tests fail (jsdom's
+      # Blob is not one Node's Response takes, accessible names and CSS values are computed
+      # differently, a mock called with `new` must be a function) and Vitest's new mock
+      # types fail tsc in three test files. Vitest 2 needs Vite 5, so they move as one
+      - dependency-name: vite
+        versions: [">=6.0.0"]
+      - dependency-name: vitest
+        versions: [">=3.0.0"]
+      - dependency-name: "@vitejs/plugin-react"
+        versions: [">=5.0.0"]
+      - dependency-name: jsdom
+        versions: [">=26.0.0"]
+      # 8 asks for Vitest 5, and for Node 22 where CI runs 20
+      - dependency-name: "@testing-library/jest-dom"
+        versions: [">=7.0.0"]
+      # openapi-typescript, which writes src/generated/api.ts, accepts only TypeScript 5:
+      # `npm ci` refuses 6 and 7 beside it. TypeScript 7 is the compiler alone, without the
+      # library the lint plugins and that generator load, so neither can start
+      - dependency-name: typescript
+        versions: [">=6.0.0"]
     groups:
       frontend-minor-and-patch:
         patterns: ["*"]
