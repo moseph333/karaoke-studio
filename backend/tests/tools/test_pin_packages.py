@@ -142,12 +142,110 @@ def test_check_writes_nothing_and_says_whether_it_would(pip):
 
 
 def test_versions_that_do_not_fit_leave_the_file_alone(pip, capsys):
-    pip.answer = pin_packages.CannotResolve("sympy 1.14.0 depends on mpmath<1.4 and >=1.1.0")
+    pip.answer = pin_packages.CannotResolve("pydantic 2.14.4 depends on pydantic-core==2.50.5")
 
-    assert _run(pip, "--upgrade", "mpmath") == 2
+    assert _run(pip, "--upgrade", "pydantic") == 2
 
     assert pip.file.read_text() == FILE
-    assert "mpmath<1.4" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "pydantic-core==2.50.5" in said
+    assert "--upgrade <package> <the one in its way>" in said
+
+
+# What pip 26 writes for a real conflict: two errors to stderr, the explanation to stdout
+PIP_STDERR = """\
+ERROR: Cannot install -r backend/requirements.txt (line 4) because these package versions \
+have conflicting dependencies.
+ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/
+"""
+PIP_STDOUT = """\
+Collecting fastapi==0.163.2
+  Using cached fastapi-0.163.2-py3-none-any.whl
+
+The conflict is caused by:
+    pydantic 2.14.3 depends on pydantic-core==2.50.4
+    The user requested (constraint) pydantic-core==2.50.5
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+"""
+
+
+def _pip_that(monkeypatch, returncode: int, stdout: str = "", stderr: str = "") -> dict:
+    """Stand in for the pip process; returns what it was called with."""
+    seen = {}
+
+    def run(command, **_):
+        seen["command"] = command
+        if returncode == 0:
+            Path(command[command.index("--report") + 1]).write_text('{"install": []}')
+
+        class Done:
+            pass
+
+        Done.returncode, Done.stdout, Done.stderr = returncode, stdout, stderr
+        return Done()
+
+    monkeypatch.setattr(pin_packages.subprocess, "run", run)
+    return seen
+
+
+def test_a_failure_names_the_versions_that_are_in_each_other_s_way(monkeypatch):
+    """pip explains a conflict on stdout, and only when it is not asked to be quiet."""
+    seen = _pip_that(monkeypatch, 1, PIP_STDOUT, PIP_STDERR)
+
+    with pytest.raises(pin_packages.CannotResolve) as failure:
+        pin_packages.run_pip(None)
+
+    said = str(failure.value)
+    assert "ResolutionImpossible" in said
+    assert "pydantic 2.14.3 depends on pydantic-core==2.50.4" in said
+    assert "The user requested (constraint) pydantic-core==2.50.5" in said
+    assert "Collecting" not in said and "loosen the range" not in said
+    assert "--quiet" not in seen["command"] and "-q" not in seen["command"]
+
+
+def test_a_package_that_has_no_line_is_refused_before_pip_is_asked(pip, capsys):
+    """A misspelt name held every pin and answered "Nothing to change"."""
+    assert _run(pip, "--upgrade", "fastpi") == 2
+    assert "fastpi has no line" in capsys.readouterr().err
+
+    assert _run(pip, "--upgrade", "yt_dlp") == 2
+    assert "yt-dlp is never pinned" in capsys.readouterr().err
+
+    assert pip.held == []
+    assert pip.file.read_text() == FILE
+
+
+def test_the_pins_that_are_kept_are_handed_to_pip_as_constraints(monkeypatch, tmp_path):
+    held = tmp_path / "held.txt"
+    held.write_text("fastapi==0.163.2\n")
+    seen = _pip_that(monkeypatch, 0)
+
+    pin_packages.run_pip(held)
+
+    command = seen["command"]
+    assert command[command.index("-c") + 1] == str(held)
+
+
+@pytest.mark.parametrize(
+    ("version", "system", "machine", "refused"),
+    [
+        ((3, 12, 16), "linux", "x86_64", False),
+        ((3, 15, 3), "linux", "x86_64", True),
+        ((3, 12, 16), "darwin", "arm64", True),
+        ((3, 12, 16), "linux", "aarch64", True),
+    ],
+)
+def test_only_the_build_s_python_and_platform_may_choose(
+    monkeypatch, version, system, machine, refused
+):
+    monkeypatch.setattr(pin_packages.sys, "version_info", version)
+    monkeypatch.setattr(pin_packages.sys, "platform", system)
+    monkeypatch.setattr(pin_packages.platform, "machine", lambda: machine)
+
+    assert bool(pin_packages.wrong_place()) is refused
 
 
 def test_it_refuses_where_pip_would_choose_for_another_python(pip, monkeypatch, capsys):

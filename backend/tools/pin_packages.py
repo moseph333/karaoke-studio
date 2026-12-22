@@ -48,6 +48,19 @@ class CannotResolve(Exception):
     """pip found no set of versions that fits; the message is pip's own."""
 
 
+def why(stdout: str, stderr: str) -> str:
+    """What pip said went wrong, with the versions it names as being in each other's way.
+
+    pip writes its errors to stderr and the explanation ("pydantic 2.14.3 depends on
+    pydantic-core==2.50.4; the user requested (constraint) pydantic-core==2.50.5") to stdout,
+    as ordinary output, which its quiet switch drops. That explanation is the part that says
+    which package to name after --upgrade.
+    """
+    start = stdout.find("The conflict is caused by:")
+    cause = stdout[start:].split("To fix this you could try")[0].strip() if start != -1 else ""
+    return "\n".join(part for part in (stderr.strip(), cause) if part) or "pip failed"
+
+
 def canonical(name: str) -> str:
     """A package's name as the file writes it: "Typing_Extensions" is "typing-extensions"."""
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -114,7 +127,6 @@ def run_pip(constraints: Path | None) -> dict:
             "install",
             "--dry-run",
             "--ignore-installed",
-            "--quiet",
             "--disable-pip-version-check",
             "--report",
             str(report),
@@ -127,7 +139,7 @@ def run_pip(constraints: Path | None) -> dict:
             command += ["-r", str(ROOT / file)]
         done = subprocess.run(command, capture_output=True, text=True, check=False)
         if done.returncode != 0 or not report.is_file():
-            raise CannotResolve(done.stderr.strip() or done.stdout.strip() or "pip failed")
+            raise CannotResolve(why(done.stdout, done.stderr))
         return json.loads(report.read_text(encoding="utf-8"))
 
 
@@ -177,10 +189,24 @@ def main(argv: list[str] | None = None) -> int:
 
     text = args.file.read_text(encoding="utf-8")
     header, old = read(text)
+    for name in map(canonical, args.upgrade or ()):
+        # A misspelt name would hold every pin and say there is nothing to change
+        if name in ALWAYS_NEWEST:
+            print(f"{name} is never pinned: every install takes the newest.", file=sys.stderr)
+            return 2
+        if name not in old:
+            print(f"{name} has no line in {args.file.name}: nothing to upgrade.", file=sys.stderr)
+            return 2
     try:
         new = resolve(old, args.upgrade)
     except CannotResolve as error:
         print(f"pip found no versions that fit together:\n{error}", file=sys.stderr)
+        if args.upgrade is None or args.upgrade:
+            print(
+                "A package that is held can be let go by naming it too: "
+                "--upgrade <package> <the one in its way>.",
+                file=sys.stderr,
+            )
         return 2
 
     for line in changes(old, new):
