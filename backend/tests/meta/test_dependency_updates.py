@@ -125,7 +125,7 @@ def test_yt_dlp_is_not_theirs_to_pin():
     assert {"yt-dlp", "yt-dlp-ejs", "deno"} <= {rule["dependency-name"] for rule in pip["ignore"]}
 
 
-def test_dependabot_proposes_no_python_versions_only_security_fixes():
+def test_dependabot_proposes_no_python_versions():
     """It raised each line of backend/constraints.txt by itself: mpmath past what sympy
     accepts, pydantic without its pydantic-core, audio-separator past the range the
     requirements give it. No install could be made from either of its pull requests. A limit

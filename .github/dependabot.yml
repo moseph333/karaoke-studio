@@ -13,14 +13,18 @@
 version: 2
 
 updates:
-  # Python: fixes for known vulnerabilities only (a limit of 0 switches version updates off
-  # and leaves security updates on). Newer versions are proposed by
-  # .github/workflows/pins.yml instead. backend/constraints.txt pins every package, its
-  # lines depend on each other, and Dependabot raises each line by itself: it proposed mpmath
-  # past what sympy accepts and audio-separator past the range requirements-ml.txt gives it,
-  # so nothing could be installed from its pull requests. A security pull request of its
-  # own can have the same fault: `python -m backend.tools.pin_packages --upgrade <package>`
-  # makes the same change with the lines that have to move with it.
+  # Python: no version updates from Dependabot (a limit of 0 switches them off).
+  # .github/workflows/pins.yml proposes newer versions instead. backend/constraints.txt pins
+  # every package, its lines depend on each other, and Dependabot raises each line by itself:
+  # it proposed mpmath past what sympy accepts and audio-separator past the range
+  # requirements-ml.txt gives it, so nothing could be installed from its pull requests.
+  #
+  # The entry stays for Dependabot's security updates, which a limit of 0 leaves on. They
+  # are a setting of the repository (Settings, Advanced Security), not of this file, and do
+  # nothing until they are switched on there. A security pull request can have the same
+  # fault as the others; then take the fix with the tool, naming the package and whatever
+  # pip says is in its way (`python -m backend.tools.pin_packages --upgrade pydantic
+  # pydantic-core`), and check that the version it prints is the patched one.
   - package-ecosystem: pip
     directory: /backend
     schedule:
