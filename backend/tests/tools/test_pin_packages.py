@@ -133,6 +133,21 @@ def test_yt_dlp_and_the_installer_are_never_written(pip):
     assert pip.file.read_text() == HEADER + "fastapi==0.163.2\n"
 
 
+def test_a_torch_from_pypi_is_refused_and_nothing_is_written(pip, capsys):
+    """pip treats an index that does not answer as one without the package. With PyTorch's
+    index down it resolved torch from PyPI, the CUDA build, and exited 0: the pins would
+    have named a version the CPU index may not hold, and the packages that build brings."""
+    pip.answer = _report(fastapi="0.163.2", torch="2.16.0", nvidia_cudnn_cu12="9.1.0.70")
+
+    assert _run(pip, "--upgrade") == 2
+
+    assert pip.file.read_text() == FILE
+    assert "torch 2.16.0 did not come from PyTorch's index" in capsys.readouterr().err
+
+    pip.answer = _report(fastapi="0.163.2", torch="2.16.0+cu126")
+    assert _run(pip, "--upgrade") == 2
+
+
 def test_check_writes_nothing_and_says_whether_it_would(pip):
     assert _run(pip, "--check") == 0
 

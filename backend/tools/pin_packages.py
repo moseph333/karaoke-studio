@@ -38,6 +38,8 @@ REQUIREMENT_FILES = ("backend/requirements.txt", "backend/requirements-ml.txt")
 TORCH_INDEX = "https://download.pytorch.org/whl/cpu"
 # The Python line of CI, the image and the cloud image (tests/tools/test_pin_packages.py)
 PYTHON = (3, 12)
+# What PyTorch's index holds a CPU build of, each marked "+cpu" there and nowhere else
+FROM_TORCH_INDEX = frozenset({"torch", "torchaudio", "torchvision"})
 # Never pinned: yt-dlp keeps up with YouTube, and the two that come with a yt-dlp release
 ALWAYS_NEWEST = frozenset({"yt-dlp", "yt-dlp-ejs", "deno"})
 # The installer's own, which no install of the studio asks for by name
@@ -91,8 +93,16 @@ def chosen(report: dict) -> dict[str, str]:
     pins = {}
     for item in report["install"]:
         name = canonical(item["metadata"]["name"])
+        version, _, build = item["metadata"]["version"].partition("+")
+        if name in FROM_TORCH_INDEX and build != "cpu":
+            # pip takes an index that does not answer for one that lacks the package, and
+            # goes on with PyPI, whose torch is the CUDA build and brings 6 GB with it
+            raise CannotResolve(
+                f"{name} {item['metadata']['version']} did not come from PyTorch's index "
+                f"({TORCH_INDEX}), which may not have answered. Nothing was written: run it again."
+            )
         if name not in ALWAYS_NEWEST | INSTALLERS:
-            pins[name] = item["metadata"]["version"].split("+", 1)[0]
+            pins[name] = version
     return pins
 
 
