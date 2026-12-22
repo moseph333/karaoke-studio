@@ -20,9 +20,13 @@
 # torch and torchaudio are written without their build ("2.15.0", not "2.15.0+cpu"): the pin
 # then holds for the CPU build and for a CUDA one from another TORCH_INDEX_URL alike.
 #
-# Dependabot proposes newer versions once a week (.github/dependabot.yml). To change one by
-# hand, edit its line; after adding a package to a requirements file, add a line for it and
-# for what it brings (pip install --dry-run --report shows them).
+# Written by backend/tools/pin_packages.py, never by hand: the lines depend on each other
+# (pydantic names the one pydantic-core it works with), so pip chooses them together.
+#
+#   python -m backend.tools.pin_packages                    after changing a requirements file
+#   python -m backend.tools.pin_packages --upgrade          the newest of everything that fits
+#   python -m backend.tools.pin_packages --upgrade fastapi  the newest of one, the rest kept
+#
 # backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is left out.
 absl-py==2.5.1
 aiohappyeyeballs==2.7.1
