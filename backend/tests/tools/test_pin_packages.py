@@ -197,7 +197,7 @@ def test_it_asks_for_one_install_of_both_requirements_files_beside_pytorch_s_ind
 def test_it_resolves_for_the_python_the_studio_is_built_with():
     line = ".".join(map(str, pin_packages.PYTHON))
 
-    for workflow in ("ci.yml", "browser.yml", "perf.yml"):
+    for workflow in ("ci.yml", "browser.yml", "perf.yml", "pins.yml"):
         text = (pin_packages.ROOT / ".github" / "workflows" / workflow).read_text()
         assert f'python-version: "{line}"' in text, workflow
     assert f"FROM python:{line}-" in (pin_packages.ROOT / "Dockerfile").read_text()

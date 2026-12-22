@@ -80,7 +80,8 @@ No code changes. Every later phase leans on these.
 
 **Structural item:** pin the Python packages (one lock or constraints file used by CI, the
 image and `run.sh`), add automated dependency updates, and move the wall-clock tests out of
-the job that gates a deploy. M Done: `backend/constraints.txt`, `.github/dependabot.yml`
+the job that gates a deploy. M Done: `backend/constraints.txt` (written by
+`backend/tools/pin_packages.py`), `.github/dependabot.yml`, `.github/workflows/pins.yml`
 and `.github/workflows/perf.yml`.
 
 ### Phase 2. A song that cannot start says why, and YouTube trouble is survivable

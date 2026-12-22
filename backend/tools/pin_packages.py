@@ -14,7 +14,8 @@ fit the rest is therefore never written::
     python -m backend.tools.pin_packages --upgrade fastapi  # the newest of these, the rest kept
     python -m backend.tools.pin_packages --check            # write nothing; exit 1 if it would
 
-Run it after changing a requirements file.
+Run it after changing a requirements file. .github/workflows/pins.yml runs it with --upgrade
+once a week and proposes the result as a pull request.
 
 What pip chooses depends on the Python and the computer asking, so it runs only where the
 studio is built: the Python line CI and the image use, on 64-bit Linux. It needs the network

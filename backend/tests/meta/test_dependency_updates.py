@@ -3,9 +3,11 @@
 Nothing looked for them before: the frontend's packages, the Actions and the base images
 stayed where they were until somebody thought of it, and the Python ones moved on their own
 with every build. .github/dependabot.yml asks for them weekly and grouped, for every place
-the repository installs something from.
+the repository installs something from but one: the pinned Python packages have to be chosen
+together, which Dependabot does not do, so .github/workflows/pins.yml proposes those.
 """
 
+import re
 from pathlib import Path
 
 import yaml
@@ -49,8 +51,12 @@ def test_each_is_asked_for_once_a_week():
         assert entry["schedule"]["interval"] == "weekly", entry["package-ecosystem"]
 
 
+def _version_updates() -> list[dict]:
+    return [entry for entry in UPDATES if entry["open-pull-requests-limit"] > 0]
+
+
 def test_updates_come_grouped_and_never_one_pull_request_a_package():
-    for entry in UPDATES:
+    for entry in _version_updates():
         groups = entry["groups"]
         covered = set()
         for group in groups.values():
@@ -71,8 +77,74 @@ def test_yt_dlp_is_not_theirs_to_pin():
     (pip,) = [entry for entry in UPDATES if entry["package-ecosystem"] == "pip"]
 
     assert {"yt-dlp", "yt-dlp-ejs", "deno"} <= {rule["dependency-name"] for rule in pip["ignore"]}
-    # A range in a requirements file stays a range while the new release fits it
-    assert pip["versioning-strategy"] == "increase-if-necessary"
+
+
+def test_dependabot_proposes_no_python_versions_only_security_fixes():
+    """It raised each line of backend/constraints.txt by itself: mpmath past what sympy
+    accepts, pydantic without its pydantic-core, audio-separator past the range the
+    requirements give it. No install could be made from either of its pull requests. A limit
+    of 0 is how Dependabot is told to keep an entry for security updates alone."""
+    (pip,) = [entry for entry in UPDATES if entry["package-ecosystem"] == "pip"]
+
+    assert pip["open-pull-requests-limit"] == 0
+    assert "groups" not in pip and "versioning-strategy" not in pip
+    assert [entry["package-ecosystem"] for entry in _version_updates()] == [
+        "npm",
+        "npm",
+        "github-actions",
+        "docker",
+    ]
+
+
+PINS = yaml.safe_load((ROOT / ".github" / "workflows" / "pins.yml").read_text())
+
+
+def _steps(job: str) -> list[dict]:
+    return PINS["jobs"][job]["steps"]
+
+
+def _commands(job: str) -> str:
+    return "\n".join(step.get("run", "") for step in _steps(job))
+
+
+def test_the_python_versions_are_proposed_weekly_as_one_set_pip_chose():
+    # PyYAML reads the key "on" as True
+    triggers = PINS[True]
+
+    (weekly,) = triggers["schedule"]
+    assert weekly["cron"].split()[2:] == ["*", "*", "1"]
+    assert "workflow_dispatch" in triggers
+    assert "python -m backend.tools.pin_packages --upgrade" in _commands("choose")
+    # A newer FastAPI can write the schema another way, and both suites fail on a stale one
+    assert "npm run gen:api" in _commands("choose")
+    assert "gh pr create" in _commands("propose")
+    assert "chore(deps): refresh the pinned Python packages" in _commands("propose")
+
+
+def test_the_job_that_runs_this_week_s_packages_holds_no_token_that_can_write():
+    assert PINS["permissions"] == {"contents": "read"}
+    assert "permissions" not in PINS["jobs"]["choose"]
+    (checkout,) = [s for s in _steps("choose") if "actions/checkout" in s.get("uses", "")]
+    assert checkout["with"]["persist-credentials"] is False
+    assert "secrets." not in str(PINS["jobs"]["choose"])
+
+
+def test_the_job_that_can_write_runs_nothing_from_those_packages():
+    propose = PINS["jobs"]["propose"]
+
+    assert propose["needs"] == "choose"
+    assert propose["permissions"] == {"contents": "write", "pull-requests": "write"}
+    # No line of it starts an interpreter or an installer (its words name one, in an echo)
+    assert not re.findall(r"^\s*(?:python\S*|pip\S*|npm|node|npx)\s", _commands("propose"), re.M)
+    assert not [s for s in _steps("propose") if "setup-" in s.get("uses", "")]
+    # It takes the three files by name, whatever else the first job left beside them
+    files = PINS["env"]["FILES"].split()
+    assert files == [
+        "backend/constraints.txt",
+        "frontend/src/generated/openapi.json",
+        "frontend/src/generated/api.ts",
+    ]
+    assert "for file in $FILES" in _commands("propose")
 
 
 def test_a_new_python_or_node_line_is_not_proposed_for_the_image():

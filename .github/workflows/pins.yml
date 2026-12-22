@@ -1,0 +1,180 @@
+name: Python pins
+
+# Newer versions of the Python packages, proposed once a week as one pull request.
+#
+# backend/constraints.txt pins every package, and its lines depend on each other, so they are
+# chosen together: `python -m backend.tools.pin_packages --upgrade` has pip resolve both
+# requirements files as one install and writes down what pip chose. Dependabot raised each
+# line by itself and proposed sets that no install could be made from, so this does that
+# part of its work (.github/dependabot.yml still watches everything else).
+#
+# The API schema is written again with the new packages, because a newer FastAPI can write
+# it differently and both suites fail on a stale one.
+#
+# Two jobs, on purpose. The first runs packages published this week, so it holds no token
+# that can write. The second runs nothing from them: it takes the three files the first one
+# made and opens the pull request.
+#
+# GitHub holds the checks of a pull request a workflow opened until somebody with write
+# access presses "Approve workflows to run" on it. With a personal access token saved as the
+# RELEASE_PLEASE_TOKEN secret (the one release-please.yml can use) they start by themselves.
+
+on:
+  schedule:
+    # Mondays, like Dependabot
+    - cron: "40 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-pins
+  cancel-in-progress: false
+
+env:
+  BRANCH: deps/python-pins
+  FILES: backend/constraints.txt frontend/src/generated/openapi.json frontend/src/generated/api.ts
+
+jobs:
+  choose:
+    name: Choose the versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.pins.outputs.changed }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Choose the newest versions that fit together
+        id: pins
+        run: |
+          # Without this a resolve that failed would pass, as tee's exit code
+          set -o pipefail
+          python -m pip install --upgrade pip
+          python -m backend.tools.pin_packages --upgrade | tee "$RUNNER_TEMP/changes.txt"
+          if git diff --quiet -- backend/constraints.txt; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install them
+        if: steps.pins.outputs.changed == 'true'
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
+
+      - name: Set up Node.js 20
+        if: steps.pins.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Write the API schema and its types with them
+        if: steps.pins.outputs.changed == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run gen:api
+
+      - name: Hand the files to the next job
+        if: steps.pins.outputs.changed == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pins"
+          cp --parents $FILES "$RUNNER_TEMP/pins/"
+          cp "$RUNNER_TEMP/changes.txt" "$RUNNER_TEMP/pins/changes.txt"
+
+      - name: Keep them for the next job
+        if: steps.pins.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-pins
+          path: ${{ runner.temp }}/pins
+          retention-days: 3
+
+  propose:
+    name: Open the pull request
+    needs: choose
+    if: needs.choose.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+      - name: Take the files the first job made
+        uses: actions/download-artifact@v4
+        with:
+          name: python-pins
+          path: ${{ runner.temp }}/pins
+
+      - name: Put them in place, and only them
+        run: |
+          for file in $FILES; do
+            cp "$RUNNER_TEMP/pins/$file" "$file"
+          done
+          if [ -n "$(git status --porcelain -- . ':!backend/constraints.txt' ':!frontend/src/generated')" ]; then
+            echo "Something else changed:"; git status --short; exit 1
+          fi
+
+      - name: Open or update the pull request
+        run: |
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- $FILES; then
+            echo "The branch already proposes these versions."
+            exit 0
+          fi
+
+          {
+            echo "Newer versions of the Python packages, chosen together by pip"
+            echo '(`python -m backend.tools.pin_packages --upgrade`), so they install as one set.'
+            echo "The API schema and its types are written again with them."
+            echo
+            echo '```'
+            grep -v -e '^Wrote ' "$RUNNER_TEMP/pins/changes.txt"
+            echo '```'
+            echo
+            if grep -q -E '^(torch|torchaudio|torchvision) ' "$RUNNER_TEMP/pins/changes.txt"; then
+              echo "**torch moves.** CI runs on a newer processor than a home server may have:"
+              echo "after this deploys, make one song at Fast there before trusting it."
+              echo
+            fi
+            echo "**The checks may not have run.** GitHub holds the checks of a pull request a"
+            echo "workflow opened until somebody with write access presses **Approve workflows"
+            echo "to run** on this page. Merging deploys, like any push to main."
+          } > "$RUNNER_TEMP/body.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -- $FILES
+          git commit --quiet -m "chore(deps): refresh the pinned Python packages" \
+            -m "What pip chose for one install of both requirements files, with the API schema written again by the new packages."
+          git push --force origin "$BRANCH"
+
+          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" = "OPEN" ]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore(deps): refresh the pinned Python packages" \
+              --body-file "$RUNNER_TEMP/body.md"
+            # The labels Dependabot made; a fork may not have them
+            gh pr edit "$BRANCH" --add-label dependencies --add-label python || true
+          fi

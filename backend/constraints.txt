@@ -27,7 +27,9 @@
 #   python -m backend.tools.pin_packages --upgrade          the newest of everything that fits
 #   python -m backend.tools.pin_packages --upgrade fastapi  the newest of one, the rest kept
 #
-# backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is left out.
+# .github/workflows/pins.yml runs the second once a week and proposes the result as a pull
+# request. backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is
+# left out.
 absl-py==2.5.1
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
