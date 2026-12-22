@@ -167,10 +167,10 @@ export const VideoResults: React.FC<VideoResultsProps> = ({
                   >
                     {video.thumbnail && (
                       <img
-                        src={video.thumbnail}
                         alt=""
                         loading="lazy"
                         referrerPolicy="no-referrer"
+                        src={video.thumbnail}
                         className="h-full w-full object-cover"
                       />
                     )}
