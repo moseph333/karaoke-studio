@@ -169,6 +169,8 @@ def test_the_python_versions_are_proposed_weekly_as_one_set_pip_chose():
 
 def test_the_job_that_runs_this_week_s_packages_holds_no_token_that_can_write():
     assert PINS["permissions"] == {"contents": "read"}
+    # What every job is given, the first included: no secret among it
+    assert "secrets." not in str(PINS["env"])
     assert "permissions" not in PINS["jobs"]["choose"]
     (checkout,) = [s for s in _steps("choose") if "actions/checkout" in s.get("uses", "")]
     assert checkout["with"]["persist-credentials"] is False
@@ -191,6 +193,39 @@ def test_the_job_that_can_write_runs_nothing_from_those_packages():
         "frontend/src/generated/api.ts",
     ]
     assert "for file in $FILES" in _commands("propose")
+
+
+def test_what_the_first_job_made_is_read_before_it_is_proposed():
+    """The first job ran that week's packages, so the second takes nothing on its word."""
+    commands = _commands("propose")
+    (check,) = re.findall(r"grep -n -v -E '(.+)' backend/constraints\.txt", commands)
+
+    # Every line of the file as it is committed is a comment or a pin...
+    lines = (ROOT / "backend" / "constraints.txt").read_text().splitlines()
+    assert all(re.fullmatch(check, line) for line in lines)
+    # ...and a line that installs from somewhere else is not
+    for line in (
+        "--extra-index-url https://example.com/simple",
+        "-r other.txt",
+        "fastapi @ https://example.com/fastapi.whl",
+        "fastapi>=0.1",
+        "FastAPI==0.1",
+    ):
+        assert not re.fullmatch(check, line), line
+    # The pull request lists its changes from the diff, not from a file the first job wrote
+    assert "git diff -U0 -- backend/constraints.txt" in commands
+    assert "pins/changes.txt" not in commands + _commands("choose")
+
+
+def test_it_proposes_only_from_main_and_leaves_somebody_else_s_commit_alone():
+    propose = PINS["jobs"]["propose"]
+
+    assert "github.ref == 'refs/heads/main'" in propose["if"]
+    commands = _commands("propose")
+    # The branch is rewritten only while its last commit is the workflow's own
+    assert '"$(git log -1 --format=%an FETCH_HEAD)" != "github-actions[bot]"' in commands
+    assert commands.index("git log -1 --format=%an FETCH_HEAD") < commands.index("git push --force")
+    assert 'git config user.name "github-actions[bot]"' in commands
 
 
 def test_a_new_python_or_node_line_is_not_proposed_for_the_image():

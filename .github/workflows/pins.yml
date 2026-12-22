@@ -13,7 +13,10 @@ name: Python pins
 #
 # Two jobs, on purpose. The first runs packages published this week, so it holds no token
 # that can write. The second runs nothing from them: it takes the three files the first one
-# made and opens the pull request.
+# made, checks that the pin file holds nothing but pins, lists the changes from its own diff
+# and opens the pull request. It never overwrites a commit somebody else pushed to the
+# branch, and it proposes only when run from main (started by hand from another branch, the
+# first job alone runs, as a dry run).
 #
 # GitHub holds the checks of a pull request a workflow opened until somebody with write
 # access presses "Approve workflows to run" on it. With a personal access token saved as the
@@ -58,10 +61,8 @@ jobs:
       - name: Choose the newest versions that fit together
         id: pins
         run: |
-          # Without this a resolve that failed would pass, as tee's exit code
-          set -o pipefail
           python -m pip install --upgrade pip
-          python -m backend.tools.pin_packages --upgrade | tee "$RUNNER_TEMP/changes.txt"
+          python -m backend.tools.pin_packages --upgrade
           if git diff --quiet -- backend/constraints.txt; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -92,7 +93,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pins"
           cp --parents $FILES "$RUNNER_TEMP/pins/"
-          cp "$RUNNER_TEMP/changes.txt" "$RUNNER_TEMP/pins/changes.txt"
 
       - name: Keep them for the next job
         if: steps.pins.outputs.changed == 'true'
@@ -105,7 +105,7 @@ jobs:
   propose:
     name: Open the pull request
     needs: choose
-    if: needs.choose.outputs.changed == 'true'
+    if: needs.choose.outputs.changed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -134,13 +134,38 @@ jobs:
           if [ -n "$(git status --porcelain -- . ':!backend/constraints.txt' ':!frontend/src/generated')" ]; then
             echo "Something else changed:"; git status --short; exit 1
           fi
+          # The first job ran this week's packages, so what it made is read before it is
+          # proposed: a pin file holds comments and name==version lines, and nothing that
+          # names another index or an address to install from
+          if grep -n -v -E '^(#.*|[a-z0-9][a-z0-9-]*==[0-9][0-9a-z.!]*)?$' backend/constraints.txt; then
+            echo "::error::backend/constraints.txt holds a line that is not a pin"
+            exit 1
+          fi
 
       - name: Open or update the pull request
         run: |
-          if git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- $FILES; then
-            echo "The branch already proposes these versions."
-            exit 0
+          state=$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null || true)
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null && [ "$state" = "OPEN" ]; then
+            if git diff --quiet FETCH_HEAD -- $FILES; then
+              echo "The pull request already proposes these versions."
+              exit 0
+            fi
+            # A commit somebody pushed to the branch, such as a fix the new versions needed,
+            # is theirs: the branch is rewritten only while its last commit is this workflow's
+            if [ "$(git log -1 --format=%an FETCH_HEAD)" != "github-actions[bot]" ]; then
+              echo "::warning::$BRANCH ends in a commit that is not this workflow's, so it is left as it is. Merge or close its pull request to get a new one."
+              exit 0
+            fi
           fi
+
+          # The list of changes, from the diff itself and not from what the first job said
+          git diff -U0 -- backend/constraints.txt | awk -F'==' '
+            /^-[a-z0-9]/ { was[substr($1, 2)] = $2 }
+            /^[+][a-z0-9]/ { now[substr($1, 2)] = $2 }
+            END {
+              for (name in was) print name, was[name], (name in now ? "-> " now[name] : "(no longer needed)")
+              for (name in now) if (!(name in was)) print name, now[name], "(new)"
+            }' | sort > "$RUNNER_TEMP/changes.txt"
 
           {
             echo "Newer versions of the Python packages, chosen together by pip"
@@ -148,10 +173,10 @@ jobs:
             echo "The API schema and its types are written again with them."
             echo
             echo '```'
-            grep -v -e '^Wrote ' "$RUNNER_TEMP/pins/changes.txt"
+            cat "$RUNNER_TEMP/changes.txt"
             echo '```'
             echo
-            if grep -q -E '^(torch|torchaudio|torchvision) ' "$RUNNER_TEMP/pins/changes.txt"; then
+            if grep -q -E '^(torch|torchaudio|torchvision) ' "$RUNNER_TEMP/changes.txt"; then
               echo "**torch moves.** CI runs on a newer processor than a home server may have:"
               echo "after this deploys, make one song at Fast there before trusting it."
               echo
@@ -169,7 +194,7 @@ jobs:
             -m "What pip chose for one install of both requirements files, with the API schema written again by the new packages."
           git push --force origin "$BRANCH"
 
-          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" = "OPEN" ]; then
+          if [ "$state" = "OPEN" ]; then
             gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
           else
             gh pr create --base main --head "$BRANCH" \
