@@ -42,8 +42,9 @@ PYTHON = (3, 12)
 FROM_TORCH_INDEX = frozenset({"torch", "torchaudio", "torchvision"})
 # Never pinned: yt-dlp keeps up with YouTube, and the two that come with a yt-dlp release
 ALWAYS_NEWEST = frozenset({"yt-dlp", "yt-dlp-ejs", "deno"})
-# The installer's own, which no install of the studio asks for by name
-INSTALLERS = frozenset({"pip", "setuptools", "wheel"})
+# The installer's own, which no install of the studio asks for by name. setuptools is not
+# one of them: torch names it, so it is installed with the rest and pinned like the rest
+INSTALLERS = frozenset({"pip", "wheel"})
 
 
 class CannotResolve(Exception):

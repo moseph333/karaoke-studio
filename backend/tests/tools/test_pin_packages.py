@@ -123,7 +123,6 @@ def test_yt_dlp_and_the_installer_are_never_written(pip):
         yt_dlp="2026.12.12",
         yt_dlp_ejs="0.9.0",
         deno="2.8.1",
-        setuptools="90.0.0",
         pip="26.3.1",
         wheel="0.50.0",
     )
@@ -131,6 +130,16 @@ def test_yt_dlp_and_the_installer_are_never_written(pip):
     _run(pip, "--upgrade")
 
     assert pip.file.read_text() == HEADER + "fastapi==0.163.2\n"
+
+
+def test_setuptools_is_pinned_because_torch_asks_for_it():
+    """It was left out as "the installer's own", but torch requires it by name, so CI and
+    the image each installed whichever was newest that day: the one package of which "the
+    image holds what CI tested" was not true."""
+    report = _report(torch="2.15.0+cpu", setuptools="84.2.1")
+
+    assert pin_packages.chosen(report) == {"torch": "2.15.0", "setuptools": "84.2.1"}
+    assert "setuptools" in pin_packages.read(pin_packages.CONSTRAINTS.read_text())[1]
 
 
 def test_a_torch_from_pypi_is_refused_and_nothing_is_written(pip, capsys):

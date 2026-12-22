@@ -15,7 +15,8 @@
 #
 # Not here, on purpose: yt-dlp, its challenge solver (yt-dlp-ejs) and deno. yt-dlp has to
 # keep up with YouTube, so the image and run.sh always take the newest (see the Dockerfile's
-# last pip layer). pip, setuptools and wheel are the installer's own.
+# last pip layer). pip and wheel are the installer's own. setuptools is pinned: torch asks
+# for it by name, so every install brings it.
 #
 # torch and torchaudio are written without their build ("2.15.0", not "2.15.0+cpu"): the pin
 # then holds for the CPU build and for a CUDA one from another TORCH_INDEX_URL alike.
@@ -134,6 +135,7 @@ safetensors==0.8.0
 samplerate==0.1.0
 scikit-learn==1.10.0
 scipy==1.18.1
+setuptools==84.2.1
 six==1.17.0
 soundfile==0.14.0
 soupsieve==4.1.1
