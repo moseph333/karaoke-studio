@@ -45,7 +45,10 @@ jobs:
 
       - name: Install system dependencies (FFmpeg with libass)
         run: |
-          sudo apt-get update
+          # The runner lists package sources that are not Ubuntu's too, and one of those
+          # refusing to answer fails the update though nothing here comes from it. Go on
+          # with the lists there are: if they cannot install this, the next line says so.
+          sudo apt-get update || echo "::warning::apt-get update did not finish cleanly"
           sudo apt-get install -y ffmpeg libass-dev
 
       - name: Install Python dependencies
