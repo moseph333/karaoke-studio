@@ -211,6 +211,7 @@ export function serverStats(): ServerStats {
     youtube: youTubeAnswering(),
     watch: alertsOn(),
     cloud_app: cloudAppCurrent(),
+    cloud_limit: { minutes: 0, used_seconds: 1560, reached: false, clears_at: null },
   };
 }
 

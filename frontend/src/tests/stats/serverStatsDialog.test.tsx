@@ -349,6 +349,42 @@ describe('the cloud and the disk', () => {
     expect(section('cloud').queryByText(/The cloud app/)).toBeNull();
   });
 
+  it('says nothing of a limit on cloud time where the owner set none', async () => {
+    await openUnlocked();
+
+    expect(section('cloud').queryByTestId('cloud-limit')).toBeNull();
+  });
+
+  it('says how much of the day’s cloud time is used', async () => {
+    server.stats = {
+      ...serverStats(),
+      cloud_limit: { minutes: 90, used_seconds: 42 * 60, reached: false, clears_at: null },
+    };
+    await openUnlocked();
+
+    const line = section('cloud').getByTestId('cloud-limit');
+    expect(line).toHaveTextContent(
+      'In the last 24 hours the cloud ran 42 min of the 1 h 30 min it may in a day (the limit in Server settings).'
+    );
+    expect(line).not.toHaveAttribute('role');
+  });
+
+  it('says when the cloud has run its limit, what happens meanwhile and until when', async () => {
+    const clearsAt = A_FRIDAY_NIGHT + 5 * 3600;
+    server.stats = {
+      ...serverStats(),
+      cloud_limit: { minutes: 60, used_seconds: 62 * 60, reached: true, clears_at: clearsAt },
+    };
+    await openUnlocked();
+
+    const line = section('cloud').getByRole('status');
+    expect(line).toHaveTextContent(
+      'The cloud has run its limit for a day: 1 h 2 min of 1 h in the last 24 hours.'
+    );
+    expect(line).toHaveTextContent(`No new job is sent to it until about ${momentWords(clearsAt)}`);
+    expect(line).toHaveTextContent('stems are made with Fast here, videos render here');
+  });
+
   it('says what fills the disk and how much is free', async () => {
     await openUnlocked();
 

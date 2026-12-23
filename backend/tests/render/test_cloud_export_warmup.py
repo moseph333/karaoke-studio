@@ -76,6 +76,15 @@ def test_a_warm_up_starts_the_render_function_once_a_minute(
     assert len(spawned.calls) == 2
 
 
+def test_no_cloud_cpu_is_started_once_the_cloud_s_daily_limit_is_reached(
+    cloud_export, spawned, monkeypatch
+):
+    monkeypatch.setattr(remote_render.cloud_ceiling, "reason", lambda: "its limit for a day")
+
+    assert remote_render.warm_up() == "off"
+    assert spawned.calls == []
+
+
 def test_warm_ups_can_be_turned_off(cloud_export, spawned, monkeypatch):
     monkeypatch.setenv("RENDER_REMOTE_PREWARM", "0")
     assert remote_render.warm_up() == "off"

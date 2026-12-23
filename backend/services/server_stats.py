@@ -42,6 +42,7 @@ from backend.services import (
     activity_log,
     alerts,
     cloud_app,
+    cloud_ceiling,
     failure_causes,
     owner_watch,
     show_stats,
@@ -213,6 +214,7 @@ def cloud_job(what: str, seconds: float, ok: bool) -> None:
     ``song_loop``) for this long, from when it started the job to when it let go of it.
     Never raises."""
     activity_log.record("cloud", what=what, sec=seconds, ok=bool(ok))
+    cloud_ceiling.ran(seconds)
 
 
 # --- The library ------------------------------------------------------------------------------
@@ -532,8 +534,10 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
     came out with less than was asked for, what the cloud ran), ``disk``,
     ``shows`` (every room's, over 30 nights, with the rooms themselves), ``youtube``
     (see ``youtube_health.summary``), ``watch`` (whether alerts are on and when the daily
-    check last ran: ``owner_watch.summary``) and ``cloud_app`` (the version of the cloud
-    app this server expects beside the one that last answered: ``cloud_app.state``)."""
+    check last ran: ``owner_watch.summary``) ``cloud_app`` (the version of the cloud
+    app this server expects beside the one that last answered: ``cloud_app.state``) and
+    ``cloud_limit`` (the daily ceiling on cloud time and how much of it the last 24 hours
+    used: ``cloud_ceiling.state``)."""
     now = time.time() if now is None else now
     tz_minutes = max(-show_stats.TZ_MAX_MINUTES, min(show_stats.TZ_MAX_MINUTES, int(tz_minutes)))
     return {
@@ -552,4 +556,5 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
         "youtube": youtube_health.summary(now),
         "watch": owner_watch.summary(),
         "cloud_app": cloud_app.state(),
+        "cloud_limit": cloud_ceiling.state(now),
     }

@@ -30,7 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import STEMS_DIR
-from backend.services import remote_separation, song_eta, vocal_parts
+from backend.services import cloud_ceiling, remote_separation, song_eta, vocal_parts
+from backend.services.modal_jobs import CloudCeilingReached
 from backend.services.process_watchdog import (
     ProcessWatchdog,
     duration_text,
@@ -367,8 +368,15 @@ class AudioSeparator:
                 continue
             if remembered_down and not is_last and plan.engine == "roformer" and remote_backend():
                 logger.info(f"Skipping {plan.label} for {track_id}: {remembered_down}")
+                # The ceiling's own words, where that is why: the check-up says them
+                over = cloud_ceiling.reason()
                 reasons.append(
-                    _short_reason(plan, "skipped, the cloud GPU did not answer a song just before")
+                    _short_reason(
+                        plan,
+                        f"skipped, {over}"
+                        if over
+                        else "skipped, the cloud GPU did not answer a song just before",
+                    )
                 )
                 remote_down = True
                 continue
@@ -410,7 +418,8 @@ class AudioSeparator:
                 self._purge_work_dirs(target_dir)
                 if cancel_event is not None and cancel_event.is_set():
                     raise
-                remote_separation.mark_down(str(exc))
+                if not isinstance(exc, CloudCeilingReached):  # the GPU itself is not away
+                    remote_separation.mark_down(str(exc))
                 if is_last:
                     raise
                 logger.warning(f"{plan.label} could not run on the cloud GPU for {track_id}: {exc}")

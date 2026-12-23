@@ -18,6 +18,7 @@ from typing import Any
 from backend import server_settings, shared_assets
 from backend.services import (
     alignment_config,
+    cloud_ceiling,
     local_listening,
     remote_render,
     remote_separation,
@@ -38,6 +39,7 @@ READERS: dict[str, Callable[[], Any]] = {
     "render.cloud": lambda: remote_render.backend() is not None,
     "render.prewarm": remote_render.prewarm_enabled,
     "separation.prewarm": remote_separation.prewarm_enabled,
+    "cloud.daily_minutes": cloud_ceiling.limit_minutes,
     "limits.song_minutes": server_settings.max_song_minutes,
     "limits.album_minutes": server_settings.max_album_minutes,
     "search.sources": lambda: list(server_settings.song_search_sources()),

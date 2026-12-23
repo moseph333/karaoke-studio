@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.services import cloud_app
+from backend.services import cloud_app, cloud_ceiling
 from backend.services.process_watchdog import duration_text
 from backend.services.separation_presets import remote_app_name
 from backend.services.still_going import ticking
@@ -41,6 +41,11 @@ class RemoteUnavailable(RuntimeError):
     def __init__(self, message: str, *, again: bool = False) -> None:
         super().__init__(message)
         self.again = again
+
+
+class CloudCeilingReached(RemoteUnavailable):
+    """The cloud has run as long as the owner lets it in a day (``services/cloud_ceiling``):
+    the job was not sent. Its text is the reason."""
 
 
 @dataclass
@@ -86,7 +91,12 @@ def run_modal_job(
     cancels the remote call before it propagates. Every error of the Modal client itself
     (modal.exception.Error: looking the function up, spawning it, reading the queue) is
     raised as RemoteUnavailable; an exception the remote function raised is a failed job.
+    With a daily ceiling on cloud time that is reached (CLOUD_DAILY_MINUTES), nothing is
+    sent and CloudCeilingReached, a RemoteUnavailable, is raised.
     """
+    over = cloud_ceiling.reason()
+    if over:
+        raise CloudCeilingReached(over)
     try:
         import modal
         from modal import exception as modal_errors

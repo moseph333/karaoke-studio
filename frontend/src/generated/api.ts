@@ -156,7 +156,8 @@ export interface paths {
          *     failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
          *     what is free), `shows` (what every room's shows have sung in 30 nights), `youtube`
          *     (whether it still answers), `watch` (whether alerts are on, and the last daily check)
-         *     and `cloud_app` (whether the deployed cloud app is as new as this server). Days are the
+         *     `cloud_app` (whether the deployed cloud app is as new as this server) and `cloud_limit`
+         *     (the daily ceiling on cloud time, and what the last 24 hours used of it). Days are the
          *     asker's (`tz`). Only the owner reads it.
          */
         get: operations["read_stats_api_admin_stats_get"];

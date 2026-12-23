@@ -154,6 +154,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
         "SONG_LOOP_STALL_SEC",
         "SONG_LOOP_MODEL",
         "SONG_LOOP_MODELS",
+        "CLOUD_DAILY_MINUTES",
         "FFMPEG_PRESET",
         "SELF_UPDATE",
         "UPDATE_DRAIN_MAX_SEC",
@@ -243,6 +244,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend.services import (
         alerts,
         cloud_app,
+        cloud_ceiling,
         remote_separation,
         show_cheers,
         show_files,
@@ -271,6 +273,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     alerts.forget()
     remote_separation.forget_down()
     cloud_app.forget()
+    cloud_ceiling.forget()
 
     yield
 

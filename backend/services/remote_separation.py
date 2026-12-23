@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import server_settings
-from backend.services import alerts, emission_cache, transcript_cache
+from backend.services import alerts, cloud_ceiling, emission_cache, transcript_cache
 from backend.services.modal_jobs import STARTED, RemoteOutcome, RemoteUnavailable, run_modal_job
 from backend.services.separation_presets import (
     REMOTE_REALTIME_FACTORS,
@@ -116,7 +116,11 @@ def mark_up() -> None:
 
 
 def down_reason() -> str | None:
-    """Why the cloud GPU is being skipped, or None when it is not."""
+    """Why the cloud GPU is being skipped, or None when it is not: it did not take a song
+    lately, or the cloud has run as long as it may in a day (``cloud_ceiling``)."""
+    over = cloud_ceiling.reason()
+    if over:
+        return over
     with _down_lock:
         if _down_until is None or time.monotonic() >= _down_until:
             return None

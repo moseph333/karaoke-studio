@@ -38,7 +38,7 @@ def test_every_setting_is_shown_with_its_value_and_what_the_environment_gives(ow
     settings = shown(owner)
 
     assert list(settings) == list(admin_settings.definitions())
-    assert len(settings) == 14
+    assert len(settings) == 15
     for entry in settings.values():
         assert entry["overridden"] is False
         assert entry["value"] == entry["default"]
@@ -49,6 +49,7 @@ def test_every_setting_is_shown_with_its_value_and_what_the_environment_gives(ow
     assert settings["separation.default"]["value"] == "fast"  # the test environment's
     assert settings["render.prewarm"]["value"] is True
     assert settings["limits.song_minutes"]["value"] == 60
+    assert settings["cloud.daily_minutes"]["value"] == 0  # no ceiling unless one is set
     assert settings["search.sources"]["value"] == ["deezer", "itunes", "suggest"]
     assert settings["alignment.engine"]["value"] == "dsp"
     assert settings["listening.model"]["value"] == "off"  # the test environment's
@@ -380,6 +381,7 @@ def test_a_value_saved_through_the_page_reads_back_as_itself():
         "render.cloud": True,
         "render.prewarm": False,
         "separation.prewarm": False,
+        "cloud.daily_minutes": 240,
         "limits.song_minutes": 15,
         "limits.album_minutes": 45,
         "search.sources": ["deezer"],

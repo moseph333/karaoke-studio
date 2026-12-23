@@ -107,7 +107,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'fell-back',
     symptom: 'I asked for Best quality and got Fast',
-    why: 'When the better model cannot run (the cloud GPU is busy or unreachable, the model is not installed, there is too little memory) the studio falls back so you still get a song.',
+    why: 'When the better model cannot run (the cloud GPU is busy or unreachable, the server has used its cloud time for the day, the model is not installed, there is too little memory) the studio falls back so you still get a song.',
     steps: [
       'Open the song check-up: it says which quality was used and why, in a sentence.',
       'Press Make the stems again there. It opens on the quality you asked for; a cloud GPU that did not take the song is usually back within minutes.',

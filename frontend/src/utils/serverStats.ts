@@ -135,6 +135,19 @@ export interface ServerStats {
   watch?: unknown;
   /** Absent from a server older than the page. Read it with `cloudApp`. */
   cloud_app?: unknown;
+  /** Absent from a server older than the page. Read it with `cloudLimit`. */
+  cloud_limit?: unknown;
+}
+
+/** The owner's ceiling on cloud time in a day, and what the last 24 hours used of it. */
+export interface CloudLimit {
+  /** The limit, in minutes; never 0 here (a server without one gives no `CloudLimit`). */
+  minutes: number;
+  usedSeconds: number;
+  /** No new job is sent to the cloud until the last 24 hours hold less than the limit. */
+  reached: boolean;
+  /** When that will be, in seconds since 1970; null while the limit is not reached. */
+  clearsAt: number | null;
 }
 
 /** The cloud app (the workers deployed on Modal by hand) next to the server's own code. */
@@ -268,6 +281,17 @@ export function cloudApp(value: unknown): CloudApp | null {
     expected: count(value.expected),
     deployed: count(value.deployed),
     seenAt: moment(value.seen_at),
+  };
+}
+
+/** The server's ceiling on cloud time, or null when it has none (or says nothing of one). */
+export function cloudLimit(value: unknown): CloudLimit | null {
+  if (!isObject(value) || count(value.minutes) <= 0) return null;
+  return {
+    minutes: count(value.minutes),
+    usedSeconds: count(value.used_seconds),
+    reached: value.reached === true,
+    clearsAt: moment(value.clears_at),
   };
 }
 

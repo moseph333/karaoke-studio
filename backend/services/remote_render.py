@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import server_settings
+from backend.services import cloud_ceiling
 from backend.services.modal_jobs import RemoteUnavailable, run_modal_job
 from backend.services.separation_presets import remote_app_name, remote_status
 
@@ -100,6 +101,8 @@ def warm_up() -> str:
     global _last_warmup
     if not prewarm_enabled() or not enabled():
         return "off"
+    if cloud_ceiling.reason() is not None:
+        return "off"  # the render that follows will run here: a machine would cost for nothing
     with _warmup_lock:
         now = time.monotonic()
         if _last_warmup is not None and now - _last_warmup < WARMUP_INTERVAL_SECONDS:

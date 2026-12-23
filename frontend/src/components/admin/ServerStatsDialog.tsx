@@ -17,6 +17,7 @@ import { adminHeaders } from '../../utils/adminSession';
 import { useServerStats } from '../../hooks/useServerStats';
 import {
   cloudApp,
+  cloudLimit,
   cloudWorkName,
   failedSongs,
   fellBack,
@@ -28,6 +29,7 @@ import {
   youTubeHealth,
   youTubeKindName,
   type CloudApp,
+  type CloudLimit,
   type ServerStats,
 } from '../../utils/serverStats';
 import {
@@ -298,10 +300,33 @@ const CloudAppVersion: React.FC<{ app: CloudApp }> = ({ app }) => {
   );
 };
 
-const Cloud: React.FC<{ activity: ServerStats['activity']; app: CloudApp | null }> = ({
-  activity,
-  app,
-}) => {
+/** The owner's ceiling on cloud time in a day (Server settings), and where the day stands. */
+const CloudDayLimit: React.FC<{ limit: CloudLimit }> = ({ limit }) => {
+  const used = durationWords(limit.usedSeconds);
+  const most = durationWords(limit.minutes * 60);
+  if (!limit.reached) {
+    return (
+      <p className={`mb-4 ${NOTE}`} data-testid="cloud-limit">
+        In the last 24 hours the cloud ran {used} of the {most} it may in a day (the limit in Server
+        settings).
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="mb-4 text-sm text-theme-warning" data-testid="cloud-limit">
+      The cloud has run its limit for a day: {used} of {most} in the last 24 hours. No new job is
+      sent to it{limit.clearsAt ? ` until about ${momentWords(limit.clearsAt)}` : ''}: stems are
+      made with Fast here, videos render here, and song loops and vocal splits are refused. The
+      limit is in Server settings.
+    </p>
+  );
+};
+
+const Cloud: React.FC<{
+  activity: ServerStats['activity'];
+  app: CloudApp | null;
+  limit: CloudLimit | null;
+}> = ({ activity, app, limit }) => {
   const recent = activity.cloud_last_30_days;
   const all = activity.cloud_all.reduce((sum, run) => sum + run.seconds, 0);
   // A server whose log of cloud runs is gone still says that its cloud app is behind
@@ -309,6 +334,7 @@ const Cloud: React.FC<{ activity: ServerStats['activity']; app: CloudApp | null 
   return (
     <Section id="cloud" title="The cloud, in 30 days">
       {app && <CloudAppVersion app={app} />}
+      {limit && <CloudDayLimit limit={limit} />}
       {recent.length === 0 ? (
         <p className={NOTE}>Nothing ran in the cloud in the last 30 days.</p>
       ) : (
@@ -631,7 +657,11 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
             <Alerts watch={stats.watch} />
             <Library library={stats.library} />
             <Work activity={stats.activity} />
-            <Cloud activity={stats.activity} app={cloudApp(stats.cloud_app)} />
+            <Cloud
+              activity={stats.activity}
+              app={cloudApp(stats.cloud_app)}
+              limit={cloudLimit(stats.cloud_limit)}
+            />
             <Disk disk={stats.disk} />
             <DeletedSongs />
             <Shows shows={stats.shows} />

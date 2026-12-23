@@ -36,6 +36,7 @@ export function serverSettings(): ServerSettingsState {
       'render.cloud': untouched(true),
       'render.prewarm': untouched(true),
       'separation.prewarm': untouched(true),
+      'cloud.daily_minutes': untouched(0),
       'limits.song_minutes': untouched(60),
       'limits.album_minutes': untouched(120),
       'search.sources': untouched(

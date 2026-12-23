@@ -1260,6 +1260,74 @@ def test_no_gpu_is_warmed_up_while_it_is_skipped(cloud, monkeypatch, gpu_alerts)
     assert remote_mod.warm_up("balanced") == "off"
 
 
+CEILING = (
+    "the cloud has run its limit for a day: 62 of 60 minutes in the last 24 hours "
+    "(CLOUD_DAILY_MINUTES)"
+)
+
+
+@pytest.fixture
+def ceiling(monkeypatch):
+    """The cloud has run as long as it may today (services/cloud_ceiling); set .reached to
+    False to lift it."""
+    state = types.SimpleNamespace(reached=True)
+    monkeypatch.setattr(
+        separator_mod.cloud_ceiling, "reason", lambda: CEILING if state.reached else None
+    )
+    return state
+
+
+def test_a_song_made_after_the_cloud_s_daily_limit_uses_fast_and_says_why(
+    tmp_path, cloud, engines, gpu_alerts, ceiling
+):
+    result, _reports = _separate(tmp_path, "best")
+
+    assert cloud.jobs == []  # nothing is sent, so nothing waits for a GPU either
+    assert _engine_modules(engines) == ["demucs"]
+    assert result["separation"]["preset"] == "fast"
+    reason = result["separation"]["fallback_reason"]
+    assert f"Best · RoFormer ensemble: skipped, {CEILING}" in reason
+    # The GPU itself is not away: no "did not take a song" alert, and no spell of skipping
+    assert gpu_alerts == []
+
+    ceiling.reached = False
+    second, _ = _second_song(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 1
+    assert second["separation"]["preset"] == "balanced"
+
+
+def test_a_job_refused_for_the_daily_limit_does_not_start_a_spell_of_skipping(
+    tmp_path, cloud, engines, gpu_alerts, monkeypatch
+):
+    """The limit was reached between the separator's look and the job being sent."""
+    from backend.services.modal_jobs import CloudCeilingReached
+
+    def refused(plan, audio_file, out_dir, on_line, cancel_event, **limits):
+        raise CloudCeilingReached(CEILING)
+
+    monkeypatch.setattr(remote_mod, "run_remote", refused)
+
+    result, _reports = _separate(tmp_path, "balanced")
+
+    assert result["separation"]["preset"] == "fast"
+    assert CEILING in result["separation"]["fallback_reason"]
+    assert remote_mod.down_reason() is None
+    assert gpu_alerts == []
+
+
+def test_no_gpu_is_warmed_up_once_the_daily_limit_is_reached(cloud, monkeypatch, ceiling):
+    monkeypatch.setattr(remote_mod, "remote_status", lambda: (True, None))
+    spawned: list[bool] = []
+    monkeypatch.setattr(remote_mod, "_spawn_warmup", lambda: spawned.append(True))
+
+    assert remote_mod.warm_up("balanced") == "off"
+    assert spawned == []
+
+    ceiling.reached = False
+    assert remote_mod.warm_up("balanced") == "warming"
+
+
 def test_cancelling_a_cloud_job_does_not_fall_back(tmp_path, cloud, engines):
     cloud.mode = "cancelled"
     with pytest.raises(SeparationCancelled, match="cancelled by user"):

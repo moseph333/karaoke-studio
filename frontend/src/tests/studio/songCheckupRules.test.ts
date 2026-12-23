@@ -428,6 +428,10 @@ describe('stems', () => {
       /^The cloud GPU did not take this song/,
     ],
     [
+      'Best · RoFormer ensemble: skipped, the cloud has run its limit for a day: 62 of 60 minutes in the last 24 hours (CLOUD_DAILY_MINUTES); Balanced · Mel-Band RoFormer: skipped, the cloud GPU is unavailable',
+      /^This server had used its cloud time for the day when this song was made.*Make the stems again tomorrow to get Balanced\.$/,
+    ],
+    [
       'Balanced · Mel-Band RoFormer: audio-separator is not installed (see requirements-ml.txt)',
       /^The better models are not set up on this server.*until the person who runs the server/,
     ],
@@ -444,7 +448,7 @@ describe('stems', () => {
       song({ separation: { preset: 'fast', requested: 'balanced', fallback_reason: reason } })
     )[0];
     expect(row.detail).toMatch(said);
-    expect(row.detail).not.toMatch(/SEPARATION_|MODAL_|requirements|Error|CUDA/);
+    expect(row.detail).not.toMatch(/SEPARATION_|MODAL_|CLOUD_|requirements|Error|CUDA/);
   });
 
   it('tips that Fast stems can be re-made, unless the server has nothing better', () => {

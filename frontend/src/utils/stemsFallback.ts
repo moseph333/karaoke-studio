@@ -7,13 +7,17 @@
 
 import type { SeparationPreset } from '../types';
 
-export type FallbackCause = 'cloud' | 'not-set-up' | 'failed';
+export type FallbackCause = 'cloud-limit' | 'cloud' | 'not-set-up' | 'failed';
 
+// The server's daily ceiling on cloud time (`services/cloud_ceiling.py` writes these words)
+const CLOUD_LIMIT = /cloud has run its limit/i;
 const CLOUD = /cloud gpu|modal/i;
 const NOT_SET_UP = /not installed|not downloaded|credentials are missing/i;
 
-/** What kept the better model from running: the cloud GPU, this server's setup, or a failure. */
+/** What kept the better model from running: the server's limit on cloud time, the cloud
+ *  GPU, this server's setup, or a failure. */
 export function fallbackCause(reason: string): FallbackCause {
+  if (CLOUD_LIMIT.test(reason)) return 'cloud-limit';
   // A server that was never set up for the cloud says so in the same words every time
   if (NOT_SET_UP.test(reason)) return 'not-set-up';
   if (CLOUD.test(reason)) return 'cloud';
@@ -24,6 +28,8 @@ export function fallbackCause(reason: string): FallbackCause {
 export function fallbackInWords(reason: string, asked?: string | null): string {
   const again = asked ? `Make the stems again to get ${asked}.` : 'Make the stems again.';
   switch (fallbackCause(reason)) {
+    case 'cloud-limit':
+      return `This server had used its cloud time for the day when this song was made, so its own model made the stems. Make the stems again tomorrow${asked ? ` to get ${asked}` : ''}.`;
     case 'cloud':
       return `The cloud GPU did not take this song when it was made, so the server’s own model made the stems. That usually passes within minutes. ${again}`;
     case 'not-set-up':
