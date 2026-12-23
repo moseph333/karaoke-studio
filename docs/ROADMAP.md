@@ -86,28 +86,33 @@ and `.github/workflows/perf.yml`.
 
 ### Phase 2. A song that cannot start says why, and YouTube trouble is survivable
 
-- [ ] A song has its name from the first second, through a retry and on the failed screen. M
-- [ ] The failed screen lights the button that can work: **Find another upload**, **Try
+- [x] A song has its name from the first second, through a retry and on the failed screen. M
+- [x] The failed screen lights the button that can work: **Find another upload**, **Try
       again** only where it can succeed, and a retry for an uploaded file that failed. M
-- [ ] Plain reasons for the common failures that have none, and two matcher bugs that reject
+- [x] Plain reasons for the common failures that have none, and two matcher bugs that reject
       real songs (an accent the catalog drops, an artist named like a version word). S
-- [ ] The heartbeat keeps moving while the cloud GPU works, so a healthy song stops saying "No
+- [x] The heartbeat keeps moving while the cloud GPU works, so a healthy song stops saying "No
       update from the server". Waiting behind other songs says so, with a time. M
-- [ ] A lyric site that did not answer is told apart from a song with no lyrics, tried once
+- [x] A lyric site that did not answer is told apart from a song with no lyrics, tried once
       more, and named in the check-up. M
-- [ ] One refused cloud job no longer sends half an hour of songs to Fast stems: one retry, a
+- [x] One refused cloud job no longer sends half an hour of songs to Fast stems: one retry, a
       shorter skip, and **Make the stems again** on the song. M
-- [ ] A download that hangs has a deadline, a queued song can be cancelled, and songs picked
+- [x] A download that hangs has a deadline, a queued song can be cancelled, and songs picked
       from an album are made two at a time and start again after a restart. M
-- [ ] The server paces its requests to YouTube and stops a house-music fetch when YouTube
+- [x] The server paces its requests to YouTube and stops a house-music fetch when YouTube
       starts refusing. M
-- [ ] While YouTube is failing, yt-dlp's nightly build is tried and kept only if the daily
+- [x] While YouTube is failing, yt-dlp's nightly build is tried and kept only if the daily
       check then passes. M
 - [ ] A way past a YouTube sign-in wall (a cookies file or a proxy setting, off by default),
-      and a song held as "waiting for YouTube" until it answers. L, the owner's call
+      and a song held as "waiting for YouTube" until it answers. L, the owner's call. Not
+      built with the rest of the phase: the owner was asked on 2026-12-22 and has not
+      answered, and nothing else here depends on it.
 
 **Structural item:** the Modal app carries a version the server checks, the Server stats page
-says when it is older than the server, and cloud time has a daily ceiling. M
+says when it is older than the server, and cloud time has a daily ceiling. M Done:
+`backend/assets/cloud_app.json` (kept by `backend/tools/cloud_app.py`, read by
+`backend/services/cloud_app.py`) and `CLOUD_DAILY_MINUTES` (`backend/services/cloud_ceiling.py`,
+off unless set). The cloud app must be deployed once more by hand for its version to show.
 
 ---
 
