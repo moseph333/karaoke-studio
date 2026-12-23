@@ -190,7 +190,7 @@ export const PROBLEMS: Problem[] = [
       'For a video that is private, removed or blocked, press Find another upload: the search opens on the song with its YouTube uploads listed. Or paste another copy of it (YouTube, SoundCloud, Bandcamp, Vimeo or Internet Archive), or download the audio yourself and add it under Local Audio File.',
       'A live stream or a recording longer than the server allows (an hour unless it was changed) is refused: paste a video of the song alone, not a concert. A whole album is fine: the studio lists its songs and you pick the ones to make.',
       'A song picked from a whole album is cut out of the album again by Try again.',
-      'A song made from an uploaded file has no Try again: upload the file again from the home screen.',
+      'A song made from an uploaded file is tried again from the file the server kept. Upload it again only when the file itself could not be read.',
       'A server’s first Balanced or Best song downloads its model once, which can take several minutes with little progress.',
       'You can leave the page: the song keeps processing and waits in the library.',
     ],

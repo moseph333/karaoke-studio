@@ -216,6 +216,43 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
     guide_volume: 0,
   });
 
+  // Start a failed or cancelled song from an uploaded file again, from the file the server
+  // kept. `quality`: another stem preset for this try (Fast, after a failed separation).
+  // A refusal (the file is gone, a full disk) is said on the song's screen
+  const handleRetryUpload = async (
+    song: Pick<ProjectState, 'id' | 'title' | 'artist'>,
+    quality?: SeparationPreset
+  ): Promise<boolean> => {
+    setLoading(true);
+    setRetryRefused(null);
+    try {
+      const offered = quality ? await offeredQuality(quality) : null;
+      const res = await apiFetch(`/api/project/${encodeURIComponent(song.id)}/retry-upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          (offered ? { separation_quality: offered } : {}) satisfies RequestBody<
+            '/api/project/{project_id}/retry-upload',
+            'post'
+          >
+        ),
+      });
+      if (!res.ok) throw new Error(await readApiError(res, 'Could not start the song again'));
+      setProject({
+        ...queuedProject(song.id),
+        ...(song.title ? { title: song.title } : {}),
+        ...(song.artist ? { artist: song.artist } : {}),
+      });
+      return true;
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : 'Could not start the song again';
+      setRetryRefused({ id: song.id, reason });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Make songs picked from a whole album; the first one opens, the others queue behind it
   // and show in the library. `again`: a failed album song started again keeps its quality
   const handleAlbumSongs = async (
@@ -303,6 +340,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
     handleAlbumSongs,
     handleAlbumWhole,
     handleUploadTrack,
+    handleRetryUpload,
     separationQuality,
     setSeparationQuality,
   };

@@ -58,7 +58,9 @@ describe('a separation that failed with Fast too', () => {
     expect(summary).toMatch(/also with Fast/);
     expect(advice).not.toMatch(/with Fast|Advanced options/);
     expect(advice).toMatch(/short of memory or busy/);
-    expect(explainProcessingError(FAST, { uploaded: true }).advice).not.toMatch(/Fast|try again/i);
+    expect(explainProcessingError(FAST, { uploaded: true }).advice).not.toMatch(
+      /with Fast|Advanced options/
+    );
   });
 
   it('offers plain Try again, not Try again with Fast', () => {

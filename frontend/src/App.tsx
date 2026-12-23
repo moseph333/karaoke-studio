@@ -904,7 +904,7 @@ export const AppContent: React.FC = () => {
                   setActiveWorkspaceTab('stage');
                 }}
                 // The server starts a song again from its link (a YouTube song also from its
-                // id); an upload is sent again
+                // id), and an upload from the file it kept
                 onRetry={
                   project.album_track
                     ? () =>
@@ -915,7 +915,7 @@ export const AppContent: React.FC = () => {
                           project
                         )
                     : isUploadedSong(project)
-                      ? undefined
+                      ? () => void intake.handleRetryUpload(project)
                       : () => void intake.handleSelectTrack(retryInput(project), undefined, project)
                 }
                 isRetrying={intake.loading}
@@ -933,7 +933,7 @@ export const AppContent: React.FC = () => {
                           { ...project, separation_quality: 'fast' }
                         )
                     : isUploadedSong(project)
-                      ? undefined
+                      ? () => void intake.handleRetryUpload(project, 'fast')
                       : () =>
                           void intake.handleSelectTrack(retryInput(project), undefined, {
                             ...project,

@@ -189,7 +189,7 @@ describe('the failed screen', () => {
     expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled();
   });
 
-  it('asks for an uploaded file again instead of offering a retry', () => {
+  it('asks for an uploaded file again where it has no way to start it again', () => {
     render(
       <ProcessingView
         project={failed({ id: 'local_1a2b3c4d', track_id: undefined, error: 'Read timed out.' })}
@@ -208,15 +208,14 @@ describe('the failed screen', () => {
     ['[Errno 28] No space left on device', /out of room/],
     ['This server is out of room. Tell the person who runs it.', /out of room/],
     ['ffmpeg: Invalid data found when processing input', /could not be read/],
-  ])(
-    'explains %j for an uploaded file without talking about links or retrying',
-    (error, summary) => {
-      const explanation = explainProcessingError(error, { uploaded: true });
-      expect(explanation.summary).toMatch(summary);
-      expect(explanation.advice).not.toMatch(/try again|another upload|link|youtube/i);
-      expect(explanation.advice.length).toBeGreaterThan(10);
-    }
-  );
+  ])('explains %j for an uploaded file without talking about links', (error, summary) => {
+    const explanation = explainProcessingError(error, { uploaded: true });
+    expect(explanation.summary).toMatch(summary);
+    expect(explanation.advice).not.toMatch(/another upload|link|youtube/i);
+    expect(explanation.advice.length).toBeGreaterThan(10);
+    // Trying again is advised exactly where the screen offers it
+    expect(/try again/i.test(explanation.advice)).toBe(explanation.retry !== 'no');
+  });
 
   it('shows an uploaded file that failed the advice for files', () => {
     render(
@@ -232,7 +231,7 @@ describe('the failed screen', () => {
     );
     const reason = screen.getByTestId('failure-reason');
     expect(reason).toHaveTextContent('The audio could not be read.');
-    expect(reason).toHaveTextContent('try another audio file');
+    expect(reason).toHaveTextContent(/try another audio file/i);
     expect(reason).not.toHaveTextContent('another upload of the song');
   });
 });

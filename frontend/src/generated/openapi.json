@@ -3423,6 +3423,25 @@
         "title": "SongSearchRequest",
         "type": "object"
       },
+      "UploadRetryRequest": {
+        "description": "Starts a failed or cancelled song from an uploaded file again.",
+        "properties": {
+          "separation_quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stem separation preset for this try; the song's own when unset",
+            "title": "Separation Quality"
+          }
+        },
+        "title": "UploadRetryRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -6262,6 +6281,64 @@
         "summary": "Cancel Reseparation",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/project/{project_id}/retry-upload": {
+      "post": {
+        "description": "The upload is kept on the server once it is converted, so a song that failed later\n(the separation, a restart) does not have to be sent again. Answers 409 when the file is\ngone or the song is not a failed upload.",
+        "operationId": "retry_upload_api_project__project_id__retry_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UploadRetryRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start a failed uploaded song again from the file the server kept",
+        "tags": [
+          "uploads"
         ]
       }
     },

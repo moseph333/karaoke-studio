@@ -33,8 +33,9 @@ const OWN_FILE = 'download the audio yourself and add it under Local Audio File'
 // The first rule that matches wins, so the specific reasons come before the general ones
 // ("Video unavailable. This video is private" is a private video, not a removed one)
 // Rules with `uploadAdvice` can also happen to a song made from an uploaded file; the rest
-// are about a link and its download. The failed screen itself tells an upload's owner to
-// upload the file again, so that advice only adds what else to do.
+// are about a link and its download. The server keeps an upload's file, so Try again works
+// for it wherever the rule's `retry` says so; where it does not, the failed screen itself
+// tells the owner to upload the file again.
 const RULES: {
   test: RegExp;
   retry: Offer;
@@ -50,7 +51,7 @@ const RULES: {
     summary: 'The server restarted while this song was being made.',
     advice:
       'Nothing is wrong with the song. The server starts such songs again by itself; if this one did not start, try again.',
-    uploadAdvice: 'Nothing is wrong with the song.',
+    uploadAdvice: 'Nothing is wrong with the song, and the server kept its file. Try again.',
   },
   {
     test: /is a live stream/i,
@@ -181,7 +182,7 @@ const RULES: {
     advice:
       'The server is short of memory or busy with other songs. Try again when they have finished. If it keeps failing, tell the person who runs the server.',
     uploadAdvice:
-      'The server is short of memory or busy with other songs. If it keeps failing, tell the person who runs it.',
+      'The server is short of memory or busy with other songs. Try again when they have finished. If it keeps failing, tell the person who runs the server.',
   },
   {
     test: /no separation engine|stem separation|\bdemucs\b|roformer|separation (timed out|stalled|failed)|out of memory|\bcuda\b/i,
@@ -190,7 +191,7 @@ const RULES: {
     summary: 'Separating the vocals from the music failed.',
     advice:
       'Try again. If it keeps failing, add the song again with Fast picked under Advanced options.',
-    uploadAdvice: 'If it keeps failing, pick Fast under Advanced options when you upload it.',
+    uploadAdvice: 'Try again: the server kept the file.',
   },
   {
     // Before the download rule: "FFmpeg timed out" is about the audio, not the network
@@ -199,7 +200,7 @@ const RULES: {
     another: 'first',
     summary: 'The audio could not be read.',
     advice: 'Try another upload of the song, or another audio file (MP3, WAV, FLAC or M4A).',
-    uploadAdvice: 'If it fails the same way, try another audio file (MP3, WAV, FLAC or M4A).',
+    uploadAdvice: 'Try another audio file of the song (MP3, WAV, FLAC or M4A).',
   },
   {
     test: /timed? ?out|connection|network|temporar|too many requests|http error (429|5\d\d)|unable to download|name resolution/i,
@@ -219,7 +220,8 @@ const UNKNOWN: ErrorExplanation = {
 
 const UNKNOWN_UPLOAD: ErrorExplanation = {
   summary: UNKNOWN.summary,
-  advice: 'If it fails the same way, try another audio file (MP3, WAV, FLAC or M4A).',
+  advice:
+    'Try again: the server kept the file. If it fails the same way, try another audio file (MP3, WAV, FLAC or M4A).',
   retry: 'first',
   another: 'no',
 };
@@ -263,18 +265,20 @@ export function fastItselfFailed(error?: string | null): boolean {
 }
 
 /** Whether the failed screen offers to upload an audio file of the song instead: for a song
- * from a file (it has to be sent again) and for a link that could not be made into a song,
+ * from a file (another file of it, or the same one where the server lost it) and for a link
+ * that could not be made into a song,
  * but not when the song itself was fine (a restart), its separation failed (try Fast) or the
  * disk is full (an upload would fail too). A song picked from an album is picked again. */
 export function offersUpload(project: Pick<ProjectState, 'id' | 'album_track' | 'error'>): boolean {
   if (project.album_track) return false;
-  if (isUploadedSong(project)) return true;
   const text = project.error ?? '';
+  // Another upload would be refused for room as well
+  if (isUploadedSong(project)) return !DISK.test(text);
   return !RESTART.test(text) && !SEPARATION.test(text) && !DISK.test(text);
 }
 
-/** Songs made from an uploaded file: the server can start a linked song again, but an upload
- * has to be sent again. */
+/** Songs made from an uploaded file: started again from the file the server kept
+ * (`POST …/retry-upload`), where a linked song is started again from its link. */
 export function isUploadedSong(project: Pick<ProjectState, 'id' | 'album_track'>): boolean {
   // A song picked from an uploaded album is cut out of the album again, not uploaded again
   return project.id.startsWith('local_') && !project.album_track;

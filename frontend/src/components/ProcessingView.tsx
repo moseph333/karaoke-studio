@@ -97,8 +97,8 @@ export interface ProcessingViewProps {
   onRetryPolling?: () => void;
   /** Polling has failed repeatedly; when omitted it is inferred from the status detail. */
   isReconnecting?: boolean;
-  /** Starts a failed or cancelled song again. Left out for songs that cannot be restarted
-   * from here (an uploaded file has to be sent again). */
+  /** Starts a failed or cancelled song again: a link from its link, an upload from the file
+   * the server kept. */
   onRetry?: () => void;
   /** The retry request is on its way. */
   isRetrying?: boolean;
@@ -162,12 +162,6 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     /download/i.test(project?.status_detail ?? '') &&
     /model|weights/i.test(project?.status_detail ?? '');
 
-  const uploadAgain = isUploadedSong(project) && (
-    <p className="text-base text-theme-text-muted">
-      This song came from a file:{' '}
-      {onUploadFile ? 'upload it again.' : 'choose New Song and upload it again.'}
-    </p>
-  );
   // After a failed separation, starting again means starting again with Fast
   const failed = project?.status === 'error';
   const explanation = failed
@@ -185,6 +179,14 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   // private the second time, and a button that cannot succeed is a wasted wait
   const retry = explanation?.retry === 'no' ? undefined : (retryFast ?? onRetry);
   const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
+  // A song from a file is started again from the file the server kept; where it cannot be
+  // (the file itself could not be read), the file has to be sent again
+  const uploadAgain = isUploadedSong(project) && !retry && offersUpload(project) && (
+    <p className="text-base text-theme-text-muted">
+      This song came from a file:{' '}
+      {onUploadFile ? 'upload it again.' : 'choose New Song and upload it again.'}
+    </p>
+  );
   // Another upload of the song: only a linked song has other uploads to look among
   const findAnother =
     explanation && explanation.another !== 'no' && !project.album_track ? onFindAnother : undefined;

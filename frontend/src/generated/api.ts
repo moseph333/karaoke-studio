@@ -1045,6 +1045,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/{project_id}/retry-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a failed uploaded song again from the file the server kept
+         * @description The upload is kept on the server once it is converted, so a song that failed later
+         *     (the separation, a restart) does not have to be sent again. Answers 409 when the file is
+         *     gone or the song is not a failed upload.
+         */
+        post: operations["retry_upload_api_project__project_id__retry_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/{project_id}/sheet": {
         parameters: {
             query?: never;
@@ -4286,6 +4308,17 @@ export interface components {
              */
             query: string;
         };
+        /**
+         * UploadRetryRequest
+         * @description Starts a failed or cancelled song from an uploaded file again.
+         */
+        UploadRetryRequest: {
+            /**
+             * Separation Quality
+             * @description Stem separation preset for this try; the song's own when unset
+             */
+            separation_quality?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -6102,6 +6135,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_upload_api_project__project_id__retry_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UploadRetryRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
