@@ -86,6 +86,7 @@ from backend.services import (
     web_images,
 )
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
+from backend.services.lyrics import SITES_SILENT_DETAIL, note_unanswered
 from backend.services.lyrics_review import lyrics_fingerprint, lyrics_reviewed
 from backend.services.media_links import parse_media_link
 from backend.services.separator import adopt_provenance
@@ -897,6 +898,9 @@ def realign_lyrics(
             lyric_data = {"lines": lines, "source": proj.get("lyric_source")}
 
         lines_to_align = lyric_data.get("lines") or []
+        if not lines_to_align and lyric_data.get("unanswered"):
+            # Not "no lyrics": the sites that would know did not answer
+            raise HTTPException(status_code=503, detail=SITES_SILENT_DETAIL)
         if not lines_to_align:
             raise HTTPException(
                 status_code=400,
@@ -947,6 +951,7 @@ def realign_lyrics(
                     proj["lyric_source_id"] = lyric_data.get("source_id")
                     proj["is_synced"] = lyric_data.get("synced", True)
                     proj["lyric_timing"] = result.lyric_timing
+                    note_unanswered(proj, lyric_data)
                 proj["sync_report"] = result.report
                 save_projects(strict=True)
 

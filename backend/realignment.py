@@ -33,6 +33,7 @@ from backend.project_store import (
 )
 from backend.services import local_listening, lyric_choice
 from backend.services.lyric_sync import AlignmentCancelled, sync_lyrics
+from backend.services.lyrics import note_unanswered
 from backend.services.sync_review import review
 
 logger = logging.getLogger("karaoke_backend")
@@ -239,6 +240,8 @@ def run_realignment(
                 proj["lyric_source_id"] = lyric_data.get("source_id")
                 proj["is_synced"] = lyric_data.get("synced", True)
                 proj["lyric_timing"] = result.lyric_timing
+                # The song has lyrics now: the sites that once did not answer are no news
+                note_unanswered(proj, lyric_data)
             proj["sync_report"] = report
             engine = report.get("engine")
             label = "the neural aligner" if engine == "ctc" else "the fast aligner"

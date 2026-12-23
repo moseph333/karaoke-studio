@@ -704,7 +704,7 @@ def test_lyrics_lrclib_search_endpoint_fallback():
     """When exact LRCLIB match returns 404, falls back to search endpoint."""
     svc = LyricsService()
 
-    def mock_requests_get(url, params=None, timeout=5):
+    def mock_requests_get(url, params=None, timeout=5, headers=None):
         mock_r = MagicMock()
         if "/get" in url:
             mock_r.status_code = 404

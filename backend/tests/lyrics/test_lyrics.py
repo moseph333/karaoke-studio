@@ -864,7 +864,7 @@ def test_fetch_lyrics_lrclib_candidate_ranking_integration():
     """LyricsService.fetch_lyrics invokes candidate ranking when search results are returned."""
     svc = LyricsService()
 
-    def mock_requests_get(url, params=None, timeout=5):
+    def mock_requests_get(url, params=None, timeout=5, headers=None):
         mock_r = MagicMock()
         if "/get" in url:
             mock_r.status_code = 404

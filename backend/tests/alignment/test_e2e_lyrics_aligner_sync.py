@@ -343,7 +343,7 @@ class TestTier1R1LyricFetching:
         """R1.8: fetch_lyrics cascades through fallback search when exact /api/get returns 404."""
         service = LyricsService()
 
-        def mock_get(url, params=None, timeout=None):
+        def mock_get(url, params=None, timeout=None, headers=None):
             resp = MagicMock()
             if "/get" in url:
                 resp.status_code = 404
@@ -666,7 +666,7 @@ class TestTier2R1Boundaries:
         """R1 Boundary 5: HTTP errors, timeouts, and list payloads trigger safe handling without AttributeError."""
         service = LyricsService()
 
-        def mock_error(url, params=None, timeout=None):
+        def mock_error(url, params=None, timeout=None, headers=None):
             raise Exception("Connection timed out")
 
         monkeypatch.setattr("backend.services.lyrics.requests.get", mock_error)
@@ -675,7 +675,7 @@ class TestTier2R1Boundaries:
         assert isinstance(res["lines"], list)
 
         # Non-empty list returned on /api/get is defensively unwrapped without AttributeError
-        def mock_list_get(url, params=None, timeout=None):
+        def mock_list_get(url, params=None, timeout=None, headers=None):
             resp = MagicMock()
             resp.status_code = 200
             resp.json.return_value = [
@@ -696,7 +696,7 @@ class TestTier2R1Boundaries:
         assert len(res_list["lines"]) == 2
 
         # Empty list returned on /api/get safely continues without AttributeError
-        def mock_empty_list_get(url, params=None, timeout=None):
+        def mock_empty_list_get(url, params=None, timeout=None, headers=None):
             resp = MagicMock()
             resp.status_code = 200
             resp.json.return_value = []
@@ -934,7 +934,7 @@ class TestTier3CrossFeatureCombinations:
         }
 
         # Mock LRCLIB accurately modeling real endpoints (/get returns dict, /search returns list)
-        def mock_lrclib(url, params=None, timeout=None):
+        def mock_lrclib(url, params=None, timeout=None, headers=None):
             resp = MagicMock()
             resp.status_code = 200
             if "/get" in url:
@@ -999,7 +999,7 @@ class TestTier3CrossFeatureCombinations:
             "syncedLyrics": "[00:01.00] There's a hero inside\n[00:05.50] Next line\n",
         }
 
-        def mock_lrclib(url, params=None, timeout=None):
+        def mock_lrclib(url, params=None, timeout=None, headers=None):
             resp = MagicMock()
             resp.status_code = 200
             if "/get" in url:

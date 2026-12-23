@@ -752,7 +752,7 @@ class TestTier5EndToEndChainAdversarial:
             "[00:33.00] Tomorrow gets me higher"
         )
 
-        def mock_lrclib_get(url, params=None, timeout=5):
+        def mock_lrclib_get(url, params=None, timeout=5, headers=None):
             mock = MagicMock()
             if "/get" in url:
                 mock.status_code = 404

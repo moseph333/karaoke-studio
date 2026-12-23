@@ -37,6 +37,7 @@ from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
 from backend.services.downloader import DETAILS_MISSING, AlbumDetected, DownloadCancelled
 from backend.services.lyric_sync import sync_lyrics
+from backend.services.lyrics import note_unanswered
 from backend.services.separation_presets import (
     PRESET_LABELS,
     configured_preset,
@@ -629,10 +630,10 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
         # Step 3: Fetch Lyrics
         update_pipe("fetching_lyrics", 72, "Retrieving lyrics from LRCLIB...")
-        lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        looked_up = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
-            lyric_data,
+            looked_up,
             stems["vocals_path"],
             meta["title"],
             meta["artist"],
@@ -646,6 +647,8 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
             proj["lyric_source"] = lyric_data["source"]
             proj["lyric_source_id"] = lyric_data.get("source_id")
             proj["is_synced"] = lyric_data["synced"]
+            # A lookup the lyric sites did not answer is not a song without lyrics
+            note_unanswered(proj, looked_up)
             save_projects()
 
         # Step 4: Line and word timing (DSP, plus the neural aligner when available)
@@ -880,10 +883,10 @@ def run_local_pipeline(
 
         # Step 3: Fetch / Process Lyrics
         update_pipe("fetching_lyrics", 72, "Processing song lyrics...")
-        lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        looked_up = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
-            lyric_data,
+            looked_up,
             stems["vocals_path"],
             title,
             artist,
@@ -897,6 +900,8 @@ def run_local_pipeline(
             proj["lyric_source"] = lyric_data["source"]
             proj["lyric_source_id"] = lyric_data.get("source_id")
             proj["is_synced"] = lyric_data["synced"]
+            # A lookup the lyric sites did not answer is not a song without lyrics
+            note_unanswered(proj, looked_up)
             save_projects()
 
         # Step 4: Line and word timing (DSP, plus the neural aligner when available)
