@@ -25,6 +25,9 @@ export interface ErrorExplanation {
   another: Offer;
 }
 
+// The last engine of the fallback chain (Demucs, the Fast preset) failed, or none can run
+const FAST_FAILED = /^\s*demucs failed|no separation engine can run/i;
+
 const OWN_FILE = 'download the audio yourself and add it under Local Audio File';
 
 // The first rule that matches wins, so the specific reasons come before the general ones
@@ -169,6 +172,18 @@ const RULES: {
     uploadAdvice: 'Tell the person who runs it.',
   },
   {
+    // The presets fall back best → balanced → fast, and the error is the last engine's:
+    // "Demucs failed" means Fast, the lightest, failed too, and there is nothing lighter
+    test: FAST_FAILED,
+    retry: 'first',
+    another: 'no',
+    summary: 'Separating the vocals from the music failed, also with Fast, the lightest way.',
+    advice:
+      'The server is short of memory or busy with other songs. Try again when they have finished. If it keeps failing, tell the person who runs the server.',
+    uploadAdvice:
+      'The server is short of memory or busy with other songs. If it keeps failing, tell the person who runs it.',
+  },
+  {
     test: /no separation engine|stem separation|\bdemucs\b|roformer|separation (timed out|stalled|failed)|out of memory|\bcuda\b/i,
     retry: 'first',
     another: 'no',
@@ -228,14 +243,23 @@ export function explainProcessingError(
 }
 
 const RESTART = /interrupted by a server restart/i;
-const SEPARATION = RULES.find((r) => r.summary.startsWith('Separating the vocals'))!.test;
+const SEPARATION = RULES.find(
+  (r) => r.summary === 'Separating the vocals from the music failed.'
+)!.test;
 const DISK = RULES.find((r) => r.summary.startsWith('This server is out of room'))!.test;
 
 /** The song failed while its vocals were being separated from the music: the Fast preset,
- * the lightest one, is the one to try it again with. */
+ * the lightest one, is the one to try it again with (unless `fastItselfFailed`). */
 export function isSeparationFailure(error?: string | null): boolean {
   const text = error ?? '';
-  return !RESTART.test(text) && SEPARATION.test(text);
+  return !RESTART.test(text) && !DISK.test(text) && SEPARATION.test(text);
+}
+
+/** The separation failed with Fast too: a song asked for with Best falls back to Balanced
+ * and then to Fast, so "try again with Fast" would only repeat what just failed. */
+export function fastItselfFailed(error?: string | null): boolean {
+  const text = error ?? '';
+  return isSeparationFailure(text) && FAST_FAILED.test(text);
 }
 
 /** Whether the failed screen offers to upload an audio file of the song instead: for a song

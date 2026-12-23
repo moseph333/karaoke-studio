@@ -34,6 +34,7 @@ import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
 import {
   explainProcessingError,
+  fastItselfFailed,
   isSeparationFailure,
   isUploadedSong,
   offersUpload,
@@ -172,6 +173,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     failed &&
     onRetryFast &&
     isSeparationFailure(project.error) &&
+    !fastItselfFailed(project.error) &&
     project.separation_quality !== 'fast'
       ? onRetryFast
       : undefined;
