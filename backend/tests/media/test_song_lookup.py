@@ -264,6 +264,41 @@ def test_another_version_by_such_an_artist_still_does_not_match(song, upload):
     assert match_score(song, upload) is None
 
 
+def _song(title, artist, duration=217.0):
+    return SongInfo(title=title, artists=[artist], duration=duration)
+
+
+@pytest.mark.parametrize(
+    "song, upload",
+    [
+        # One letter of two: the accent alone put these under the similarity a match needs
+        (_song("Tú", "Shakira"), _upload("Shakira - Tu (Official Video)", "shakiraVEVO", 217)),
+        (_song("Sí", "Julieta Venegas"), _upload("Julieta Venegas - Si", "JulietaVEVO", 217)),
+        (_song("Él", "Lucero"), _upload("Lucero - El", "Lucero", 217)),
+        # And the other way round: the catalog dropped it, the upload has it
+        (_song("Tu", "Shakira"), _upload("Shakira - Tú", "shakiraVEVO", 217)),
+        # Letters with no accent to take off
+        (_song("Kamikaze", "MØ"), _upload("Kamikaze", "MO", 217)),
+        (_song("Kamikaze", "MØ"), _upload("MO - Kamikaze (Official Video)", "Chess Club", 217)),
+    ],
+)
+def test_an_accent_one_side_drops_does_not_reject_the_song(song, upload):
+    assert match_score(song, upload) is not None
+
+
+def test_a_name_written_without_its_accent_scores_as_the_same_name():
+    song = _song("Déjà Vu", "Beyoncé", 240.0)
+    with_accents = match_score(song, _upload("Beyoncé - Déjà Vu", "BeyoncéVEVO", 240))
+    without = match_score(song, _upload("Beyonce - Deja Vu", "BeyonceVEVO", 240))
+
+    assert without == with_accents
+
+
+def test_another_song_is_still_another_song_without_its_accents():
+    assert match_score(_song("Tú", "Shakira"), _upload("Shakira - Té", "x", 217)) is None
+    assert match_score(_song("Tú", "Shakira"), _upload("Shakira - Ojos Así", "x", 217)) is None
+
+
 def test_a_version_the_songs_own_title_names_can_match():
     live = SongInfo(title="Never Gonna Give You Up (Live)", artists=["Rick Astley"], duration=230)
     assert match_score(live, _upload("Rick Astley - Never Gonna Give You Up (Live)", duration=231))

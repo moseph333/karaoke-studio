@@ -11,6 +11,7 @@ import html
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
@@ -246,6 +247,21 @@ def _without_artist(raw_title: str, artist: str) -> str:
     return raw_title
 
 
+# Letters a catalog or an uploader writes plainly that have no accent to take off
+_PLAIN_LETTERS = str.maketrans(
+    {"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l"}
+    | {"Ł": "L", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th"}
+)
+
+
+def _plain(text: str) -> str:
+    """The text without accents: "Tú" → "Tu", "MØ" → "MO". A catalog, a channel and a fan
+    write the same name with and without them, and in a name as short as "Tú" the one
+    letter was enough to fall under the similarity a match needs."""
+    decomposed = unicodedata.normalize("NFKD", str(text or "").translate(_PLAIN_LETTERS))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def _uploader_artist(uploader: str) -> str:
     """The artist an uploading channel names: "Rick Astley - Topic", "RickAstleyVEVO"."""
     name = re.sub(r"\s*-\s*Topic$", "", uploader or "").strip()
@@ -267,6 +283,9 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
     cand_title, cand_artist = LyricsNormalizer.normalize_track_metadata(
         raw_title, uploader, artist_is_uploader=True
     )
+    # Compared without accents: the catalog's "Tú" is the upload's "Tu"
+    song_title, song_artist = _plain(song_title), _plain(song_artist)
+    cand_title, cand_artist = _plain(cand_title), _plain(cand_artist)
     similarity = LyricsService.calculate_similarity
     # "Artist - Song" as split, or "Song - Artist" the other way round
     title_sim, split_artist_sim = max(
@@ -274,12 +293,12 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
         (similarity(song_title, cand_artist), similarity(song_artist, cand_title)),
         key=sum,
     )
-    channel = _uploader_artist(uploader)
+    channel = _plain(_uploader_artist(uploader))
     artist_sim = max(
         split_artist_sim,
         similarity(song_artist, channel),
         # The artist named anywhere in the title ("Song (feat. …) | Artist")
-        1.0 if song_artist and song_artist.lower() in raw_title.lower() else 0.0,
+        1.0 if song_artist and song_artist.lower() in _plain(raw_title).lower() else 0.0,
     )
     if title_sim < MIN_TITLE_SIMILARITY or artist_sim < MIN_ARTIST_SIMILARITY:
         return None
