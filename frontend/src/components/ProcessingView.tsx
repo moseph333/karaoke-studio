@@ -40,7 +40,6 @@ import {
   offersUpload,
 } from '../utils/processingErrors';
 import { presetInfo, stemsLabel } from '../utils/quality';
-import { useNow } from '../hooks/useNow';
 import { useSecondsSince } from '../hooks/useSecondsSince';
 import { useTimeLeft } from '../hooks/useTimeLeft';
 import { timeLeftLabel } from '../utils/timeLeft';
@@ -87,7 +86,7 @@ const DEFAULT_DETAIL: Record<string, string> = {
   mixing: 'Making the first mix.',
 };
 
-/** No word from the server for this long counts as quiet. */
+/** No new heartbeat from the server for this long, by this page's clock, counts as quiet. */
 const QUIET_AFTER_MS = 15000;
 
 export interface ProcessingViewProps {
@@ -138,9 +137,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isOpeningDemo = false,
   onOpenHelpFix,
 }) => {
-  // Advances the quiet-server check between polls (only while processing)
   const isRunning = project.status !== 'cancelled' && project.status !== 'error';
-  const now = useNow(1000, isRunning);
   // The server's times are as of its last update, and some steps send none for a minute:
   // both are counted on from when this page got them
   const sinceUpdate = useSecondsSince(
@@ -148,7 +145,12 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     isRunning
   );
   const timeLeft = useTimeLeft(project.eta_seconds, sinceUpdate);
-  const isServerQuiet = Boolean(project.heartbeat && now - project.heartbeat > QUIET_AFTER_MS);
+  // How long the server has said nothing is counted on this page's clock, from when the
+  // page got the heartbeat it holds. The heartbeat is a time of the server's clock: set
+  // beside the browser's, a browser a minute ahead warned through a whole healthy song,
+  // and one a minute behind never warned at all
+  const sinceHeartbeat = useSecondsSince(`${project.id}|${project.heartbeat ?? ''}`, isRunning);
+  const isServerQuiet = Boolean(project.heartbeat) && sinceHeartbeat * 1000 > QUIET_AFTER_MS;
   const isReconnecting =
     isReconnectingProp ?? Boolean(project?.status_detail?.toLowerCase().includes('reconnecting'));
   const currentStageIndex = getActivePipelineStage(project?.status);
