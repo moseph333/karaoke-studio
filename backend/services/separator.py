@@ -62,6 +62,10 @@ PROVENANCE_FILENAME = "separation.json"
 _REASON_CHARS = 300
 
 
+# How long a cloud job that was refused waits before it is sent once more
+REMOTE_RETRY_AFTER_SEC = 5.0
+
+
 class SeparationCancelled(RuntimeError):
     """The user cancelled while separation was running."""
 
@@ -395,7 +399,7 @@ class AudioSeparator:
             logger.info(f"Separating {audio_file.name} for {track_id} with {plan.label}")
 
             try:
-                self._run_plan(plan, audio_file, target_dir, report, cancel_event)
+                self._run_plan_again_if_refused(plan, audio_file, target_dir, report, cancel_event)
                 found_vocals, found_instrumental = self._find_outputs(
                     target_dir, vocals_target, instrumental_target
                 )
@@ -548,6 +552,34 @@ class AudioSeparator:
             # A model whose two outputs are not "vocals" and "instrumental" (see the worker)
             cmd += ["--first-tags", *first_tags, "--second-tags", *second_tags]
         return cmd
+
+    def _run_plan_again_if_refused(
+        self,
+        plan: SeparationPlan,
+        audio_file: Path,
+        target_dir: Path,
+        report: _ProgressReporter,
+        cancel_event: Any | None,
+    ) -> None:
+        """Runs the plan, and once more when the cloud refused it in a way that may pass
+        (RemoteUnavailable.again): one dropped connection used to send the song, and every
+        song of the next half hour, to Fast. What the second try raises stands."""
+        try:
+            self._run_plan(plan, audio_file, target_dir, report, cancel_event)
+            return
+        except RemoteUnavailable as exc:
+            if not exc.again or (cancel_event is not None and cancel_event.is_set()):
+                raise
+            logger.warning(f"The cloud GPU refused {plan.label} ({exc}); sending it once more")
+        self._purge_work_dirs(target_dir)
+        report(5.0, "The cloud GPU did not take the song. Trying once more…", None)
+        waited = 0.0
+        while waited < REMOTE_RETRY_AFTER_SEC:
+            if cancel_event is not None and cancel_event.is_set():
+                raise SeparationCancelled("Processing cancelled by user")
+            time.sleep(min(0.25, REMOTE_RETRY_AFTER_SEC - waited))
+            waited += 0.25
+        self._run_plan(plan, audio_file, target_dir, report, cancel_event)
 
     def _run_plan(
         self,

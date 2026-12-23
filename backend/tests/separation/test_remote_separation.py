@@ -271,6 +271,34 @@ def test_any_other_error_of_the_modal_client_means_unavailable_too(tmp_path, fak
         _run(tmp_path)
 
 
+def _refusal(tmp_path, **limits):
+    with pytest.raises(remote.RemoteUnavailable) as refused:
+        _run(tmp_path, **limits)
+    return refused.value
+
+
+@pytest.mark.parametrize(
+    "name", ["ConnectionError", "ResourceExhaustedError", "ServiceError", "RequestSizeError"]
+)
+def test_a_refusal_that_may_pass_is_worth_sending_once_more(tmp_path, fake_modal, name):
+    fake_modal.spawn_error = getattr(fake_modal.errors, name)("try later")
+
+    assert _refusal(tmp_path).again is True
+
+
+@pytest.mark.parametrize("name", ["NotFoundError", "AuthError"])
+def test_a_missing_app_or_bad_credentials_say_the_same_a_second_time(tmp_path, fake_modal, name):
+    fake_modal.spawn_error = getattr(fake_modal.errors, name)("no")
+
+    assert _refusal(tmp_path).again is False
+
+
+def test_a_job_no_gpu_started_is_not_sent_again_to_wait_as_long(tmp_path, fake_modal):
+    fake_modal.call = FakeCall(polls_before_done=10**9)
+
+    assert _refusal(tmp_path, queue_s=0.01).again is False
+
+
 def test_losing_the_queue_while_the_job_runs_cancels_it_and_means_unavailable(tmp_path, fake_modal):
     fake_modal.call = FakeCall(polls_before_done=10**9)
     fake_modal.queue_error = fake_modal.errors.ServiceError("503")

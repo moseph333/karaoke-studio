@@ -29,7 +29,17 @@ _WAITING_REPORT_SECONDS = 5.0
 
 class RemoteUnavailable(RuntimeError):
     """The cloud service cannot take the job: not deployed, bad credentials, nothing free, or
-    any other error from the Modal client that is not the job's own failure."""
+    any other error from the Modal client that is not the job's own failure.
+
+    ``again`` says the refusal may pass by itself and came without a long wait (a dropped
+    connection, a server error, a rate limit), so the job is worth sending once more
+    before the caller falls back. It is false where a second try would say the same (the
+    app is not deployed, the credentials are wrong, the package is missing) or cost the
+    person minutes more (no machine started the job in the time allowed)."""
+
+    def __init__(self, message: str, *, again: bool = False) -> None:
+        super().__init__(message)
+        self.again = again
 
 
 @dataclass
@@ -133,8 +143,11 @@ def run_modal_job(
     except modal_errors.Error as exc:
         # Not only the four above: a spending limit, a rate limit, a request too large or a
         # server error would otherwise pass the callers' fallbacks and fail the whole job
+        # A missing app and wrong credentials say the same a second time
+        lasting = isinstance(exc, (modal_errors.NotFoundError, modal_errors.AuthError))
         raise RemoteUnavailable(
-            f"the cloud {resource} is unavailable ({type(exc).__name__}: {exc})"
+            f"the cloud {resource} is unavailable ({type(exc).__name__}: {exc})",
+            again=not lasting,
         ) from exc
 
 
