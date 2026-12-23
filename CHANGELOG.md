@@ -1,5 +1,40 @@
 # Changelog
 
+## [2.34.0](https://github.com/moseph333/karaoke-studio/compare/v2.33.0...v2.34.0) (2026-12-23)
+
+
+### Features
+
+* **alerts:** tell the owner when a friend's song fails ([39f54db](https://github.com/moseph333/karaoke-studio/commit/39f54dbc869fdcbf60c4e817c1d8f5d06319e695))
+* **alerts:** tell the owner when the disk is getting low, before songs are refused ([dc7bac3](https://github.com/moseph333/karaoke-studio/commit/dc7bac3fb3b16fc001627ada3da82406dca5c23d))
+* **auth:** believe X-Forwarded-For only from the proxies FORWARDED_TRUSTED_PROXIES names ([e7ce691](https://github.com/moseph333/karaoke-studio/commit/e7ce691c20aec0e41b92585be21bbc2b4096b414))
+* failures reach the owner, and friends cannot break things (roadmap phase 1) ([13bda5c](https://github.com/moseph333/karaoke-studio/commit/13bda5c3f9803b3d8027c1cf5277fc980380de11))
+* **library:** a deleted song is kept in a bin for a week, where the owner can bring it back ([b66bb0b](https://github.com/moseph333/karaoke-studio/commit/b66bb0b1b629f4d5c663abd56782ceab6b28c2da))
+* **logs:** keep the server's log in the data folder, where an update leaves it ([2a2da79](https://github.com/moseph333/karaoke-studio/commit/2a2da7949a64744c7f5ae11eb47362b483d86110))
+* **sign-in:** show the passphrase with a button beside it ([eafae26](https://github.com/moseph333/karaoke-studio/commit/eafae26eca4badaf5abea6f439ff33440907e1c1))
+* **stats:** say whose song failed, at which step and why, and which came out with less ([ade3fb5](https://github.com/moseph333/karaoke-studio/commit/ade3fb5566c547b723b1d528cb00a6d7015aa631))
+* **stats:** the Server stats page says whether alerts are on, and sends a test ([1850e94](https://github.com/moseph333/karaoke-studio/commit/1850e942077da0ba964423db785e58f397311c57))
+* **updater:** look at the free space, and prune Docker's build cache, before a build ([72fcad3](https://github.com/moseph333/karaoke-studio/commit/72fcad3b43e409790c06f8365ce749f28dc4276f))
+* **updater:** say once when CI holds a commit back, and once per build that fails ([15db776](https://github.com/moseph333/karaoke-studio/commit/15db77670ffd4074992c78dad5202ad1ac0a70d2))
+* **updater:** the updater reports in, and silence alerts the owner ([3b9a7f7](https://github.com/moseph333/karaoke-studio/commit/3b9a7f7001cbb614ce7f4a318852b34ed89e187b))
+
+
+### Bug Fixes
+
+* **achievements:** a visitor without a nickname is not credited with the songs others made ([dab2beb](https://github.com/moseph333/karaoke-studio/commit/dab2bebad453ff4545edc95dec99888b069ad220))
+* **disk:** a full disk tells a guest to tell the owner, and alerts the owner ([4a882b7](https://github.com/moseph333/karaoke-studio/commit/4a882b7fcbc53f12785a370ad009045760f02931))
+* **health:** the health check answers 503 while the library could not be read ([2b6d16f](https://github.com/moseph333/karaoke-studio/commit/2b6d16fb2fdcd32631f8f4710daa97bc3b9bf839))
+* **library:** a library that cannot be read is not overwritten by an empty one ([4cc9711](https://github.com/moseph333/karaoke-studio/commit/4cc97115055abe787879122d39f978eff43a662b))
+* **library:** a song is renamed and deleted only by its maker, or by the owner ([ecf7547](https://github.com/moseph333/karaoke-studio/commit/ecf7547a29369b85aaca67264903fb96e6635b4e))
+* **library:** fetch a cover once, as it comes into view, in safari ([562bf3c](https://github.com/moseph333/karaoke-studio/commit/562bf3cfa1e269ff5d9583aa7b0842244c29c323))
+* **sheet:** offer to draw the sheet again when a saved change could not be drawn ([865bb43](https://github.com/moseph333/karaoke-studio/commit/865bb4312c0e2f83411592da6bd2567c4127d628))
+* **sheet:** read the chords again whenever "Fix the chords" is switched on ([f0e72e5](https://github.com/moseph333/karaoke-studio/commit/f0e72e54c05df2a014f4314dc44b1f151bbd1a1f))
+* **sheet:** two chord sheet fixes that missed [#165](https://github.com/moseph333/karaoke-studio/issues/165) ([3e7da0d](https://github.com/moseph333/karaoke-studio/commit/3e7da0d0673853d2a2146ef6bd21ffd3392d1c09))
+* **sign-in:** say the server did not answer while it restarts, not "Incorrect passphrase" ([34cb5b9](https://github.com/moseph333/karaoke-studio/commit/34cb5b959b326038d027a11019df16de7a2f9ca1))
+* **sign-in:** say under the dimmed button what it is waiting for ([dabc784](https://github.com/moseph333/karaoke-studio/commit/dabc784850a2576c206db11ad2854f5757e8c550))
+* **updater:** --force waits for a karaoke night, and --force-during-show does not ([6cc5350](https://github.com/moseph333/karaoke-studio/commit/6cc5350e2890a82fe63252a709e6111d0adeef55))
+* **updates:** only the owner is offered Update now, and only the owner can start one ([9e803d1](https://github.com/moseph333/karaoke-studio/commit/9e803d13af1ba78039b5c3cec7cdf3f2f9ae1c14))
+
 ## [2.33.0](https://github.com/moseph333/karaoke-studio/compare/v2.32.0...v2.33.0) (2026-12-17)
 
 
