@@ -255,6 +255,13 @@ def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
         for key, value in (("title", req.title), ("artist", req.artist)):
             if value and value.strip():
                 proj_data[key] = value.strip()
+        # A song started again (Try again, or by the server after a restart) keeps what was
+        # known of it: its name on the screens meanwhile, and the details a download reused
+        # from disk may not be able to read again
+        if isinstance(previous, dict):
+            for key in ("title", "artist", "raw_title", "duration"):
+                if key not in proj_data and previous.get(key):
+                    proj_data[key] = previous[key]
         if isinstance(previous, dict) and previous.get("album_whole"):
             # An album being made as one song is tried again as one song
             proj_data["album_whole"] = True

@@ -97,7 +97,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
   const handleSelectTrack = async (
     urlOrId: string,
     customLyrics?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>,
+    again?: Pick<ProjectState, 'created_by' | 'separation_quality' | 'title' | 'artist'>,
     picked?: SongName
   ): Promise<string | null> => {
     setLoading(true);
@@ -132,9 +132,10 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         lines: [],
         semitones: 0,
         guide_volume: 0,
-        // Named at once, before the first poll answers
-        ...(title ? { title } : {}),
-        ...(artist ? { artist } : {}),
+        // Named at once, before the first poll answers: by the pick, or as the song
+        // started again was (the server keeps that name too)
+        ...(title || again?.title ? { title: title || again?.title } : {}),
+        ...(artist || again?.artist ? { artist: artist || again?.artist } : {}),
       });
       return null;
     } catch (err: unknown) {

@@ -73,6 +73,23 @@ describe('a song named from the start', () => {
     });
   });
 
+  it('keeps the name of a song started again, without sending it', async () => {
+    const { result, sent, shown } = intake();
+
+    await act(() =>
+      result.current.handleSelectTrack(LINK, undefined, {
+        created_by: 'Friend',
+        title: 'Around the World',
+        artist: 'Daft Punk',
+      })
+    );
+
+    expect(shown()).toMatchObject({ title: 'Around the World', artist: 'Daft Punk' });
+    // The server kept the name with the failed song
+    expect(sent[0]).toMatchObject({ retry: true });
+    expect(sent[0]).not.toHaveProperty('title');
+  });
+
   it('sends no name for a pasted link, which has none yet', async () => {
     const { result, sent, shown } = intake();
 

@@ -35,7 +35,7 @@ from backend.services import (
 )
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
-from backend.services.downloader import AlbumDetected, DownloadCancelled
+from backend.services.downloader import DETAILS_MISSING, AlbumDetected, DownloadCancelled
 from backend.services.lyric_sync import sync_lyrics
 from backend.services.separation_presets import (
     PRESET_LABELS,
@@ -160,6 +160,22 @@ def warm_separation_gpu(main_mod, project_id: str) -> None:
         remote_separation.warm_up(quality, background=True)
     except Exception as exc:
         logger.debug(f"GPU warm-up skipped for {project_id}: {exc}")
+
+
+def known_details(proj: dict, meta: dict) -> dict:
+    """What a download says of a song, with the title, artist and length the song already
+    has where the download could not read them (audio reused from disk while the site
+    refuses to say what it is): a song started again must not come back as "Track <id>" by
+    "Unknown Artist", which also finds no lyrics."""
+    meta = dict(meta)
+    if not meta.pop(DETAILS_MISSING, False):
+        return meta
+    for key in ("title", "artist", "duration"):
+        if proj.get(key):
+            meta[key] = proj[key]
+    if proj.get("title"):
+        meta["raw_title"] = proj.get("raw_title") or proj["title"]
+    return meta
 
 
 class LyricsPrefetch:
@@ -568,6 +584,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
         track_id = meta.get("id")
         with PROJECTS_LOCK:
             proj = get_project_or_404(project_id)
+            meta = known_details(proj, meta)
             proj.update(meta)
             proj["id"] = project_id  # Guarantee project ID remains consistent
             if track_id:

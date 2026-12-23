@@ -53,6 +53,11 @@ def use_youtube_clients(options: dict[str, Any], clients: list[str] | None) -> N
         options["extractor_args"] = {"youtube": {"player_client": clients}}
 
 
+# In what a download returns when its audio was reused from disk and the site would not say
+# its title, artist and length: the title and artist beside it are placeholders
+DETAILS_MISSING = "details_missing"
+
+
 class DownloadCancelled(RuntimeError):
     """Raised from a progress hook to stop a download the user cancelled."""
 
@@ -459,6 +464,9 @@ class TrackDownloader:
             duration = 0
             song_title = None
             artist_is_uploader = False
+            # Whether the title, artist and length could be read: without them the song
+            # keeps the name it has (the pipeline), instead of becoming "Track <id>"
+            details_read = False
 
             try:
                 ydl_opts_meta = {
@@ -478,6 +486,7 @@ class TrackDownloader:
                         artist, artist_is_uploader = track_artist(meta, artist)
                         duration = meta.get("duration") or 0
                         song_title = music_track_title(meta)
+                        details_read = True
             except Exception as e:
                 logger.warning(
                     f"Could not refresh metadata online for cached track {video_id}, using fallback: {e}"
@@ -499,6 +508,7 @@ class TrackDownloader:
                 "url": url_or_id
                 if (url_or_id.startswith("http://") or url_or_id.startswith("https://"))
                 else f"https://www.youtube.com/watch?v={video_id}",
+                **({} if details_read else {DETAILS_MISSING: True}),
             }
 
         # Normalize download URL
@@ -629,10 +639,13 @@ class TrackDownloader:
                     raise
                 logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
         title, artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
+        # The service named the song, whatever YouTube said of a download reused from disk
+        result.pop(DETAILS_MISSING, None)
         return {
             **result,
             "title": title,
             "artist": artist,
+            "duration": result.get("duration") or info.duration or 0,
             "url": link.url,
             "song_match": {
                 "site": link.site,
@@ -713,6 +726,8 @@ class TrackDownloader:
             "thumbnail_path": str(thumb_path) if thumb_path else None,
             "thumbnail_url": f"/static/downloads/{thumb_path.name}" if thumb_path else None,
             "url": link.url,
+            # Audio from an earlier download, and the site did not say what it is
+            **({} if meta else {DETAILS_MISSING: True}),
         }
 
     def download_album_audio(self, url: str, stem: str, progress_hook=None) -> dict[str, Any]:
