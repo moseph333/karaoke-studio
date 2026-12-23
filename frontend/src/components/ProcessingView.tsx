@@ -78,6 +78,8 @@ const STATUS_HEADING: Record<string, string> = {
 
 /** Shown under the heading until the server sends a detail of its own. */
 const DEFAULT_DETAIL: Record<string, string> = {
+  // A song that has to wait for other songs says so itself, with a time (intake_queue)
+  queued: 'Starting in a moment.',
   processing: 'Preparing the audio.',
   downloading: 'Downloading the audio and cover art.',
   separating: 'Separating the vocals from the backing track.',

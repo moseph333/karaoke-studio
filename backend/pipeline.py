@@ -397,6 +397,12 @@ def _starting_facts(project_id: str, first_status: str) -> song_eta.Facts:
     )
 
 
+def _usual_seconds(project_id: str, first_status: str) -> float:
+    """The seconds a song usually takes here from start to ready, as far as is known of it
+    before it starts: for the songs waiting behind it (intake_queue)."""
+    return song_eta.SongEstimate(_starting_facts(project_id, first_status)).whole()
+
+
 class _PipeProgress:
     """The pipeline's progress callback: puts status, progress and timing on the project.
 
@@ -519,7 +525,9 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
     semaphore_acquired = False
     try:
-        semaphore_acquired = intake_queue.wait_for_slot(project_id, cancel_event)
+        semaphore_acquired = intake_queue.wait_for_slot(
+            project_id, cancel_event, lambda: _usual_seconds(project_id, "downloading")
+        )
 
         # Check if cancelled or deleted while waiting in queue
         proj = find_project(project_id)
@@ -744,7 +752,9 @@ def run_local_pipeline(
 
     semaphore_acquired = False
     try:
-        semaphore_acquired = intake_queue.wait_for_slot(project_id, cancel_event)
+        semaphore_acquired = intake_queue.wait_for_slot(
+            project_id, cancel_event, lambda: _usual_seconds(project_id, "processing")
+        )
 
         proj = find_project(project_id)
         if cancel_event.is_set() or (proj and proj.get("status") == "cancelled"):
