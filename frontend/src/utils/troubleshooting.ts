@@ -109,8 +109,8 @@ export const PROBLEMS: Problem[] = [
     symptom: 'I asked for Best quality and got Fast',
     why: 'When the better model cannot run (the cloud GPU is busy or unreachable, the model is not installed, there is too little memory) the studio falls back so you still get a song.',
     steps: [
-      'Open the song check-up: it says which quality was used and why.',
-      'Re-make the stems later, when the better model can run.',
+      'Open the song check-up: it says which quality was used and why, in a sentence.',
+      'Press Make the stems again there. It opens on the quality you asked for; a cloud GPU that did not take the song is usually back within minutes.',
     ],
     actions: ['checkup', 'improve-stems'],
   },

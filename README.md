@@ -71,7 +71,7 @@ The studio shows these steps on a card the first time you open a finished song, 
 | I can still hear the singer | Set **Guide vocal** to Off in Audio mix. If it is still there, **Improve** re-makes the stems at Balanced or Best while the song stays playable. |
 | I want the backing vocals left in | **Split** next to Backing vocals in Audio mix, then raise the Backing vocals level and leave Guide vocal at Off. |
 | The backing track sounds thin or watery | **Improve** at a better quality, or **Replace** the instrumental with a real one. |
-| I asked for Best and got Fast | The better model could not run (cloud GPU busy or unreachable, model not installed, too little memory). The check-up says why; **Improve** again later. |
+| I asked for Best and got Fast | The better model could not run (cloud GPU busy or unreachable, model not installed, too little memory). The check-up says which, in a sentence, with **Make the stems again**: it opens on the quality you asked for, and a cloud GPU that did not take the song is usually back within minutes. |
 | It is a duet, but every line has one colour | **Duet parts → By Voice**; if it finds one voice, use Alternating or set lines with the singer chip. |
 | It is not a duet, but lines have two colours | **Duet parts → Make it one singer**, then save. Older songs were split whenever the vocals sounded like two voices. |
 | I want my duet partner's voice left in | Give each line its singer (**Duet parts**), then **Lead by singer → By singer** in Audio mix: your part down, your partner's up. For a man and a woman who sing at the same time, **Male / female** there and **Split**. |

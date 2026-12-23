@@ -11,6 +11,7 @@ import type { ProjectState, SeparationPreset, StudioCapabilities } from '../../t
 import type { ReseparateOptions } from '../../hooks/useQualityJobs';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { PRESET_NAMES, SEPARATION_PRESET_ORDER, presetInfo } from '../../utils/quality';
+import { askedPreset } from '../../utils/stemsFallback';
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
@@ -27,11 +28,14 @@ export interface ReseparateDialogProps {
   onSubmit: (options: ReseparateOptions) => Promise<void>;
 }
 
-/** The next better preset this server can run, or the current one when none is better. */
+/** The preset the song was asked for and did not get (its stems fell back), where this
+ * server can run it; else the next better one it can run, or the current one. */
 function suggestedPreset(
   current: SeparationPreset,
-  capabilities?: StudioCapabilities['separation'] | null
+  capabilities?: StudioCapabilities['separation'] | null,
+  asked?: SeparationPreset | null
 ): SeparationPreset {
+  if (asked && asked !== current && presetInfo(asked, capabilities).available) return asked;
   const better = SEPARATION_PRESET_ORDER.slice(SEPARATION_PRESET_ORDER.indexOf(current) + 1);
   return better.find((preset) => presetInfo(preset, capabilities).available) ?? current;
 }
@@ -51,8 +55,9 @@ const ReseparateDialogContent: React.FC<ReseparateDialogProps> = ({
   const preset = project.separation?.preset;
   const current: SeparationPreset =
     preset && preset !== 'custom' ? preset : (project.separation_quality ?? 'fast');
+  const asked = askedPreset(project.separation);
   const [quality, setQualityState] = useState<SeparationPreset>(() =>
-    suggestedPreset(current, capabilities)
+    suggestedPreset(current, capabilities, asked)
   );
   const touched = useRef(false);
   const setQuality = (next: SeparationPreset) => {
@@ -61,8 +66,8 @@ const ReseparateDialogContent: React.FC<ReseparateDialogProps> = ({
   };
   // Until the user picks, follow the suggestion as the server's answer arrives
   useEffect(() => {
-    if (!touched.current) setQualityState(suggestedPreset(current, capabilities));
-  }, [current, capabilities]);
+    if (!touched.current) setQualityState(suggestedPreset(current, capabilities, asked));
+  }, [current, capabilities, asked]);
   const [realignLyrics, setRealignLyrics] = useState(false);
   const [redetectChords, setRedetectChords] = useState(false);
   const [submitting, setSubmitting] = useState(false);

@@ -400,9 +400,51 @@ describe('stems', () => {
       },
     });
     const row = songCheckup(project)[0];
-    expect(row).toMatchObject({ id: 'stems-fell-back', level: 'fix', action: 'improve-stems' });
+    expect(row).toMatchObject({
+      id: 'stems-fell-back',
+      level: 'fix',
+      action: 'improve-stems',
+      actionLabel: 'Make the stems again',
+    });
     expect(row.title).toBe('The stems are Fast quality, not the Best you asked for');
-    expect(row.detail).toMatch(/skipped, the cloud GPU is unavailable/);
+    // In plain words, not the server's own message with its settings and error names
+    expect(row.detail).toBe(
+      'The cloud GPU did not take this song when it was made, so the server’s own model made the stems. That usually passes within minutes. Make the stems again to get Best.'
+    );
+    expect(row.detail).not.toMatch(/skipped|Why:/);
+  });
+
+  it.each([
+    [
+      'Best · RoFormer ensemble: no cloud GPU started the job within 5 minutes (SEPARATION_REMOTE_QUEUE_SEC); Balanced · Mel-Band RoFormer: skipped, the cloud GPU is unavailable',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Best · RoFormer ensemble: the cloud GPU is unavailable (ConnectionError: connection reset)',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Best · RoFormer ensemble: skipped, the cloud GPU did not answer a song just before',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: audio-separator is not installed (see requirements-ml.txt)',
+      /^The better models are not set up on this server.*until the person who runs the server/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: Modal credentials are missing (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET)',
+      /^The better models are not set up on this server/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: CUDA error: device lost',
+      /^The better model failed on this song.*Make the stems again to get Balanced\.$/,
+    ],
+  ])('says why the stems fell back without the server’s own words: %s', (reason, said) => {
+    const row = songCheckup(
+      song({ separation: { preset: 'fast', requested: 'balanced', fallback_reason: reason } })
+    )[0];
+    expect(row.detail).toMatch(said);
+    expect(row.detail).not.toMatch(/SEPARATION_|MODAL_|requirements|Error|CUDA/);
   });
 
   it('tips that Fast stems can be re-made, unless the server has nothing better', () => {

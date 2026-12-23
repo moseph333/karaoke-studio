@@ -10,6 +10,7 @@ import type { GuideAction } from './guideActions';
 import { formatTime } from './format';
 import { siteName } from './mediaLinks';
 import { PRESET_NAMES, stemsLabel } from './quality';
+import { fallbackInWords } from './stemsFallback';
 import { getLyricSyncFidelity } from './syncStatus';
 import { LOW_CONFIDENCE_THRESHOLD, reviewLines } from './timelineReview';
 import { lyricsMarkedRight } from './lyricsReview';
@@ -343,8 +344,9 @@ function stemRows(project: ProjectState, options: CheckupOptions): CheckupRow[] 
         asked && asked !== made
           ? `The stems are ${made} quality, not the ${asked} you asked for`
           : `The stems fell back to ${made} quality`,
-      detail: `Why: ${reason}. Re-make them once the better model can run.`,
+      detail: fallbackInWords(reason, asked && asked !== made ? asked : null),
       action: 'improve-stems',
+      actionLabel: 'Make the stems again',
     });
   } else if (preset === 'fast' && options.betterStemsAvailable !== false) {
     rows.push({
