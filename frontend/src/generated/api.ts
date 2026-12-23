@@ -3017,6 +3017,11 @@ export interface components {
         /** ProcessRequest */
         ProcessRequest: {
             /**
+             * Artist
+             * @description The song's artist, as title
+             */
+            artist?: string | null;
+            /**
              * Created By
              * @description Optional creator username or nickname
              */
@@ -3037,6 +3042,11 @@ export interface components {
              * @description Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)
              */
             separation_quality?: string | null;
+            /**
+             * Title
+             * @description The song's title where the asker knows it (a song picked from the search), so the song has a name before its download says one
+             */
+            title?: string | null;
             /**
              * Url Or Id
              * @description A song link (YouTube, SoundCloud, Bandcamp, Vimeo, Internet Archive, or Spotify, Apple Music, TIDAL or Deezer, matched to YouTube) or an 11-character YouTube video ID

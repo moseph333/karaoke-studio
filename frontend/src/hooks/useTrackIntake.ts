@@ -37,6 +37,12 @@ async function offeredQuality(
   return offeredPresets(capabilities?.separation).includes(quality) ? quality : null;
 }
 
+/** What a song is called where the asker knows it: a song picked from the search. */
+export interface SongName {
+  title?: string | null;
+  artist?: string | null;
+}
+
 export interface UseTrackIntakeOptions {
   currentUser: string;
   setProject: React.Dispatch<React.SetStateAction<ProjectState | null>>;
@@ -86,14 +92,19 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
   // refuses an album, a playlist or a live stream with a few sentences on what to do, which
   // a notice showed for eight seconds in a corner). A song started again from its failed
   // screen has no such place, so its reason is still a notice.
+  // `picked`: the title and artist of a song picked from a list, sent with the start so
+  // the song has its name before its download says one.
   const handleSelectTrack = async (
     urlOrId: string,
     customLyrics?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>
+    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>,
+    picked?: SongName
   ): Promise<string | null> => {
     setLoading(true);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
+      const title = picked?.title?.trim();
+      const artist = picked?.artist?.trim();
       const res = await apiFetch('/api/process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -103,6 +114,8 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
           created_by: again?.created_by || currentUser || 'Friend',
           ...(quality ? { separation_quality: quality } : {}),
           ...(again ? { retry: true } : {}),
+          ...(title ? { title } : {}),
+          ...(artist ? { artist } : {}),
         } satisfies RequestBody<'/api/process', 'post'>),
       });
       if (!res.ok) {
@@ -119,6 +132,9 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         lines: [],
         semitones: 0,
         guide_volume: 0,
+        // Named at once, before the first poll answers
+        ...(title ? { title } : {}),
+        ...(artist ? { artist } : {}),
       });
       return null;
     } catch (err: unknown) {

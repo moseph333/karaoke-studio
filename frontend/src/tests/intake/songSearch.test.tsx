@@ -268,9 +268,11 @@ describe('the songs that are listed', () => {
     );
 
     expect(onSelectTrack).toHaveBeenCalledTimes(1);
+    // The song's name goes with it, so it has one before its download answers
     expect(onSelectTrack).toHaveBeenCalledWith(
       'https://www.deezer.com/track/deezer-2',
-      'Today is gonna be the day'
+      'Today is gonna be the day',
+      { title: WONDERWALL_LIVE.title, artist: WONDERWALL_LIVE.artist }
     );
   });
 
@@ -390,7 +392,10 @@ describe('YouTube uploads', () => {
         name: 'Create Karaoke: Oasis - Wonderwall (Official Video) – Oasis',
       })
     );
-    expect(onSelectTrack).toHaveBeenCalledWith(UPLOAD.url, undefined);
+    expect(onSelectTrack).toHaveBeenCalledWith(UPLOAD.url, undefined, {
+      title: UPLOAD.title,
+      artist: UPLOAD.artist,
+    });
   });
 
   it('are searched by themselves when Search finds no song', async () => {
@@ -617,7 +622,10 @@ describe('the keyboard', () => {
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
 
     expect(onSelectTrack).toHaveBeenCalledTimes(1);
-    expect(onSelectTrack).toHaveBeenCalledWith(WONDERWALL_LIVE.url, undefined);
+    expect(onSelectTrack).toHaveBeenCalledWith(WONDERWALL_LIVE.url, undefined, {
+      title: WONDERWALL_LIVE.title,
+      artist: WONDERWALL_LIVE.artist,
+    });
   });
 
   it('returns to the box with Escape, and clears the results with Escape there', async () => {

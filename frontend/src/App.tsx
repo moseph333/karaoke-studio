@@ -855,7 +855,9 @@ export const AppContent: React.FC = () => {
           >
             {!project ? (
               <TrackSearch
-                onSelectTrack={intake.handleSelectTrack}
+                onSelectTrack={(urlOrId, customLyrics, picked) =>
+                  intake.handleSelectTrack(urlOrId, customLyrics, undefined, picked)
+                }
                 onUploadTrack={intake.handleUploadTrack}
                 separationQuality={intake.separationQuality}
                 onSeparationQualityChange={intake.setSeparationQuality}

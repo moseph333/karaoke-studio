@@ -909,6 +909,19 @@
       },
       "ProcessRequest": {
         "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The song's artist, as title",
+            "title": "Artist"
+          },
           "created_by": {
             "anyOf": [
               {
@@ -952,6 +965,19 @@
             ],
             "description": "Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)",
             "title": "Separation Quality"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The song's title where the asker knows it (a song picked from the search), so the song has a name before its download says one",
+            "title": "Title"
           },
           "url_or_id": {
             "description": "A song link (YouTube, SoundCloud, Bandcamp, Vimeo, Internet Archive, or Spotify, Apple Music, TIDAL or Deezer, matched to YouTube) or an 11-character YouTube video ID",

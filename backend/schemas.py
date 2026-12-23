@@ -797,6 +797,19 @@ class ProcessRequest(BaseModel):
         default=None,
         description="Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)",
     )
+    title: str | None = Field(
+        default=None,
+        max_length=TEXT_LIMITS["title"],
+        description=(
+            "The song's title where the asker knows it (a song picked from the search), so "
+            "the song has a name before its download says one"
+        ),
+    )
+    artist: str | None = Field(
+        default=None,
+        max_length=TEXT_LIMITS["artist"],
+        description="The song's artist, as title",
+    )
 
     @field_validator("separation_quality", mode="before")
     @classmethod

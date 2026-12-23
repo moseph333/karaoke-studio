@@ -128,7 +128,10 @@ describe('M1 Challenger 2: Adversarial State Transitions & Responsive Layout Int
 
       await user.click(createBtn);
       expect(onSelectTrack).toHaveBeenCalledTimes(1);
-      expect(onSelectTrack).toHaveBeenCalledWith(mockTrack.url, undefined);
+      expect(onSelectTrack).toHaveBeenCalledWith(mockTrack.url, undefined, {
+        title: mockTrack.title,
+        artist: mockTrack.artist,
+      });
     });
 
     it('transitions into Processing view with active timers and ultra-long unbroken status string', async () => {

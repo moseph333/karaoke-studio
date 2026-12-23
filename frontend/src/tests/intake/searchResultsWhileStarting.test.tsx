@@ -39,7 +39,11 @@ describe('search results while a song is being started', () => {
     fireEvent.click(screen.getByText('First Song'));
 
     expect(onSelectTrack).toHaveBeenCalledTimes(1);
-    expect(onSelectTrack).toHaveBeenCalledWith('https://youtu.be/a1', undefined);
+    expect(onSelectTrack).toHaveBeenCalledWith(
+      'https://youtu.be/a1',
+      undefined,
+      expect.objectContaining({ title: 'First Song' })
+    );
   });
 
   it('ignores further clicks on any result until the start has finished', async () => {
@@ -57,6 +61,10 @@ describe('search results while a song is being started', () => {
     // A failed start leaves the results usable again
     setLoading(false);
     fireEvent.click(screen.getByText('Second Song'));
-    expect(onSelectTrack).toHaveBeenLastCalledWith('https://youtu.be/b2', undefined);
+    expect(onSelectTrack).toHaveBeenLastCalledWith(
+      'https://youtu.be/b2',
+      undefined,
+      expect.objectContaining({ title: 'Second Song' })
+    );
   });
 });

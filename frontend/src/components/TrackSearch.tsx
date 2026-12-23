@@ -21,6 +21,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { SearchResult, ProjectState, SeparationPreset, SongPick } from '../types';
+import type { SongName } from '../hooks/useTrackIntake';
 import { LocalAudioUploader, type UploadTrackParams } from './track-search/LocalAudioUploader';
 import { ProjectLibrary, type LibraryCounts } from './track-search/ProjectLibrary';
 import { SungHeadline } from './track-search/SungHeadline';
@@ -50,7 +51,12 @@ export type { UploadTrackParams };
 
 export interface TrackSearchProps {
   /** Starts the song. May answer, once it knows, why the song could not be started. */
-  onSelectTrack: (urlOrId: string, customLyrics?: string) => void | Promise<string | null | void>;
+  /** `picked`: the title and artist of a song picked from a list (a pasted link has none). */
+  onSelectTrack: (
+    urlOrId: string,
+    customLyrics?: string,
+    picked?: SongName
+  ) => void | Promise<string | null | void>;
   onUploadTrack?: (params: UploadTrackParams) => Promise<void> | void;
   onOpenProject?: (project: ProjectState) => void;
   isLoading: boolean;
@@ -180,8 +186,11 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
 
   // Starts a song, and says under the box why it could not be started when the server
   // refuses it (a link that is an album, a playlist or a live stream; a full disk)
-  const startSong = (urlOrId: string) => {
-    const started = onSelectTrack(urlOrId, customLyrics.trim() || undefined);
+  const startSong = (urlOrId: string, picked?: SongName) => {
+    const lyrics = customLyrics.trim() || undefined;
+    const started = picked
+      ? onSelectTrack(urlOrId, lyrics, picked)
+      : onSelectTrack(urlOrId, lyrics);
     void Promise.resolve(started).then((refused) => {
       if (typeof refused === 'string') setError(refused);
     });
@@ -208,8 +217,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
     search.submit();
   };
 
+  // A song picked from a list is named from the start: its title and artist go with it
   const createFromResult = (result: SearchResult) => {
-    startSong(result.url);
+    startSong(result.url, { title: result.title, artist: result.artist });
     // A song started from a request's own search answers the request
     if (finding && cleanSongRequest(query) === finding.song) {
       void songRequests.remove(finding.id);
@@ -458,7 +468,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   picks={picks}
                   preview={preview}
                   isLoading={isLoading}
-                  onCreate={(result) => startSong(result.url)}
+                  onCreate={(result) =>
+                    startSong(result.url, { title: result.title, artist: result.artist })
+                  }
                   onOpen={openFromResult}
                   onFind={findPick}
                   onReturnFocus={() => searchInputRef.current?.focus({ preventScroll: true })}

@@ -249,6 +249,12 @@ def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
             proj_data["url"] = link.url
         if req.separation_quality:
             proj_data["separation_quality"] = req.separation_quality
+        # A song picked from the search is named from the start: the waiting screen, the
+        # library row and a failure all say which song it is. The download's own details
+        # replace these once it has them
+        for key, value in (("title", req.title), ("artist", req.artist)):
+            if value and value.strip():
+                proj_data[key] = value.strip()
         if isinstance(previous, dict) and previous.get("album_whole"):
             # An album being made as one song is tried again as one song
             proj_data["album_whole"] = True

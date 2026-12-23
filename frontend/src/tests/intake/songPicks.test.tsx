@@ -212,7 +212,10 @@ describe('picking a song', () => {
       await within(region).findByRole('button', { name: 'Create Karaoke: Jolene – Dolly Parton' })
     );
 
-    expect(onSelectTrack).toHaveBeenCalledWith(JOLENE.url, 'Jolene, Jolene');
+    expect(onSelectTrack).toHaveBeenCalledWith(JOLENE.url, 'Jolene, Jolene', {
+      title: JOLENE.title,
+      artist: JOLENE.artist,
+    });
   });
 
   it('opens a song everybody knows that is already in the library', async () => {
