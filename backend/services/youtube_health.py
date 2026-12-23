@@ -10,7 +10,9 @@ So the four things the studio asks of YouTube each say how they ended here (``wo
 house ``music`` fetched. They are counted apart because they break apart: a search usually
 still answers when downloads have stopped. A kind is ``failing`` once it has failed
 FAILING_AFTER times in a row, for more than one song or search (one video that is private or
-taken down fails every time it is tried, and says nothing about YouTube).
+taken down fails every time it is tried, and says nothing about YouTube). A song that is
+looked up on YouTube and has several uploads tried counts once, however many of them were
+refused (``as_one``).
 
 ``summary`` also says which yt-dlp is installed and how old it is: its version is the day it
 was released.
@@ -29,6 +31,7 @@ YouTube anything: it only notes what the studio's own work ran into. ``worked`` 
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import logging
 import re
@@ -67,6 +70,32 @@ _VERSION_DAY = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})")
 
 _lock = threading.Lock()
 _kinds: dict[str, dict[str, Any]] = {}
+# What this thread is counting as one (as_one)
+_one = threading.local()
+
+
+@contextlib.contextmanager
+def as_one(kind: str, target: str):
+    """Counts everything of ``kind`` this thread notes inside as one song, named ``target``:
+    it worked if anything did, and failed once, with the last error, if nothing did. A song
+    from a catalog has up to three uploads of it tried, and three uploads blocked where the
+    server is said "YouTube has stopped answering" after one song."""
+    held = {"kind": kind, "worked": False, "error": None}
+    before = getattr(_one, "held", None)
+    _one.held = held
+    try:
+        yield
+    finally:
+        _one.held = before
+        if held["worked"]:
+            worked(kind)
+        elif held["error"] is not None:
+            failed(kind, target, held["error"])
+
+
+def _held(kind: str) -> dict[str, Any] | None:
+    held = getattr(_one, "held", None)
+    return held if held and held["kind"] == kind else None
 
 
 def _fresh() -> dict[str, Any]:
@@ -89,6 +118,10 @@ def _of(kind: str) -> dict[str, Any]:
 
 def worked(kind: str) -> None:
     """YouTube answered: a search listed videos, or a download left its file."""
+    held = _held(kind)
+    if held is not None:
+        held["worked"] = True
+        return
     try:
         with _lock:
             entry = _of(kind)
@@ -115,6 +148,10 @@ def failed(kind: str, target: str, error: BaseException | str) -> None:
     search's words): a run of failures counts only once it is about more than one. Do not
     call it for what the studio itself refused (a live stream, a recording too long, a
     cancelled download)."""
+    held = _held(kind)
+    if held is not None:
+        held["error"] = error
+        return
     try:
         text = _ANSI.sub("", str(error)).strip()
         text = text.removeprefix("ERROR:").strip()

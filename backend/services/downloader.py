@@ -686,18 +686,21 @@ class TrackDownloader:
         info = fetch_song_info(link)
         matches = find_on_youtube(info, self.search_tracks_or_raise)[:LOOKUP_ATTEMPTS]
         result: dict[str, Any] = {}
-        for attempt, match in enumerate(matches, start=1):
-            try:
-                result = self.extract_info_and_download(
-                    match["url"], progress_hook, file_stem=link.track_id, detect_album=False
-                )
-                break
-            except Exception as e:
-                # An upload blocked where the server is, or removed since the search: the
-                # next match is the same song. YouTube's bot check blocks every upload alike
-                if _is_cancel(e) or attempt == len(matches) or "not a bot" in str(e).lower():
-                    raise
-                logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
+        # However many uploads are tried, YouTube failed or worked for one song
+        with youtube_health.as_one("song", link.track_id):
+            for attempt, match in enumerate(matches, start=1):
+                try:
+                    result = self.extract_info_and_download(
+                        match["url"], progress_hook, file_stem=link.track_id, detect_album=False
+                    )
+                    break
+                except Exception as e:
+                    # An upload blocked where the server is, or removed since the search:
+                    # the next match is the same song. YouTube's bot check blocks every
+                    # upload alike
+                    if _is_cancel(e) or attempt == len(matches) or "not a bot" in str(e).lower():
+                        raise
+                    logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
         title, artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
         # The service named the song, whatever YouTube said of a download reused from disk
         result.pop(DETAILS_MISSING, None)
