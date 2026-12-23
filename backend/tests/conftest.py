@@ -242,6 +242,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend import show_join
     from backend.services import (
         alerts,
+        cloud_app,
         remote_separation,
         show_cheers,
         show_files,
@@ -269,6 +270,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
     alerts.forget()
     remote_separation.forget_down()
+    cloud_app.forget()
 
     yield
 

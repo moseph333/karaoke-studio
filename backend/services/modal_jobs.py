@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from backend.services import cloud_app
 from backend.services.process_watchdog import duration_text
 from backend.services.separation_presets import remote_app_name
 from backend.services.still_going import ticking
@@ -129,6 +130,8 @@ def run_modal_job(
                     queue_setting=queue_setting,
                 )
                 ended_well = outcome.returncode == 0
+                # Which version of the app answered, for the owner's stats page
+                cloud_app.note(function_name, result)
                 return outcome, result
             except BaseException:
                 _cancel(call)
