@@ -39,6 +39,7 @@ from backend import server_settings
 from backend.services import alignment_config, transcript_cache
 from backend.services.process_watchdog import ProcessWatchdog, quietly, worker_env
 from backend.services.separation_presets import package_available
+from backend.services.still_going import ticking
 
 logger = logging.getLogger(__name__)
 
@@ -141,11 +142,14 @@ def ensure(
         with _failed_lock:
             if key in _failed:
                 return False
-        with LISTEN_SEMAPHORE:
+        # Waiting for another song's listening and loading the model say nothing for a
+        # while: the last progress is said again meanwhile, so the song's heartbeat moves
+        said = _Said(progress)
+        with ticking(said.again if progress else None), LISTEN_SEMAPHORE:
             # Another job may have listened to the same stem while this one waited
             if transcript_cache.load(vocals_path) is not None:
                 return True
-            heard = listen(vocals_path, chosen_model(), progress, cancel_event)
+            heard = listen(vocals_path, chosen_model(), said, cancel_event)
         if heard is None or transcript_cache.store(Path(vocals_path).read_bytes(), heard) is None:
             with _failed_lock:
                 _failed.add(key)
@@ -156,6 +160,24 @@ def ensure(
     except Exception as exc:
         logger.warning(f"Could not listen to {vocals_path}: {exc}", exc_info=True)
         return False
+
+
+class _Said:
+    """The listening's progress callback, which remembers what it last said so that it can
+    be said again (still_going). Before the worker's first word that is "no figure yet"."""
+
+    def __init__(self, progress: ProgressCallback | None):
+        self.progress = progress
+        self.last: tuple[float | None, str] = (None, "")
+
+    def __call__(self, pct: float | None, detail: str) -> None:
+        self.last = (pct, detail)
+        if self.progress is not None:
+            self.progress(pct, detail)
+
+    def again(self) -> None:
+        if self.progress is not None:
+            self.progress(*self.last)
 
 
 def _report(progress: ProgressCallback | None, event: dict) -> None:

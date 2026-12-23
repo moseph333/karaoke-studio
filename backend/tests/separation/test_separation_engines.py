@@ -934,11 +934,13 @@ CLOUD_WORKER_LINES = [
 @pytest.fixture
 def cloud(monkeypatch, engines):
     """Hands RoFormer plans to a stand-in for the Modal GPU and records each job."""
-    state = types.SimpleNamespace(jobs=[], mode="ok")
+    state = types.SimpleNamespace(jobs=[], mode="ok", waiting=None)
     monkeypatch.setenv("SEPARATION_REMOTE", "modal")
 
     def run_remote(plan, audio_file, out_dir, on_line, cancel_event, **limits):
         state.jobs.append({"models": list(plan.models), "audio": audio_file.name, **limits})
+        if state.waiting:
+            state.waiting(limits)  # the job is with the cloud and no GPU has started it
         if state.mode == "unavailable":
             raise remote_mod.RemoteUnavailable(
                 "no cloud GPU started the job within 5 minutes (SEPARATION_REMOTE_QUEUE_SEC)"
@@ -997,6 +999,25 @@ def test_cloud_gpu_runs_balanced_with_no_local_worker(tmp_path, cloud, engines):
     assert result["timing"]["cloud"] is True
     assert reports[-1] == (100.0, "Stems ready", None)
     assert all(_stage_words_ok(detail) for detail in details)
+
+
+def test_a_cloud_job_with_nothing_new_to_say_says_its_last_update_again(tmp_path, cloud, engines):
+    """The song's heartbeat is written with its progress. A job waiting for a GPU sent none,
+    so a healthy song said "No update from the server" until a GPU picked it up."""
+
+    def waiting(limits):
+        limits["on_alive"]()
+        limits["on_alive"]()
+
+    cloud.waiting = waiting
+    _, reports = _separate(tmp_path, "balanced")
+
+    wait = "Waiting for a cloud GPU for Balanced · Mel-Band RoFormer…"
+    said = [report for report in reports if report[1] == wait]
+    # Once as it began to wait, then again each time it was asked whether it still is. No
+    # figure goes with a repeat, so the time left keeps counting down from the last one
+    assert said == [(5.0, wait, None)] * 3
+    assert reports[-1] == (100.0, "Stems ready", None)
 
 
 def test_a_failed_cloud_job_falls_back_to_fast_here(tmp_path, cloud, engines):

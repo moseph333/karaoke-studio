@@ -209,12 +209,14 @@ def run_remote(
     queue_s: float,
     on_started: Callable[[], None] | None = None,
     keep_emission: bool = True,
+    on_alive: Callable[[], None] | None = None,
 ) -> RemoteOutcome:
     """Separate audio_file with plan on the cloud GPU into out_dir/vocals.wav and
     out_dir/no_vocals.wav, as the local worker would.
 
     on_line receives every line the worker writes to stderr and on_started fires once a GPU
-    picks the job up. keep_emission=False drops the aligner emission the GPU sends back with
+    picks the job up; on_alive is called every few seconds while the job is with the cloud
+    (run_modal_job), for the song's heartbeat. keep_emission=False drops the aligner emission the GPU sends back with
     the stems: a vocal split's "vocals" are one part of the song's, which lyrics are never
     timed on. Raises RemoteUnavailable when the service cannot be reached or no GPU starts
     the job within queue_s.
@@ -243,6 +245,7 @@ def run_remote(
         stall_s=stall_s,
         queue_s=queue_s,
         on_started=on_started,
+        on_alive=on_alive,
         resource="GPU",
         queue_setting="SEPARATION_REMOTE_QUEUE_SEC",
     )

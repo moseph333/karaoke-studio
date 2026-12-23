@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,8 @@ class _ProgressReporter:
         self.min_interval = min_interval
         self.last: tuple[float | None, str] | None = None
         self.last_time = 0.0
+        # again() is called from a thread of its own
+        self._lock = threading.RLock()
         self.whole: int | None = None
         self.tail = 0
         # When the engine's bar last said how long it had left, and what it said
@@ -132,11 +135,25 @@ class _ProgressReporter:
     def __call__(self, pct: float | None, detail: str, eta: int | None) -> None:
         if not self.callback:
             return
-        now = time.monotonic()
-        if (pct, detail) == self.last and now - self.last_time < self.min_interval:
+        with self._lock:
+            now = time.monotonic()
+            if (pct, detail) == self.last and now - self.last_time < self.min_interval:
+                return
+            self.last, self.last_time = (pct, detail), now
+            self.callback(pct, detail, eta)
+
+    def again(self) -> None:
+        """Sends the last update once more, for the song's heartbeat alone: a cloud job
+        waiting for a GPU, sending the audio up or loading its model has nothing new to
+        say, and a song that says nothing looks stuck. No figure goes with it, so the time
+        left goes on counting down from the last one."""
+        if not self.callback:
             return
-        self.last, self.last_time = (pct, detail), now
-        self.callback(pct, detail, eta)
+        with self._lock:
+            if self.last is None:
+                return
+            self.last_time = time.monotonic()
+            self.callback(self.last[0], self.last[1], None)
 
     def starts(self, whole: int | None, tail: int | None) -> None:
         """A plan starts: the seconds it usually takes, and how many of them come after its
@@ -642,6 +659,7 @@ class AudioSeparator:
             stall_s=separation_stall_seconds(),
             queue_s=remote_queue_seconds(),
             on_started=lambda: report(5.0, f"{plan.label} is running on a cloud GPU…", None),
+            on_alive=report.again,
             # A split's "vocals" are one part of the song's: lyrics are never timed on them
             **({"keep_emission": False} if plan.params.get("split") else {}),
         )

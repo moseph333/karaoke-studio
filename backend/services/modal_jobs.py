@@ -16,6 +16,7 @@ from typing import Any
 
 from backend.services.process_watchdog import duration_text
 from backend.services.separation_presets import remote_app_name
+from backend.services.still_going import ticking
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ def run_modal_job(
     queue_s: float,
     on_started: Callable[[], None] | None = None,
     on_waiting: Callable[[float], None] | None = None,
+    on_alive: Callable[[], None] | None = None,
     resource: str = "GPU",
     queue_setting: str = "SEPARATION_REMOTE_QUEUE_SEC",
 ) -> tuple[RemoteOutcome, dict | None]:
@@ -64,6 +66,10 @@ def run_modal_job(
 
     on_line receives each line the function puts on the queue; on_started fires once it
     runs, and until then on_waiting gets the seconds waited so far, about every 5 seconds.
+    on_alive is called every few seconds from the moment the job is sent until it is over
+    (still_going.ticking, on a thread of its own): while the arguments go up, while no
+    machine has started, while the function works without a line, while the result comes
+    back. It is for the caller's heartbeat; what it raises is dropped.
     Returns the outcome and, when the function returned a dict, that dict (also on a
     non-zero returncode). Any exception while following, including one raised by on_line,
     cancels the remote call before it propagates. Every error of the Modal client itself
@@ -94,7 +100,7 @@ def run_modal_job(
 
     try:
         function = modal.Function.from_name(remote_app_name(), function_name)
-        with modal.Queue.ephemeral() as lines:
+        with modal.Queue.ephemeral() as lines, ticking(on_alive):
             call = function.spawn(**kwargs, lines=lines)
             try:
                 outcome, result = _follow(

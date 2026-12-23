@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from backend.services import local_listening, transcript_cache
+from backend.services import local_listening, still_going, transcript_cache
 from backend.tests.helpers.heard import REAL
 
 # Stands in for backend.workers.transcribe_worker: reports a stage, then writes REAL
@@ -177,6 +177,52 @@ def test_a_cancel_stops_the_worker(monkeypatch, tmp_path, can_listen):
     with pytest.raises(local_listening.ListeningCancelled):
         local_listening.ensure(_vocals(tmp_path), cancel_event=cancel)
     assert time.monotonic() - started < 10
+
+
+_LOADS_FIRST = """
+import json, sys, time
+time.sleep(0.4)  # the model loads: nothing is said
+print(json.dumps({"event": "stage", "detail": "Listening...", "done": 1, "total": 2}),
+      file=sys.stderr, flush=True)
+time.sleep(0.4)
+with open(sys.argv[1], "w") as handle:
+    handle.write(sys.argv[2])
+"""
+
+
+def test_a_quiet_listen_says_its_last_progress_again(monkeypatch, tmp_path, can_listen):
+    """The song's heartbeat is written with its progress, and the model loads for a while
+    before the worker's first word: the song's screen said the server had gone quiet."""
+    monkeypatch.setattr(still_going, "EVERY_SECONDS", 0.05)
+    _worker(monkeypatch, _LOADS_FIRST)
+    seen = []
+
+    assert local_listening.ensure(_vocals(tmp_path), lambda pct, detail: seen.append((pct, detail)))
+
+    first_word = seen.index((50.0, "Listening..."))
+    # Before the worker's first word there is no figure to repeat, only "still at it"
+    assert first_word >= 3 and set(seen[:first_word]) == {(None, "")}
+    # And after it, that word again until the transcript is written
+    assert seen[first_word:].count((50.0, "Listening...")) >= 3
+    said = len(seen)
+    time.sleep(0.15)
+    assert len(seen) == said
+
+
+def test_waiting_for_another_songs_listening_is_not_silence(monkeypatch, tmp_path, can_listen):
+    monkeypatch.setattr(still_going, "EVERY_SECONDS", 0.05)
+    _worker(monkeypatch, _GOOD)
+    seen = []
+    with local_listening.LISTEN_SEMAPHORE:
+        listener = threading.Thread(
+            target=local_listening.ensure,
+            args=(_vocals(tmp_path), lambda pct, detail: seen.append((pct, detail))),
+        )
+        listener.start()
+        time.sleep(0.3)
+        assert len(seen) >= 3 and set(seen) == {(None, "")}
+    listener.join(timeout=10)
+    assert not listener.is_alive()
 
 
 def test_a_stalled_worker_is_stopped_and_remembered(monkeypatch, tmp_path, can_listen):

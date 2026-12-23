@@ -403,6 +403,10 @@ class _PipeProgress:
     A new status is saved at once; progress within a status is saved at most once a second,
     since the studio polls it from memory.
 
+    Every update moves the song's ``heartbeat``, which is how its screen knows the server
+    is still at it. A step with nothing new to say for a while sends its last update again
+    (services/still_going) for that alone.
+
     ``eta_seconds`` is the time left of the whole song (services/song_eta): ``eta_s`` is
     what the step itself says it has left, when it knows, and the steps still to come are
     added at what they usually take here. A step that passes no ``eta_s`` is counted down
@@ -417,6 +421,8 @@ class _PipeProgress:
         self._clock: song_eta.SongClock | None = None
         self._learned: dict = {}
         self._separation: dict | None = None
+        # A quiet step says "still going" from a thread of its own (services/still_going)
+        self._clock_lock = threading.Lock()
 
     def know(self, separation: dict | None = None, **facts) -> None:
         """Something learned of the song. ``separation`` is what the separator timed of the
@@ -454,7 +460,8 @@ class _PipeProgress:
         if self.cancel_event.is_set():
             raise RuntimeError("Processing cancelled by user")
         # Worked out before the lock: the first one reads the history of earlier songs
-        left = self._seconds_left(status, eta_s)
+        with self._clock_lock:
+            left = self._seconds_left(status, eta_s)
         # Under the lock, so a status poll never copies the project halfway through an update
         with PROJECTS_LOCK:
             proj = find_project(self.project_id)
