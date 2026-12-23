@@ -204,7 +204,13 @@ test.describe('on a phone @phone', () => {
     const covered: string[] = [];
     for (let press = 0; press < 45; press += 1) {
       await page.keyboard.press('Tab');
-      const hidden = await page.evaluate(() => {
+      const hidden = await page.evaluate(async () => {
+        // WebKit brings the control the focus moved to into view from a timer it starts at
+        // that moment, not during the key press, and Playwright's next call can reach the
+        // page before that timer. On a busy runner it did, and a look option was found
+        // under the player a moment before the page moved. A timer of the page's own,
+        // started after WebKit's, runs after it.
+        await new Promise((afterTheReveal) => setTimeout(afterTheReveal, 0));
         const pinned = 'header, [role="tablist"], [data-testid="transport-dock"]';
         const control = document.activeElement as HTMLElement | null;
         if (!control || control === document.body || control.closest(pinned)) return null;

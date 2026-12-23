@@ -90,6 +90,16 @@ a value plus its options.
 - Wait with `expect(...)` and `expect.poll(...)`, never with a fixed pause, and never click
   something on the live stage while a song plays: the stage redraws every frame. Seek with a
   timeline line or the position slider.
+- After a test moves the focus (a Tab press, `locator.focus()`), WebKit scrolls the newly
+  focused control into view from a zero-delay timer, not during the call as Chromium does.
+  Where the control is and how far the page has scrolled are therefore not settled when the
+  call returns. Read them with a retrying `expect` (`expect.poll`; `toBeInViewport` says the
+  page has scrolled, not that nothing is drawn over the control). A single read inside
+  `page.evaluate` is sound only after `await new Promise((r) => setTimeout(r, 0))`, which
+  runs after WebKit's timer, and only where the test's own call moved the focus and the page
+  does not scroll smoothly (the Tab walk in `tests/phone.spec.ts`). A focus the app moves by
+  itself may come a frame later, and the timeline's line list scrolls smoothly: both need
+  the retrying form.
 - The demo library is shared by every test of a run. Tests read it; one that changes a song
   should use a song no other test opens, and one that needs sign-in uses the locked studio
   (`LOCKED` in `tests/support/servers.ts`).
