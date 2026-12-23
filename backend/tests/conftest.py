@@ -83,6 +83,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(config, "DISK_WARN_FREE_MB", 0)
     # Links download recordings of up to an hour, the default, whatever a developer's .env says
     monkeypatch.setattr(config, "MAX_SONG_MINUTES", 60)
+    # A lyric lookup the sites did not answer asks once more at once, without its pause
+    from backend.services import lyrics as lyrics_service_module
+
+    monkeypatch.setattr(lyrics_service_module, "ANOTHER_ROUND_AFTER_SEC", 0.0)
     # The song search asks every catalog in the US store, remembers nothing between tests
     # and never reaches the network: a test that searches stubs song_search._get_json
     from backend.services import song_search

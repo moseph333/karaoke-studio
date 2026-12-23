@@ -6,6 +6,7 @@ import logging
 import math
 import re
 import threading
+import time
 from functools import lru_cache
 from typing import Any
 
@@ -43,6 +44,8 @@ _SECTION_HEADING = re.compile(
 
 SYNCEDLYRICS_TIMEOUT_SEC = 6.0
 LRCLIB_TIMEOUT_SEC = 5
+# How long a lookup the sites did not answer waits before its one more round
+ANOTHER_ROUND_AFTER_SEC = 3.0
 
 # What a lookup's answer calls the sites that did not answer it (``unanswered``)
 LRCLIB_SITE = "lrclib"
@@ -558,6 +561,23 @@ class LyricsService:
     def _fetch_lyrics_raw(
         self, track_title: str, artist_name: str, duration: float | None = None
     ) -> dict[str, Any]:
+        result = self._one_round(track_title, artist_name, duration)
+        if result.get("unanswered"):
+            # A site that was down or slow for a moment is often back a few seconds later,
+            # and the lookup runs beside the separation, which takes far longer. One more
+            # round, and what it says stands: lyrics, no lyrics, or still no answer
+            logger.info(
+                f"Lyric sites did not answer for {track_title!r} ({result['unanswered']}); "
+                "asking once more"
+            )
+            time.sleep(max(0.0, ANOTHER_ROUND_AFTER_SEC))
+            result = self._one_round(track_title, artist_name, duration)
+        return result
+
+    def _one_round(
+        self, track_title: str, artist_name: str, duration: float | None = None
+    ) -> dict[str, Any]:
+        """One pass over the lyric sites; an empty answer says which did not answer."""
         _lookup.unanswered = []
         try:
             result = self._look_up(track_title, artist_name, duration)

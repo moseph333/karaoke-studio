@@ -118,6 +118,64 @@ def test_lyrics_that_were_found_say_nothing_of_a_site_that_was_slow(monkeypatch)
     assert "unanswered" not in result
 
 
+def test_sites_that_did_not_answer_are_asked_once_more(no_other_sites, monkeypatch):
+    """LRCLIB is often back a few seconds after a timeout, and the lookup runs beside the
+    separation: the first silence used to decide the song's lyrics."""
+    rounds = []
+    waited = []
+    monkeypatch.setattr(lyrics_mod, "ANOTHER_ROUND_AFTER_SEC", 3.0)
+    monkeypatch.setattr(lyrics_mod.time, "sleep", waited.append)
+
+    def back_on_the_second_round(url, params=None, timeout=None, headers=None):
+        if not waited:
+            rounds.append("silent")
+            raise requests.Timeout("Read timed out")
+        rounds.append("answered")
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = FOUND if url.endswith("/get") else [FOUND]
+        return response
+
+    result = _fetch(back_on_the_second_round)
+
+    assert waited == [3.0]
+    assert result["source"].startswith("lrclib") and result["lines"]
+    assert "unanswered" not in result
+    assert "silent" in rounds and rounds[-1] == "answered"
+
+
+def test_a_second_silence_stands_and_there_is_no_third_round(no_other_sites):
+    get = _answers(status=503)
+    result = _fetch(get)
+    one_round = len(get.seen) // 2
+
+    assert result["unanswered"] == ["lrclib"]
+    assert one_round >= 1 and len(get.seen) == 2 * one_round
+
+
+def test_a_song_without_lyrics_is_asked_about_once(no_other_sites):
+    silent, answered = _answers(status=503), _answers(status=404)
+    _fetch(silent)
+    _fetch(answered)
+
+    assert len(silent.seen) == 2 * len(answered.seen)
+
+
+def test_the_second_round_can_say_there_are_no_lyrics_after_all(no_other_sites, monkeypatch):
+    asked = []
+
+    def silent_then_not_found(url, params=None, timeout=None, headers=None):
+        asked.append(url)
+        response = MagicMock()
+        response.status_code = 503 if len(asked) == 1 else 404
+        return response
+
+    result = _fetch(silent_then_not_found)
+
+    assert result["source"] == "none"
+    assert "unanswered" not in result
+
+
 def test_one_lookups_silence_is_not_the_next_ones(no_other_sites):
     assert _fetch(_answers(status=503))["unanswered"] == ["lrclib"]
     assert "unanswered" not in _fetch(_answers(status=404))
