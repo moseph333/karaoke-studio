@@ -1203,7 +1203,9 @@ def test_the_song_after_an_unreachable_cloud_gpu_skips_it_at_once(
     # The owner hears once, when the spell begins
     assert len(gpu_alerts) == 1
     assert gpu_alerts[0].startswith("The cloud GPU did not take a song's separation (no cloud GPU")
-    assert "next 30 minutes" in gpu_alerts[0]
+    # Five minutes, not thirty: one refusal used to make half an hour of songs with Fast
+    assert "next 5 minutes" in gpu_alerts[0]
+    assert remote_mod.skip_seconds() == 300.0
 
 
 def test_the_cloud_gpu_is_asked_again_once_the_spell_is_over(

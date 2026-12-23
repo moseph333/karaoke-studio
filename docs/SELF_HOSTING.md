@@ -208,7 +208,7 @@ cp .env.example .env
 | `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |
 | `LISTEN_MODEL` | `large-v3` | The Whisper model the cloud GPU writes a new song's words down with, right after separating it (read by `modal deploy`; weights download once, about 3 GB) |
 | `SEPARATION_REMOTE_QUEUE_SEC` | `300` | Longest wait for a free GPU before falling back to Fast here |
-| `SEPARATION_REMOTE_SKIP_SEC` | `1800` | After the cloud GPU did not take a song (unreachable, or no GPU in time), how long the next songs skip it and use Fast here. It alerts `ALERT_WEBHOOK_URL` once. `0` asks the GPU every time |
+| `SEPARATION_REMOTE_SKIP_SEC` | `300` | After the cloud GPU did not take a song (unreachable, or no GPU in time), how long the next songs skip it and use Fast here. It alerts `ALERT_WEBHOOK_URL` once. `0` asks the GPU every time |
 | `SEPARATION_REMOTE_PREWARM` | `1` | Start a cloud GPU when a song's intake begins, so it is up by the time the audio has downloaded |
 
 **Video export**

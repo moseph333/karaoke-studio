@@ -10,7 +10,7 @@ song's lyrics against the recording). When the service cannot be reached, or no 
 the job within SEPARATION_REMOTE_QUEUE_SEC, RemoteUnavailable tells the separator to skip the
 other cloud presets and fall back to Fast here.
 
-A cloud GPU that did not take a job is remembered for SEPARATION_REMOTE_SKIP_SEC (30
+A cloud GPU that did not take a job is remembered for SEPARATION_REMOTE_SKIP_SEC (5
 minutes; mark_down): the songs after it skip the cloud presets straight away instead of each
 waiting SEPARATION_REMOTE_QUEUE_SEC for a GPU that is not coming, warm-ups stop, and the owner
 gets an alert (services/alerts.py). A cloud separation that works ends it early (mark_up).
@@ -49,7 +49,9 @@ WARMUP_INTERVAL_SECONDS = 20.0
 _warmup_lock = threading.Lock()
 _last_warmup: float | None = None
 
-DEFAULT_SKIP_SECONDS = 1800.0
+# Five minutes: long enough that a queue of songs does not each wait for a GPU that is not
+# coming, short enough that one refusal does not make an evening's songs with the basic model
+DEFAULT_SKIP_SECONDS = 300.0
 # Until when (time.monotonic()) the cloud GPU counts as not answering, and why
 _down_lock = threading.Lock()
 _down_until: float | None = None
@@ -67,7 +69,7 @@ __all__ = [
 
 def skip_seconds() -> float:
     """SEPARATION_REMOTE_SKIP_SEC: how long a cloud GPU that did not take a job is skipped
-    (1800; 0 never skips it, so every song waits for it again)."""
+    (300; 0 never skips it, so every song waits for it again)."""
     raw = (server_settings.env("SEPARATION_REMOTE_SKIP_SEC") or "").strip()
     try:
         value = float(raw) if raw else DEFAULT_SKIP_SECONDS
