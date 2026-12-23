@@ -86,7 +86,12 @@ from backend.services import (
     web_images,
 )
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
-from backend.services.lyrics import SITES_SILENT_DETAIL, note_unanswered
+from backend.services.lyrics import (
+    SEARCH_SILENT_DETAIL,
+    SITES_SILENT_DETAIL,
+    note_unanswered,
+    noting_silence,
+)
 from backend.services.lyrics_review import lyrics_fingerprint, lyrics_reviewed
 from backend.services.media_links import parse_media_link
 from backend.services.separator import adopt_provenance
@@ -778,7 +783,13 @@ def get_lyric_candidates(
         artist_name if artist_name is not None and artist_name.strip() else proj.get("artist", "")
     )
 
-    found = main_mod.lyrics_service.search_lyrics(query_title, query_artist, proj.get("duration"))
+    with noting_silence() as silent:
+        found = main_mod.lyrics_service.search_lyrics(
+            query_title, query_artist, proj.get("duration")
+        )
+    if not found and silent:
+        # Not "no lyrics are listed for this": the site that lists them did not answer
+        raise HTTPException(status_code=503, detail=SEARCH_SILENT_DETAIL)
     in_use = proj.get("lyric_source_id")
     return [{**cand, "in_use": in_use is not None and cand.get("id") == in_use} for cand in found]
 

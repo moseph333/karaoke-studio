@@ -443,6 +443,9 @@ export interface ProjectState {
   lyric_source?: string;
   /** The LRCLIB listing the lyrics came from, when known. */
   lyric_source_id?: number | string | null;
+  /** The lyric sites that did not answer when the song's lyrics were looked for: the
+   * song may well have lyrics. Absent once a lookup was answered. */
+  lyrics_unanswered?: string[];
   /** Set when somebody marked the lyrics as right: a fingerprint of their words
    * (`utils/lyricsReview`). The lyric check's warning stays off while it matches. */
   lyrics_reviewed?: string | null;

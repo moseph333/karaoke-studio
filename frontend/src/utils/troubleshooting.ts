@@ -22,7 +22,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'no-lyrics',
     symptom: 'There are no lyrics',
-    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”. A server with the cloud GPU then writes the words down as it hears them, for you to check.',
+    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”. A server with the cloud GPU then writes the words down as it hears them, for you to check. Or the lyric sites did not answer while the song was made: the song’s check-up says so, and the same search finds the lyrics once the sites are back.',
     steps: [
       'Press Re-import in the timeline.',
       'Search again with a simpler title or the original artist, or paste the lyrics yourself as plain text or an .lrc file.',

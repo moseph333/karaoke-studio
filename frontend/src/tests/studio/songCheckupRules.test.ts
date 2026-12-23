@@ -62,6 +62,27 @@ describe('lyrics', () => {
     expect(rows.map((row) => row.id)).toEqual(['no-lyrics', 'stems-ok']);
   });
 
+  it('says the lyric sites did not answer, not that the song has no lyrics', () => {
+    const rows = songCheckup(
+      song({ lines: [], lyric_source: 'none', lyric_timing: 'none', lyrics_unanswered: ['lrclib'] })
+    );
+    expect(rows.map((row) => row.id)).toEqual(['lyrics-sites-silent', 'stems-ok']);
+    expect(rows[0]).toMatchObject({
+      level: 'fix',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics again',
+      title: 'The lyric sites did not answer when this song was made',
+    });
+    // Nobody is sent to respell a song whose lyrics were never looked at
+    expect(rows[0].detail).not.toMatch(/No lyrics listing|another spelling/);
+    expect(checkupFixCount(song({ lines: [], lyrics_unanswered: ['lrclib'] }))).toBe(1);
+  });
+
+  it('keeps "no lyrics were found" for a song the sites answered about', () => {
+    const answered = song({ lines: [], lyric_source: 'none', lyrics_unanswered: [] });
+    expect(songCheckup(answered)[0].id).toBe('no-lyrics');
+  });
+
   it('offers to time lyrics whose lines all sit at zero', () => {
     const untimed = [1, 2].map((id) => ({
       id,
@@ -272,6 +293,23 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     expect(byEar.map((row) => row.id)).not.toContain('lyrics-other-version');
   });
 
+  it('says lyrics were written by ear because the sites did not answer, where that is why', () => {
+    const rows = songCheckup(
+      checked(
+        { match: 1, lyrics_heard: 1 },
+        { lyric_source: 'heard', lyrics_unanswered: ['lrclib', 'syncedlyrics'] }
+      )
+    );
+    expect(rows[0]).toMatchObject({
+      id: 'lyrics-by-ear',
+      level: 'tip',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics again',
+    });
+    expect(rows[0].detail).toMatch(/The lyric sites did not answer when this song was made/);
+    expect(rows[0].detail).not.toMatch(/No lyrics listing was found/);
+  });
+
   it('tips that lyrics written down from the singing want reading through', () => {
     const rows = songCheckup(checked({ match: 1, lyrics_heard: 1 }, { lyric_source: 'heard' }));
     expect(rows.map((row) => `${row.level}:${row.id}`)).toEqual([
@@ -281,6 +319,7 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     ]);
     expect(rows[0]).toMatchObject({ action: 'find-lyrics', actionLabel: 'Search for the lyrics' });
     expect(rows[0].title).toBe('The lyrics were written down from the singing');
+    expect(rows[0].detail).toMatch(/No lyrics listing was found/);
     // They match what was heard because they are what was heard
     expect(rows[1].detail).not.toMatch(/sung/);
   });

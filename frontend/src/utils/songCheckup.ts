@@ -104,6 +104,22 @@ function lyricRows(project: ProjectState): CheckupRow[] {
     });
   }
 
+  // The sites that list lyrics did not answer when this song was made: not a song without any
+  const sitesSilent = (project.lyrics_unanswered ?? []).length > 0;
+
+  if (lines.length === 0 && sitesSilent) {
+    rows.push({
+      id: 'lyrics-sites-silent',
+      level: 'fix',
+      title: 'The lyric sites did not answer when this song was made',
+      detail:
+        'So the song may well have lyrics. Search for them again: it takes a few seconds once the sites are back. Or paste the lyrics, and the studio times them to the singing.',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics again',
+    });
+    return rows;
+  }
+
   if (lines.length === 0) {
     rows.push({
       id: 'no-lyrics',
@@ -240,10 +256,11 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       id: 'lyrics-by-ear',
       level: 'tip',
       title: 'The lyrics were written down from the singing',
-      detail:
-        'No lyrics listing was found for this song, so the words are as they were heard. Read them through and correct them in the timeline, or search under another spelling.',
+      detail: sitesSilent
+        ? 'The lyric sites did not answer when this song was made, so the words are as they were heard. The song may well have lyrics: search for them again, or read these through and correct them in the timeline.'
+        : 'No lyrics listing was found for this song, so the words are as they were heard. Read them through and correct them in the timeline, or search under another spelling.',
       action: 'find-lyrics',
-      actionLabel: 'Search for the lyrics',
+      actionLabel: sitesSilent ? 'Search for the lyrics again' : 'Search for the lyrics',
     });
   } else {
     const heardLines = lineReview.heard.size;

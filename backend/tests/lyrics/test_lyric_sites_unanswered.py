@@ -223,7 +223,13 @@ def song(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "analyze_project_stems", lambda *a, **k: [])
     monkeypatch.setattr(pipeline, "hear_voice_parts", lambda path, lines: VoiceParts(False))
     monkeypatch.setattr(main_mod.audio_mixer, "mix_and_shift", lambda **kw: "master.wav")
-    projects["silent"] = {"id": "silent", "status": "queued", "separation_quality": "fast"}
+    projects["silent"] = {
+        "id": "silent",
+        "status": "queued",
+        "separation_quality": "fast",
+        "title": "Song",
+        "artist": "Singer",
+    }
     save_projects()
     yield "silent"
     projects.pop("silent", None)
@@ -279,3 +285,44 @@ def test_finding_no_lyrics_again_still_says_there_are_none(client, song, monkeyp
 
     assert res.status_code == 400
     assert "No lyric lines found" in res.json()["detail"]
+
+
+# --- the lyric picker's search
+
+
+def _candidates(client, song, get):
+    with patch("requests.get", side_effect=get):
+        return client.get(f"/api/project/{song}/lyrics/candidates")
+
+
+def test_a_search_the_site_did_not_answer_is_not_an_empty_list(client, song):
+    """The picker said "No lyric candidates found" for a site that was down."""
+    res = _candidates(client, song, _answers(status=503))
+
+    assert res.status_code == 503
+    assert res.json()["detail"] == lyrics_mod.SEARCH_SILENT_DETAIL
+
+
+def test_a_search_that_finds_nothing_is_still_an_empty_list(client, song):
+    res = _candidates(client, song, _answers(status=200, payload=[]))
+
+    assert res.status_code == 200
+    assert res.json() == []
+
+
+def test_a_search_answered_on_its_second_question_lists_what_it_found(client, song):
+    asked = []
+
+    def slow_then_found(url, params=None, timeout=None, headers=None):
+        asked.append(params)
+        if len(asked) == 1:
+            raise requests.Timeout("Read timed out")
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = [FOUND]
+        return response
+
+    res = _candidates(client, song, slow_then_found)
+
+    assert res.status_code == 200
+    assert [cand["id"] for cand in res.json()] == [7]

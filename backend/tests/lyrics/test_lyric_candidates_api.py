@@ -224,11 +224,14 @@ def test_get_candidates_malformed_upstream_elements_filtered_and_coerced(
 def test_get_candidates_handles_network_timeout_gracefully(client: TestClient, test_project: dict):
     """
     Adversarial challenge: LRCLIB throws a ConnectionError or Timeout.
-    Endpoint logs warning and returns an empty list [] instead of crashing with 500.
+    Endpoint logs a warning and says the site did not answer (503, in words the picker
+    shows), instead of crashing with 500 or passing a site that is down off as no lyrics.
     """
     import requests
 
+    from backend.services.lyrics import SEARCH_SILENT_DETAIL
+
     with patch("requests.get", side_effect=requests.exceptions.Timeout("Connection timed out")):
         resp = client.get(f"/api/project/{test_project['id']}/lyrics/candidates")
-        assert resp.status_code == 200
-        assert resp.json() == []
+        assert resp.status_code == 503
+        assert resp.json() == {"detail": SEARCH_SILENT_DETAIL}

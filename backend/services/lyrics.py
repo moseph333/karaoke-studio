@@ -1,5 +1,6 @@
 """Lyric fetching and parsing service integrating LRCLIB API and local LRC timestamp detection for custom and synced lyrics."""
 
+import contextlib
 import difflib
 import itertools
 import logging
@@ -78,10 +79,27 @@ def note_unanswered(proj: dict, lyric_data: dict | None) -> None:
         proj.pop(UNANSWERED_FIELD, None)
 
 
+# The lyric picker's search, answered by nobody
+SEARCH_SILENT_DETAIL = (
+    "The lyric site did not answer, so nothing can be said about this song's lyrics yet. "
+    "Search again in a minute, or paste the lyrics."
+)
 SITES_SILENT_DETAIL = (
     "The lyric sites did not answer, so this is not a song without lyrics. "
     "Try again in a minute, or paste the lyrics."
 )
+
+
+@contextlib.contextmanager
+def noting_silence():
+    """The lyric sites that did not answer the requests made on this thread inside the
+    block, as a list that fills while it runs: ``with noting_silence() as silent: …``."""
+    before = getattr(_lookup, "unanswered", None)
+    _lookup.unanswered = []
+    try:
+        yield _lookup.unanswered
+    finally:
+        _lookup.unanswered = before
 
 
 def lrclib_headers() -> dict[str, str]:
@@ -578,15 +596,12 @@ class LyricsService:
         self, track_title: str, artist_name: str, duration: float | None = None
     ) -> dict[str, Any]:
         """One pass over the lyric sites; an empty answer says which did not answer."""
-        _lookup.unanswered = []
-        try:
+        with noting_silence() as silent:
             result = self._look_up(track_title, artist_name, duration)
-            if result.get("source") == "none" and _lookup.unanswered:
-                # Not "this song has no lyrics": the sites that would know did not answer
-                result = {**result, "unanswered": list(_lookup.unanswered)}
-            return result
-        finally:
-            _lookup.unanswered = None
+        if result.get("source") == "none" and silent:
+            # Not "this song has no lyrics": the sites that would know did not answer
+            result = {**result, "unanswered": list(silent)}
+        return result
 
     def _look_up(
         self, track_title: str, artist_name: str, duration: float | None = None
