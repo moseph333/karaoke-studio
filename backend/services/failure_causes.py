@@ -106,6 +106,13 @@ CAUSES: tuple[Cause, ...] = (
         True,
         r"http error 403|403:? forbidden",
     ),
+    # The server's own deadline on a download (DOWNLOAD_TIMEOUT_SEC), not a lost connection
+    _cause(
+        "download_slow",
+        "The download was too slow and was stopped",
+        True,
+        r"download took longer than",
+    ),
     _cause(
         "network",
         "The download did not get through",

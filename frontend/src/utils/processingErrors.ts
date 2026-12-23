@@ -222,6 +222,15 @@ const RULES: {
     advice: `From YouTube this comes and goes, and the server updates itself to keep up. Try again later, pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
+    // The server's own deadline on a download: it trickled in, and the song was holding
+    // one of the server's few places
+    test: /download took longer than/i,
+    retry: 'first',
+    another: 'also',
+    summary: 'The download was too slow, so the server stopped it.',
+    advice: `The site sent the audio a little at a time. Try again in a few minutes, pick another upload of the song, or ${OWN_FILE}.`,
+  },
+  {
     test: /timed? ?out|connection|network|temporar|too many requests|http error (429|5\d\d)|unable to download|name resolution/i,
     retry: 'first',
     another: 'no',

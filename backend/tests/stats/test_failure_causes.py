@@ -39,6 +39,11 @@ CASES = [
     ("YouTube search failed: Unable to download API page: HTTP Error 403", "youtube_search"),
     ("YouTube search failed: Sign in to confirm you’re not a bot", "youtube_sign_in"),
     ("ERROR: [youtube] abc: Read timed out.", "network"),
+    # The server's own deadline, not a lost connection
+    (
+        "The download took longer than 15 minutes and was stopped (DOWNLOAD_TIMEOUT_SEC)",
+        "download_slow",
+    ),
     ("KeyError: 'duration'", "other"),
     ("", "other"),
     (None, "other"),

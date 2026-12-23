@@ -90,3 +90,20 @@ describe('a YouTube search that failed', () => {
     ).toMatch(/No YouTube upload of this song matched/);
   });
 });
+
+describe('a download the server stopped at its deadline', () => {
+  const error = 'The download took longer than 15 minutes and was stopped (DOWNLOAD_TIMEOUT_SEC)';
+
+  it('says the download was too slow, and offers to try again first', () => {
+    const reason = explainProcessingError(error);
+
+    expect(reason.summary).toBe('The download was too slow, so the server stopped it.');
+    expect(reason.advice).toMatch(/a little at a time.*Try again in a few minutes/);
+    expect(reason.retry).toBe('first');
+    expect(reason.another).toBe('also');
+  });
+
+  it('is not read as a lost connection', () => {
+    expect(explainProcessingError(error).summary).not.toBe('The download did not get through.');
+  });
+});
