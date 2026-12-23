@@ -51,7 +51,8 @@ const RULES: {
     summary: 'The server restarted while this song was being made.',
     advice:
       'Nothing is wrong with the song. The server starts such songs again by itself; if this one did not start, try again.',
-    uploadAdvice: 'Nothing is wrong with the song, and the server kept its file. Try again.',
+    uploadAdvice:
+      'Nothing is wrong with the song, and the server kept its file. The server starts such songs again by itself; if this one did not start, try again.',
   },
   {
     test: /is a live stream/i,
