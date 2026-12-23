@@ -148,7 +148,7 @@ const RULES: {
     advice: `Pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
-    test: /video unavailable|has been removed|no longer available|does not exist|account.{0,20}terminated|http error 404/i,
+    test: /video (is )?unavailable|this (video|content) is(n['’]t| not) available|has been removed|no longer available|does not exist|account.{0,20}terminated|http error 404/i,
     retry: 'no',
     another: 'first',
     summary: 'This song is no longer available at that link.',
@@ -201,6 +201,25 @@ const RULES: {
     summary: 'The audio could not be read.',
     advice: 'Try another upload of the song, or another audio file (MP3, WAV, FLAC or M4A).',
     uploadAdvice: 'Try another audio file of the song (MP3, WAV, FLAC or M4A).',
+  },
+  {
+    // The lookup of a song picked from the search (or a Spotify, Apple Music, TIDAL or
+    // Deezer link) could not search YouTube at all, which is not "no upload matched"
+    test: /youtube search failed/i,
+    retry: 'first',
+    another: 'no',
+    summary: 'The server could not search YouTube for this song.',
+    advice: `YouTube did not answer the search. Try again in a few minutes, or ${OWN_FILE}.`,
+  },
+  {
+    // The site answered 403 to the download itself. From YouTube this is how a server is
+    // turned away, by video or for a while; it was read as a network error and told
+    // "usually temporary, try again in a minute"
+    test: /http error 403|403:? forbidden/i,
+    retry: 'also',
+    another: 'also',
+    summary: 'The site refused to hand over this song’s audio (it answered 403, Forbidden).',
+    advice: `From YouTube this comes and goes, and the server updates itself to keep up. Try again later, pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
     test: /timed? ?out|connection|network|temporar|too many requests|http error (429|5\d\d)|unable to download|name resolution/i,

@@ -84,7 +84,7 @@ describe('explainProcessingError', () => {
     ],
     [
       'YouTube search failed: ERROR: query "Rick Astley" page 1: Unable to download API page: HTTP Error 403',
-      /did not get through/,
+      /could not search YouTube/,
     ],
     [
       'Failed to download audio from Vimeo: ERROR: [vimeo] 76979871: The web client only works when logged-in. Use --cookies',

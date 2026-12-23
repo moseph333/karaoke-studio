@@ -68,7 +68,8 @@ CAUSES: tuple[Cause, ...] = (
         "The video is private, removed or blocked",
         False,
         r"\b(?:in|from) your (?:country|region)\b|geo[- ]?(?:restrict|block)"
-        r"|video unavailable|has been removed|no longer available|does not exist"
+        r"|video (?:is )?unavailable|this (?:video|content) is(?:n['\u2019]t| not) available"
+        r"|has been removed|no longer available|does not exist"
         r"|account.{0,20}terminated|http error 404",
     ),
     _cause(
@@ -92,11 +93,25 @@ CAUSES: tuple[Cause, ...] = (
         r"ffmpeg|could not (?:read|decode)|invalid data|unsupported|not found or empty",
     ),
     _cause(
+        "youtube_search",
+        "The server could not search YouTube",
+        True,
+        r"youtube search failed",
+    ),
+    # A 403 to the download itself is YouTube turning the server away. After the search,
+    # as on the failed screen: a search refused with 403 is a failed search
+    _cause(
+        "youtube_format",
+        "YouTube would not hand over the audio",
+        True,
+        r"http error 403|403:? forbidden",
+    ),
+    _cause(
         "network",
         "The download did not get through",
         True,
         r"timed? ?out|connection|network|temporar|too many requests|http error (?:429|5\d\d)"
-        r"|http error 403|unable to download|name resolution",
+        r"|unable to download|name resolution",
     ),
 )
 
