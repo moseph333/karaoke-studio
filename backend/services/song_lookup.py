@@ -226,6 +226,26 @@ def _versions(text: str) -> set[str]:
     return {word for word in OTHER_VERSIONS if re.search(rf"\b{re.escape(word)}\b", lowered)}
 
 
+# What stands between the artist and the song in an upload's title: "Live - Lightning
+# Crashes", "LIVE | Lightning Crashes"
+_TITLE_PARTS = re.compile(r"\s+[-\u2013\u2014:~]\s+|\s*\|\s*")
+
+
+def _without_artist(raw_title: str, artist: str) -> str:
+    """The upload's title without the artist's name it opens with. A band called Live, The
+    Cover Girls or Acoustic Alchemy is named in the titles of its own uploads, and the
+    version word in its name ruled every one of them out. Only a name that stands first and
+    alone goes ("Live - Lightning Crashes"): "Lightning Crashes (Live)" and "Lightning
+    Crashes - Live" may as well name a live take, and stay refused."""
+    name = artist.strip().casefold()
+    if not name or not _versions(artist):
+        return raw_title
+    parts = _TITLE_PARTS.split(raw_title.strip(), maxsplit=1)
+    if len(parts) == 2 and parts[0].strip().casefold() == name and parts[1].strip():
+        return parts[1]
+    return raw_title
+
+
 def _uploader_artist(uploader: str) -> str:
     """The artist an uploading channel names: "Rick Astley - Topic", "RickAstleyVEVO"."""
     name = re.sub(r"\s*-\s*Topic$", "", uploader or "").strip()
@@ -240,7 +260,7 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
     uploader = str(candidate.get("artist") or "")
     if not raw_title:
         return None
-    if _versions(raw_title) - _versions(info.title):
+    if _versions(_without_artist(raw_title, info.artist)) - _versions(info.title):
         return None
 
     song_title, song_artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
