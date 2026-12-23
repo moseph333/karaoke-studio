@@ -61,7 +61,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config
-from backend.services import show_files, show_videos, youtube_health
+from backend.services import show_files, show_videos, youtube_health, youtube_pace
 from backend.services.downloader import refuse_unsuitable, use_youtube_clients
 from backend.services.media_links import UnusableLink
 from backend.services.song_lookup import SongInfo, SongNotFound, find_on_youtube
@@ -683,6 +683,7 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
         "progress_hooks": [hook],
     }
     errors: list[str] = []
+    youtube_pace.wait_turn()
     for clients in show_videos.CLIENT_PROFILES:
         use_youtube_clients(options, clients)
         try:
@@ -693,6 +694,10 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
         except Exception as exc:
             errors.append(f"{clients or 'default clients'}: {exc}")
             _remove_partials(video_id)
+            if youtube_pace.refused(exc):
+                # The address is turned away, not this client: the others meet the same
+                youtube_pace.note_refused()
+                break
             continue
         sources = [
             path
@@ -704,6 +709,7 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
             _remove_partials(video_id)
             continue
         youtube_health.worked("music")
+        youtube_pace.note_worked()
         on_progress(92.0)
         level(sources[0], target)
         return target

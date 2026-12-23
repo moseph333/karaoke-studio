@@ -17,7 +17,7 @@ import yt_dlp
 
 from backend import server_settings
 from backend.config import DOWNLOADS_DIR
-from backend.services import youtube_health
+from backend.services import youtube_health, youtube_pace
 from backend.services.album_tracks import album_limit_seconds, looks_like_album
 from backend.services.lyrics import LyricsNormalizer
 from backend.services.media_links import (
@@ -603,6 +603,7 @@ class TrackDownloader:
         last_err: Exception | None = None
 
         with fresh_download(wav_path):
+            youtube_pace.wait_turn()
             for clients in YOUTUBE_CLIENT_PROFILES:
                 use_youtube_clients(ydl_opts, clients)
                 profile = clients or "yt-dlp's default clients"
@@ -613,6 +614,7 @@ class TrackDownloader:
                         if meta:
                             logger.info(f"Download succeeded with client profile: {profile}")
                             youtube_health.worked("song")
+                            youtube_pace.note_worked()
                             break
                 except Exception as e:
                     if _is_cancel(e) or isinstance(e, (UnusableLink, AlbumDetected)):
@@ -624,6 +626,11 @@ class TrackDownloader:
                     logger.warning(err_msg)
                     attempt_errors.append(err_msg)
                     last_err = e
+                    if youtube_pace.refused(e):
+                        # The address is turned away, not this client: the others would
+                        # be three more requests into the same refusal
+                        youtube_pace.note_refused()
+                        break
 
             if not meta:
                 summary = "; ".join(attempt_errors) if attempt_errors else "unknown error"
@@ -696,9 +703,9 @@ class TrackDownloader:
                     break
                 except Exception as e:
                     # An upload blocked where the server is, or removed since the search:
-                    # the next match is the same song. YouTube's bot check blocks every
-                    # upload alike
-                    if _is_cancel(e) or attempt == len(matches) or "not a bot" in str(e).lower():
+                    # the next match is the same song. YouTube's bot check or a 429 turns
+                    # every upload away alike
+                    if _is_cancel(e) or attempt == len(matches) or youtube_pace.refused(e):
                         raise
                     logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
         title, artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
@@ -824,6 +831,8 @@ class TrackDownloader:
         errors: list[str] = []
         marker.touch()
         try:
+            if youtube:
+                youtube_pace.wait_turn()
             for clients in profiles:
                 use_youtube_clients(ydl_opts, clients)
                 try:
@@ -836,6 +845,9 @@ class TrackDownloader:
                         raise
                     _raise_if_too_slow(e)
                     errors.append(f"{clients or 'default'}: {e}")
+                    if youtube and youtube_pace.refused(e):
+                        youtube_pace.note_refused()
+                        break
             marker.unlink(missing_ok=True)
         except BaseException:
             for path in self.output_dir.glob(f"{stem}.album.*"):

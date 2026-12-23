@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from backend.services import youtube_pace
 from backend.services.lyrics import LyricsNormalizer, LyricsService
 from backend.services.media_links import SITE_NAMES, MediaLink, UnusableLink, parse_media_link
 
@@ -322,11 +323,14 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
 def find_on_youtube(info: SongInfo, search) -> list[dict[str, Any]]:
     """The YouTube search results that match the song, best first. ``search(query, limit)``
     is ``TrackDownloader.search_tracks_or_raise``; a search that fails twice raises
-    RuntimeError, and SongNotFound means YouTube answered but no upload matches."""
+    RuntimeError (one YouTube refused, its bot check or a 429, is not asked again), and
+    SongNotFound means YouTube answered but no upload matches."""
     query = f"{info.artist} {info.title}"
     try:
         results = search(query, limit=SEARCH_RESULTS) or []
     except Exception as first:
+        if youtube_pace.refused(first):
+            raise RuntimeError(f"YouTube search failed: {first}") from first
         logger.warning(f"YouTube search for {query!r} failed, trying once more: {first}")
         try:
             results = search(query, limit=SEARCH_RESULTS) or []

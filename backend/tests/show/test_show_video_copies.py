@@ -11,7 +11,7 @@ import pytest
 import yt_dlp
 
 from backend import update_drain
-from backend.services import show_night, show_videos
+from backend.services import show_night, show_videos, youtube_pace
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 
@@ -107,6 +107,34 @@ def test_a_refused_video_is_not_tried_with_another_client(ytdl):
         show_videos.download_video(VIDEO_ID, lambda percent: None)
 
     assert len(ytdl.attempts) == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "Sign in to confirm you’re not a bot",
+        "HTTP Error 429: Too Many Requests",
+    ],
+)
+def test_a_video_youtube_refused_is_not_asked_for_with_the_other_clients(ytdl, error):
+    ytdl.failing = [None, *SONG_CLIENTS]
+    ytdl.error = RuntimeError(error)
+
+    with pytest.raises(RuntimeError, match="Could not download"):
+        show_videos.download_video(VIDEO_ID, lambda percent: None)
+
+    assert len(ytdl.attempts) == 1
+    assert youtube_pace.refused_lately() > 0
+
+
+def test_a_video_copy_takes_its_turn_among_the_downloads(ytdl, monkeypatch):
+    turns = []
+    monkeypatch.setattr(youtube_pace, "wait_turn", lambda: turns.append(1) or 0.0)
+    ytdl.failing = [None]
+
+    show_videos.download_video(VIDEO_ID, lambda percent: None)
+
+    assert turns == [1]  # once for the video, not once for each client
 
 
 def test_progress_is_reported_from_the_bytes_downloaded(ytdl):

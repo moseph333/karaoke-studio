@@ -22,7 +22,14 @@ from backend import config, show_auth
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_routes
-from backend.services import show_files, show_music, show_playlists, song_search
+from backend.services import (
+    show_files,
+    show_music,
+    show_playlists,
+    show_videos,
+    song_search,
+    youtube_pace,
+)
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.tests.helpers.song_catalogs import FakeCatalogs, deezer_entry
@@ -1200,6 +1207,7 @@ class FakeYoutubeDL:
 
     attempts: ClassVar[list[dict]] = []
     failing: ClassVar[list[list[str] | None]] = []
+    error: ClassVar[str] = "HTTP Error 403: Forbidden"
 
     def __init__(self, options):
         self.options = options
@@ -1214,7 +1222,7 @@ class FakeYoutubeDL:
     def extract_info(self, url, download=False):
         clients = self.options.get("extractor_args", {}).get("youtube", {}).get("player_client")
         if clients in FakeYoutubeDL.failing:
-            raise RuntimeError("HTTP Error 403: Forbidden")
+            raise RuntimeError(FakeYoutubeDL.error)
         with open(self.options["outtmpl"].replace("%(ext)s", "webm"), "wb") as handle:
             handle.write(b"opus-bytes")
         return {"url": url}
@@ -1224,6 +1232,7 @@ class FakeYoutubeDL:
 def ytdl(monkeypatch):
     FakeYoutubeDL.attempts = []
     FakeYoutubeDL.failing = []
+    FakeYoutubeDL.error = "HTTP Error 403: Forbidden"
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYoutubeDL)
     levelled: list[tuple[str, str]] = []
 
@@ -1249,6 +1258,30 @@ def test_the_sound_alone_is_asked_for_and_brought_to_one_loudness(ytdl):
     assert options["match_filter"] is refuse_unsuitable
     assert ytdl == [("dreamsAAAAA.fetch.src.webm", "dreamsAAAAA.fetch.m4a")]
     assert heard[-1] == 92.0
+
+
+@pytest.mark.parametrize(
+    "error", ["Sign in to confirm you’re not a bot", "HTTP Error 429: Too Many Requests"]
+)
+def test_a_song_youtube_turned_the_server_away_for_is_not_tried_with_other_clients(ytdl, error):
+    FakeYoutubeDL.failing = [None, *show_videos.CLIENT_PROFILES]
+    FakeYoutubeDL.error = error
+
+    with pytest.raises(RuntimeError, match="Could not download"):
+        show_music.download_audio("dreamsAAAAA", lambda percent: None)
+
+    assert len(FakeYoutubeDL.attempts) == 1
+    assert youtube_pace.refused_lately() > 0
+
+
+def test_a_house_music_download_takes_its_turn_among_the_downloads(ytdl, monkeypatch):
+    turns = []
+    monkeypatch.setattr(youtube_pace, "wait_turn", lambda: turns.append(1) or 0.0)
+    FakeYoutubeDL.failing = [None]
+
+    show_music.download_audio("dreamsAAAAA", lambda percent: None)
+
+    assert turns == [1]
 
 
 def test_the_song_downloaders_clients_are_tried_when_the_first_is_refused(ytdl):

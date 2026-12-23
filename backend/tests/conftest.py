@@ -249,6 +249,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
         show_remote,
         show_search,
         youtube_health,
+        youtube_pace,
     )
 
     projects.clear()
@@ -260,6 +261,9 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_cheers.forget()
     show_search.forget()
     youtube_health.forget()
+    # Downloads from YouTube start without the gap between them, and none was refused
+    monkeypatch.setattr(youtube_pace, "DEFAULT_GAP_SEC", 0.0)
+    youtube_pace.forget()
     show_join.forget()
     # A webhook in the shell running the tests must not get their alerts
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
@@ -277,6 +281,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_cheers.forget()
     show_search.forget()
     youtube_health.forget()
+    youtube_pace.forget()
     show_join.forget()
     alerts.forget()
     remote_separation.forget_down()
