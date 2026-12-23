@@ -102,6 +102,9 @@ export interface ProcessingViewProps {
   onRetry?: () => void;
   /** The retry request is on its way. */
   isRetrying?: boolean;
+  /** Why the server refused to start this song again, in its own sentence. Said under the
+   * buttons until the next try: a notice in a corner was gone in eight seconds. */
+  retryRefusal?: string | null;
   /** Starts a failed song again with the Fast preset, after its separation failed. */
   onRetryFast?: () => void;
   /** Opens the home screen's search on this song with its YouTube uploads listed, for a
@@ -127,6 +130,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isReconnecting: isReconnectingProp,
   onRetry,
   isRetrying = false,
+  retryRefusal = null,
   onRetryFast,
   onFindAnother,
   onUploadFile,
@@ -235,34 +239,46 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
       </Button>
     );
     return (
-      <div className="flex flex-wrap items-center gap-3">
-        {/* The lit button comes first */}
-        {[
-          ['retry', retryButton] as const,
-          ['another', anotherButton] as const,
-          ['upload', uploadButton] as const,
-        ]
-          .sort(([a], [b]) => Number(b === lit) - Number(a === lit))
-          .map(([, button]) => button)}
-        <Button
-          variant={lit === 'new' ? 'primary' : 'secondary'}
-          size="lg"
-          onClick={onResetProject}
-        >
-          New Song
-        </Button>
-        {failed && onTryDemo && (
+      <>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* The lit button comes first */}
+          {[
+            ['retry', retryButton] as const,
+            ['another', anotherButton] as const,
+            ['upload', uploadButton] as const,
+          ]
+            .sort(([a], [b]) => Number(b === lit) - Number(a === lit))
+            .map(([, button]) => button)}
           <Button
-            variant="ghost"
+            variant={lit === 'new' ? 'primary' : 'secondary'}
             size="lg"
-            onClick={onTryDemo}
-            loading={isOpeningDemo}
-            data-testid="failed-try-demo"
+            onClick={onResetProject}
           >
-            Try the demo song
+            New Song
           </Button>
+          {failed && onTryDemo && (
+            <Button
+              variant="ghost"
+              size="lg"
+              onClick={onTryDemo}
+              loading={isOpeningDemo}
+              data-testid="failed-try-demo"
+            >
+              Try the demo song
+            </Button>
+          )}
+        </div>
+        {retryRefusal && !isRetrying && (
+          <p
+            role="alert"
+            data-testid="retry-refused"
+            className="flex items-start gap-2 text-base font-semibold text-theme-warning"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>The song was not started again. {retryRefusal}</span>
+          </p>
         )}
-      </div>
+      </>
     );
   };
 

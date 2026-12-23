@@ -43,6 +43,17 @@ export interface SongName {
   artist?: string | null;
 }
 
+/** The failed or cancelled song being started again: it keeps its owner, quality and name. */
+export type SongAgain = Pick<ProjectState, 'created_by' | 'separation_quality'> &
+  Partial<Pick<ProjectState, 'id' | 'title' | 'artist'>>;
+
+/** A retry the server refused, for the failed screen of that song to say. */
+export interface RetryRefused {
+  /** The song that was to start again; undefined when the caller named none. */
+  id?: string;
+  reason: string;
+}
+
 export interface UseTrackIntakeOptions {
   currentUser: string;
   setProject: React.Dispatch<React.SetStateAction<ProjectState | null>>;
@@ -51,6 +62,8 @@ export interface UseTrackIntakeOptions {
 export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOptions) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  // Why the last retry of a failed song was refused; said on that song's screen
+  const [retryRefused, setRetryRefused] = useState<RetryRefused | null>(null);
   const [separationQuality, setSeparationQualityState] = useState<SeparationPreset | null>(
     readStoredQuality
   );
@@ -91,16 +104,17 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
   // home screen has its reason said there, under the box the link was typed in (the server
   // refuses an album, a playlist or a live stream with a few sentences on what to do, which
   // a notice showed for eight seconds in a corner). A song started again from its failed
-  // screen has no such place, so its reason is still a notice.
+  // screen has its reason kept as `retryRefused`, which that screen says under its buttons.
   // `picked`: the title and artist of a song picked from a list, sent with the start so
   // the song has its name before its download says one.
   const handleSelectTrack = async (
     urlOrId: string,
     customLyrics?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality' | 'title' | 'artist'>,
+    again?: SongAgain,
     picked?: SongName
   ): Promise<string | null> => {
     setLoading(true);
+    setRetryRefused(null);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
       const title = picked?.title?.trim();
@@ -142,7 +156,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       return null;
     } catch (err: unknown) {
       const reason = err instanceof Error ? err.message : 'Error processing track';
-      if (again) toast.error(reason);
+      if (again) setRetryRefused({ id: again.id, reason });
       return reason;
     } finally {
       setLoading(false);
@@ -208,9 +222,10 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
     albumId: string,
     songs: Array<{ number: number; title?: string }>,
     artist?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>
+    again?: SongAgain
   ): Promise<AlbumSongsStarted | null> => {
     setLoading(true);
+    setRetryRefused(null);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
       const res = await apiFetch(`/api/project/${encodeURIComponent(albumId)}/album/songs`, {
@@ -244,7 +259,11 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       }
       return data;
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not start the songs');
+      const reason = err instanceof Error ? err.message : 'Could not start the songs';
+      // A failed album song started again is refused on its own screen; the picker, which
+      // has no such place, keeps the notice
+      if (again) setRetryRefused({ id: again.id, reason });
+      else toast.error(reason);
       return null;
     } finally {
       setLoading(false);
@@ -279,6 +298,7 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
 
   return {
     loading,
+    retryRefused,
     handleSelectTrack,
     handleAlbumSongs,
     handleAlbumWhole,

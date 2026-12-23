@@ -919,6 +919,9 @@ export const AppContent: React.FC = () => {
                       : () => void intake.handleSelectTrack(retryInput(project), undefined, project)
                 }
                 isRetrying={intake.loading}
+                retryRefusal={
+                  intake.retryRefused?.id === project.id ? intake.retryRefused.reason : null
+                }
                 // After a failed separation the song starts again with Fast, the lightest
                 onRetryFast={
                   project.album_track
