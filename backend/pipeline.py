@@ -9,7 +9,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from backend import album_pipeline
+from backend import album_pipeline, intake_queue
 from backend.background_jobs import release_cancel_event, superseded
 from backend.config import DOWNLOADS_DIR
 from backend.errors import public_error
@@ -519,8 +519,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
     semaphore_acquired = False
     try:
-        main_mod.WORKER_SEMAPHORE.acquire()
-        semaphore_acquired = True
+        semaphore_acquired = intake_queue.wait_for_slot(project_id, cancel_event)
 
         # Check if cancelled or deleted while waiting in queue
         proj = find_project(project_id)
@@ -535,7 +534,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
                     save_projects()
             return
 
-        if proj is None:
+        if proj is None or not semaphore_acquired:
             logger.info(f"Project {project_id} was deleted while queued; skipping pipeline")
             return
 
@@ -745,8 +744,7 @@ def run_local_pipeline(
 
     semaphore_acquired = False
     try:
-        main_mod.WORKER_SEMAPHORE.acquire()
-        semaphore_acquired = True
+        semaphore_acquired = intake_queue.wait_for_slot(project_id, cancel_event)
 
         proj = find_project(project_id)
         if cancel_event.is_set() or (proj and proj.get("status") == "cancelled"):
@@ -760,7 +758,7 @@ def run_local_pipeline(
                     save_projects()
             return
 
-        if proj is None:
+        if proj is None or not semaphore_acquired:
             logger.info(f"Local project {project_id} was deleted while queued; skipping pipeline")
             return
 
