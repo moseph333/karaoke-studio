@@ -177,7 +177,9 @@ describe('the failed screen', () => {
 
   it('starts the song again from Try again, and shows that it is starting', async () => {
     const onRetry = vi.fn();
-    const props = { project: failed(), onCancelProcess: vi.fn(), onResetProject: vi.fn() };
+    // A download that did not get through: the one failure trying again is for
+    const project = failed({ error: 'HTTP Error 503: Service Unavailable' });
+    const props = { project, onCancelProcess: vi.fn(), onResetProject: vi.fn() };
     const { rerender } = render(<ProcessingView {...props} onRetry={onRetry} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -271,7 +273,7 @@ describe('in the app', () => {
         return json(
           processBodies.length > 0
             ? failed({ status: 'downloading', progress: 8, error: undefined })
-            : failed()
+            : failed({ error: 'HTTP Error 503: Service Unavailable' })
         );
       }
       return undefined;

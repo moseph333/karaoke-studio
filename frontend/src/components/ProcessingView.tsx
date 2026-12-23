@@ -12,7 +12,9 @@
  * is said while things work; a notice appears only when the server has gone quiet or the
  * connection is lost (with Retry). Also renders the
  * cancelled and failed end states: what happened in plain words (`utils/processingErrors`),
- * the raw error under "Technical details", and a button that starts the song again. A song
+ * the raw error under "Technical details", and a button that starts the song again, where
+ * starting it again can work (the reason says, `ErrorExplanation.retry`). One button is lit:
+ * the one most likely to get the song made. A song
  * whose separation failed is started again with Fast, and a failed song also offers an audio
  * file of it instead (`offersUpload`) and the demo song.
  */
@@ -159,6 +161,9 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   );
   // After a failed separation, starting again means starting again with Fast
   const failed = project?.status === 'error';
+  const explanation = failed
+    ? explainProcessingError(project.error, { uploaded: isUploadedSong(project) })
+    : null;
   const retryFast =
     failed &&
     onRetryFast &&
@@ -166,51 +171,69 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     project.separation_quality !== 'fast'
       ? onRetryFast
       : undefined;
-  const retry = retryFast ?? onRetry;
+  // Starting the same song again is offered only where it can work: a private video is as
+  // private the second time, and a button that cannot succeed is a wasted wait
+  const retry = explanation?.retry === 'no' ? undefined : (retryFast ?? onRetry);
   const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
-  const endActions = (retryLabel: string) => (
-    <div className="flex flex-wrap items-center gap-3">
-      {retry && (
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={retry}
-          disabled={isRetrying}
-          data-testid="retry-song"
-        >
-          {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
-        </Button>
-      )}
-      {uploadFile && (
-        <Button
-          variant={retry ? 'secondary' : 'primary'}
-          size="lg"
-          onClick={uploadFile}
-          data-testid="upload-song-file"
-        >
-          Upload the song file
-        </Button>
-      )}
+  // One button is lit, the one most likely to get the song made: Try again where that is
+  // the thing to do, else the audio file, else Try again where it may work later
+  const lit: 'retry' | 'upload' | 'new' =
+    retry && explanation?.retry !== 'also'
+      ? 'retry'
+      : uploadFile
+        ? 'upload'
+        : retry
+          ? 'retry'
+          : 'new';
+  const endActions = (retryLabel: string) => {
+    const retryButton = retry && (
       <Button
-        variant={retry || uploadFile ? 'secondary' : 'primary'}
+        key="retry"
+        variant={lit === 'retry' ? 'primary' : 'secondary'}
         size="lg"
-        onClick={onResetProject}
+        onClick={retry}
+        disabled={isRetrying}
+        data-testid="retry-song"
       >
-        New Song
+        {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
       </Button>
-      {failed && onTryDemo && (
+    );
+    const uploadButton = uploadFile && (
+      <Button
+        key="upload"
+        variant={lit === 'upload' ? 'primary' : 'secondary'}
+        size="lg"
+        onClick={uploadFile}
+        data-testid="upload-song-file"
+      >
+        Upload the song file
+      </Button>
+    );
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        {/* The lit button comes first */}
+        {lit === 'upload' ? [uploadButton, retryButton] : [retryButton, uploadButton]}
         <Button
-          variant="ghost"
+          variant={lit === 'new' ? 'primary' : 'secondary'}
           size="lg"
-          onClick={onTryDemo}
-          loading={isOpeningDemo}
-          data-testid="failed-try-demo"
+          onClick={onResetProject}
         >
-          Try the demo song
+          New Song
         </Button>
-      )}
-    </div>
-  );
+        {failed && onTryDemo && (
+          <Button
+            variant="ghost"
+            size="lg"
+            onClick={onTryDemo}
+            loading={isOpeningDemo}
+            data-testid="failed-try-demo"
+          >
+            Try the demo song
+          </Button>
+        )}
+      </div>
+    );
+  };
 
   if (project?.status === 'cancelled') {
     return (
@@ -229,10 +252,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     );
   }
 
-  if (project?.status === 'error') {
-    const explanation = explainProcessingError(project.error, {
-      uploaded: isUploadedSong(project),
-    });
+  if (explanation) {
     return (
       <div className="max-w-3xl space-y-5 pb-10 font-theme-body">
         <ProcessingSong project={project} compact />
