@@ -15,15 +15,22 @@
 #
 # Not here, on purpose: yt-dlp, its challenge solver (yt-dlp-ejs) and deno. yt-dlp has to
 # keep up with YouTube, so the image and run.sh always take the newest (see the Dockerfile's
-# last pip layer). pip, setuptools and wheel are the installer's own.
+# last pip layer). pip and wheel are the installer's own. setuptools is pinned: torch asks
+# for it by name, so every install brings it.
 #
 # torch and torchaudio are written without their build ("2.15.0", not "2.15.0+cpu"): the pin
 # then holds for the CPU build and for a CUDA one from another TORCH_INDEX_URL alike.
 #
-# Dependabot proposes newer versions once a week (.github/dependabot.yml). To change one by
-# hand, edit its line; after adding a package to a requirements file, add a line for it and
-# for what it brings (pip install --dry-run --report shows them).
-# backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is left out.
+# Written by backend/tools/pin_packages.py, never by hand: the lines depend on each other
+# (pydantic names the one pydantic-core it works with), so pip chooses them together.
+#
+#   python -m backend.tools.pin_packages                    after changing a requirements file
+#   python -m backend.tools.pin_packages --upgrade          the newest of everything that fits
+#   python -m backend.tools.pin_packages --upgrade fastapi  the newest of one, the rest kept
+#
+# .github/workflows/pins.yml runs the second once a week and proposes the result as a pull
+# request. backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is
+# left out.
 absl-py==2.5.1
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
@@ -128,6 +135,7 @@ safetensors==0.8.0
 samplerate==0.1.0
 scikit-learn==1.10.0
 scipy==1.18.1
+setuptools==84.2.1
 six==1.17.0
 soundfile==0.14.0
 soupsieve==4.1.1

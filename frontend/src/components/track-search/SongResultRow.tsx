@@ -85,11 +85,11 @@ export const SongResultRow: React.FC<SongResultRowProps> = ({
   const artClass = kind === 'song' ? 'h-12 w-12' : 'h-11 w-16 sm:h-12 sm:w-20';
   const art = result.thumbnail ? (
     <img
-      src={result.thumbnail}
       alt=""
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
+      src={result.thumbnail}
       className={cn(artClass, 'object-cover')}
     />
   ) : (

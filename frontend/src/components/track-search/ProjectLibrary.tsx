@@ -667,10 +667,11 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                     <span className="relative block aspect-square h-12 w-12 shrink-0 overflow-hidden bg-theme-surface-raised">
                       {p.thumbnail_url ? (
                         <img
-                          {...coverArt(p)}
+                          // Before the address, see tests/intake/lazyPictureOrder.test.ts
                           alt=""
                           loading="lazy"
                           decoding="async"
+                          {...coverArt(p)}
                           className="h-full w-full object-cover"
                         />
                       ) : (
