@@ -169,11 +169,11 @@ describe('timers that only re-render what they label', () => {
         onResetProject={() => {}}
       />
     );
-    // Three seconds without word is normal, so nothing is said
+    // A heartbeat just read is normal, so nothing is said
     expect(screen.queryByTestId('processing-server-quiet')).toBeNull();
 
     act(() => {
-      vi.advanceTimersByTime(13000);
+      vi.advanceTimersByTime(16000);
     });
 
     expect(screen.getByTestId('processing-server-quiet')).toHaveTextContent(

@@ -1,10 +1,13 @@
 """Lyric fetching and parsing service integrating LRCLIB API and local LRC timestamp detection for custom and synced lyrics."""
 
+import contextlib
 import difflib
 import itertools
 import logging
 import math
 import re
+import threading
+import time
 from functools import lru_cache
 from typing import Any
 
@@ -41,6 +44,96 @@ _SECTION_HEADING = re.compile(
 
 
 SYNCEDLYRICS_TIMEOUT_SEC = 6.0
+LRCLIB_TIMEOUT_SEC = 5
+# How long a lookup the sites did not answer waits before its one more round
+ANOTHER_ROUND_AFTER_SEC = 3.0
+
+# What a lookup's answer calls the sites that did not answer it (``unanswered``)
+LRCLIB_SITE = "lrclib"
+OTHER_SITES = "syncedlyrics"
+
+# The sites that did not answer the lookup running on this thread; None outside a lookup.
+# A site that is down, slow or limiting requests is not a song without lyrics, and the
+# song says which it was (services/lyrics, pipeline, the studio's check-up)
+_lookup = threading.local()
+
+
+def _did_not_answer(site: str) -> None:
+    sites = getattr(_lookup, "unanswered", None)
+    if sites is not None and site not in sites:
+        sites.append(site)
+
+
+# On a song: the lyric sites that did not answer when its lyrics were looked for
+UNANSWERED_FIELD = "lyrics_unanswered"
+
+
+def note_unanswered(proj: dict, lyric_data: dict | None) -> None:
+    """Writes on the song which lyric sites did not answer the lookup that gave
+    ``lyric_data``, and takes the note off a song whose lookup was answered."""
+    sites = (lyric_data or {}).get("unanswered")
+    named = [site for site in sites if isinstance(site, str)] if isinstance(sites, list) else []
+    if named:
+        proj[UNANSWERED_FIELD] = named
+    else:
+        proj.pop(UNANSWERED_FIELD, None)
+
+
+# The lyric picker's search, answered by nobody
+SEARCH_SILENT_DETAIL = (
+    "The lyric site did not answer, so nothing can be said about this song's lyrics yet. "
+    "Search again in a minute, or paste the lyrics."
+)
+SITES_SILENT_DETAIL = (
+    "The lyric sites did not answer, so this is not a song without lyrics. "
+    "Try again in a minute, or paste the lyrics."
+)
+
+
+@contextlib.contextmanager
+def noting_silence():
+    """The lyric sites that did not answer the requests made on this thread inside the
+    block, as a list that fills while it runs: ``with noting_silence() as silent: …``."""
+    before = getattr(_lookup, "unanswered", None)
+    _lookup.unanswered = []
+    try:
+        yield _lookup.unanswered
+    finally:
+        _lookup.unanswered = before
+
+
+def lrclib_headers() -> dict[str, str]:
+    """LRCLIB asks the programs that use it to say who they are: the app and its version."""
+    from backend.config import APP_VERSION
+
+    return {"User-Agent": f"KaraokeStudio/{str(APP_VERSION).lstrip('v')}"}
+
+
+def lrclib_json(url: str, params: dict[str, Any]) -> Any | None:
+    """LRCLIB's answer to one request, or None when it has none: nothing found (404), or
+    the site did not answer (a timeout, a failed connection, 429 or a server error), which
+    is noted for the lookup that is running (``_did_not_answer``)."""
+    try:
+        resp = requests.get(
+            url, params=params, timeout=LRCLIB_TIMEOUT_SEC, headers=lrclib_headers()
+        )
+    except Exception as e:
+        _did_not_answer(LRCLIB_SITE)
+        logger.warning(f"LRCLIB did not answer ({params}): {e}")
+        return None
+    if resp.status_code == 200:
+        try:
+            return resp.json()
+        except Exception as e:
+            _did_not_answer(LRCLIB_SITE)
+            logger.warning(f"LRCLIB's answer could not be read ({params}): {e}")
+            return None
+    if resp.status_code == 429 or resp.status_code >= 500:
+        _did_not_answer(LRCLIB_SITE)
+        logger.warning(f"LRCLIB answered {resp.status_code} ({params})")
+    return None
+
+
 # A synced lyrics file timed for a recording longer or shorter than this is another version
 DURATION_MATCH_SEC = 10.0
 
@@ -486,6 +579,33 @@ class LyricsService:
     def _fetch_lyrics_raw(
         self, track_title: str, artist_name: str, duration: float | None = None
     ) -> dict[str, Any]:
+        result = self._one_round(track_title, artist_name, duration)
+        if result.get("unanswered"):
+            # A site that was down or slow for a moment is often back a few seconds later,
+            # and the lookup runs beside the separation, which takes far longer. One more
+            # round, and what it says stands: lyrics, no lyrics, or still no answer
+            logger.info(
+                f"Lyric sites did not answer for {track_title!r} ({result['unanswered']}); "
+                "asking once more"
+            )
+            time.sleep(max(0.0, ANOTHER_ROUND_AFTER_SEC))
+            result = self._one_round(track_title, artist_name, duration)
+        return result
+
+    def _one_round(
+        self, track_title: str, artist_name: str, duration: float | None = None
+    ) -> dict[str, Any]:
+        """One pass over the lyric sites; an empty answer says which did not answer."""
+        with noting_silence() as silent:
+            result = self._look_up(track_title, artist_name, duration)
+        if result.get("source") == "none" and silent:
+            # Not "this song has no lyrics": the sites that would know did not answer
+            result = {**result, "unanswered": list(silent)}
+        return result
+
+    def _look_up(
+        self, track_title: str, artist_name: str, duration: float | None = None
+    ) -> dict[str, Any]:
         clean_title, clean_artist = LyricsNormalizer.normalize_track_metadata(
             track_title, artist_name
         )
@@ -536,10 +656,12 @@ class LyricsService:
                             "lines": plain_lines,
                         }
         except FuturesTimeout:
+            _did_not_answer(OTHER_SITES)
             logger.warning(
                 f"syncedlyrics search timed out after {SYNCEDLYRICS_TIMEOUT_SEC:g} seconds for {query}"
             )
         except Exception as e:
+            _did_not_answer(OTHER_SITES)
             logger.warning(f"syncedlyrics search failed: {e}")
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
@@ -1197,15 +1319,8 @@ class LyricsService:
         return out
 
     def _search_lrclib(self, params: dict[str, str]) -> list[Any]:
-        try:
-            resp = requests.get(f"{self.lrclib_url}/search", params=params, timeout=5)
-            if resp.status_code == 200:
-                data = resp.json()
-                if isinstance(data, list):
-                    return data
-        except Exception as e:
-            logger.warning(f"LRCLIB search failed ({params}): {e}")
-        return []
+        data = lrclib_json(f"{self.lrclib_url}/search", params)
+        return data if isinstance(data, list) else []
 
     @classmethod
     def _as_plain(cls, cand: dict[str, Any]) -> dict[str, Any]:
@@ -1266,12 +1381,7 @@ class LyricsService:
 
                 # A request that fails (a timeout, a bad answer) only loses its own stage:
                 # what earlier stages found is still used
-                try:
-                    resp = requests.get(f"{self.lrclib_url}{endpoint}", params=params, timeout=5)
-                    payload = resp.json() if resp.status_code == 200 else None
-                except Exception as e:
-                    logger.warning(f"LRCLIB {stype} failed ({params}): {e}")
-                    continue
+                payload = lrclib_json(f"{self.lrclib_url}{endpoint}", params)
 
                 if stype == "get":
                     if payload is not None:

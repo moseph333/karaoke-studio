@@ -323,63 +323,43 @@ describe('CHALLENGER 1: UX-2 ProcessingView Stepper, Heartbeat & Disconnect Reco
   });
 
   describe('Heartbeat Boundary at 15s vs 16s', () => {
+    // Counted on the page's own clock, from when it got the heartbeat it holds
+    const waiting: ProjectState = {
+      id: 'proj-hb-1',
+      status: 'separating',
+      progress: 25,
+      heartbeat: 1700000000000,
+      lines: [],
+      semitones: 0,
+      guide_volume: 0,
+    };
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
     it('heartbeat <= 15s is healthy (green ping indicator)', () => {
-      const now = 1700000000000;
-      vi.spyOn(Date, 'now').mockReturnValue(now);
-
-      // Exactly 15,000ms old: not > 15000, so NOT stalled
-      const healthyProject: ProjectState = {
-        id: 'proj-hb-1',
-        status: 'separating',
-        progress: 25,
-        heartbeat: now - 15000,
-        lines: [],
-        semitones: 0,
-        guide_volume: 0,
-      };
-
       render(
-        <ProcessingView
-          project={healthyProject}
-          onCancelProcess={vi.fn()}
-          onResetProject={vi.fn()}
-        />
+        <ProcessingView project={waiting} onCancelProcess={vi.fn()} onResetProject={vi.fn()} />
       );
+      act(() => {
+        vi.advanceTimersByTime(15000);
+      });
 
       // Exactly 15 seconds is still normal: nothing is said
       expect(screen.queryByTestId('processing-server-quiet')).toBeNull();
-
-      vi.restoreAllMocks();
     });
 
     it('heartbeat > 15s (e.g. 15.001s or 16s) triggers stalled amber alert', () => {
-      const now = 1700000000000;
-      vi.spyOn(Date, 'now').mockReturnValue(now);
-
-      // 16,000ms old: strictly > 15000, so IS stalled
-      const stalledProject: ProjectState = {
-        id: 'proj-hb-2',
-        status: 'separating',
-        progress: 30,
-        heartbeat: now - 16000,
-        lines: [],
-        semitones: 0,
-        guide_volume: 0,
-      };
-
       render(
-        <ProcessingView
-          project={stalledProject}
-          onCancelProcess={vi.fn()}
-          onResetProject={vi.fn()}
-        />
+        <ProcessingView project={waiting} onCancelProcess={vi.fn()} onResetProject={vi.fn()} />
       );
+      act(() => {
+        vi.advanceTimersByTime(16000);
+      });
 
       expect(screen.getByTestId('processing-server-quiet')).toHaveTextContent(
         'No update from the server for a while. It may be busy with another song.'
       );
-
-      vi.restoreAllMocks();
     });
   });
 

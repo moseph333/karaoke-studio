@@ -80,12 +80,13 @@ describe('the dialog', () => {
     expect(rows.map((row) => row.getAttribute('data-level'))).toEqual(['fix', 'fix']);
     expect(rows[0]).toHaveTextContent('To fix: 1 line may be out of time');
     expect(rows[1]).toHaveTextContent('The stems are Fast quality, not the Best you asked for');
-    expect(rows[1]).toHaveTextContent('skipped, the cloud GPU is unavailable');
+    expect(rows[1]).toHaveTextContent('The cloud GPU did not take this song when it was made');
+    expect(rows[1]).not.toHaveTextContent('skipped, the cloud GPU is unavailable');
 
     const review = within(dialog).getByRole('button', { name: 'Show the lines to review' });
     expectTouchTarget(review);
     review.click();
-    within(dialog).getByRole('button', { name: 'Re-make the stems' }).click();
+    within(dialog).getByRole('button', { name: 'Make the stems again' }).click();
     expect(onAction.mock.calls.map(([action]) => action)).toEqual([
       'review-lines',
       'improve-stems',
@@ -219,11 +220,11 @@ describe('in the studio', () => {
     expect(screen.getByRole('tab', { name: /timeline/i })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens the stem dialog from "Re-make the stems", with focus inside it', async () => {
+  it('opens the stem dialog from "Make the stems again", with focus inside it', async () => {
     const user = userEvent.setup();
     const dialog = await openCheckup(user);
 
-    await user.click(within(dialog).getByRole('button', { name: 'Re-make the stems' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Make the stems again' }));
 
     const stems = await screen.findByRole('dialog', { name: 'Improve stem separation' });
     expect(screen.queryByRole('dialog', { name: 'Song check-up' })).toBeNull();

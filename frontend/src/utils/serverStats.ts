@@ -133,6 +133,34 @@ export interface ServerStats {
   youtube?: unknown;
   /** Absent from a server older than the page. Read it with `ownerWatch`. */
   watch?: unknown;
+  /** Absent from a server older than the page. Read it with `cloudApp`. */
+  cloud_app?: unknown;
+  /** Absent from a server older than the page. Read it with `cloudLimit`. */
+  cloud_limit?: unknown;
+}
+
+/** The owner's ceiling on cloud time in a day, and what the last 24 hours used of it. */
+export interface CloudLimit {
+  /** The limit, in minutes; never 0 here (a server without one gives no `CloudLimit`). */
+  minutes: number;
+  usedSeconds: number;
+  /** No new job is sent to the cloud until the last 24 hours hold less than the limit. */
+  reached: boolean;
+  /** When that will be, in seconds since 1970; null while the limit is not reached. */
+  clearsAt: number | null;
+}
+
+/** The cloud app (the workers deployed on Modal by hand) next to the server's own code. */
+export interface CloudApp {
+  /** `older`: deployed before the server's code changed what the app is made of, so it
+   *  must be deployed again. `newer`: the server is behind the deployment. */
+  state: 'current' | 'older' | 'newer';
+  /** The version the server's code was written against. */
+  expected: number;
+  /** The version that last answered; 0 for a deployment from before it had one. */
+  deployed: number;
+  /** When it last answered, in seconds since 1970. */
+  seenAt: number | null;
 }
 
 /** What watches the server for its owner: whether alerts are on, and the daily check. */
@@ -240,6 +268,32 @@ export function youTubeHealth(value: unknown): YouTubeHealth | null {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** What the server said of its cloud app, or null when it said nothing the page can read:
+ *  an older server says nothing, and a server whose cloud has not answered yet knows
+ *  nothing to say. */
+export function cloudApp(value: unknown): CloudApp | null {
+  if (!isObject(value)) return null;
+  const { state } = value;
+  if (state !== 'current' && state !== 'older' && state !== 'newer') return null;
+  return {
+    state,
+    expected: count(value.expected),
+    deployed: count(value.deployed),
+    seenAt: moment(value.seen_at),
+  };
+}
+
+/** The server's ceiling on cloud time, or null when it has none (or says nothing of one). */
+export function cloudLimit(value: unknown): CloudLimit | null {
+  if (!isObject(value) || count(value.minutes) <= 0) return null;
+  return {
+    minutes: count(value.minutes),
+    usedSeconds: count(value.used_seconds),
+    reached: value.reached === true,
+    clearsAt: moment(value.clears_at),
+  };
+}
 
 /** What the server said of its alerts and its daily check, or null when it said nothing the
  *  page can read (an older server says nothing at all). */

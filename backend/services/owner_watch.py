@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from backend import config
-from backend.services import alerts
+from backend.services import alerts, cloud_app
 
 logger = logging.getLogger("karaoke_backend")
 
@@ -202,6 +202,33 @@ def check_daily_check(now: float | None = None) -> bool:
     return True
 
 
+def check_cloud_app() -> bool:
+    """Tells the owner, once for each version this server expects, that the cloud app on
+    Modal is older than the server's code: it is deployed by hand, and until it is deployed
+    again cloud jobs run the older workers. Returns whether it is older."""
+    state = cloud_app.state()
+    if state["state"] != "older":
+        return False
+    expected = state["expected"]
+    if cloud_app.told() == expected:
+        return True
+    deployed = (
+        f"is version {state['deployed']}"
+        if state["deployed"]
+        else "was deployed before it had a version"
+    )
+    sent = alerts.send(
+        f"The cloud app on Modal {deployed} and this server expects version {expected}. "
+        "Deploy it again from the repository: modal deploy gpu/modal_app.py. Until then "
+        "cloud jobs run the older workers, and some may fail or run on this server instead.",
+        key=f"cloud-app-older-{expected}",
+        every_sec=QUIET_ALERT_EVERY_SEC,
+    )
+    if sent:
+        cloud_app.mark_told(expected)
+    return True
+
+
 def summary() -> dict[str, Any]:
     """What the Server stats page says of the watch itself: whether ``alerts`` are ``on``
     and where they go (``to``, a host or "Telegram", never the address), the last
@@ -232,6 +259,7 @@ CHECKS: tuple[Callable[[], object], ...] = (
     check_library,
     check_updater,
     check_daily_check,
+    check_cloud_app,
     sweep_bin,
 )
 

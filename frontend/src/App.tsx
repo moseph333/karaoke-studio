@@ -6,7 +6,7 @@
  */
 
 import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
-import { TrackSearch } from './components/TrackSearch';
+import { TrackSearch, type UploadsToFind } from './components/TrackSearch';
 import { StudioHeader } from './components/StudioHeader';
 import { ProcessingView } from './components/ProcessingView';
 import { AlbumTrackPicker } from './components/album/AlbumTrackPicker';
@@ -35,7 +35,7 @@ import { useProjectPolling } from './hooks/useProjectPolling';
 import { useRenderOutcomeToast } from './hooks/useRenderOutcomeToast';
 import { useFirstSongGuide } from './hooks/useFirstSongGuide';
 import { useGuideActions } from './hooks/useGuideActions';
-import { isUploadedSong, retryInput } from './utils/processingErrors';
+import { isUploadedSong, retryInput, uploadSearchWords } from './utils/processingErrors';
 import type { HelpTab } from './utils/guideActions';
 import { helpOpeningTab } from './utils/guideActions';
 import type { GuideRequest } from './utils/guideStops';
@@ -304,6 +304,11 @@ export const AppContent: React.FC = () => {
     if (!SHARE_PARAMS.some((key) => new URLSearchParams(window.location.search).has(key))) return;
     window.history.replaceState(window.history.state, '', urlWithoutShareParams(window.location));
   }, []);
+
+  // "Find another upload" on a failed song: the home screen opens on that song's words
+  // with its YouTube uploads listed
+  const [uploadsToFind, setUploadsToFind] = useState<UploadsToFind | null>(null);
+  if (uploadsToFind && project) setUploadsToFind(null); // used once, like a share
 
   // Launched from the installed app's icon menu (`shortcuts` in the manifest): "New song"
   // and "Upload audio" set up the intake card, "Continue last song" reopens the song this
@@ -855,7 +860,9 @@ export const AppContent: React.FC = () => {
           >
             {!project ? (
               <TrackSearch
-                onSelectTrack={intake.handleSelectTrack}
+                onSelectTrack={(urlOrId, customLyrics, picked) =>
+                  intake.handleSelectTrack(urlOrId, customLyrics, undefined, picked)
+                }
                 onUploadTrack={intake.handleUploadTrack}
                 separationQuality={intake.separationQuality}
                 onSeparationQualityChange={intake.setSeparationQuality}
@@ -865,6 +872,7 @@ export const AppContent: React.FC = () => {
                 currentUser={currentUser}
                 authToken={authToken}
                 initialQuery={sharedQuery ?? undefined}
+                findUploads={uploadsToFind}
                 initialMode={shortcut === 'upload' ? 'local' : undefined}
                 focusSearch={shortcut === 'new'}
                 onShowAround={handlers.startTour}
@@ -896,7 +904,7 @@ export const AppContent: React.FC = () => {
                   setActiveWorkspaceTab('stage');
                 }}
                 // The server starts a song again from its link (a YouTube song also from its
-                // id); an upload is sent again
+                // id), and an upload from the file it kept
                 onRetry={
                   project.album_track
                     ? () =>
@@ -907,10 +915,13 @@ export const AppContent: React.FC = () => {
                           project
                         )
                     : isUploadedSong(project)
-                      ? undefined
+                      ? () => void intake.handleRetryUpload(project)
                       : () => void intake.handleSelectTrack(retryInput(project), undefined, project)
                 }
                 isRetrying={intake.loading}
+                retryRefusal={
+                  intake.retryRefused?.id === project.id ? intake.retryRefused.reason : null
+                }
                 // After a failed separation the song starts again with Fast, the lightest
                 onRetryFast={
                   project.album_track
@@ -922,12 +933,25 @@ export const AppContent: React.FC = () => {
                           { ...project, separation_quality: 'fast' }
                         )
                     : isUploadedSong(project)
-                      ? undefined
+                      ? () => void intake.handleRetryUpload(project, 'fast')
                       : () =>
                           void intake.handleSelectTrack(retryInput(project), undefined, {
                             ...project,
                             separation_quality: 'fast',
                           })
+                }
+                // Another upload of a linked song that has a name to search by
+                onFindAnother={
+                  !isUploadedSong(project) && uploadSearchWords(project)
+                    ? () => {
+                        setUploadsToFind({
+                          words: uploadSearchWords(project)!,
+                          except: project.track_id || project.id,
+                        });
+                        setProject(null);
+                        setActiveWorkspaceTab('stage');
+                      }
+                    : undefined
                 }
                 // A failed link, or an upload, can be added from an audio file instead
                 onUploadFile={() => {

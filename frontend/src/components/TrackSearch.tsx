@@ -21,6 +21,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { SearchResult, ProjectState, SeparationPreset, SongPick } from '../types';
+import type { SongName } from '../hooks/useTrackIntake';
 import { LocalAudioUploader, type UploadTrackParams } from './track-search/LocalAudioUploader';
 import { ProjectLibrary, type LibraryCounts } from './track-search/ProjectLibrary';
 import { SungHeadline } from './track-search/SungHeadline';
@@ -50,7 +51,12 @@ export type { UploadTrackParams };
 
 export interface TrackSearchProps {
   /** Starts the song. May answer, once it knows, why the song could not be started. */
-  onSelectTrack: (urlOrId: string, customLyrics?: string) => void | Promise<string | null | void>;
+  /** `picked`: the title and artist of a song picked from a list (a pasted link has none). */
+  onSelectTrack: (
+    urlOrId: string,
+    customLyrics?: string,
+    picked?: SongName
+  ) => void | Promise<string | null | void>;
   onUploadTrack?: (params: UploadTrackParams) => Promise<void> | void;
   onOpenProject?: (project: ProjectState) => void;
   isLoading: boolean;
@@ -63,6 +69,9 @@ export interface TrackSearchProps {
   /** Pre-filled search text, e.g. a YouTube link shared into the installed app. It is never
    * submitted automatically. */
   initialQuery?: string;
+  /** A song whose upload failed, to find another upload of: its words open in the search
+   * with the YouTube uploads listed, the one that failed left out. */
+  findUploads?: UploadsToFind | null;
   /** The intake tab to open on, e.g. the upload tab for the "Upload audio" app shortcut. */
   initialMode?: IntakeMode;
   /** Puts keyboard focus in the song search, for the "New song" app shortcut. */
@@ -78,6 +87,14 @@ export interface TrackSearchProps {
 }
 
 export type IntakeMode = 'youtube' | 'local';
+
+/** What **Find another upload** on a failed song asks the home screen for. */
+export interface UploadsToFind {
+  /** The song's title and artist. */
+  words: string;
+  /** The id of the upload that failed, where it was a YouTube video. */
+  except?: string | null;
+}
 
 const STEPS: Array<{ title: string; text: string }> = [
   {
@@ -118,6 +135,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   separationQuality = null,
   onSeparationQualityChange,
   initialQuery = '',
+  findUploads = null,
   initialMode = 'youtube',
   focusSearch = false,
   openingProjectId = null,
@@ -125,7 +143,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   onTryDemo,
   isOpeningDemo = false,
 }) => {
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(findUploads?.words || initialQuery);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customLyrics, setCustomLyrics] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +157,21 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const resultsRef = useRef<HTMLElement>(null);
   const resultsId = useId();
   // Typed words are searched as the typing pauses; a link is not searched at all
-  const search = useSongSearch(query, intakeMode === 'youtube');
+  const found = useSongSearch(query, intakeMode === 'youtube');
+  // The upload that failed is not offered again
+  const failedUpload = findUploads?.except;
+  const search = failedUpload
+    ? { ...found, videos: found.videos.filter((video) => video.id !== failedUpload) }
+    : found;
+  // Opened from a failed song's "Find another upload": its uploads are listed unasked.
+  // Once, as the screen opens: what is typed afterwards is searched as usual
+  const findUploadsNow = found.findUploads;
+  const uploadsWanted = useRef(Boolean(findUploads?.words));
+  useEffect(() => {
+    if (!uploadsWanted.current) return;
+    uploadsWanted.current = false;
+    findUploadsNow();
+  }, [findUploadsNow]);
   const preview = useSongPreview();
   // The songs shows asked for, and the one whose words are in the search now
   const songRequests = useSongRequests(authToken);
@@ -180,8 +212,11 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
 
   // Starts a song, and says under the box why it could not be started when the server
   // refuses it (a link that is an album, a playlist or a live stream; a full disk)
-  const startSong = (urlOrId: string) => {
-    const started = onSelectTrack(urlOrId, customLyrics.trim() || undefined);
+  const startSong = (urlOrId: string, picked?: SongName) => {
+    const lyrics = customLyrics.trim() || undefined;
+    const started = picked
+      ? onSelectTrack(urlOrId, lyrics, picked)
+      : onSelectTrack(urlOrId, lyrics);
     void Promise.resolve(started).then((refused) => {
       if (typeof refused === 'string') setError(refused);
     });
@@ -208,8 +243,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
     search.submit();
   };
 
+  // A song picked from a list is named from the start: its title and artist go with it
   const createFromResult = (result: SearchResult) => {
-    startSong(result.url);
+    startSong(result.url, { title: result.title, artist: result.artist });
     // A song started from a request's own search answers the request
     if (finding && cleanSongRequest(query) === finding.song) {
       void songRequests.remove(finding.id);
@@ -458,7 +494,9 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
                   picks={picks}
                   preview={preview}
                   isLoading={isLoading}
-                  onCreate={(result) => startSong(result.url)}
+                  onCreate={(result) =>
+                    startSong(result.url, { title: result.title, artist: result.artist })
+                  }
                   onOpen={openFromResult}
                   onFind={findPick}
                   onReturnFocus={() => searchInputRef.current?.focus({ preventScroll: true })}

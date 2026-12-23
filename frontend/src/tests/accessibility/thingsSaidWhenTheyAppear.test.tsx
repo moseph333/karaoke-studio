@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ExportYouTubeKit } from '../../components/export/ExportYouTubeKit';
 import { ProcessingView } from '../../components/ProcessingView';
@@ -51,9 +51,14 @@ describe('what is said when it appears', () => {
       lines: [],
       semitones: 0,
       guide_volume: 0,
-      heartbeat: Date.now() - 10 * 60 * 1000,
+      heartbeat: Date.now(),
     };
+    vi.useFakeTimers();
     render(<ProcessingView project={quiet} onCancelProcess={vi.fn()} onResetProject={vi.fn()} />);
+    act(() => {
+      vi.advanceTimersByTime(16000);
+    });
+    vi.useRealTimers();
     const notice = screen.getByTestId('processing-server-quiet');
     expect(notice).toHaveAttribute('aria-live', 'polite');
     // The step keeps the screen's one role="status"

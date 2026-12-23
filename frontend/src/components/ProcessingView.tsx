@@ -2,7 +2,8 @@
 /**
  * Processing View Component
  *
- * The screen a song is made on: its name, how far along it is as one large numeral over a
+ * The screen a song is made on: its name, or the link it was started from while it has
+ * none (`ProcessingSong`, on the end states too), how far along it is as one large numeral over a
  * bar, the step it is on in plain words with the server's detail under it, the time so far
  * and the time left of the whole song (both counted on between the server's updates; the
  * time left to the nearest few seconds, see `utils/timeLeft`), the four steps as a numbered line, what to
@@ -11,32 +12,34 @@
  * is said while things work; a notice appears only when the server has gone quiet or the
  * connection is lost (with Retry). Also renders the
  * cancelled and failed end states: what happened in plain words (`utils/processingErrors`),
- * the raw error under "Technical details", and a button that starts the song again. A song
+ * the raw error under "Technical details", and a button that starts the song again, where
+ * starting it again can work (the reason says, `ErrorExplanation.retry`). One button is lit:
+ * the one most likely to get the song made. A song
  * whose separation failed is started again with Fast, and a failed song also offers an audio
  * file of it instead (`offersUpload`) and the demo song.
  */
 
 import React from 'react';
-import { AlertTriangle, Check, Info, Music } from 'lucide-react';
+import { AlertTriangle, Check, Info } from 'lucide-react';
 import { ProjectState } from '../types';
 import { Button } from './ui/Button';
 import { ProgressBar } from './ui/Progress';
 import { InlineConfirm } from './ui/InlineConfirm';
 import { ProcessingExpectations } from './ProcessingExpectations';
+import { ProcessingSong } from './ProcessingSong';
 import { ProcessingTips } from './ProcessingTips';
 import { ReadyNoticeControl } from './ReadyNoticeControl';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
-import { coverArt } from '../utils/coverArt';
 import {
   explainProcessingError,
+  fastItselfFailed,
   isSeparationFailure,
   isUploadedSong,
   offersUpload,
 } from '../utils/processingErrors';
 import { presetInfo, stemsLabel } from '../utils/quality';
-import { useNow } from '../hooks/useNow';
 import { useSecondsSince } from '../hooks/useSecondsSince';
 import { useTimeLeft } from '../hooks/useTimeLeft';
 import { timeLeftLabel } from '../utils/timeLeft';
@@ -75,6 +78,8 @@ const STATUS_HEADING: Record<string, string> = {
 
 /** Shown under the heading until the server sends a detail of its own. */
 const DEFAULT_DETAIL: Record<string, string> = {
+  // A song that has to wait for other songs says so itself, with a time (intake_queue)
+  queued: 'Starting in a moment.',
   processing: 'Preparing the audio.',
   downloading: 'Downloading the audio and cover art.',
   separating: 'Separating the vocals from the backing track.',
@@ -83,7 +88,7 @@ const DEFAULT_DETAIL: Record<string, string> = {
   mixing: 'Making the first mix.',
 };
 
-/** No word from the server for this long counts as quiet. */
+/** No new heartbeat from the server for this long, by this page's clock, counts as quiet. */
 const QUIET_AFTER_MS = 15000;
 
 export interface ProcessingViewProps {
@@ -93,13 +98,19 @@ export interface ProcessingViewProps {
   onRetryPolling?: () => void;
   /** Polling has failed repeatedly; when omitted it is inferred from the status detail. */
   isReconnecting?: boolean;
-  /** Starts a failed or cancelled song again. Left out for songs that cannot be restarted
-   * from here (an uploaded file has to be sent again). */
+  /** Starts a failed or cancelled song again: a link from its link, an upload from the file
+   * the server kept. */
   onRetry?: () => void;
   /** The retry request is on its way. */
   isRetrying?: boolean;
+  /** Why the server refused to start this song again, in its own sentence. Said under the
+   * buttons until the next try: a notice in a corner was gone in eight seconds. */
+  retryRefusal?: string | null;
   /** Starts a failed song again with the Fast preset, after its separation failed. */
   onRetryFast?: () => void;
+  /** Opens the home screen's search on this song with its YouTube uploads listed, for a
+   * failure another upload can get past. Left out for a song with no name to search by. */
+  onFindAnother?: () => void;
   /** Opens the home screen on Local Audio File, to add the song from a file instead. */
   onUploadFile?: () => void;
   /** Opens the demo song, something to try while this one is made (or after it failed). */
@@ -120,15 +131,15 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   isReconnecting: isReconnectingProp,
   onRetry,
   isRetrying = false,
+  retryRefusal = null,
   onRetryFast,
+  onFindAnother,
   onUploadFile,
   onTryDemo,
   isOpeningDemo = false,
   onOpenHelpFix,
 }) => {
-  // Advances the quiet-server check between polls (only while processing)
   const isRunning = project.status !== 'cancelled' && project.status !== 'error';
-  const now = useNow(1000, isRunning);
   // The server's times are as of its last update, and some steps send none for a minute:
   // both are counted on from when this page got them
   const sinceUpdate = useSecondsSince(
@@ -136,7 +147,12 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     isRunning
   );
   const timeLeft = useTimeLeft(project.eta_seconds, sinceUpdate);
-  const isServerQuiet = Boolean(project.heartbeat && now - project.heartbeat > QUIET_AFTER_MS);
+  // How long the server has said nothing is counted on this page's clock, from when the
+  // page got the heartbeat it holds. The heartbeat is a time of the server's clock: set
+  // beside the browser's, a browser a minute ahead warned through a whole healthy song,
+  // and one a minute behind never warned at all
+  const sinceHeartbeat = useSecondsSince(`${project.id}|${project.heartbeat ?? ''}`, isRunning);
+  const isServerQuiet = Boolean(project.heartbeat) && sinceHeartbeat * 1000 > QUIET_AFTER_MS;
   const isReconnecting =
     isReconnectingProp ?? Boolean(project?.status_detail?.toLowerCase().includes('reconnecting'));
   const currentStageIndex = getActivePipelineStage(project?.status);
@@ -150,70 +166,132 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     /download/i.test(project?.status_detail ?? '') &&
     /model|weights/i.test(project?.status_detail ?? '');
 
-  const uploadAgain = isUploadedSong(project) && (
+  // After a failed separation, starting again means starting again with Fast
+  const failed = project?.status === 'error';
+  const explanation = failed
+    ? explainProcessingError(project.error, { uploaded: isUploadedSong(project) })
+    : null;
+  const retryFast =
+    failed &&
+    onRetryFast &&
+    isSeparationFailure(project.error) &&
+    !fastItselfFailed(project.error) &&
+    project.separation_quality !== 'fast'
+      ? onRetryFast
+      : undefined;
+  // Starting the same song again is offered only where it can work: a private video is as
+  // private the second time, and a button that cannot succeed is a wasted wait
+  const retry = explanation?.retry === 'no' ? undefined : (retryFast ?? onRetry);
+  const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
+  // A song from a file is started again from the file the server kept; where it cannot be
+  // (the file itself could not be read), the file has to be sent again
+  const uploadAgain = isUploadedSong(project) && !retry && offersUpload(project) && (
     <p className="text-base text-theme-text-muted">
       This song came from a file:{' '}
       {onUploadFile ? 'upload it again.' : 'choose New Song and upload it again.'}
     </p>
   );
-  // After a failed separation, starting again means starting again with Fast
-  const failed = project?.status === 'error';
-  const retryFast =
-    failed &&
-    onRetryFast &&
-    isSeparationFailure(project.error) &&
-    project.separation_quality !== 'fast'
-      ? onRetryFast
-      : undefined;
-  const retry = retryFast ?? onRetry;
-  const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
-  const endActions = (retryLabel: string) => (
-    <div className="flex flex-wrap items-center gap-3">
-      {retry && (
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={retry}
-          disabled={isRetrying}
-          data-testid="retry-song"
-        >
-          {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
-        </Button>
-      )}
-      {uploadFile && (
-        <Button
-          variant={retry ? 'secondary' : 'primary'}
-          size="lg"
-          onClick={uploadFile}
-          data-testid="upload-song-file"
-        >
-          Upload the song file
-        </Button>
-      )}
+  // Another upload of the song: only a linked song has other uploads to look among
+  const findAnother =
+    explanation && explanation.another !== 'no' && !project.album_track ? onFindAnother : undefined;
+  // One button is lit, the one most likely to get the song made: Try again where that is
+  // the thing to do, else another upload where one can work, else the audio file, else
+  // whichever of the first two may work
+  const lit: 'retry' | 'another' | 'upload' | 'new' =
+    retry && explanation?.retry !== 'also'
+      ? 'retry'
+      : findAnother && explanation?.another === 'first'
+        ? 'another'
+        : uploadFile
+          ? 'upload'
+          : retry
+            ? 'retry'
+            : findAnother
+              ? 'another'
+              : 'new';
+  const endActions = (retryLabel: string) => {
+    const retryButton = retry && (
       <Button
-        variant={retry || uploadFile ? 'secondary' : 'primary'}
+        key="retry"
+        variant={lit === 'retry' ? 'primary' : 'secondary'}
         size="lg"
-        onClick={onResetProject}
+        onClick={retry}
+        disabled={isRetrying}
+        data-testid="retry-song"
       >
-        New Song
+        {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
       </Button>
-      {failed && onTryDemo && (
-        <Button
-          variant="ghost"
-          size="lg"
-          onClick={onTryDemo}
-          loading={isOpeningDemo}
-          data-testid="failed-try-demo"
-        >
-          Try the demo song
-        </Button>
-      )}
-    </div>
-  );
+    );
+    const anotherButton = findAnother && (
+      <Button
+        key="another"
+        variant={lit === 'another' ? 'primary' : 'secondary'}
+        size="lg"
+        onClick={findAnother}
+        data-testid="find-another-upload"
+      >
+        Find another upload
+      </Button>
+    );
+    const uploadButton = uploadFile && (
+      <Button
+        key="upload"
+        variant={lit === 'upload' ? 'primary' : 'secondary'}
+        size="lg"
+        onClick={uploadFile}
+        data-testid="upload-song-file"
+      >
+        Upload the song file
+      </Button>
+    );
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* The lit button comes first */}
+          {[
+            ['retry', retryButton] as const,
+            ['another', anotherButton] as const,
+            ['upload', uploadButton] as const,
+          ]
+            .sort(([a], [b]) => Number(b === lit) - Number(a === lit))
+            .map(([, button]) => button)}
+          <Button
+            variant={lit === 'new' ? 'primary' : 'secondary'}
+            size="lg"
+            onClick={onResetProject}
+          >
+            New Song
+          </Button>
+          {failed && onTryDemo && (
+            <Button
+              variant="ghost"
+              size="lg"
+              onClick={onTryDemo}
+              loading={isOpeningDemo}
+              data-testid="failed-try-demo"
+            >
+              Try the demo song
+            </Button>
+          )}
+        </div>
+        {retryRefusal && !isRetrying && (
+          <p
+            role="alert"
+            data-testid="retry-refused"
+            className="flex items-start gap-2 text-base font-semibold text-theme-warning"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>The song was not started again. {retryRefusal}</span>
+          </p>
+        )}
+      </>
+    );
+  };
 
   if (project?.status === 'cancelled') {
     return (
       <div className="max-w-3xl space-y-5 pb-10 font-theme-body">
+        <ProcessingSong project={project} compact />
         <h1 tabIndex={-1} data-view-heading className={cn(endHeadingCls, 'text-theme-text')}>
           Track Processing Cancelled
         </h1>
@@ -227,12 +305,10 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     );
   }
 
-  if (project?.status === 'error') {
-    const explanation = explainProcessingError(project.error, {
-      uploaded: isUploadedSong(project),
-    });
+  if (explanation) {
     return (
       <div className="max-w-3xl space-y-5 pb-10 font-theme-body">
+        <ProcessingSong project={project} compact />
         <h1 tabIndex={-1} data-view-heading className={cn(endHeadingCls, 'text-theme-danger')}>
           Track Processing Failed
         </h1>
@@ -277,29 +353,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   const status = project?.status || 'queued';
   return (
     <div className="space-y-6 pb-10 font-theme-body">
-      {(project.title || project.thumbnail_url) && (
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          {project.thumbnail_url ? (
-            <img
-              {...coverArt(project)}
-              alt=""
-              className="h-12 w-12 shrink-0 object-cover sm:h-16 sm:w-16"
-            />
-          ) : (
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center bg-theme-surface-raised text-theme-text-muted sm:h-16 sm:w-16">
-              <Music className="h-5 w-5" aria-hidden="true" />
-            </span>
-          )}
-          <div className="min-w-0">
-            <p className="ks-display line-clamp-2 break-words text-[34px] font-black text-theme-text sm:line-clamp-none sm:truncate sm:text-[56px]">
-              {project.title || 'Untitled track'}
-            </p>
-            {project.artist && (
-              <p className="truncate text-sm text-theme-text-muted">{project.artist}</p>
-            )}
-          </div>
-        </div>
-      )}
+      <ProcessingSong project={project} />
 
       <div className="space-y-4 border-t-2 border-theme-border pt-5">
         <div className="flex flex-col gap-x-10 gap-y-3 sm:flex-row sm:items-end">

@@ -86,6 +86,12 @@ from backend.services import (
     web_images,
 )
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
+from backend.services.lyrics import (
+    SEARCH_SILENT_DETAIL,
+    SITES_SILENT_DETAIL,
+    note_unanswered,
+    noting_silence,
+)
 from backend.services.lyrics_review import lyrics_fingerprint, lyrics_reviewed
 from backend.services.media_links import parse_media_link
 from backend.services.separator import adopt_provenance
@@ -249,6 +255,19 @@ def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
             proj_data["url"] = link.url
         if req.separation_quality:
             proj_data["separation_quality"] = req.separation_quality
+        # A song picked from the search is named from the start: the waiting screen, the
+        # library row and a failure all say which song it is. The download's own details
+        # replace these once it has them
+        for key, value in (("title", req.title), ("artist", req.artist)):
+            if value and value.strip():
+                proj_data[key] = value.strip()
+        # A song started again (Try again, or by the server after a restart) keeps what was
+        # known of it: its name on the screens meanwhile, and the details a download reused
+        # from disk may not be able to read again
+        if isinstance(previous, dict):
+            for key in ("title", "artist", "raw_title", "duration"):
+                if key not in proj_data and previous.get(key):
+                    proj_data[key] = previous[key]
         if isinstance(previous, dict) and previous.get("album_whole"):
             # An album being made as one song is tried again as one song
             proj_data["album_whole"] = True
@@ -764,7 +783,13 @@ def get_lyric_candidates(
         artist_name if artist_name is not None and artist_name.strip() else proj.get("artist", "")
     )
 
-    found = main_mod.lyrics_service.search_lyrics(query_title, query_artist, proj.get("duration"))
+    with noting_silence() as silent:
+        found = main_mod.lyrics_service.search_lyrics(
+            query_title, query_artist, proj.get("duration")
+        )
+    if not found and silent:
+        # Not "no lyrics are listed for this": the site that lists them did not answer
+        raise HTTPException(status_code=503, detail=SEARCH_SILENT_DETAIL)
     in_use = proj.get("lyric_source_id")
     return [{**cand, "in_use": in_use is not None and cand.get("id") == in_use} for cand in found]
 
@@ -884,6 +909,9 @@ def realign_lyrics(
             lyric_data = {"lines": lines, "source": proj.get("lyric_source")}
 
         lines_to_align = lyric_data.get("lines") or []
+        if not lines_to_align and lyric_data.get("unanswered"):
+            # Not "no lyrics": the sites that would know did not answer
+            raise HTTPException(status_code=503, detail=SITES_SILENT_DETAIL)
         if not lines_to_align:
             raise HTTPException(
                 status_code=400,
@@ -934,6 +962,7 @@ def realign_lyrics(
                     proj["lyric_source_id"] = lyric_data.get("source_id")
                     proj["is_synced"] = lyric_data.get("synced", True)
                     proj["lyric_timing"] = result.lyric_timing
+                    note_unanswered(proj, lyric_data)
                 proj["sync_report"] = result.report
                 save_projects(strict=True)
 

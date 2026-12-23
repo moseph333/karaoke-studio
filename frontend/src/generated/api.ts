@@ -155,8 +155,10 @@ export interface paths {
          *     failed day by day for 30 days, the last 30 days and everything counted, why songs
          *     failed, how long the cloud machines ran), `disk` (the data folder by what is in it, and
          *     what is free), `shows` (what every room's shows have sung in 30 nights), `youtube`
-         *     (whether it still answers) and `watch` (whether alerts are on, and the last daily
-         *     check). Days are the asker's (`tz`). Only the owner reads it.
+         *     (whether it still answers), `watch` (whether alerts are on, and the last daily check)
+         *     `cloud_app` (whether the deployed cloud app is as new as this server) and `cloud_limit`
+         *     (the daily ceiling on cloud time, and what the last 24 hours used of it). Days are the
+         *     asker's (`tz`). Only the owner reads it.
          */
         get: operations["read_stats_api_admin_stats_get"];
         put?: never;
@@ -1039,6 +1041,28 @@ export interface paths {
         put?: never;
         /** Cancel Reseparation */
         post: operations["cancel_reseparation_api_project__project_id__reseparate_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/{project_id}/retry-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a failed uploaded song again from the file the server kept
+         * @description The upload is kept on the server once it is converted, so a song that failed later
+         *     (the separation, a restart) does not have to be sent again. Answers 409 when the file is
+         *     gone or the song is not a failed upload.
+         */
+        post: operations["retry_upload_api_project__project_id__retry_upload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3017,6 +3041,11 @@ export interface components {
         /** ProcessRequest */
         ProcessRequest: {
             /**
+             * Artist
+             * @description The song's artist, as title
+             */
+            artist?: string | null;
+            /**
              * Created By
              * @description Optional creator username or nickname
              */
@@ -3037,6 +3066,11 @@ export interface components {
              * @description Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)
              */
             separation_quality?: string | null;
+            /**
+             * Title
+             * @description The song's title where the asker knows it (a song picked from the search), so the song has a name before its download says one
+             */
+            title?: string | null;
             /**
              * Url Or Id
              * @description A song link (YouTube, SoundCloud, Bandcamp, Vimeo, Internet Archive, or Spotify, Apple Music, TIDAL or Deezer, matched to YouTube) or an 11-character YouTube video ID
@@ -4275,6 +4309,17 @@ export interface components {
              * @description A song title, an artist, or both; misspellings are tolerated
              */
             query: string;
+        };
+        /**
+         * UploadRetryRequest
+         * @description Starts a failed or cancelled song from an uploaded file again.
+         */
+        UploadRetryRequest: {
+            /**
+             * Separation Quality
+             * @description Stem separation preset for this try; the song's own when unset
+             */
+            separation_quality?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -6092,6 +6137,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_upload_api_project__project_id__retry_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UploadRetryRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

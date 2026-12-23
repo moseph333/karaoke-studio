@@ -70,7 +70,7 @@ def _lrclib(seen: list[dict]):
     """requests.get for LRCLIB: /get knows no song by these names, /search answers the
     listings whose names hold every word of the query, as LRCLIB's search does."""
 
-    def fake(url, params=None, timeout=5):
+    def fake(url, params=None, timeout=5, headers=None):
         seen.append(dict(params or {}))
         response = MagicMock()
         if url.endswith("/get"):

@@ -83,6 +83,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(config, "DISK_WARN_FREE_MB", 0)
     # Links download recordings of up to an hour, the default, whatever a developer's .env says
     monkeypatch.setattr(config, "MAX_SONG_MINUTES", 60)
+    # A lyric lookup the sites did not answer asks once more at once, without its pause
+    from backend.services import lyrics as lyrics_service_module
+
+    monkeypatch.setattr(lyrics_service_module, "ANOTHER_ROUND_AFTER_SEC", 0.0)
     # The song search asks every catalog in the US store, remembers nothing between tests
     # and never reaches the network: a test that searches stubs song_search._get_json
     from backend.services import song_search
@@ -150,6 +154,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
         "SONG_LOOP_STALL_SEC",
         "SONG_LOOP_MODEL",
         "SONG_LOOP_MODELS",
+        "CLOUD_DAILY_MINUTES",
         "FFMPEG_PRESET",
         "SELF_UPDATE",
         "UPDATE_DRAIN_MAX_SEC",
@@ -194,6 +199,12 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # Demucs commands must not depend on which Demucs version is installed; tests that cover
     # the 4.1 quality flags switch them on themselves
     monkeypatch.setattr(separator_service, "demucs_supports_quality_flags", lambda: False)
+    # No test starts with places another test kept in the line for a job slot
+    from backend import intake_queue
+
+    intake_queue.forget()
+    # A cloud job that was refused is sent once more at once, without its pause
+    monkeypatch.setattr(separator_service, "REMOTE_RETRY_AFTER_SEC", 0.0)
     # Show videos: no test asks YouTube whether a video can be embedded (a test that needs an
     # answer replaces this), and none starts with another's fetches or answers
     from backend.services import show_videos
@@ -232,6 +243,8 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend import show_join
     from backend.services import (
         alerts,
+        cloud_app,
+        cloud_ceiling,
         remote_separation,
         show_cheers,
         show_files,
@@ -239,6 +252,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
         show_remote,
         show_search,
         youtube_health,
+        youtube_pace,
     )
 
     projects.clear()
@@ -250,11 +264,16 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_cheers.forget()
     show_search.forget()
     youtube_health.forget()
+    # Downloads from YouTube start without the gap between them, and none was refused
+    monkeypatch.setattr(youtube_pace, "DEFAULT_GAP_SEC", 0.0)
+    youtube_pace.forget()
     show_join.forget()
     # A webhook in the shell running the tests must not get their alerts
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
     alerts.forget()
     remote_separation.forget_down()
+    cloud_app.forget()
+    cloud_ceiling.forget()
 
     yield
 
@@ -267,6 +286,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     show_cheers.forget()
     show_search.forget()
     youtube_health.forget()
+    youtube_pace.forget()
     show_join.forget()
     alerts.forget()
     remote_separation.forget_down()

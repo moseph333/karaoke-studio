@@ -109,3 +109,13 @@ def test_the_song_search_catalogs(monkeypatch):
 
     server_settings.save({"SONG_SEARCH_SOURCES": "none"})
     assert server_settings.song_search_sources() == ()
+
+
+def test_the_cloud_s_daily_limit():
+    from backend.services import cloud_ceiling
+
+    assert cloud_ceiling.limit_minutes() == 0
+
+    server_settings.save({"CLOUD_DAILY_MINUTES": "90"})
+
+    assert cloud_ceiling.limit_minutes() == 90

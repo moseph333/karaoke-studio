@@ -101,6 +101,14 @@
           "off": "0",
           "title": "Start a cloud GPU when a song starts",
           "text": "It is asked for while the audio downloads, so the stems do not wait for one."
+        },
+        {
+          "id": "cloud.daily_minutes",
+          "env": "CLOUD_DAILY_MINUTES",
+          "kind": "minutes",
+          "max": 10000,
+          "title": "Most cloud time in a day, in minutes",
+          "text": "Once the cloud machines have worked this long in 24 hours, no new job is sent to them: stems are made with Fast here, videos render here, and song loops and vocal splits are refused until the day’s total is under it again. 0 is no limit."
         }
       ]
     },

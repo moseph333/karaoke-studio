@@ -24,12 +24,14 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from backend.config import STEMS_DIR
-from backend.services import remote_separation, song_eta, vocal_parts
+from backend.services import cloud_ceiling, remote_separation, song_eta, vocal_parts
+from backend.services.modal_jobs import CloudCeilingReached
 from backend.services.process_watchdog import (
     ProcessWatchdog,
     duration_text,
@@ -59,6 +61,10 @@ logger = logging.getLogger(__name__)
 ROFORMER_WORK_DIR = "roformer"
 PROVENANCE_FILENAME = "separation.json"
 _REASON_CHARS = 300
+
+
+# How long a cloud job that was refused waits before it is sent once more
+REMOTE_RETRY_AFTER_SEC = 5.0
 
 
 class SeparationCancelled(RuntimeError):
@@ -124,6 +130,8 @@ class _ProgressReporter:
         self.min_interval = min_interval
         self.last: tuple[float | None, str] | None = None
         self.last_time = 0.0
+        # again() is called from a thread of its own
+        self._lock = threading.RLock()
         self.whole: int | None = None
         self.tail = 0
         # When the engine's bar last said how long it had left, and what it said
@@ -132,11 +140,25 @@ class _ProgressReporter:
     def __call__(self, pct: float | None, detail: str, eta: int | None) -> None:
         if not self.callback:
             return
-        now = time.monotonic()
-        if (pct, detail) == self.last and now - self.last_time < self.min_interval:
+        with self._lock:
+            now = time.monotonic()
+            if (pct, detail) == self.last and now - self.last_time < self.min_interval:
+                return
+            self.last, self.last_time = (pct, detail), now
+            self.callback(pct, detail, eta)
+
+    def again(self) -> None:
+        """Sends the last update once more, for the song's heartbeat alone: a cloud job
+        waiting for a GPU, sending the audio up or loading its model has nothing new to
+        say, and a song that says nothing looks stuck. No figure goes with it, so the time
+        left goes on counting down from the last one."""
+        if not self.callback:
             return
-        self.last, self.last_time = (pct, detail), now
-        self.callback(pct, detail, eta)
+        with self._lock:
+            if self.last is None:
+                return
+            self.last_time = time.monotonic()
+            self.callback(self.last[0], self.last[1], None)
 
     def starts(self, whole: int | None, tail: int | None) -> None:
         """A plan starts: the seconds it usually takes, and how many of them come after its
@@ -346,8 +368,15 @@ class AudioSeparator:
                 continue
             if remembered_down and not is_last and plan.engine == "roformer" and remote_backend():
                 logger.info(f"Skipping {plan.label} for {track_id}: {remembered_down}")
+                # The ceiling's own words, where that is why: the check-up says them
+                over = cloud_ceiling.reason()
                 reasons.append(
-                    _short_reason(plan, "skipped, the cloud GPU did not answer a song just before")
+                    _short_reason(
+                        plan,
+                        f"skipped, {over}"
+                        if over
+                        else "skipped, the cloud GPU did not answer a song just before",
+                    )
                 )
                 remote_down = True
                 continue
@@ -378,7 +407,7 @@ class AudioSeparator:
             logger.info(f"Separating {audio_file.name} for {track_id} with {plan.label}")
 
             try:
-                self._run_plan(plan, audio_file, target_dir, report, cancel_event)
+                self._run_plan_again_if_refused(plan, audio_file, target_dir, report, cancel_event)
                 found_vocals, found_instrumental = self._find_outputs(
                     target_dir, vocals_target, instrumental_target
                 )
@@ -389,7 +418,8 @@ class AudioSeparator:
                 self._purge_work_dirs(target_dir)
                 if cancel_event is not None and cancel_event.is_set():
                     raise
-                remote_separation.mark_down(str(exc))
+                if not isinstance(exc, CloudCeilingReached):  # the GPU itself is not away
+                    remote_separation.mark_down(str(exc))
                 if is_last:
                     raise
                 logger.warning(f"{plan.label} could not run on the cloud GPU for {track_id}: {exc}")
@@ -532,6 +562,34 @@ class AudioSeparator:
             cmd += ["--first-tags", *first_tags, "--second-tags", *second_tags]
         return cmd
 
+    def _run_plan_again_if_refused(
+        self,
+        plan: SeparationPlan,
+        audio_file: Path,
+        target_dir: Path,
+        report: _ProgressReporter,
+        cancel_event: Any | None,
+    ) -> None:
+        """Runs the plan, and once more when the cloud refused it in a way that may pass
+        (RemoteUnavailable.again): one dropped connection used to send the song, and every
+        song of the next half hour, to Fast. What the second try raises stands."""
+        try:
+            self._run_plan(plan, audio_file, target_dir, report, cancel_event)
+            return
+        except RemoteUnavailable as exc:
+            if not exc.again or (cancel_event is not None and cancel_event.is_set()):
+                raise
+            logger.warning(f"The cloud GPU refused {plan.label} ({exc}); sending it once more")
+        self._purge_work_dirs(target_dir)
+        report(5.0, "The cloud GPU did not take the song. Trying once more…", None)
+        waited = 0.0
+        while waited < REMOTE_RETRY_AFTER_SEC:
+            if cancel_event is not None and cancel_event.is_set():
+                raise SeparationCancelled("Processing cancelled by user")
+            time.sleep(min(0.25, REMOTE_RETRY_AFTER_SEC - waited))
+            waited += 0.25
+        self._run_plan(plan, audio_file, target_dir, report, cancel_event)
+
     def _run_plan(
         self,
         plan: SeparationPlan,
@@ -642,6 +700,7 @@ class AudioSeparator:
             stall_s=separation_stall_seconds(),
             queue_s=remote_queue_seconds(),
             on_started=lambda: report(5.0, f"{plan.label} is running on a cloud GPU…", None),
+            on_alive=report.again,
             # A split's "vocals" are one part of the song's: lyrics are never timed on them
             **({"keep_emission": False} if plan.params.get("split") else {}),
         )

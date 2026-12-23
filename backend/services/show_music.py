@@ -61,7 +61,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config
-from backend.services import show_files, show_videos, youtube_health
+from backend.services import show_files, show_videos, youtube_health, youtube_pace
 from backend.services.downloader import refuse_unsuitable, use_youtube_clients
 from backend.services.media_links import UnusableLink
 from backend.services.song_lookup import SongInfo, SongNotFound, find_on_youtube
@@ -108,6 +108,10 @@ FULL_DETAIL = (
 )
 NOT_FOUND_DETAIL = "No recording of that song could be found. Look for another version of it."
 FETCH_FAILED_DETAIL = "That song could not be fetched. Try again in a moment."
+# A song YouTube refused this server for (its sign-in check, too many requests), and the
+# songs of the queue that were left unasked because of it
+YOUTUBE_REFUSING_DETAIL = "YouTube is turning this server away for now. Try again later."
+LEFT_DETAIL = "Not fetched, since YouTube stopped answering this server. Try again later."
 NO_OTHER_DETAIL = (
     "No other recording of that song could be found. Try again to get back the one it had."
 )
@@ -683,6 +687,7 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
         "progress_hooks": [hook],
     }
     errors: list[str] = []
+    youtube_pace.wait_turn()
     for clients in show_videos.CLIENT_PROFILES:
         use_youtube_clients(options, clients)
         try:
@@ -693,6 +698,10 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
         except Exception as exc:
             errors.append(f"{clients or 'default clients'}: {exc}")
             _remove_partials(video_id)
+            if youtube_pace.refused(exc):
+                # The address is turned away, not this client: the others meet the same
+                youtube_pace.note_refused()
+                break
             continue
         sources = [
             path
@@ -704,11 +713,17 @@ def download_audio(video_id: str, on_progress: Callable[[float], None]) -> Path:
             _remove_partials(video_id)
             continue
         youtube_health.worked("music")
+        youtube_pace.note_worked()
         on_progress(92.0)
         level(sources[0], target)
         return target
     youtube_health.failed("music", video_id, "; ".join(errors))
     raise RuntimeError(f"Could not download {video_id}: {'; '.join(errors)}")
+
+
+class YouTubeRefusing(RuntimeError):
+    """YouTube turned this server away (its bot check, a 429) while a song was fetched: the
+    song's other uploads, and the songs behind it, would be refused the same way."""
 
 
 def _candidates(track: dict[str, Any], search: Callable[..., list[dict[str, Any]]]) -> list[str]:
@@ -754,7 +769,8 @@ def fetch(room: str, track_id: str, search: Callable[..., list[dict[str, Any]]])
     """Finds the song's recording and keeps its copy. Raises SongNotFound when no upload of
     the recording is found or none could be downloaded (for a song whose recording was
     turned down: no other one, and the rejections are forgotten), RuntimeError when YouTube
-    does not answer."""
+    does not answer and YouTubeRefusing when it turns the server away (no other upload is
+    tried then)."""
     key = job_key(room, track_id)
     track = find(track_id, room)
     if track is None or has_audio(track["video_id"]):
@@ -767,46 +783,83 @@ def fetch(room: str, track_id: str, search: Callable[..., list[dict[str, Any]]])
             raise SongNotFound(NO_OTHER_DETAIL) from e
         # The lookup's own words are for somebody pasting a link in the studio
         raise SongNotFound(NOT_FOUND_DETAIL) from e
+    except RuntimeError as e:
+        if youtube_pace.refused(e):
+            youtube_pace.note_refused()
+            raise YouTubeRefusing(str(e)) from e
+        raise
     refused: str | None = None
-    for video_id in candidates:
-        if not has_audio(video_id):
-            try:
-                finished = download_audio(video_id, lambda pct: _set_progress(key, pct))
-                os.replace(finished, audio_file(video_id))
-            except UnusableLink as e:
-                refused = str(e)
-                continue
-            except Exception as e:
-                logger.warning(f"House music: {video_id} for {track['title']!r} failed: {e}")
-                continue
-            finally:
-                _remove_partials(video_id)
-        _matched(room, track_id, video_id)
-        return
+    # However many uploads are tried, YouTube failed or worked for one song
+    with youtube_health.as_one("music", track_id):
+        for video_id in candidates:
+            if not has_audio(video_id):
+                try:
+                    finished = download_audio(video_id, lambda pct: _set_progress(key, pct))
+                    os.replace(finished, audio_file(video_id))
+                except UnusableLink as e:
+                    refused = str(e)
+                    continue
+                except Exception as e:
+                    logger.warning(f"House music: {video_id} for {track['title']!r} failed: {e}")
+                    if youtube_pace.refused(e):
+                        youtube_pace.note_refused()
+                        raise YouTubeRefusing(str(e)) from e
+                    continue
+                finally:
+                    _remove_partials(video_id)
+            _matched(room, track_id, video_id)
+            return
     if track["rejected"]:
         _forget_rejected(room, track_id)
         raise SongNotFound(NO_OTHER_DETAIL)
     raise SongNotFound(refused or NOT_FOUND_DETAIL)
 
 
-def _fetch_one(key: str, search: Callable[..., list[dict[str, Any]]]) -> None:
-    """One song of the queue: its copy is kept, or why it could not be is remembered."""
+def _fetch_one(key: str, search: Callable[..., list[dict[str, Any]]]) -> bool:
+    """One song of the queue: its copy is kept (True), or why it could not be is
+    remembered (False)."""
     room, _, track_id = key.partition("/")
     try:
         fetch(room, track_id, search)
         with _lock:
             _jobs.pop(key, None)
+        return True
     except SongNotFound as e:
         _note_failed(key, str(e))
+    except YouTubeRefusing as e:
+        logger.warning(f"House music: YouTube refused {key}: {e}")
+        _note_failed(key, YOUTUBE_REFUSING_DETAIL)
     except Exception:
         logger.exception(f"Fetching house music {key} failed")
         _note_failed(key, FETCH_FAILED_DETAIL)
+    return False
+
+
+def _youtube_has_stopped() -> bool:
+    """Whether to leave the rest of the queue after a song that could not be fetched:
+    YouTube has just turned the server away, or house music has failed for song after
+    song. Asked only after a song was tried, so every job tries at least one: that is how
+    the server finds out YouTube answers again."""
+    return youtube_pace.refused_lately() > 0 or youtube_health.is_failing("music")
+
+
+def _leave_the_rest() -> int:
+    """Takes every waiting song out of the queue and says why on each. Returns how many."""
+    with _lock:
+        left = list(_queue)
+        _queue.clear()
+    for key in left:
+        _note_failed(key, LEFT_DETAIL)
+    return len(left)
 
 
 def run_queue() -> None:
     """The background job behind every fetch (adding a song or a playlist, ``…/fetch``,
-    ``…/another``): works through the queue until it is empty. The route claimed the job
-    (``claim_worker``) and registered its cancel event; this releases both."""
+    ``…/another``): works through the queue until it is empty, or until YouTube stops
+    answering (``_youtube_has_stopped``): the songs still waiting are then left as failed
+    with the reason, for the host to fetch again later, instead of each being asked for
+    into the refusal. The route claimed the job (``claim_worker``) and registered its cancel
+    event; this releases both."""
     global _working
     import backend.main as main_mod
     from backend.background_jobs import release_cancel_event
@@ -820,7 +873,14 @@ def run_queue() -> None:
                     _working = False
                     break
                 key = _queue.popleft()
-            _fetch_one(key, main_mod.downloader.search_tracks_or_raise)
+            kept = _fetch_one(key, main_mod.downloader.search_tracks_or_raise)
+            if not kept and _youtube_has_stopped():
+                left = _leave_the_rest()
+                if left:
+                    logger.warning(
+                        f"House music: YouTube has stopped answering; {left} song(s) of the "
+                        "queue were left for later"
+                    )
     finally:
         with _lock:
             _working = False

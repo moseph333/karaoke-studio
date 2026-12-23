@@ -767,6 +767,21 @@ class AlbumWholeRequest(BaseModel):
         return parse_separation_quality(v, optional=True)
 
 
+class UploadRetryRequest(BaseModel):
+    """Starts a failed or cancelled song from an uploaded file again."""
+
+    model_config = ConfigDict(extra="ignore")
+    separation_quality: str | None = Field(
+        default=None,
+        description="Stem separation preset for this try; the song's own when unset",
+    )
+
+    @field_validator("separation_quality", mode="before")
+    @classmethod
+    def validate_separation_quality(cls, v: Any) -> str | None:
+        return parse_separation_quality(v, optional=True)
+
+
 class ProcessRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     url_or_id: str = Field(
@@ -796,6 +811,19 @@ class ProcessRequest(BaseModel):
     separation_quality: str | None = Field(
         default=None,
         description="Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)",
+    )
+    title: str | None = Field(
+        default=None,
+        max_length=TEXT_LIMITS["title"],
+        description=(
+            "The song's title where the asker knows it (a song picked from the search), so "
+            "the song has a name before its download says one"
+        ),
+    )
+    artist: str | None = Field(
+        default=None,
+        max_length=TEXT_LIMITS["artist"],
+        description="The song's artist, as title",
     )
 
     @field_validator("separation_quality", mode="before")

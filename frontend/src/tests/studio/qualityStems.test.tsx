@@ -162,6 +162,58 @@ describe('Improve stem separation dialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it('opens on the quality the song was asked for when its stems fell back', async () => {
+    // Best could not run when the song was made; it can now
+    const separation = {
+      ...CAPABILITIES.separation,
+      presets: CAPABILITIES.separation.presets.map((preset) =>
+        preset.id === 'best' ? { ...preset, available: true, reason: null } : preset
+      ),
+    };
+    const fellBack: ProjectState = {
+      ...song,
+      separation: {
+        preset: 'fast',
+        label: 'Fast · Demucs',
+        requested: 'best',
+        fallback_reason: 'Best · RoFormer ensemble: the cloud GPU is unavailable',
+      },
+    };
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <ReseparateDialog
+        isOpen
+        onClose={vi.fn()}
+        project={fellBack}
+        capabilities={separation}
+        onSubmit={onSubmit}
+      />
+    );
+
+    // Not the next step up from Fast: what was asked for, one press away
+    expect(screen.getByRole('radio', { name: 'Best' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Re-make stems with Best' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ quality: 'best' }));
+  });
+
+  it('suggests the next quality that can run when the one asked for still cannot', () => {
+    const fellBack: ProjectState = {
+      ...song,
+      separation: { preset: 'fast', requested: 'best', fallback_reason: 'Best: out of memory' },
+    };
+    render(
+      <ReseparateDialog
+        isOpen
+        onClose={vi.fn()}
+        project={fellBack}
+        capabilities={CAPABILITIES.separation}
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('radio', { name: 'Balanced' })).toBeChecked();
+  });
+
   it('keeps unsaved lyric edits safe and reports a refused request', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error('This song is still being processed'));
     const onClose = vi.fn();

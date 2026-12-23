@@ -62,6 +62,27 @@ describe('lyrics', () => {
     expect(rows.map((row) => row.id)).toEqual(['no-lyrics', 'stems-ok']);
   });
 
+  it('says the lyric sites did not answer, not that the song has no lyrics', () => {
+    const rows = songCheckup(
+      song({ lines: [], lyric_source: 'none', lyric_timing: 'none', lyrics_unanswered: ['lrclib'] })
+    );
+    expect(rows.map((row) => row.id)).toEqual(['lyrics-sites-silent', 'stems-ok']);
+    expect(rows[0]).toMatchObject({
+      level: 'fix',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics again',
+      title: 'The lyric sites did not answer when this song was made',
+    });
+    // Nobody is sent to respell a song whose lyrics were never looked at
+    expect(rows[0].detail).not.toMatch(/No lyrics listing|another spelling/);
+    expect(checkupFixCount(song({ lines: [], lyrics_unanswered: ['lrclib'] }))).toBe(1);
+  });
+
+  it('keeps "no lyrics were found" for a song the sites answered about', () => {
+    const answered = song({ lines: [], lyric_source: 'none', lyrics_unanswered: [] });
+    expect(songCheckup(answered)[0].id).toBe('no-lyrics');
+  });
+
   it('offers to time lyrics whose lines all sit at zero', () => {
     const untimed = [1, 2].map((id) => ({
       id,
@@ -272,6 +293,23 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     expect(byEar.map((row) => row.id)).not.toContain('lyrics-other-version');
   });
 
+  it('says lyrics were written by ear because the sites did not answer, where that is why', () => {
+    const rows = songCheckup(
+      checked(
+        { match: 1, lyrics_heard: 1 },
+        { lyric_source: 'heard', lyrics_unanswered: ['lrclib', 'syncedlyrics'] }
+      )
+    );
+    expect(rows[0]).toMatchObject({
+      id: 'lyrics-by-ear',
+      level: 'tip',
+      action: 'find-lyrics',
+      actionLabel: 'Search for the lyrics again',
+    });
+    expect(rows[0].detail).toMatch(/The lyric sites did not answer when this song was made/);
+    expect(rows[0].detail).not.toMatch(/No lyrics listing was found/);
+  });
+
   it('tips that lyrics written down from the singing want reading through', () => {
     const rows = songCheckup(checked({ match: 1, lyrics_heard: 1 }, { lyric_source: 'heard' }));
     expect(rows.map((row) => `${row.level}:${row.id}`)).toEqual([
@@ -281,6 +319,7 @@ describe('lyrics the cloud GPU compared with the singing', () => {
     ]);
     expect(rows[0]).toMatchObject({ action: 'find-lyrics', actionLabel: 'Search for the lyrics' });
     expect(rows[0].title).toBe('The lyrics were written down from the singing');
+    expect(rows[0].detail).toMatch(/No lyrics listing was found/);
     // They match what was heard because they are what was heard
     expect(rows[1].detail).not.toMatch(/sung/);
   });
@@ -361,9 +400,55 @@ describe('stems', () => {
       },
     });
     const row = songCheckup(project)[0];
-    expect(row).toMatchObject({ id: 'stems-fell-back', level: 'fix', action: 'improve-stems' });
+    expect(row).toMatchObject({
+      id: 'stems-fell-back',
+      level: 'fix',
+      action: 'improve-stems',
+      actionLabel: 'Make the stems again',
+    });
     expect(row.title).toBe('The stems are Fast quality, not the Best you asked for');
-    expect(row.detail).toMatch(/skipped, the cloud GPU is unavailable/);
+    // In plain words, not the server's own message with its settings and error names
+    expect(row.detail).toBe(
+      'The cloud GPU did not take this song when it was made, so the server’s own model made the stems. That usually passes within minutes. Make the stems again to get Best.'
+    );
+    expect(row.detail).not.toMatch(/skipped|Why:/);
+  });
+
+  it.each([
+    [
+      'Best · RoFormer ensemble: no cloud GPU started the job within 5 minutes (SEPARATION_REMOTE_QUEUE_SEC); Balanced · Mel-Band RoFormer: skipped, the cloud GPU is unavailable',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Best · RoFormer ensemble: the cloud GPU is unavailable (ConnectionError: connection reset)',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Best · RoFormer ensemble: skipped, the cloud GPU did not answer a song just before',
+      /^The cloud GPU did not take this song/,
+    ],
+    [
+      'Best · RoFormer ensemble: skipped, the cloud has run its limit for a day: 62 of 60 minutes in the last 24 hours (CLOUD_DAILY_MINUTES); Balanced · Mel-Band RoFormer: skipped, the cloud GPU is unavailable',
+      /^This server had used its cloud time for the day when this song was made.*Make the stems again tomorrow to get Balanced\.$/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: audio-separator is not installed (see requirements-ml.txt)',
+      /^The better models are not set up on this server.*until the person who runs the server/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: Modal credentials are missing (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET)',
+      /^The better models are not set up on this server/,
+    ],
+    [
+      'Balanced · Mel-Band RoFormer: CUDA error: device lost',
+      /^The better model failed on this song.*Make the stems again to get Balanced\.$/,
+    ],
+  ])('says why the stems fell back without the server’s own words: %s', (reason, said) => {
+    const row = songCheckup(
+      song({ separation: { preset: 'fast', requested: 'balanced', fallback_reason: reason } })
+    )[0];
+    expect(row.detail).toMatch(said);
+    expect(row.detail).not.toMatch(/SEPARATION_|MODAL_|CLOUD_|requirements|Error|CUDA/);
   });
 
   it('tips that Fast stems can be re-made, unless the server has nothing better', () => {

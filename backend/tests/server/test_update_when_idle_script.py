@@ -1284,3 +1284,188 @@ def test_an_alert_that_cannot_be_sent_changes_nothing_else(install):
 
     assert res.returncode == 0, res.stderr
     assert install.deployed() == "v2"
+
+
+# yt-dlp's nightly build, tried while YouTube fails and no newer release is out
+
+NIGHTLY = "2026.1.5.232945"
+
+
+def _build_channel(install) -> Path:
+    """Makes the fake compose write the YTDLP_CHANNEL it was built with to a file."""
+    seen = install.data / "ytdlp_channel_seen"
+    build = install.compose.read_text()
+    notes = f'[[ "$1" == build ]] && printf \'%s\' "${{YTDLP_CHANNEL-unset}}" > "{seen}"\n'
+    head, last_line, _ = build.rpartition("exit 0\n")
+    install.data.mkdir(exist_ok=True)
+    install.compose.write_text(head + notes + last_line)
+    return seen
+
+
+def _check_failed(install) -> None:
+    """The last YouTube check failed, and the day's check has run."""
+    _today(install)
+    (install.data / "canary.json").write_text('{"ok": false, "steps": []}')
+
+
+def test_while_youtube_fails_with_no_newer_release_the_nightly_build_is_tried_and_kept(install):
+    """The script said "there is no newer yt-dlp yet" and waited for a release, while the
+    fix was in yt-dlp's nightly build."""
+    seen = _build_channel(install)
+    _check_failed(install)
+    install.with_container(new="running healthy 0")
+    install.with_tool(nightly=NIGHTLY)  # and the check passes on the new container
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert f"so yt-dlp's nightly build {NIGHTLY} is tried (the server runs 2026.1.1)" in res.stdout
+    assert install.compose_calls() == ["build marker=absent", "up -d marker=present"]
+    assert seen.read_text() == "nightly"
+    assert f"yt-dlp's nightly build {NIGHTLY} is kept" in res.stdout.splitlines()[-1]
+    assert (install.data / ".ytdlp_channel").read_text() == f"nightly {NIGHTLY}\n"
+    # The check ran once, on the new container, and the image it replaced is gone
+    assert install.checks_run() == 1
+    assert f"rmi {ROLLBACK_IMAGE}" in install.docker_calls()
+
+
+def test_a_nightly_build_that_does_not_make_the_check_pass_is_taken_out_again(install):
+    seen = _build_channel(install)
+    _check_failed(install)
+    install.with_container(new="running healthy 0")
+    install.with_tool(nightly=NIGHTLY, canary_exit=1)
+
+    res = install.run(**HEAL)
+
+    # Tried and no better is not a failed run
+    assert res.returncode == 0, res.stderr
+    assert seen.read_text() == "nightly"
+    assert f"The check does not pass with yt-dlp's nightly build {NIGHTLY} either" in res.stdout
+    assert "Back on the image from before the nightly build" in res.stdout.splitlines()[-1]
+    assert install.compose_calls() == [
+        "build marker=absent",
+        "up -d marker=present",
+        "up -d marker=present",
+    ]
+    assert f"tag {ROLLBACK_IMAGE} {SERVICE_IMAGE}" in install.docker_calls()
+    assert not (install.data / ".ytdlp_channel").exists()
+    assert not (install.data / ".update_failed").exists()
+
+    # The same nightly build is not built again straight away
+    again = install.run(**HEAL)
+    assert again.returncode == 0, again.stderr
+    assert f"yt-dlp's nightly build {NIGHTLY} was tried less than" in again.stdout
+    assert len(install.compose_calls()) == 3
+
+
+def test_a_newer_release_is_taken_before_any_nightly_build(install):
+    seen = _build_channel(install)
+    _check_failed(install)
+    install.with_container(new="running healthy 0")
+    install.with_tool(newer="2026.12.10", nightly="2026.12.11.232945")
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "yt-dlp 2026.12.10 is out" in res.stdout
+    assert seen.read_text() == ""
+    assert not any("--nightly" in call for call in install.exec_calls())
+    assert not (install.data / ".ytdlp_channel").exists()
+
+
+def test_a_server_where_youtube_works_never_asks_for_a_nightly_build(install):
+    install.with_tool(nightly=NIGHTLY)  # the day's check is due, and nothing is wrong
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "nothing to update" in res.stdout
+    assert not any("--nightly" in call for call in install.exec_calls())
+    assert install.compose_calls() == []
+
+
+def test_nightly_builds_can_be_switched_off(install):
+    _check_failed(install)
+    install.with_tool(nightly=NIGHTLY)
+
+    res = install.run(**HEAL, UPDATE_YTDLP_NIGHTLY="0")
+
+    assert res.returncode == 0, res.stderr
+    assert "The last YouTube check failed, and there is no newer yt-dlp yet" in res.stdout
+    assert install.compose_calls() == []
+
+
+def test_an_update_keeps_to_nightly_builds_while_no_release_is_as_new(install):
+    """An update built with releases alone would put back the yt-dlp YouTube had stopped
+    answering."""
+    seen = _build_channel(install)
+    _today(install)
+    (install.data / ".ytdlp_channel").write_text(f"nightly {NIGHTLY}\n")
+    install.with_tool(installed=NIGHTLY, release="2026.1.1")
+    install.push_new_commit()
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert f"the server keeps {NIGHTLY} until a release as new is out" in res.stdout
+    assert seen.read_text() == "nightly"
+    assert (install.data / ".ytdlp_channel").exists()
+    assert install.deployed() == "v2"
+
+
+def test_an_update_goes_back_to_releases_once_one_is_as_new_as_the_kept_nightly(install):
+    seen = _build_channel(install)
+    _today(install)
+    (install.data / ".ytdlp_channel").write_text(f"nightly {NIGHTLY}\n")
+    install.with_tool(installed="2026.1.8.232945", release="2026.1.7")
+    install.push_new_commit()
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert f"yt-dlp 2026.1.7 is out, as new as the nightly build {NIGHTLY}" in res.stdout
+    assert seen.read_text() == ""
+    assert not (install.data / ".ytdlp_channel").exists()
+
+
+def test_a_release_built_in_ends_the_keeping_of_a_nightly_build(install):
+    seen = _build_channel(install)
+    (install.data / ".ytdlp_channel").write_text(f"nightly {NIGHTLY}\n")
+    install.with_container(new="running healthy 0")
+    install.with_tool(newer="2026.1.9", installed=NIGHTLY)
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert "yt-dlp refreshed on" in res.stdout
+    assert seen.read_text() == ""
+    assert not (install.data / ".ytdlp_channel").exists()
+
+
+def test_an_older_container_that_cannot_say_keeps_the_nightly_builds(install):
+    """A container from before the tool named the newest release answers nothing usable:
+    the kept nightly stays, which is the safe side while YouTube was failing."""
+    seen = _build_channel(install)
+    _today(install)
+    (install.data / ".ytdlp_channel").write_text(f"nightly {NIGHTLY}\n")
+    install.with_tool()
+    (install.docker_state / "current").write_text(f"current {NIGHTLY}\n")
+    install.push_new_commit()
+
+    res = install.run(**HEAL)
+
+    assert res.returncode == 0, res.stderr
+    assert seen.read_text() == "nightly"
+    assert (install.data / ".ytdlp_channel").exists()
+
+
+def test_a_pinned_yt_dlp_is_built_with_releases_whatever_is_kept(install):
+    seen = _build_channel(install)
+    (install.data / ".ytdlp_channel").write_text(f"nightly {NIGHTLY}\n")
+    install.with_tool(installed=NIGHTLY, release="2026.1.1")
+    install.push_new_commit()
+
+    res = install.run(**HEAL, YTDLP_REFRESH="pinned")
+
+    assert res.returncode == 0, res.stderr
+    assert seen.read_text() == ""

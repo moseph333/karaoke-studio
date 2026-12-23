@@ -210,7 +210,19 @@ export function serverStats(): ServerStats {
     },
     youtube: youTubeAnswering(),
     watch: alertsOn(),
+    cloud_app: cloudAppCurrent(),
+    cloud_limit: { minutes: 0, used_seconds: 1560, reached: false, clears_at: null },
   };
+}
+
+/** The cloud app as a server sees it after a deploy: the version its own code expects. */
+export function cloudAppCurrent() {
+  return { expected: 4, deployed: 4, seen_at: A_FRIDAY_NIGHT - 1800, state: 'current' };
+}
+
+/** A server that was updated past its cloud app, which nobody has deployed again. */
+export function cloudAppOlder(deployed = 3) {
+  return { expected: 4, deployed, seen_at: A_FRIDAY_NIGHT - 1800, state: 'older' };
 }
 
 /** Alerts go to an ntfy topic, and the daily check passed the morning after the night. */

@@ -93,7 +93,7 @@ describe('Disk-full answers reach the user', () => {
     expect(setProject).not.toHaveBeenCalled();
   });
 
-  it('a song started again from its failed screen says why in a notice', async () => {
+  it('a song started again from its failed screen keeps why, for that screen to say', async () => {
     answer(507, { detail: LOW_DISK });
     const setProject = vi.fn();
     const { result } = renderHook(() => useTrackIntake({ currentUser: 'Ana', setProject }), {
@@ -101,10 +101,15 @@ describe('Disk-full answers reach the user', () => {
     });
 
     await act(async () => {
-      await result.current.handleSelectTrack('dQw4w9WgXcQ', undefined, { created_by: 'Ana' });
+      await result.current.handleSelectTrack('dQw4w9WgXcQ', undefined, {
+        id: 'dQw4w9WgXcQ',
+        created_by: 'Ana',
+      });
     });
 
-    expect(await screen.findByText(LOW_DISK)).toBeInTheDocument();
+    // On the failed screen (tests/intake/retryRefusedOnTheScreen.test.tsx), not in a notice
+    expect(result.current.retryRefused).toEqual({ id: 'dQw4w9WgXcQ', reason: LOW_DISK });
+    expect(screen.queryByText(LOW_DISK)).not.toBeInTheDocument();
     expect(setProject).not.toHaveBeenCalled();
   });
 

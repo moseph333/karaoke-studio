@@ -74,6 +74,8 @@ export interface UseSongSearch extends SongSearchState {
   submit: () => void;
   /** List YouTube uploads for the words. */
   searchVideos: () => void;
+  /** Search the words now and list their YouTube uploads too, without being asked. */
+  findUploads: () => void;
   /** Forget the results. */
   clear: () => void;
 }
@@ -116,8 +118,10 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
       });
   }, []);
 
+  // `withUploads`: the YouTube uploads are being listed for the same words (`findUploads`),
+  // so they are neither cleared here nor asked for again when the songs arrive
   const searchSongs = useCallback(
-    (raw: string, submitted: boolean) => {
+    (raw: string, submitted: boolean, withUploads = false) => {
       const query = raw.trim().replace(/\s+/g, ' ');
       const current = stateRef.current;
       const same = query === requested.current && current.phase !== 'error';
@@ -133,7 +137,7 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
       }
       requested.current = query;
       songsRequest.current?.abort();
-      videosRequest.current?.abort();
+      if (!withUploads) videosRequest.current?.abort();
       const controller = new AbortController();
       songsRequest.current = controller;
       // The songs on screen stay, under their own words, until the new ones arrive
@@ -141,8 +145,7 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
         ...s,
         query: s.songs.length > 0 ? s.query : query,
         phase: 'searching',
-        videosPhase: 'idle',
-        videos: [],
+        ...(withUploads ? {} : { videosPhase: 'idle' as const, videos: [] }),
       }));
       postJson<SongSearchResponse>(
         '/api/search/songs',
@@ -162,7 +165,9 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
             catalog,
           }));
           // Asked for by name and no song to show: look among YouTube's uploads
-          if (submitted && songs.length === 0) searchVideosFor(data.corrected ?? query);
+          if (submitted && songs.length === 0 && !withUploads) {
+            searchVideosFor(data.corrected ?? query);
+          }
         })
         .catch((err: unknown) => {
           if (isAbort(err) || controller.signal.aborted) return;
@@ -218,5 +223,14 @@ export function useSongSearch(text: string, enabled = true): UseSongSearch {
     if (query) searchVideosFor(query);
   }, [text, searchVideosFor]);
 
-  return { ...state, submit, searchVideos, clear };
+  // The songs and the YouTube uploads for the words at once: for a song whose upload
+  // failed, where another upload is what is wanted
+  const findUploads = useCallback(() => {
+    if (!isSearchable(text)) return;
+    const query = text.trim().replace(/\s+/g, ' ');
+    searchSongs(text, true, true);
+    searchVideosFor(query);
+  }, [text, searchSongs, searchVideosFor]);
+
+  return { ...state, submit, searchVideos, findUploads, clear };
 }

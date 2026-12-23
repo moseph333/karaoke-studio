@@ -14,8 +14,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from backend.services import cloud_app, cloud_ceiling
 from backend.services.process_watchdog import duration_text
 from backend.services.separation_presets import remote_app_name
+from backend.services.still_going import ticking
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +30,22 @@ _WAITING_REPORT_SECONDS = 5.0
 
 class RemoteUnavailable(RuntimeError):
     """The cloud service cannot take the job: not deployed, bad credentials, nothing free, or
-    any other error from the Modal client that is not the job's own failure."""
+    any other error from the Modal client that is not the job's own failure.
+
+    ``again`` says the refusal may pass by itself and came without a long wait (a dropped
+    connection, a server error, a rate limit), so the job is worth sending once more
+    before the caller falls back. It is false where a second try would say the same (the
+    app is not deployed, the credentials are wrong, the package is missing) or cost the
+    person minutes more (no machine started the job in the time allowed)."""
+
+    def __init__(self, message: str, *, again: bool = False) -> None:
+        super().__init__(message)
+        self.again = again
+
+
+class CloudCeilingReached(RemoteUnavailable):
+    """The cloud has run as long as the owner lets it in a day (``services/cloud_ceiling``):
+    the job was not sent. Its text is the reason."""
 
 
 @dataclass
@@ -57,6 +74,7 @@ def run_modal_job(
     queue_s: float,
     on_started: Callable[[], None] | None = None,
     on_waiting: Callable[[float], None] | None = None,
+    on_alive: Callable[[], None] | None = None,
     resource: str = "GPU",
     queue_setting: str = "SEPARATION_REMOTE_QUEUE_SEC",
 ) -> tuple[RemoteOutcome, dict | None]:
@@ -64,12 +82,21 @@ def run_modal_job(
 
     on_line receives each line the function puts on the queue; on_started fires once it
     runs, and until then on_waiting gets the seconds waited so far, about every 5 seconds.
+    on_alive is called every few seconds from the moment the job is sent until it is over
+    (still_going.ticking, on a thread of its own): while the arguments go up, while no
+    machine has started, while the function works without a line, while the result comes
+    back. It is for the caller's heartbeat; what it raises is dropped.
     Returns the outcome and, when the function returned a dict, that dict (also on a
     non-zero returncode). Any exception while following, including one raised by on_line,
     cancels the remote call before it propagates. Every error of the Modal client itself
     (modal.exception.Error: looking the function up, spawning it, reading the queue) is
     raised as RemoteUnavailable; an exception the remote function raised is a failed job.
+    With a daily ceiling on cloud time that is reached (CLOUD_DAILY_MINUTES), nothing is
+    sent and CloudCeilingReached, a RemoteUnavailable, is raised.
     """
+    over = cloud_ceiling.reason()
+    if over:
+        raise CloudCeilingReached(over)
     try:
         import modal
         from modal import exception as modal_errors
@@ -94,7 +121,7 @@ def run_modal_job(
 
     try:
         function = modal.Function.from_name(remote_app_name(), function_name)
-        with modal.Queue.ephemeral() as lines:
+        with modal.Queue.ephemeral() as lines, ticking(on_alive):
             call = function.spawn(**kwargs, lines=lines)
             try:
                 outcome, result = _follow(
@@ -113,6 +140,8 @@ def run_modal_job(
                     queue_setting=queue_setting,
                 )
                 ended_well = outcome.returncode == 0
+                # Which version of the app answered, for the owner's stats page
+                cloud_app.note(function_name, result)
                 return outcome, result
             except BaseException:
                 _cancel(call)
@@ -127,8 +156,11 @@ def run_modal_job(
     except modal_errors.Error as exc:
         # Not only the four above: a spending limit, a rate limit, a request too large or a
         # server error would otherwise pass the callers' fallbacks and fail the whole job
+        # A missing app and wrong credentials say the same a second time
+        lasting = isinstance(exc, (modal_errors.NotFoundError, modal_errors.AuthError))
         raise RemoteUnavailable(
-            f"the cloud {resource} is unavailable ({type(exc).__name__}: {exc})"
+            f"the cloud {resource} is unavailable ({type(exc).__name__}: {exc})",
+            again=not lasting,
         ) from exc
 
 

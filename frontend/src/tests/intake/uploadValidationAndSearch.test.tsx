@@ -337,14 +337,17 @@ describe('Milestone 1: UX-2 5-Stage Stepper, Heartbeat Warning & Theme Consisten
   });
 
   it('says the server has gone quiet when its last word is over 15 seconds old', () => {
-    const stalledProject: ProjectState = {
-      ...baseProject,
-      heartbeat: Date.now() - 20000, // 20s old
-    };
+    const stalledProject: ProjectState = { ...baseProject, heartbeat: Date.now() };
 
+    vi.useFakeTimers();
     render(
       <ProcessingView project={stalledProject} onCancelProcess={vi.fn()} onResetProject={vi.fn()} />
     );
+    // No newer heartbeat for 20 seconds of this page's own clock
+    act(() => {
+      vi.advanceTimersByTime(20000);
+    });
+    vi.useRealTimers();
 
     expect(screen.getByTestId('processing-server-quiet')).toHaveTextContent(
       'No update from the server for a while'

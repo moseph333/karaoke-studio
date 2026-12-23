@@ -25,6 +25,17 @@ def test_the_images_yt_dlp_upgrade_keeps_the_extras():
     assert "deno --version" in text
 
 
+def test_the_image_takes_pre_releases_only_for_the_nightly_channel():
+    """yt-dlp's nightly builds are pre-releases on PyPI: pip passes over them without
+    --pre, and with it an ordinary build would move to a nightly too."""
+    text = (ROOT / "Dockerfile").read_text()
+    assert "ARG YTDLP_CHANNEL=" in text
+    assert 'PRE=$([ "$YTDLP_CHANNEL" = "nightly" ] && echo "--pre" || true)' in text
+    upgrade = next(line for line in text.splitlines() if "pip install" in line and "yt-dlp" in line)
+    assert "--upgrade $PRE " in upgrade
+    assert text.count("--pre") == 1
+
+
 def test_run_sh_upgrades_yt_dlp_with_the_extras():
     text = (ROOT / "run.sh").read_text()
     upgrades = [line for line in text.splitlines() if "pip install" in line and "yt-dlp" in line]

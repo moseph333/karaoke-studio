@@ -10,6 +10,12 @@ SONG_LOOP_REMOTE=modal and a Modal token in .env (MODAL_TOKEN_ID and MODAL_TOKEN
 .env.example). Deploy again after changing the RoFormer, CTC or song loop worker,
 backend/requirements-ml.txt or backend/assets/fonts, or the transcribe worker.
 
+The app has a version, the number in backend/assets/cloud_app.json, which
+`python -m backend.tools.cloud_app` raises when one of those files (or this one) changes.
+A deploy builds the number into every image and each function returns it as `app_version`,
+so the server can tell a deployment that is older than its own code
+(backend/services/cloud_app.py) and the owner's Server stats page says to deploy again.
+
 `separate` runs backend.workers.roformer_worker unchanged on the first free GPU from
 SEPARATION_REMOTE_GPUS and sends the worker's stderr back through the queue it is handed, for
 backend.services.remote_separation to read. Once the stems are made it also runs
@@ -93,8 +99,32 @@ LISTEN_MODEL = os.environ.get("LISTEN_MODEL", "").strip() or "large-v3"
 LISTEN_MODEL_DIR = "/models/whisper"
 TRANSCRIPT_TIMEOUT_SECONDS = 300
 FONTS_DIR = "/fonts"  # same path as backend/services/remote_render.py
+# This deployment's version reaches its containers as this variable: only the separation
+# image holds the repository's backend folder
+VERSION_ENV = "KARAOKE_CLOUD_APP_VERSION"
 # Put on the queue when the job starts (same value in backend/services/modal_jobs.py)
 STARTED = "\x00karaoke-gpu-started"
+
+
+def _app_version() -> int:
+    """The app's version: read from backend/assets/cloud_app.json where the repository is
+    (deploy time), and from the image's environment inside a container. 0 when neither says."""
+    try:
+        if modal.is_local():
+            kept = json.loads((ROOT / "backend" / "assets" / "cloud_app.json").read_text())
+            return int(kept["version"])
+        return int(os.environ.get(VERSION_ENV, "0"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+APP_VERSION = _app_version()
+
+
+def _stamped(result: dict) -> dict:
+    """A function's result with the version it was deployed with (`app_version`, the same
+    key in backend/services/cloud_app.py)."""
+    return {**result, "app_version": APP_VERSION}
 
 
 def _gpu_name() -> str:
@@ -220,7 +250,7 @@ image = (
     # build audio-separator installed. What it does need is named here
     .pip_install("ctranslate2>=4.5", "tokenizers", "huggingface_hub", "av", "tqdm", "scipy")
     .run_commands("pip install --no-deps 'faster-whisper>=1.1'")
-    .env({"PYTHONPATH": "/app"})
+    .env({"PYTHONPATH": "/app", VERSION_ENV: str(APP_VERSION)})
 )
 if modal.is_local():  # the worker code is uploaded at deploy time
     image = image.add_local_dir(
@@ -229,8 +259,10 @@ if modal.is_local():  # the worker code is uploaded at deploy time
 
 # The same Debian FFmpeg and system fonts as the app image (Noto CJK draws Japanese, Chinese
 # and Korean lyrics, which the theme fonts lack), plus the theme fonts the subtitles ask for
-render_image = modal.Image.debian_slim(python_version="3.12").apt_install(
-    "ffmpeg", "fontconfig", "fonts-noto-cjk", "fonts-dejavu-core"
+render_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("ffmpeg", "fontconfig", "fonts-noto-cjk", "fonts-dejavu-core")
+    .env({VERSION_ENV: str(APP_VERSION)})
 )
 if modal.is_local():  # the fonts are uploaded at deploy time
     render_image = render_image.add_local_dir(ROOT / "backend" / "assets" / "fonts", FONTS_DIR)
@@ -252,7 +284,7 @@ loop_image = (
         "numpy",
         "pillow",
     )
-    .env({"PYTHONPATH": "/app"})
+    .env({"PYTHONPATH": "/app", VERSION_ENV: str(APP_VERSION)})
 )
 if modal.is_local():  # the worker is uploaded at deploy time
     loop_image = loop_image.add_local_file(
@@ -288,7 +320,7 @@ def separate(
     model whose two outputs are not vocals and instrumental (the server sends them only for
     such a model, a vocal split, whose parts are not listened to)."""
     if warmup or lines is None or not models:
-        return {"warmup": True}
+        return _stamped({"warmup": True})
     lines.put(STARTED)
     work = Path(tempfile.mkdtemp(prefix="karaoke-"))
     try:
@@ -355,7 +387,7 @@ def separate(
                 if transcript is not None:
                     result["transcript"] = transcript
         weights.commit()  # keep any weights this run downloaded
-        return result
+        return _stamped(result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -379,7 +411,7 @@ def listen(vocals: bytes = b"", filename: str = "", model: str = "") -> dict:
         if transcript is not None:
             result["transcript"] = transcript
         weights.commit()  # keep any weights this run downloaded
-        return result
+        return _stamped(result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -413,20 +445,22 @@ def render(
     subtitles need: when this deployment lacks one the render is refused (a non-zero result),
     so the server renders locally instead of getting a video drawn in a fallback font."""
     if warmup:
-        return {"warmup": True, "cpus": os.cpu_count()}
+        return _stamped({"warmup": True, "cpus": os.cpu_count()})
     if lines is None or args is None:
         raise ValueError("render needs FFmpeg arguments and a queue for its output")
     lines.put(STARTED)
     lacking = missing_fonts(fonts)
     if lacking:
-        return {
-            "returncode": 1,
-            "stderr": (
-                f"This cloud renderer has no {', '.join(lacking)}: "
-                "deploy it again (modal deploy gpu/modal_app.py)"
-            ),
-            "cpus": os.cpu_count(),
-        }
+        return _stamped(
+            {
+                "returncode": 1,
+                "stderr": (
+                    f"This cloud renderer has no {', '.join(lacking)}: "
+                    "deploy it again (modal deploy gpu/modal_app.py)"
+                ),
+                "cpus": os.cpu_count(),
+            }
+        )
     work = Path(tempfile.mkdtemp(prefix="render-"))
     try:
         for name, data in (files or {}).items():
@@ -468,7 +502,7 @@ def render(
         video = work / Path(output).name
         if returncode == 0 and video.is_file():
             result["video"] = video.read_bytes()
-        return result
+        return _stamped(result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -499,7 +533,7 @@ def song_loop(
     worker's defaults. keep_clip also returns the clip as drawn, before it was made to loop
     (`clip`). With warmup=True it returns at once."""
     if warmup:
-        return {"warmup": True}
+        return _stamped({"warmup": True})
     if not (prompt.strip() or lyrics.strip() or title.strip()):
         raise ValueError("song_loop needs a prompt, lyrics or a title")
     if lines is not None:
@@ -575,7 +609,7 @@ def song_loop(
                 result["clip"] = (out / "clip.mp4").read_bytes()
         result["total_seconds"] = round(time.monotonic() - started, 1)
         weights.commit()  # keep any weights this run downloaded
-        return result
+        return _stamped(result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

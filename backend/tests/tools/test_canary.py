@@ -136,7 +136,10 @@ def test_main_exits_with_the_result(monkeypatch, capsys, sent):
 
 @pytest.mark.parametrize(
     ("latest", "expected"),
-    [("2026.12.10", "newer 2026.11.01 2026.12.10"), ("2026.11.01", "current 2026.11.01")],
+    [
+        ("2026.12.10", "newer 2026.11.01 2026.12.10"),
+        ("2026.11.01", "current 2026.11.01 2026.11.01"),
+    ],
 )
 def test_newer_yt_dlp_compares_with_pypi(monkeypatch, capsys, latest, expected):
     import httpx
@@ -152,6 +155,65 @@ def test_newer_yt_dlp_compares_with_pypi(monkeypatch, capsys, latest, expected):
 
     assert canary.main(["--newer-yt-dlp"]) == 0
     assert capsys.readouterr().out.strip() == expected
+
+
+# What PyPI lists for yt-dlp: releases, and the nightly builds as pre-releases
+LISTED = {
+    "2026.10.20": [{"filename": "yt_dlp-2026.10.20.tar.gz"}],
+    "2026.11.01": [{"filename": "yt_dlp-2026.11.1.tar.gz"}],
+    "2026.11.3.232945.dev0": [{"filename": "yt_dlp-2026.11.3.232945.dev0.tar.gz"}],
+    "2026.9.27.232945.dev0": [{"filename": "yt_dlp-2026.9.27.232945.dev0.tar.gz"}],
+    "2026.11.9.1.dev0": [],  # listed, with no files: nothing pip could install
+}
+
+
+def _pypi(monkeypatch, stable="2026.11.01", releases=LISTED):
+    import httpx
+
+    class Reply:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"info": {"version": stable}, "releases": releases}
+
+    monkeypatch.setattr(httpx, "get", lambda *_a, **_kw: Reply())
+
+
+def test_a_nightly_build_newer_than_the_installed_release_is_named_as_it_calls_itself(
+    monkeypatch, capsys
+):
+    """The update script asked only for releases, so while YouTube failed and yt-dlp's fix
+    was in its nightly build, it said there was no newer yt-dlp and waited for a release."""
+    _pypi(monkeypatch)
+
+    assert canary.main(["--newer-yt-dlp"]) == 0
+    assert capsys.readouterr().out.strip() == "current 2026.11.01 2026.11.01"
+
+    assert canary.main(["--newer-yt-dlp", "--nightly"]) == 0
+    assert capsys.readouterr().out.strip() == "newer 2026.11.01 2026.11.3.232945"
+
+
+def test_the_installed_nightly_build_is_not_newer_than_itself(monkeypatch, capsys):
+    _pypi(monkeypatch)
+    monkeypatch.setattr(canary.youtube_health, "version", lambda: "2026.11.3.232945")
+
+    assert canary.main(["--newer-yt-dlp", "--nightly"]) == 0
+    assert capsys.readouterr().out.strip() == "current 2026.11.3.232945 2026.11.3.232945"
+
+
+def test_a_release_newer_than_every_nightly_build_is_the_newest(monkeypatch, capsys):
+    _pypi(monkeypatch, stable="2026.11.20")
+
+    assert canary.main(["--newer-yt-dlp", "--nightly"]) == 0
+    assert capsys.readouterr().out.strip() == "newer 2026.11.01 2026.11.20"
+
+
+def test_a_listing_without_its_builds_still_answers_for_the_release(monkeypatch, capsys):
+    _pypi(monkeypatch, stable="2026.12.10", releases=None)
+
+    assert canary.main(["--newer-yt-dlp", "--nightly"]) == 0
+    assert capsys.readouterr().out.strip() == "newer 2026.11.01 2026.12.10"
 
 
 def test_newer_yt_dlp_that_cannot_ask_pypi_says_unknown(monkeypatch, capsys):

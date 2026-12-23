@@ -3,7 +3,9 @@
 (see ``media_links``), and reads the title, artist and length the lyric lookup needs."""
 
 import logging
+import os
 import re
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,7 +17,7 @@ import yt_dlp
 
 from backend import server_settings
 from backend.config import DOWNLOADS_DIR
-from backend.services import youtube_health
+from backend.services import youtube_health, youtube_pace
 from backend.services.album_tracks import album_limit_seconds, looks_like_album
 from backend.services.lyrics import LyricsNormalizer
 from backend.services.media_links import (
@@ -25,6 +27,7 @@ from backend.services.media_links import (
     link_site,
     parse_media_link,
 )
+from backend.services.process_watchdog import duration_text
 from backend.services.song_lookup import fetch_song_info, find_on_youtube
 
 logger = logging.getLogger(__name__)
@@ -53,6 +56,11 @@ def use_youtube_clients(options: dict[str, Any], clients: list[str] | None) -> N
         options["extractor_args"] = {"youtube": {"player_client": clients}}
 
 
+# In what a download returns when its audio was reused from disk and the site would not say
+# its title, artist and length: the title and artist beside it are placeholders
+DETAILS_MISSING = "details_missing"
+
+
 class DownloadCancelled(RuntimeError):
     """Raised from a progress hook to stop a download the user cancelled."""
 
@@ -67,18 +75,73 @@ class AlbumDetected(Exception):
         self.info = info
 
 
-def _is_cancel(exc: BaseException | None) -> bool:
-    """Whether exc is, or wraps, a DownloadCancelled (yt-dlp may wrap what a progress hook
-    raises in a DownloadError that keeps the original in exc_info)."""
+class DownloadTooSlow(RuntimeError):
+    """A download that was still going at its deadline (DOWNLOAD_TIMEOUT_SEC) and was
+    stopped: it held one of the server's few job slots, and every song behind it waited."""
+
+
+DEFAULT_DOWNLOAD_TIMEOUT_SEC = 900.0
+# yt-dlp's own default, written out so a dead connection is given up on whatever it becomes
+SOCKET_TIMEOUT_SEC = 20
+
+
+def download_timeout_seconds() -> float:
+    """DOWNLOAD_TIMEOUT_SEC: the longest one song's or album's download may take, over
+    every way it is tried (900; 0 sets no deadline)."""
+    raw = (os.getenv("DOWNLOAD_TIMEOUT_SEC") or "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_DOWNLOAD_TIMEOUT_SEC
+    except ValueError:
+        return DEFAULT_DOWNLOAD_TIMEOUT_SEC
+    return max(0.0, value) if value == value else DEFAULT_DOWNLOAD_TIMEOUT_SEC  # NaN
+
+
+def with_deadline(progress_hook=None):
+    """A progress hook for one download that stops it once download_timeout_seconds() have
+    passed since this call, then calls ``progress_hook``. yt-dlp calls the hook with every
+    block it receives, so a download that trickles is stopped at the deadline; one that
+    receives nothing at all is given up on by SOCKET_TIMEOUT_SEC."""
+    limit = download_timeout_seconds()
+    began = time.monotonic()
+
+    def hook(update):
+        if limit > 0 and time.monotonic() - began > limit:
+            raise DownloadTooSlow(
+                f"The download took longer than {duration_text(limit)} and was stopped "
+                "(DOWNLOAD_TIMEOUT_SEC)"
+            )
+        if progress_hook:
+            progress_hook(update)
+
+    return hook
+
+
+def _stopped(exc: BaseException | None) -> BaseException | None:
+    """The DownloadCancelled or DownloadTooSlow that exc is or wraps, else None (yt-dlp may
+    wrap what a progress hook raises in a DownloadError that keeps the original in
+    exc_info). Neither is a reason to try the download another way."""
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
-        if isinstance(exc, DownloadCancelled):
-            return True
+        if isinstance(exc, (DownloadCancelled, DownloadTooSlow)):
+            return exc
         seen.add(id(exc))
         wrapped = getattr(exc, "exc_info", None)
         inner = wrapped[1] if isinstance(wrapped, tuple) and len(wrapped) > 1 else None
         exc = inner if isinstance(inner, BaseException) else (exc.__cause__ or exc.__context__)
-    return False
+    return None
+
+
+def _is_cancel(exc: BaseException | None) -> bool:
+    """Whether exc is, or wraps, a DownloadCancelled."""
+    return isinstance(_stopped(exc), DownloadCancelled)
+
+
+def _raise_if_too_slow(exc: BaseException) -> None:
+    """Raises the DownloadTooSlow that exc wraps, as itself: the song's error is then its
+    one sentence, not yt-dlp's wrapping of it."""
+    slow = _stopped(exc)
+    if isinstance(slow, DownloadTooSlow):
+        raise slow
 
 
 def music_track_title(meta: dict[str, Any] | None) -> str | None:
@@ -459,6 +522,9 @@ class TrackDownloader:
             duration = 0
             song_title = None
             artist_is_uploader = False
+            # Whether the title, artist and length could be read: without them the song
+            # keeps the name it has (the pipeline), instead of becoming "Track <id>"
+            details_read = False
 
             try:
                 ydl_opts_meta = {
@@ -478,6 +544,7 @@ class TrackDownloader:
                         artist, artist_is_uploader = track_artist(meta, artist)
                         duration = meta.get("duration") or 0
                         song_title = music_track_title(meta)
+                        details_read = True
             except Exception as e:
                 logger.warning(
                     f"Could not refresh metadata online for cached track {video_id}, using fallback: {e}"
@@ -499,6 +566,7 @@ class TrackDownloader:
                 "url": url_or_id
                 if (url_or_id.startswith("http://") or url_or_id.startswith("https://"))
                 else f"https://www.youtube.com/watch?v={video_id}",
+                **({} if details_read else {DETAILS_MISSING: True}),
             }
 
         # Normalize download URL
@@ -524,16 +592,18 @@ class TrackDownloader:
             # Checked on the metadata, before the download starts. A song matched from a
             # catalog is one song whatever its upload looks like
             "match_filter": intake_filter(detect_album and not file_stem),
+            "socket_timeout": SOCKET_TIMEOUT_SEC,
         }
 
-        if progress_hook:
-            ydl_opts["progress_hooks"] = [progress_hook]
+        # One deadline over every client profile that is tried
+        ydl_opts["progress_hooks"] = [with_deadline(progress_hook)]
 
         meta = None
         attempt_errors: list[str] = []
         last_err: Exception | None = None
 
         with fresh_download(wav_path):
+            youtube_pace.wait_turn()
             for clients in YOUTUBE_CLIENT_PROFILES:
                 use_youtube_clients(ydl_opts, clients)
                 profile = clients or "yt-dlp's default clients"
@@ -544,16 +614,23 @@ class TrackDownloader:
                         if meta:
                             logger.info(f"Download succeeded with client profile: {profile}")
                             youtube_health.worked("song")
+                            youtube_pace.note_worked()
                             break
                 except Exception as e:
                     if _is_cancel(e) or isinstance(e, (UnusableLink, AlbumDetected)):
                         # The user cancelled, the video is live or too long, or it is a
                         # whole album: trying the next client would only start over
                         raise
+                    _raise_if_too_slow(e)  # nor is there time left for another client
                     err_msg = f"Profile {profile} failed: {e}"
                     logger.warning(err_msg)
                     attempt_errors.append(err_msg)
                     last_err = e
+                    if youtube_pace.refused(e):
+                        # The address is turned away, not this client: the others would
+                        # be three more requests into the same refusal
+                        youtube_pace.note_refused()
+                        break
 
             if not meta:
                 summary = "; ".join(attempt_errors) if attempt_errors else "unknown error"
@@ -616,23 +693,29 @@ class TrackDownloader:
         info = fetch_song_info(link)
         matches = find_on_youtube(info, self.search_tracks_or_raise)[:LOOKUP_ATTEMPTS]
         result: dict[str, Any] = {}
-        for attempt, match in enumerate(matches, start=1):
-            try:
-                result = self.extract_info_and_download(
-                    match["url"], progress_hook, file_stem=link.track_id, detect_album=False
-                )
-                break
-            except Exception as e:
-                # An upload blocked where the server is, or removed since the search: the
-                # next match is the same song. YouTube's bot check blocks every upload alike
-                if _is_cancel(e) or attempt == len(matches) or "not a bot" in str(e).lower():
-                    raise
-                logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
+        # However many uploads are tried, YouTube failed or worked for one song
+        with youtube_health.as_one("song", link.track_id):
+            for attempt, match in enumerate(matches, start=1):
+                try:
+                    result = self.extract_info_and_download(
+                        match["url"], progress_hook, file_stem=link.track_id, detect_album=False
+                    )
+                    break
+                except Exception as e:
+                    # An upload blocked where the server is, or removed since the search:
+                    # the next match is the same song. YouTube's bot check or a 429 turns
+                    # every upload away alike
+                    if _is_cancel(e) or attempt == len(matches) or youtube_pace.refused(e):
+                        raise
+                    logger.warning(f"Matched upload {match.get('id')} failed, trying the next: {e}")
         title, artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
+        # The service named the song, whatever YouTube said of a download reused from disk
+        result.pop(DETAILS_MISSING, None)
         return {
             **result,
             "title": title,
             "artist": artist,
+            "duration": result.get("duration") or info.duration or 0,
             "url": link.url,
             "song_match": {
                 "site": link.site,
@@ -672,9 +755,9 @@ class TrackDownloader:
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
+            "socket_timeout": SOCKET_TIMEOUT_SEC,
         }
-        if progress_hook:
-            ydl_opts["progress_hooks"] = [progress_hook]
+        ydl_opts["progress_hooks"] = [with_deadline(progress_hook)]
 
         meta: dict[str, Any] = {}
         try:
@@ -689,6 +772,7 @@ class TrackDownloader:
         except Exception as e:
             if _is_cancel(e):
                 raise
+            _raise_if_too_slow(e)
             if not cached:
                 raise RuntimeError(f"Failed to download audio from {site_name}: {e}") from e
             logger.warning(f"Could not refresh metadata for cached track {link.track_id}: {e}")
@@ -713,6 +797,8 @@ class TrackDownloader:
             "thumbnail_path": str(thumb_path) if thumb_path else None,
             "thumbnail_url": f"/static/downloads/{thumb_path.name}" if thumb_path else None,
             "url": link.url,
+            # Audio from an earlier download, and the site did not say what it is
+            **({} if meta else {DETAILS_MISSING: True}),
         }
 
     def download_album_audio(self, url: str, stem: str, progress_hook=None) -> dict[str, Any]:
@@ -737,14 +823,16 @@ class TrackDownloader:
             "quiet": True,
             "no_warnings": True,
             "match_filter": refuse_long_album,
+            "socket_timeout": SOCKET_TIMEOUT_SEC,
         }
-        if progress_hook:
-            ydl_opts["progress_hooks"] = [progress_hook]
+        ydl_opts["progress_hooks"] = [with_deadline(progress_hook)]
         youtube = link_site(url) in (None, "youtube")
         profiles = YOUTUBE_CLIENT_PROFILES if youtube else (None,)
         errors: list[str] = []
         marker.touch()
         try:
+            if youtube:
+                youtube_pace.wait_turn()
             for clients in profiles:
                 use_youtube_clients(ydl_opts, clients)
                 try:
@@ -755,7 +843,11 @@ class TrackDownloader:
                 except Exception as e:
                     if _is_cancel(e) or isinstance(e, UnusableLink):
                         raise
+                    _raise_if_too_slow(e)
                     errors.append(f"{clients or 'default'}: {e}")
+                    if youtube and youtube_pace.refused(e):
+                        youtube_pace.note_refused()
+                        break
             marker.unlink(missing_ok=True)
         except BaseException:
             for path in self.output_dir.glob(f"{stem}.album.*"):

@@ -8,6 +8,7 @@ import json
 import queue
 import sys
 import threading
+import time
 import types
 from contextlib import contextmanager
 
@@ -15,6 +16,7 @@ import pytest
 
 from backend.services import remote_separation as remote
 from backend.services import separation_presets as presets
+from backend.services import still_going
 from backend.services.process_watchdog import PROJECT_ROOT
 
 
@@ -99,6 +101,11 @@ def fake_modal(monkeypatch):
     return state
 
 
+def modal_jobs_module():
+    """The stand-in modal client that is installed."""
+    return sys.modules["modal"]
+
+
 def _run(tmp_path, plan=None, cancel_event=None, **limits):
     song = tmp_path / "song.wav"
     song.write_bytes(b"RIFF-song")
@@ -135,6 +142,78 @@ def test_a_job_streams_worker_lines_and_saves_both_stems(tmp_path, fake_modal):
     assert kwargs["models"] == list(presets.DEFAULT_BEST_MODELS)
     assert (kwargs["overlap"], kwargs["ensemble"]) == (4, "avg_wave")
     assert kwargs["lines"] is fake_modal.queue
+
+
+class SlowCall(FakeCall):
+    """A job that takes a moment each time it is asked whether it is done."""
+
+    def get(self, timeout=None):
+        time.sleep(0.02)
+        return super().get(timeout)
+
+
+def _run_alive(tmp_path, on_alive):
+    song = tmp_path / "song.wav"
+    song.write_bytes(b"RIFF-song")
+    return remote.run_remote(
+        presets.preset_plan("balanced"),
+        song,
+        tmp_path / "out",
+        lambda line: None,
+        None,
+        timeout_s=60.0,
+        stall_s=60.0,
+        queue_s=60.0,
+        on_alive=on_alive,
+    )
+
+
+def test_a_job_waiting_for_a_gpu_keeps_saying_it_is_still_going(tmp_path, fake_modal, monkeypatch):
+    """Nothing comes back from a job no GPU has started; the song's heartbeat stopped."""
+    monkeypatch.setattr(still_going, "EVERY_SECONDS", 0.03)
+    fake_modal.call = SlowCall({"returncode": 0}, polls_before_done=12)  # about a quarter second
+    ticks: list[float] = []
+
+    outcome = _run_alive(tmp_path, lambda: ticks.append(time.monotonic()))
+
+    assert outcome == remote.RemoteOutcome(0)
+    assert len(ticks) >= 3
+    said = len(ticks)
+    time.sleep(0.1)
+    assert len(ticks) == said  # and stops with the job
+
+
+def test_it_says_so_while_the_audio_is_sent_up_too(tmp_path, fake_modal, monkeypatch):
+    monkeypatch.setattr(still_going, "EVERY_SECONDS", 0.03)
+    ticks: list[str] = []
+    spawn = modal_jobs_module().Function.from_name
+
+    def slow_from_name(app_name, name):
+        function = spawn(app_name, name)
+
+        def slow_spawn(**kwargs):
+            time.sleep(0.2)  # the song's audio going up
+            ticks.append("sent")
+            return function.spawn(**kwargs)
+
+        return types.SimpleNamespace(spawn=slow_spawn)
+
+    monkeypatch.setattr(modal_jobs_module().Function, "from_name", slow_from_name)
+    fake_modal.call = FakeCall({"returncode": 0})
+
+    _run_alive(tmp_path, lambda: ticks.append("alive"))
+
+    assert ticks.index("sent") >= 3  # said several times before the upload was through
+
+
+def test_a_tick_that_raises_does_not_fail_the_job(tmp_path, fake_modal, monkeypatch):
+    monkeypatch.setattr(still_going, "EVERY_SECONDS", 0.03)
+    fake_modal.call = SlowCall({"returncode": 0}, polls_before_done=6)
+
+    def broken():
+        raise RuntimeError("Processing cancelled by user")
+
+    assert _run_alive(tmp_path, broken) == remote.RemoteOutcome(0)
 
 
 def test_no_gpu_in_time_cancels_the_job_and_reports_unavailable(tmp_path, fake_modal):
@@ -190,6 +269,34 @@ def test_any_other_error_of_the_modal_client_means_unavailable_too(tmp_path, fak
 
     with pytest.raises(remote.RemoteUnavailable, match=f"{name}: the workspace is over"):
         _run(tmp_path)
+
+
+def _refusal(tmp_path, **limits):
+    with pytest.raises(remote.RemoteUnavailable) as refused:
+        _run(tmp_path, **limits)
+    return refused.value
+
+
+@pytest.mark.parametrize(
+    "name", ["ConnectionError", "ResourceExhaustedError", "ServiceError", "RequestSizeError"]
+)
+def test_a_refusal_that_may_pass_is_worth_sending_once_more(tmp_path, fake_modal, name):
+    fake_modal.spawn_error = getattr(fake_modal.errors, name)("try later")
+
+    assert _refusal(tmp_path).again is True
+
+
+@pytest.mark.parametrize("name", ["NotFoundError", "AuthError"])
+def test_a_missing_app_or_bad_credentials_say_the_same_a_second_time(tmp_path, fake_modal, name):
+    fake_modal.spawn_error = getattr(fake_modal.errors, name)("no")
+
+    assert _refusal(tmp_path).again is False
+
+
+def test_a_job_no_gpu_started_is_not_sent_again_to_wait_as_long(tmp_path, fake_modal):
+    fake_modal.call = FakeCall(polls_before_done=10**9)
+
+    assert _refusal(tmp_path, queue_s=0.01).again is False
 
 
 def test_losing_the_queue_while_the_job_runs_cancels_it_and_means_unavailable(tmp_path, fake_modal):

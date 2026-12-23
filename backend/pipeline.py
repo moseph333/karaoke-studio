@@ -9,7 +9,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from backend import album_pipeline
+from backend import album_pipeline, intake_queue
 from backend.background_jobs import release_cancel_event, superseded
 from backend.config import DOWNLOADS_DIR
 from backend.errors import public_error
@@ -35,8 +35,9 @@ from backend.services import (
 )
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
-from backend.services.downloader import AlbumDetected, DownloadCancelled
+from backend.services.downloader import DETAILS_MISSING, AlbumDetected, DownloadCancelled
 from backend.services.lyric_sync import sync_lyrics
+from backend.services.lyrics import note_unanswered
 from backend.services.separation_presets import (
     PRESET_LABELS,
     configured_preset,
@@ -160,6 +161,22 @@ def warm_separation_gpu(main_mod, project_id: str) -> None:
         remote_separation.warm_up(quality, background=True)
     except Exception as exc:
         logger.debug(f"GPU warm-up skipped for {project_id}: {exc}")
+
+
+def known_details(proj: dict, meta: dict) -> dict:
+    """What a download says of a song, with the title, artist and length the song already
+    has where the download could not read them (audio reused from disk while the site
+    refuses to say what it is): a song started again must not come back as "Track <id>" by
+    "Unknown Artist", which also finds no lyrics."""
+    meta = dict(meta)
+    if not meta.pop(DETAILS_MISSING, False):
+        return meta
+    for key in ("title", "artist", "duration"):
+        if proj.get(key):
+            meta[key] = proj[key]
+    if proj.get("title"):
+        meta["raw_title"] = proj.get("raw_title") or proj["title"]
+    return meta
 
 
 class LyricsPrefetch:
@@ -381,11 +398,21 @@ def _starting_facts(project_id: str, first_status: str) -> song_eta.Facts:
     )
 
 
+def _usual_seconds(project_id: str, first_status: str) -> float:
+    """The seconds a song usually takes here from start to ready, as far as is known of it
+    before it starts: for the songs waiting behind it (intake_queue)."""
+    return song_eta.SongEstimate(_starting_facts(project_id, first_status)).whole()
+
+
 class _PipeProgress:
     """The pipeline's progress callback: puts status, progress and timing on the project.
 
     A new status is saved at once; progress within a status is saved at most once a second,
     since the studio polls it from memory.
+
+    Every update moves the song's ``heartbeat``, which is how its screen knows the server
+    is still at it. A step with nothing new to say for a while sends its last update again
+    (services/still_going) for that alone.
 
     ``eta_seconds`` is the time left of the whole song (services/song_eta): ``eta_s`` is
     what the step itself says it has left, when it knows, and the steps still to come are
@@ -401,6 +428,8 @@ class _PipeProgress:
         self._clock: song_eta.SongClock | None = None
         self._learned: dict = {}
         self._separation: dict | None = None
+        # A quiet step says "still going" from a thread of its own (services/still_going)
+        self._clock_lock = threading.Lock()
 
     def know(self, separation: dict | None = None, **facts) -> None:
         """Something learned of the song. ``separation`` is what the separator timed of the
@@ -438,7 +467,8 @@ class _PipeProgress:
         if self.cancel_event.is_set():
             raise RuntimeError("Processing cancelled by user")
         # Worked out before the lock: the first one reads the history of earlier songs
-        left = self._seconds_left(status, eta_s)
+        with self._clock_lock:
+            left = self._seconds_left(status, eta_s)
         # Under the lock, so a status poll never copies the project halfway through an update
         with PROJECTS_LOCK:
             proj = find_project(self.project_id)
@@ -496,8 +526,9 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
     semaphore_acquired = False
     try:
-        main_mod.WORKER_SEMAPHORE.acquire()
-        semaphore_acquired = True
+        semaphore_acquired = intake_queue.wait_for_slot(
+            project_id, cancel_event, lambda: _usual_seconds(project_id, "downloading")
+        )
 
         # Check if cancelled or deleted while waiting in queue
         proj = find_project(project_id)
@@ -512,7 +543,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
                     save_projects()
             return
 
-        if proj is None:
+        if proj is None or not semaphore_acquired:
             logger.info(f"Project {project_id} was deleted while queued; skipping pipeline")
             return
 
@@ -568,6 +599,7 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
         track_id = meta.get("id")
         with PROJECTS_LOCK:
             proj = get_project_or_404(project_id)
+            meta = known_details(proj, meta)
             proj.update(meta)
             proj["id"] = project_id  # Guarantee project ID remains consistent
             if track_id:
@@ -598,10 +630,10 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
 
         # Step 3: Fetch Lyrics
         update_pipe("fetching_lyrics", 72, "Retrieving lyrics from LRCLIB...")
-        lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        looked_up = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
-            lyric_data,
+            looked_up,
             stems["vocals_path"],
             meta["title"],
             meta["artist"],
@@ -615,6 +647,8 @@ def run_pipeline(project_id: str, url_or_id: str, custom_lyrics: str | None = No
             proj["lyric_source"] = lyric_data["source"]
             proj["lyric_source_id"] = lyric_data.get("source_id")
             proj["is_synced"] = lyric_data["synced"]
+            # A lookup the lyric sites did not answer is not a song without lyrics
+            note_unanswered(proj, looked_up)
             save_projects()
 
         # Step 4: Line and word timing (DSP, plus the neural aligner when available)
@@ -721,8 +755,9 @@ def run_local_pipeline(
 
     semaphore_acquired = False
     try:
-        main_mod.WORKER_SEMAPHORE.acquire()
-        semaphore_acquired = True
+        semaphore_acquired = intake_queue.wait_for_slot(
+            project_id, cancel_event, lambda: _usual_seconds(project_id, "processing")
+        )
 
         proj = find_project(project_id)
         if cancel_event.is_set() or (proj and proj.get("status") == "cancelled"):
@@ -736,7 +771,7 @@ def run_local_pipeline(
                     save_projects()
             return
 
-        if proj is None:
+        if proj is None or not semaphore_acquired:
             logger.info(f"Local project {project_id} was deleted while queued; skipping pipeline")
             return
 
@@ -848,10 +883,10 @@ def run_local_pipeline(
 
         # Step 3: Fetch / Process Lyrics
         update_pipe("fetching_lyrics", 72, "Processing song lyrics...")
-        lyric_data = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
+        looked_up = finish_lyrics(main_mod, lyrics_job, custom_lyrics, cancel_event)
         lyric_data = choose_lyrics(
             main_mod,
-            lyric_data,
+            looked_up,
             stems["vocals_path"],
             title,
             artist,
@@ -865,6 +900,8 @@ def run_local_pipeline(
             proj["lyric_source"] = lyric_data["source"]
             proj["lyric_source_id"] = lyric_data.get("source_id")
             proj["is_synced"] = lyric_data["synced"]
+            # A lookup the lyric sites did not answer is not a song without lyrics
+            note_unanswered(proj, looked_up)
             save_projects()
 
         # Step 4: Line and word timing (DSP, plus the neural aligner when available)

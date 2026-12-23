@@ -934,11 +934,15 @@ CLOUD_WORKER_LINES = [
 @pytest.fixture
 def cloud(monkeypatch, engines):
     """Hands RoFormer plans to a stand-in for the Modal GPU and records each job."""
-    state = types.SimpleNamespace(jobs=[], mode="ok")
+    state = types.SimpleNamespace(jobs=[], mode="ok", waiting=None, refusals=[])
     monkeypatch.setenv("SEPARATION_REMOTE", "modal")
 
     def run_remote(plan, audio_file, out_dir, on_line, cancel_event, **limits):
         state.jobs.append({"models": list(plan.models), "audio": audio_file.name, **limits})
+        if state.waiting:
+            state.waiting(limits)  # the job is with the cloud and no GPU has started it
+        if state.refusals:  # Modal's client refused the job at once, in a way that may pass
+            raise remote_mod.RemoteUnavailable(state.refusals.pop(0), again=True)
         if state.mode == "unavailable":
             raise remote_mod.RemoteUnavailable(
                 "no cloud GPU started the job within 5 minutes (SEPARATION_REMOTE_QUEUE_SEC)"
@@ -997,6 +1001,25 @@ def test_cloud_gpu_runs_balanced_with_no_local_worker(tmp_path, cloud, engines):
     assert result["timing"]["cloud"] is True
     assert reports[-1] == (100.0, "Stems ready", None)
     assert all(_stage_words_ok(detail) for detail in details)
+
+
+def test_a_cloud_job_with_nothing_new_to_say_says_its_last_update_again(tmp_path, cloud, engines):
+    """The song's heartbeat is written with its progress. A job waiting for a GPU sent none,
+    so a healthy song said "No update from the server" until a GPU picked it up."""
+
+    def waiting(limits):
+        limits["on_alive"]()
+        limits["on_alive"]()
+
+    cloud.waiting = waiting
+    _, reports = _separate(tmp_path, "balanced")
+
+    wait = "Waiting for a cloud GPU for Balanced · Mel-Band RoFormer…"
+    said = [report for report in reports if report[1] == wait]
+    # Once as it began to wait, then again each time it was asked whether it still is. No
+    # figure goes with a repeat, so the time left keeps counting down from the last one
+    assert said == [(5.0, wait, None)] * 3
+    assert reports[-1] == (100.0, "Stems ready", None)
 
 
 def test_a_failed_cloud_job_falls_back_to_fast_here(tmp_path, cloud, engines):
@@ -1080,6 +1103,72 @@ def test_an_unreachable_cloud_gpu_skips_the_other_cloud_presets(tmp_path, cloud,
     assert (5.0, "Using Fast · Demucs instead", 35) in reports
 
 
+DROPPED = "the cloud GPU is unavailable (ConnectionError: connection reset)"
+
+
+def test_a_refused_cloud_job_is_sent_once_more_before_the_song_falls_to_fast(
+    tmp_path, cloud, engines
+):
+    """One dropped connection sent the song to Fast, and every song of the next half hour."""
+    cloud.refusals = [DROPPED]
+
+    result, reports = _separate(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 2
+    assert engines.calls == []  # nothing ran on this server
+    assert result["separation"]["preset"] == "balanced"
+    assert not result["separation"].get("fallback_reason")
+    assert (5.0, "The cloud GPU did not take the song. Trying once more…", None) in reports
+    assert remote_mod.down_reason() is None  # and the songs after it use the cloud too
+
+
+def test_a_cloud_job_refused_twice_falls_to_fast_as_before(tmp_path, cloud, engines):
+    cloud.refusals = [DROPPED, DROPPED]
+
+    result, _reports = _separate(tmp_path, "best")
+
+    assert len(cloud.jobs) == 2  # Best twice; Balanced is not sent to it again
+    assert _engine_modules(engines) == ["demucs"]
+    assert "ConnectionError" in result["separation"]["fallback_reason"]
+    assert remote_mod.down_reason() == DROPPED
+
+
+def test_a_job_no_gpu_started_is_not_sent_a_second_time(tmp_path, cloud, engines):
+    cloud.mode = "unavailable"  # five minutes in the queue: not another five
+
+    _separate(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 1
+    assert _engine_modules(engines) == ["demucs"]
+
+
+def test_a_cancel_during_the_pause_before_the_second_try_stops_the_song(
+    tmp_path, cloud, engines, monkeypatch
+):
+    monkeypatch.setattr(separator_mod, "REMOTE_RETRY_AFTER_SEC", 30.0)
+    cancel = threading.Event()
+    cloud.refusals = [DROPPED]
+
+    def said(_pct, detail, _eta):
+        if "Trying once more" in detail:
+            cancel.set()
+
+    separator = AudioSeparator(output_base_dir=tmp_path / "stems")
+    began = time.monotonic()
+    with pytest.raises(SeparationCancelled):
+        separator.separate_stems(
+            str(_write_wav(tmp_path / "song.wav")),
+            "trk",
+            model_name="balanced",
+            duration=100,
+            progress_callback=said,
+            cancel_event=cancel,
+        )
+
+    assert time.monotonic() - began < 5
+    assert len(cloud.jobs) == 1
+
+
 @pytest.fixture
 def gpu_alerts(monkeypatch):
     lines: list[str] = []
@@ -1114,7 +1203,9 @@ def test_the_song_after_an_unreachable_cloud_gpu_skips_it_at_once(
     # The owner hears once, when the spell begins
     assert len(gpu_alerts) == 1
     assert gpu_alerts[0].startswith("The cloud GPU did not take a song's separation (no cloud GPU")
-    assert "next 30 minutes" in gpu_alerts[0]
+    # Five minutes, not thirty: one refusal used to make half an hour of songs with Fast
+    assert "next 5 minutes" in gpu_alerts[0]
+    assert remote_mod.skip_seconds() == 300.0
 
 
 def test_the_cloud_gpu_is_asked_again_once_the_spell_is_over(
@@ -1167,6 +1258,74 @@ def test_no_gpu_is_warmed_up_while_it_is_skipped(cloud, monkeypatch, gpu_alerts)
     remote_mod.mark_down("it did not answer")
 
     assert remote_mod.warm_up("balanced") == "off"
+
+
+CEILING = (
+    "the cloud has run its limit for a day: 62 of 60 minutes in the last 24 hours "
+    "(CLOUD_DAILY_MINUTES)"
+)
+
+
+@pytest.fixture
+def ceiling(monkeypatch):
+    """The cloud has run as long as it may today (services/cloud_ceiling); set .reached to
+    False to lift it."""
+    state = types.SimpleNamespace(reached=True)
+    monkeypatch.setattr(
+        separator_mod.cloud_ceiling, "reason", lambda: CEILING if state.reached else None
+    )
+    return state
+
+
+def test_a_song_made_after_the_cloud_s_daily_limit_uses_fast_and_says_why(
+    tmp_path, cloud, engines, gpu_alerts, ceiling
+):
+    result, _reports = _separate(tmp_path, "best")
+
+    assert cloud.jobs == []  # nothing is sent, so nothing waits for a GPU either
+    assert _engine_modules(engines) == ["demucs"]
+    assert result["separation"]["preset"] == "fast"
+    reason = result["separation"]["fallback_reason"]
+    assert f"Best · RoFormer ensemble: skipped, {CEILING}" in reason
+    # The GPU itself is not away: no "did not take a song" alert, and no spell of skipping
+    assert gpu_alerts == []
+
+    ceiling.reached = False
+    second, _ = _second_song(tmp_path, "balanced")
+
+    assert len(cloud.jobs) == 1
+    assert second["separation"]["preset"] == "balanced"
+
+
+def test_a_job_refused_for_the_daily_limit_does_not_start_a_spell_of_skipping(
+    tmp_path, cloud, engines, gpu_alerts, monkeypatch
+):
+    """The limit was reached between the separator's look and the job being sent."""
+    from backend.services.modal_jobs import CloudCeilingReached
+
+    def refused(plan, audio_file, out_dir, on_line, cancel_event, **limits):
+        raise CloudCeilingReached(CEILING)
+
+    monkeypatch.setattr(remote_mod, "run_remote", refused)
+
+    result, _reports = _separate(tmp_path, "balanced")
+
+    assert result["separation"]["preset"] == "fast"
+    assert CEILING in result["separation"]["fallback_reason"]
+    assert remote_mod.down_reason() is None
+    assert gpu_alerts == []
+
+
+def test_no_gpu_is_warmed_up_once_the_daily_limit_is_reached(cloud, monkeypatch, ceiling):
+    monkeypatch.setattr(remote_mod, "remote_status", lambda: (True, None))
+    spawned: list[bool] = []
+    monkeypatch.setattr(remote_mod, "_spawn_warmup", lambda: spawned.append(True))
+
+    assert remote_mod.warm_up("balanced") == "off"
+    assert spawned == []
+
+    ceiling.reached = False
+    assert remote_mod.warm_up("balanced") == "warming"
 
 
 def test_cancelling_a_cloud_job_does_not_fall_back(tmp_path, cloud, engines):

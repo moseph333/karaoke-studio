@@ -11,12 +11,14 @@ import html
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
 import requests
 
+from backend.services import youtube_pace
 from backend.services.lyrics import LyricsNormalizer, LyricsService
 from backend.services.media_links import SITE_NAMES, MediaLink, UnusableLink, parse_media_link
 
@@ -226,6 +228,41 @@ def _versions(text: str) -> set[str]:
     return {word for word in OTHER_VERSIONS if re.search(rf"\b{re.escape(word)}\b", lowered)}
 
 
+# What stands between the artist and the song in an upload's title: "Live - Lightning
+# Crashes", "LIVE | Lightning Crashes"
+_TITLE_PARTS = re.compile(r"\s+[-\u2013\u2014:~]\s+|\s*\|\s*")
+
+
+def _without_artist(raw_title: str, artist: str) -> str:
+    """The upload's title without the artist's name it opens with. A band called Live, The
+    Cover Girls or Acoustic Alchemy is named in the titles of its own uploads, and the
+    version word in its name ruled every one of them out. Only a name that stands first and
+    alone goes ("Live - Lightning Crashes"): "Lightning Crashes (Live)" and "Lightning
+    Crashes - Live" may as well name a live take, and stay refused."""
+    name = artist.strip().casefold()
+    if not name or not _versions(artist):
+        return raw_title
+    parts = _TITLE_PARTS.split(raw_title.strip(), maxsplit=1)
+    if len(parts) == 2 and parts[0].strip().casefold() == name and parts[1].strip():
+        return parts[1]
+    return raw_title
+
+
+# Letters a catalog or an uploader writes plainly that have no accent to take off
+_PLAIN_LETTERS = str.maketrans(
+    {"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l"}
+    | {"Ł": "L", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th"}
+)
+
+
+def _plain(text: str) -> str:
+    """The text without accents: "Tú" → "Tu", "MØ" → "MO". A catalog, a channel and a fan
+    write the same name with and without them, and in a name as short as "Tú" the one
+    letter was enough to fall under the similarity a match needs."""
+    decomposed = unicodedata.normalize("NFKD", str(text or "").translate(_PLAIN_LETTERS))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def _uploader_artist(uploader: str) -> str:
     """The artist an uploading channel names: "Rick Astley - Topic", "RickAstleyVEVO"."""
     name = re.sub(r"\s*-\s*Topic$", "", uploader or "").strip()
@@ -240,13 +277,16 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
     uploader = str(candidate.get("artist") or "")
     if not raw_title:
         return None
-    if _versions(raw_title) - _versions(info.title):
+    if _versions(_without_artist(raw_title, info.artist)) - _versions(info.title):
         return None
 
     song_title, song_artist = LyricsNormalizer.normalize_track_metadata(info.title, info.artist)
     cand_title, cand_artist = LyricsNormalizer.normalize_track_metadata(
         raw_title, uploader, artist_is_uploader=True
     )
+    # Compared without accents: the catalog's "Tú" is the upload's "Tu"
+    song_title, song_artist = _plain(song_title), _plain(song_artist)
+    cand_title, cand_artist = _plain(cand_title), _plain(cand_artist)
     similarity = LyricsService.calculate_similarity
     # "Artist - Song" as split, or "Song - Artist" the other way round
     title_sim, split_artist_sim = max(
@@ -254,12 +294,12 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
         (similarity(song_title, cand_artist), similarity(song_artist, cand_title)),
         key=sum,
     )
-    channel = _uploader_artist(uploader)
+    channel = _plain(_uploader_artist(uploader))
     artist_sim = max(
         split_artist_sim,
         similarity(song_artist, channel),
         # The artist named anywhere in the title ("Song (feat. …) | Artist")
-        1.0 if song_artist and song_artist.lower() in raw_title.lower() else 0.0,
+        1.0 if song_artist and song_artist.lower() in _plain(raw_title).lower() else 0.0,
     )
     if title_sim < MIN_TITLE_SIMILARITY or artist_sim < MIN_ARTIST_SIMILARITY:
         return None
@@ -283,11 +323,14 @@ def match_score(info: SongInfo, candidate: dict[str, Any]) -> float | None:
 def find_on_youtube(info: SongInfo, search) -> list[dict[str, Any]]:
     """The YouTube search results that match the song, best first. ``search(query, limit)``
     is ``TrackDownloader.search_tracks_or_raise``; a search that fails twice raises
-    RuntimeError, and SongNotFound means YouTube answered but no upload matches."""
+    RuntimeError (one YouTube refused, its bot check or a 429, is not asked again), and
+    SongNotFound means YouTube answered but no upload matches."""
     query = f"{info.artist} {info.title}"
     try:
         results = search(query, limit=SEARCH_RESULTS) or []
     except Exception as first:
+        if youtube_pace.refused(first):
+            raise RuntimeError(f"YouTube search failed: {first}") from first
         logger.warning(f"YouTube search for {query!r} failed, trying once more: {first}")
         try:
             results = search(query, limit=SEARCH_RESULTS) or []

@@ -33,7 +33,7 @@ from typing import Any
 import yt_dlp
 
 from backend import config, server_settings
-from backend.services import youtube_health
+from backend.services import youtube_health, youtube_pace
 from backend.services.downloader import (
     YOUTUBE_CLIENT_PROFILES,
     refuse_unsuitable,
@@ -383,6 +383,7 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
         "fragment_retries": 2,
     }
     errors: list[str] = []
+    youtube_pace.wait_turn()
     for clients in CLIENT_PROFILES:
         use_youtube_clients(options, clients)
         try:
@@ -398,9 +399,14 @@ def download_video(video_id: str, on_progress: Callable[[float], None]) -> Path:
                 raise TookTooLong(video_id) from exc
             errors.append(f"{clients or 'default clients'}: {exc}")
             _remove_partials(video_id)
+            if youtube_pace.refused(exc):
+                # The address is turned away, not this client: the others meet the same
+                youtube_pace.note_refused()
+                break
             continue
         if target.is_file() and target.stat().st_size > 0:
             youtube_health.worked("video")
+            youtube_pace.note_worked()
             return target
         errors.append(f"{clients or 'default clients'}: no MP4 was written")
         _remove_partials(video_id)

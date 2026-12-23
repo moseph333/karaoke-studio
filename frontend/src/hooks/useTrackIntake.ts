@@ -37,6 +37,23 @@ async function offeredQuality(
   return offeredPresets(capabilities?.separation).includes(quality) ? quality : null;
 }
 
+/** What a song is called where the asker knows it: a song picked from the search. */
+export interface SongName {
+  title?: string | null;
+  artist?: string | null;
+}
+
+/** The failed or cancelled song being started again: it keeps its owner, quality and name. */
+export type SongAgain = Pick<ProjectState, 'created_by' | 'separation_quality'> &
+  Partial<Pick<ProjectState, 'id' | 'title' | 'artist'>>;
+
+/** A retry the server refused, for the failed screen of that song to say. */
+export interface RetryRefused {
+  /** The song that was to start again; undefined when the caller named none. */
+  id?: string;
+  reason: string;
+}
+
 export interface UseTrackIntakeOptions {
   currentUser: string;
   setProject: React.Dispatch<React.SetStateAction<ProjectState | null>>;
@@ -45,6 +62,8 @@ export interface UseTrackIntakeOptions {
 export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOptions) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  // Why the last retry of a failed song was refused; said on that song's screen
+  const [retryRefused, setRetryRefused] = useState<RetryRefused | null>(null);
   const [separationQuality, setSeparationQualityState] = useState<SeparationPreset | null>(
     readStoredQuality
   );
@@ -85,15 +104,21 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
   // home screen has its reason said there, under the box the link was typed in (the server
   // refuses an album, a playlist or a live stream with a few sentences on what to do, which
   // a notice showed for eight seconds in a corner). A song started again from its failed
-  // screen has no such place, so its reason is still a notice.
+  // screen has its reason kept as `retryRefused`, which that screen says under its buttons.
+  // `picked`: the title and artist of a song picked from a list, sent with the start so
+  // the song has its name before its download says one.
   const handleSelectTrack = async (
     urlOrId: string,
     customLyrics?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>
+    again?: SongAgain,
+    picked?: SongName
   ): Promise<string | null> => {
     setLoading(true);
+    setRetryRefused(null);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
+      const title = picked?.title?.trim();
+      const artist = picked?.artist?.trim();
       const res = await apiFetch('/api/process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -103,6 +128,8 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
           created_by: again?.created_by || currentUser || 'Friend',
           ...(quality ? { separation_quality: quality } : {}),
           ...(again ? { retry: true } : {}),
+          ...(title ? { title } : {}),
+          ...(artist ? { artist } : {}),
         } satisfies RequestBody<'/api/process', 'post'>),
       });
       if (!res.ok) {
@@ -119,11 +146,17 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         lines: [],
         semitones: 0,
         guide_volume: 0,
+        // The link names a song that has no title yet
+        ...(/^https?:\/\//i.test(urlOrId) ? { url: urlOrId } : {}),
+        // Named at once, before the first poll answers: by the pick, or as the song
+        // started again was (the server keeps that name too)
+        ...(title || again?.title ? { title: title || again?.title } : {}),
+        ...(artist || again?.artist ? { artist: artist || again?.artist } : {}),
       });
       return null;
     } catch (err: unknown) {
       const reason = err instanceof Error ? err.message : 'Error processing track';
-      if (again) toast.error(reason);
+      if (again) setRetryRefused({ id: again.id, reason });
       return reason;
     } finally {
       setLoading(false);
@@ -183,15 +216,53 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
     guide_volume: 0,
   });
 
+  // Start a failed or cancelled song from an uploaded file again, from the file the server
+  // kept. `quality`: another stem preset for this try (Fast, after a failed separation).
+  // A refusal (the file is gone, a full disk) is said on the song's screen
+  const handleRetryUpload = async (
+    song: Pick<ProjectState, 'id' | 'title' | 'artist'>,
+    quality?: SeparationPreset
+  ): Promise<boolean> => {
+    setLoading(true);
+    setRetryRefused(null);
+    try {
+      const offered = quality ? await offeredQuality(quality) : null;
+      const res = await apiFetch(`/api/project/${encodeURIComponent(song.id)}/retry-upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          (offered ? { separation_quality: offered } : {}) satisfies RequestBody<
+            '/api/project/{project_id}/retry-upload',
+            'post'
+          >
+        ),
+      });
+      if (!res.ok) throw new Error(await readApiError(res, 'Could not start the song again'));
+      setProject({
+        ...queuedProject(song.id),
+        ...(song.title ? { title: song.title } : {}),
+        ...(song.artist ? { artist: song.artist } : {}),
+      });
+      return true;
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : 'Could not start the song again';
+      setRetryRefused({ id: song.id, reason });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Make songs picked from a whole album; the first one opens, the others queue behind it
   // and show in the library. `again`: a failed album song started again keeps its quality
   const handleAlbumSongs = async (
     albumId: string,
     songs: Array<{ number: number; title?: string }>,
     artist?: string,
-    again?: Pick<ProjectState, 'created_by' | 'separation_quality'>
+    again?: SongAgain
   ): Promise<AlbumSongsStarted | null> => {
     setLoading(true);
+    setRetryRefused(null);
     try {
       const quality = await offeredQuality(again?.separation_quality || separationQuality);
       const res = await apiFetch(`/api/project/${encodeURIComponent(albumId)}/album/songs`, {
@@ -225,7 +296,11 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
       }
       return data;
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not start the songs');
+      const reason = err instanceof Error ? err.message : 'Could not start the songs';
+      // A failed album song started again is refused on its own screen; the picker, which
+      // has no such place, keeps the notice
+      if (again) setRetryRefused({ id: again.id, reason });
+      else toast.error(reason);
       return null;
     } finally {
       setLoading(false);
@@ -260,10 +335,12 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
 
   return {
     loading,
+    retryRefused,
     handleSelectTrack,
     handleAlbumSongs,
     handleAlbumWhole,
     handleUploadTrack,
+    handleRetryUpload,
     separationQuality,
     setSeparationQuality,
   };

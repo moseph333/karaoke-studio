@@ -114,6 +114,9 @@ const songState = (project: ProjectState): SongState | null => {
     return { label: 'Cancelled', Icon: XCircle, tone: 'text-theme-text-muted', progress: null };
   if (status === 'album')
     return { label: 'Album', Icon: Disc3, tone: 'text-theme-text', progress: null };
+  // A song that has not started says so: "queued 0%" read as a song that was stuck
+  if (status === 'queued')
+    return { label: 'Waiting to start', Icon: Clock, tone: 'text-theme-accent', progress: 0 };
   const progress = Math.max(0, Math.min(100, Math.round(project.progress || 0)));
   return {
     label: `${statusLabel(status)} ${progress}%`,

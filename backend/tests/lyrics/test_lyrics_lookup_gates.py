@@ -24,7 +24,7 @@ PLAIN = "\n".join(f"Line number {i} of the song" for i in range(12))
 def _lrclib(get=None, search=None):
     """requests.get for LRCLIB: ``get`` answers /get (None means 404), ``search`` /search."""
 
-    def fake(url, params=None, timeout=5):
+    def fake(url, params=None, timeout=5, headers=None):
         response = MagicMock()
         if url.endswith("/get"):
             payload = get(params) if callable(get) else get
@@ -82,7 +82,7 @@ def test_a_search_that_times_out_keeps_the_exact_match_found_before_it():
     exact_plain = _record(269.0, synced="")
     answer = _lrclib(get=exact_plain)
 
-    def fake(url, params=None, timeout=5):
+    def fake(url, params=None, timeout=5, headers=None):
         if url.endswith("/search"):
             raise requests.exceptions.Timeout("read timed out")
         return answer(url, params=params, timeout=timeout)
@@ -98,7 +98,7 @@ def test_an_exact_lookup_that_fails_still_lets_the_search_answer():
     studio = _record(268.0)
     answer = _lrclib(search=[studio])
 
-    def fake(url, params=None, timeout=5):
+    def fake(url, params=None, timeout=5, headers=None):
         if url.endswith("/get"):
             raise requests.exceptions.ConnectionError("reset")
         return answer(url, params=params, timeout=timeout)
@@ -268,7 +268,7 @@ def test_another_artists_like_named_song_loses_to_the_songs_plain_lyrics():
     def search(params):
         return [exact_plain] if "Imperial" in params["q"] else [other_song]
 
-    def fake(url, params=None, timeout=5):
+    def fake(url, params=None, timeout=5, headers=None):
         response = MagicMock()
         response.status_code = 200
         response.json.return_value = exact_plain if url.endswith("/get") else search(params)

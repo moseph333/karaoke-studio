@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from backend.services import youtube_health
 from backend.services.downloader import DownloadCancelled, TrackDownloader
 from backend.services.song_lookup import SongInfo, SongNotFound
 
@@ -106,6 +107,37 @@ def test_at_most_three_matches_are_tried(tmp_path):
     with pytest.raises(RuntimeError):
         _download(tmp_path, ydl, [_match(v) for v in ids])
     assert urls[3] not in {call.args[0] for call in ydl.extract_info.call_args_list}
+
+
+def _songs():
+    return next(k for k in youtube_health.summary()["kinds"] if k["kind"] == "song")
+
+
+def test_three_blocked_uploads_of_one_song_are_one_failure(tmp_path):
+    """Each upload was counted as a song of its own, so one song whose uploads are all
+    blocked where the server is made the home screen say YouTube downloads are failing."""
+    ids = ["aaaa", "bbbb", "cccc"]
+    urls = [f"https://www.youtube.com/watch?v={v}" for v in ids]
+    ydl = _ydl(tmp_path, fail={u: RuntimeError("Video unavailable in your country") for u in urls})
+    with pytest.raises(RuntimeError):
+        _download(tmp_path, ydl, [_match(v) for v in ids])
+
+    assert _songs()["failed"] == 1
+    assert not youtube_health.is_failing("song")
+
+    # A second song the same way is still only two failures
+    with pytest.raises(RuntimeError):
+        _download(tmp_path, ydl, [_match(v) for v in ids])
+    assert _songs()["failed"] == 2
+    assert not youtube_health.is_failing("song")
+
+
+def test_a_song_made_from_its_second_upload_is_a_song_that_worked(tmp_path):
+    blocked = "https://www.youtube.com/watch?v=lock"
+    ydl = _ydl(tmp_path, fail={blocked: RuntimeError("Video unavailable in your country")})
+    _download(tmp_path, ydl, [_match("lock"), _match("next")])
+
+    assert (_songs()["worked"], _songs()["failed"]) == (1, 0)
 
 
 def test_a_song_not_on_youtube_downloads_nothing(tmp_path):

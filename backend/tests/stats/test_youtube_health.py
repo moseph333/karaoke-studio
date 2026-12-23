@@ -328,3 +328,38 @@ def test_a_karaoke_video_that_could_not_be_copied(monkeypatch):
             youtube_health._kinds["video"]["error"]  # the run's last error, shown once it is one
         )
     )
+
+
+def test_what_is_counted_as_one_is_one_failure_with_the_last_error():
+    with youtube_health.as_one("song", "spotify-abc"):
+        youtube_health.failed("song", "upload-1", "blocked in your country")
+        youtube_health.failed("song", "upload-2", "removed by the uploader")
+        youtube_health.failed("search", "words", "no answer")  # another kind is not held
+
+    kinds = {k["kind"]: k for k in youtube_health.summary()["kinds"]}
+    assert kinds["song"]["failed"] == 1
+    assert kinds["search"]["failed"] == 1
+    assert not youtube_health.is_failing("song")
+
+    # Two more songs like it, and downloads are failing: three songs, not three uploads
+    for song in ("spotify-def", "spotify-ghi"):
+        with youtube_health.as_one("song", song):
+            youtube_health.failed("song", "upload-1", "blocked in your country")
+    assert youtube_health.is_failing("song")
+
+
+def test_what_is_counted_as_one_worked_if_anything_did():
+    with youtube_health.as_one("song", "spotify-abc"):
+        youtube_health.failed("song", "upload-1", "blocked in your country")
+        youtube_health.worked("song")
+
+    song = next(k for k in youtube_health.summary()["kinds"] if k["kind"] == "song")
+    assert (song["worked"], song["failed"]) == (1, 0)
+
+
+def test_nothing_noted_inside_counts_nothing():
+    with youtube_health.as_one("song", "spotify-abc"):
+        pass  # cancelled, or refused by the studio itself
+
+    song = next(k for k in youtube_health.summary()["kinds"] if k["kind"] == "song")
+    assert (song["worked"], song["failed"]) == (0, 0)

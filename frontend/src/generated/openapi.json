@@ -909,6 +909,19 @@
       },
       "ProcessRequest": {
         "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The song's artist, as title",
+            "title": "Artist"
+          },
           "created_by": {
             "anyOf": [
               {
@@ -952,6 +965,19 @@
             ],
             "description": "Stem separation preset: 'fast', 'balanced' or 'best' (server default if unset)",
             "title": "Separation Quality"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The song's title where the asker knows it (a song picked from the search), so the song has a name before its download says one",
+            "title": "Title"
           },
           "url_or_id": {
             "description": "A song link (YouTube, SoundCloud, Bandcamp, Vimeo, Internet Archive, or Spotify, Apple Music, TIDAL or Deezer, matched to YouTube) or an 11-character YouTube video ID",
@@ -3397,6 +3423,25 @@
         "title": "SongSearchRequest",
         "type": "object"
       },
+      "UploadRetryRequest": {
+        "description": "Starts a failed or cancelled song from an uploaded file again.",
+        "properties": {
+          "separation_quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stem separation preset for this try; the song's own when unset",
+            "title": "Separation Quality"
+          }
+        },
+        "title": "UploadRetryRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4057,7 +4102,7 @@
     },
     "/api/admin/stats": {
       "get": {
-        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free), `shows` (what every room's shows have sung in 30 nights), `youtube`\n(whether it still answers) and `watch` (whether alerts are on, and the last daily\ncheck). Days are the asker's (`tz`). Only the owner reads it.",
+        "description": "The Server stats page: `server` (version, running since), `library` (songs, music,\nhow they were made, where they came from, who made them), `activity` (songs made and\nfailed day by day for 30 days, the last 30 days and everything counted, why songs\nfailed, how long the cloud machines ran), `disk` (the data folder by what is in it, and\nwhat is free), `shows` (what every room's shows have sung in 30 nights), `youtube`\n(whether it still answers), `watch` (whether alerts are on, and the last daily check)\n`cloud_app` (whether the deployed cloud app is as new as this server) and `cloud_limit`\n(the daily ceiling on cloud time, and what the last 24 hours used of it). Days are the\nasker's (`tz`). Only the owner reads it.",
         "operationId": "read_stats_api_admin_stats_get",
         "parameters": [
           {
@@ -6236,6 +6281,64 @@
         "summary": "Cancel Reseparation",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/project/{project_id}/retry-upload": {
+      "post": {
+        "description": "The upload is kept on the server once it is converted, so a song that failed later\n(the separation, a restart) does not have to be sent again. Answers 409 when the file is\ngone or the song is not a failed upload.",
+        "operationId": "retry_upload_api_project__project_id__retry_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UploadRetryRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start a failed uploaded song again from the file the server kept",
+        "tags": [
+          "uploads"
         ]
       }
     },

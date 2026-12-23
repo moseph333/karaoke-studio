@@ -47,6 +47,12 @@
 #    does: never during a karaoke night, after running jobs, and back to the old image if
 #    the new container does not come up. A refresh to the same yt-dlp is not tried again for
 #    UPDATE_REFRESH_GAP_SEC (6 hours), and none is tried while YTDLP_REFRESH is set.
+#    While YouTube fails and PyPI has no newer release, it tries yt-dlp's nightly build
+#    instead (UPDATE_YTDLP_NIGHTLY=1, the default): a fix for a change at YouTube is in the
+#    nightly days before it is in a release. A nightly is kept only if the check passes on
+#    the new container; when it does not, the image from before it is put back. While a
+#    nightly is kept (<data dir>/.ytdlp_channel names it), every build installs nightly
+#    builds, until a release as new as that nightly is out.
 #    Once a day, and after each update, it runs the YouTube and lyrics check in the
 #    container (python -m backend.tools.canary), which alerts the owner when it fails.
 #    UPDATE_SELF_HEAL=0 turns all of this off.
@@ -82,7 +88,7 @@
 # karaoke-studio), UPDATE_HEALTH_POLL_SEC (5), UPDATE_ROLLBACK_IMAGE (the name the old
 # image is kept under during an update, karaoke-studio-update:previous), YTDLP_REFRESH
 # (the build argument that makes the image install the newest yt-dlp when it changes; the
-# day by default), UPDATE_SELF_HEAL (1), UPDATE_REFRESH_GAP_SEC (21600),
+# day by default), UPDATE_SELF_HEAL (1), UPDATE_YTDLP_NIGHTLY (1), UPDATE_REFRESH_GAP_SEC (21600),
 # UPDATE_CANARY_TIMEOUT_SEC (600), ALERT_WEBHOOK_URL (empty: no alerts) and
 # UPDATE_HEARTBEAT_URL (empty: nothing is asked), UPDATE_BUILD_MIN_FREE_MB (6144) and
 # UPDATE_DF_CMD ("df").
@@ -559,6 +565,13 @@ main() {
   REFRESH=0
   REFRESH_WHY=""
   REFRESH_LATEST=""
+  # yt-dlp's nightly builds: tried while YouTube fails and no newer release is out
+  NIGHTLY="$(setting UPDATE_YTDLP_NIGHTLY 1)"
+  # "nightly <version>" while the server keeps a nightly build that made the check pass
+  CHANNEL_FILE="$DATA_DIR/.ytdlp_channel"
+  # "nightly" while this call's refresh is to a nightly build, which stays only if the
+  # check passes on it
+  REFRESH_CHANNEL=""
 
   # One line to the owner's phone. The address can hold a bot's token, so it is never logged
   send_alert() {
@@ -618,13 +631,41 @@ main() {
   }
 
   # Prints "<installed> <latest>" and returns 0 when PyPI has a newer yt-dlp than the
-  # container's; returns 1 when it has not or cannot say
+  # container's; returns 1 when it has not or cannot say. With --nightly the newest counts
+  # yt-dlp's nightly builds too
   newer_ytdlp() {
     local out word installed latest
-    out="$(in_container python -m backend.tools.canary --newer-yt-dlp 2>/dev/null)" || return 1
+    out="$(in_container python -m backend.tools.canary --newer-yt-dlp "$@" 2>/dev/null)" || return 1
     read -r word installed latest <<<"$(printf '%s\n' "$out" | tail -n 1)"
     [[ "$word" == "newer" && -n "$installed" && -n "$latest" ]] || return 1
     printf '%s %s\n' "$installed" "$latest"
+  }
+
+  # The nightly build the server keeps ("" when it runs releases)
+  kept_nightly() {
+    local word version
+    [[ -f "$CHANNEL_FILE" ]] || return 0
+    read -r word version <"$CHANNEL_FILE" || true
+    [[ "$word" == "nightly" && -n "$version" ]] || return 0
+    printf '%s\n' "$version"
+  }
+
+  # Whether builds still install nightly builds: a nightly is kept, and PyPI's newest
+  # release is older than it (or cannot be asked for). A release as new as the kept nightly
+  # holds its fix, so the server goes back to releases
+  nightly_still_wanted() {
+    local kept out word installed latest
+    kept="$(kept_nightly)"
+    [[ -n "$kept" ]] || return 1
+    out="$(in_container python -m backend.tools.canary --newer-yt-dlp 2>/dev/null)" || return 0
+    read -r word installed latest <<<"$(printf '%s\n' "$out" | tail -n 1)"
+    [[ ("$word" == "newer" || "$word" == "current") && -n "$latest" ]] || return 0
+    if [[ "$(printf '%s\n%s\n' "$kept" "$latest" | sort -V | tail -n 1)" == "$latest" ]]; then
+      log "yt-dlp $latest is out, as new as the nightly build $kept; back to its releases"
+      rm -f "$CHANNEL_FILE"
+      return 1
+    fi
+    return 0
   }
 
   # Whether a refresh to this yt-dlp was tried less than UPDATE_REFRESH_GAP_SEC ago (pip may
@@ -658,6 +699,17 @@ main() {
       else
         REFRESH_LATEST="$latest"
         REFRESH_WHY="yt-dlp $latest is out (the server runs $installed)${trouble:+, and $trouble}"
+        return 0
+      fi
+    elif [[ -n "$trouble" && "$NIGHTLY" != "0" ]] && pair="$(newer_ytdlp --nightly)"; then
+      # No newer release, and YouTube fails: the fix may be in the nightly build already
+      read -r installed latest <<<"$pair"
+      if refresh_tried_recently "$latest"; then
+        log "${trouble^}; yt-dlp's nightly build $latest was tried less than ${REFRESH_GAP}s ago"
+      else
+        REFRESH_LATEST="$latest"
+        REFRESH_CHANNEL="nightly"
+        REFRESH_WHY="$trouble and there is no newer release, so yt-dlp's nightly build $latest is tried (the server runs $installed)"
         return 0
       fi
     elif [[ -n "$trouble" ]]; then
@@ -771,6 +823,15 @@ main() {
   else
     export YTDLP_REFRESH="${YTDLP_REFRESH:-$(date +%F)}"
   fi
+  # Releases, unless this refresh is to a nightly build or the server keeps one: a build
+  # with releases alone would put back the yt-dlp that YouTube had stopped answering
+  export YTDLP_CHANNEL=""
+  if [[ "$REFRESH_CHANNEL" == "nightly" ]]; then
+    export YTDLP_CHANNEL="nightly"
+  elif [[ -z "$YTDLP_PINNED" ]] && nightly_still_wanted; then
+    export YTDLP_CHANNEL="nightly"
+    log "Building with yt-dlp's nightly builds: the server keeps $(kept_nightly) until a release as new is out"
+  fi
   if ! compose build; then
     # Every later run builds again until one succeeds, so the alert is once per build that
     # fails: per commit, or per yt-dlp a refresh was for
@@ -847,24 +908,51 @@ main() {
   UP_FAILED=0
   note_health_before
   compose up -d || UP_FAILED=1
+  # 1 when a nightly build came up and YouTube still fails with it: it does not stay
+  NIGHTLY_REJECTED=0
   if ((UP_FAILED == 0)) && came_up; then
-    record_deployed "$REMOTE"
-    rm -f "$FAILED_FILE"
-    # The image this update replaced has only the name given to it above; removing that
-    # name deletes it, instead of leaving one more unnamed image on the disk per update
-    [[ -z "$OLD_IMAGE" ]] || docker_cli rmi "$ROLLBACK_IMAGE" >/dev/null 2>&1 || true
-    if ((REFRESH)); then
-      log "yt-dlp refreshed on ${REMOTE:0:7}"
+    if [[ "$REFRESH_CHANNEL" == "nightly" ]] && ! run_canary; then
+      NIGHTLY_REJECTED=1
     else
-      log "Update to ${REMOTE:0:7} done"
+      record_deployed "$REMOTE"
+      rm -f "$FAILED_FILE"
+      # The image this update replaced has only the name given to it above; removing that
+      # name deletes it, instead of leaving one more unnamed image on the disk per update
+      [[ -z "$OLD_IMAGE" ]] || docker_cli rmi "$ROLLBACK_IMAGE" >/dev/null 2>&1 || true
+      if [[ "$REFRESH_CHANNEL" == "nightly" ]]; then
+        # The check has just passed on it (above), so it stays, and later builds keep to
+        # nightly builds until a release holds the fix
+        { printf 'nightly %s\n' "$REFRESH_LATEST" >"$CHANNEL_FILE.tmp" &&
+          mv "$CHANNEL_FILE.tmp" "$CHANNEL_FILE"; } 2>/dev/null ||
+          log "Could not write $CHANNEL_FILE; the next update goes back to yt-dlp's releases"
+        log "yt-dlp's nightly build $REFRESH_LATEST is kept on ${REMOTE:0:7}: the check passes with it"
+        return 0
+      fi
+      if ((REFRESH)); then
+        # A release was built in: the server is back on yt-dlp's releases
+        rm -f "$CHANNEL_FILE"
+        log "yt-dlp refreshed on ${REMOTE:0:7}"
+      else
+        log "Update to ${REMOTE:0:7} done"
+      fi
+      if [[ "$SELF_HEAL" != "0" ]]; then
+        run_canary || true
+      fi
+      return 0
     fi
-    if [[ "$SELF_HEAL" != "0" ]]; then
-      run_canary || true
-    fi
-    return 0
   fi
 
-  if ((UP_FAILED)); then
+  if ((NIGHTLY_REJECTED)); then
+    log "The check does not pass with yt-dlp's nightly build $REFRESH_LATEST either"
+    if [[ -z "$OLD_IMAGE" ]]; then
+      log "There is no earlier image to go back to; the nightly build stays, unkept:" \
+        "the next update builds with yt-dlp's releases"
+      exit 0
+    fi
+    log "Going back to the image from before it"
+    BAD_IMAGE="$(docker_cli inspect --format '{{.Image}}' "$(service_container)" 2>/dev/null)" ||
+      BAD_IMAGE=""
+  elif ((UP_FAILED)); then
     # Nothing says the commit is at fault, so it is not marked: the next call tries it again
     log "Compose could not start ${REMOTE:0:7}"
     if [[ -z "$OLD_IMAGE" ]]; then
@@ -920,6 +1008,13 @@ main() {
   # The image that did not come up has no name now and no container; a fix builds its own
   [[ -z "$BAD_IMAGE" ]] || docker_cli rmi "$BAD_IMAGE" >/dev/null 2>&1 || true
   if came_up; then
+    if ((NIGHTLY_REJECTED)); then
+      # Not a failed run: the nightly was tried and was no better. The next one is tried
+      # when it is out (or this one again after UPDATE_REFRESH_GAP_SEC)
+      log "Back on the image from before the nightly build. YouTube still fails here;" \
+        "the next nightly build is tried when it is out"
+      exit 0
+    fi
     if ((REFRESH)); then
       send_alert "Rebuilding with yt-dlp $REFRESH_LATEST did not come up${HEALTH_NOTE:+ ($HEALTH_NOTE)}; back on the old image."
     else

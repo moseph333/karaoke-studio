@@ -358,7 +358,7 @@ def test_multi_stage_fallback_ladder_recovers_at_each_stage():
     svc = LyricsService()
 
     # Case A: Stage 1 exact GET with duration succeeds
-    def mock_stage1(url, params=None, timeout=5):
+    def mock_stage1(url, params=None, timeout=5, headers=None):
         m = MagicMock()
         if "/get" in url and "duration" in params:
             m.status_code = 200
@@ -378,7 +378,7 @@ def test_multi_stage_fallback_ladder_recovers_at_each_stage():
         assert res1["synced"] is True
 
     # Case B: Stage 1 fails (404 due to duration shift), Stage 2 exact GET without duration succeeds
-    def mock_stage2(url, params=None, timeout=5):
+    def mock_stage2(url, params=None, timeout=5, headers=None):
         m = MagicMock()
         if "/get" in url and "duration" in params:
             m.status_code = 404
@@ -400,7 +400,7 @@ def test_multi_stage_fallback_ladder_recovers_at_each_stage():
         assert res2["synced"] is True
 
     # Case C: Stage 1 & 2 fail, Stage 4 (primary artist search) succeeds when collaborative artist string used
-    def mock_stage4(url, params=None, timeout=5):
+    def mock_stage4(url, params=None, timeout=5, headers=None):
         m = MagicMock()
         if "/get" in url:
             m.status_code = 404
@@ -440,7 +440,7 @@ def test_multi_stage_fallback_ladder_recovers_at_each_stage():
         assert len(res4["lines"]) == 11
 
     # Case D: Swapped metadata recovery in Stage 6: title="Queen", artist="Bohemian Rhapsody"
-    def mock_stage6(url, params=None, timeout=5):
+    def mock_stage6(url, params=None, timeout=5, headers=None):
         m = MagicMock()
         if "/get" in url:
             m.status_code = 404

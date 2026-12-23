@@ -19,8 +19,9 @@ from backend.project_store import (
     restore_on_failed_save,
     save_projects,
 )
-from backend.schemas import TEXT_LIMITS, parse_separation_quality
+from backend.schemas import TEXT_LIMITS, UploadRetryRequest, parse_separation_quality
 from backend.services import intake_lyrics, uploaded_backgrounds
+from backend.services.separator import adopt_provenance
 from backend.update_drain import ensure_not_draining
 from backend.upload_utils import (
     ALLOWED_AUDIO_EXTS,
@@ -305,6 +306,114 @@ async def upload_audio_track(
         custom_lyrics,
     )
     return {"project_id": project_id, "status": "queued"}
+
+
+def is_uploaded_song(proj: object) -> bool:
+    """A song made from an uploaded file, and not one picked from an uploaded album (those
+    are cut out of the album again)."""
+    return (
+        isinstance(proj, dict)
+        and str(proj.get("id", "")).startswith("local_")
+        and not proj.get("album_track")
+        and not isinstance(proj.get("album"), dict)
+    )
+
+
+def kept_upload(project_id: str) -> Path | None:
+    """The audio the server still has of an uploaded song: the WAV its pipeline made of the
+    upload, else the upload as it was sent (a song stopped before it was converted)."""
+    import backend.main as main_mod
+
+    downloads_dir = getattr(main_mod, "DOWNLOADS_DIR", DOWNLOADS_DIR)
+    names = [f"{project_id}.wav", *(f"{project_id}{ext}" for ext in sorted(ALLOWED_AUDIO_EXTS))]
+    for name in names:
+        path = downloads_dir / name
+        try:
+            if path.is_file() and path.stat().st_size > 0:
+                return path
+        except OSError:
+            continue
+    return None
+
+
+UPLOAD_GONE = "The server no longer has this song's file. Upload it again."
+
+
+def retry_uploaded_song(
+    project_id: str, bg_tasks: BackgroundTasks, separation_quality: str | None = None
+) -> dict:
+    """Queues a failed or cancelled uploaded song again from the file the server kept, with
+    its title, artist, owner and pasted lyrics. Raises HTTPException: 404 for no such song,
+    409 for a song that is not an upload, is being made or is ready, or whose file is gone,
+    507 and 503 like every route that starts new work."""
+    import backend.main as main_mod
+
+    if not PROJECT_ID_RE.fullmatch(project_id):
+        raise HTTPException(status_code=404, detail="Project not found")
+    proj = get_project_or_404(project_id)
+    if not is_uploaded_song(proj):
+        raise HTTPException(status_code=409, detail="This song did not come from an uploaded file.")
+    if proj.get("status") not in ("error", "cancelled"):
+        raise HTTPException(
+            status_code=409,
+            detail="This song is being made or is ready; there is nothing to retry.",
+        )
+    source = kept_upload(project_id)
+    if source is None:
+        raise HTTPException(status_code=409, detail=UPLOAD_GONE)
+    ensure_free_space()
+    ensure_not_draining()
+    with PROJECTS_LOCK:
+        previous = get_project_or_404(project_id)
+        # Two presses at once: the first has queued it
+        if previous.get("status") not in ("error", "cancelled"):
+            return {"project_id": project_id, "status": previous.get("status")}
+        if isinstance(previous.get("separation"), dict):
+            # As a link's retry does: stems whose record is on the song alone keep it
+            stems_dir = getattr(main_mod, "STEMS_DIR", STEMS_DIR)
+            adopt_provenance(stems_dir / project_id, previous["separation"])
+        title = previous.get("title") or f"Track {project_id}"
+        artist = previous.get("artist") or "Unknown Artist"
+        proj_data = {
+            "id": project_id,
+            "track_id": project_id,
+            "title": title,
+            "artist": artist,
+            "status": "queued",
+            "progress": 0,
+            "lines": [],
+            "semitones": 0,
+            "guide_volume": 0.0,
+            "created_by": previous.get("created_by") or "Friend",
+            "created_at": previous.get("created_at") or int(time.time()),
+            "audio_url": f"/static/downloads/{project_id}.wav",
+        }
+        quality = separation_quality or previous.get("separation_quality")
+        if quality:
+            proj_data["separation_quality"] = quality
+        for key in ("duration", "album_whole", "intake_restarts"):
+            if previous.get(key):
+                proj_data[key] = previous[key]
+        lyrics = intake_lyrics.kept(previous)
+        intake_lyrics.keep(proj_data, lyrics)
+        main_mod.active_cancellations[project_id] = threading.Event()
+        main_mod.projects[project_id] = proj_data
+        save_projects()
+    bg_tasks.add_task(
+        run_job, main_mod.run_local_pipeline, project_id, str(source), title, artist, lyrics
+    )
+    return {"project_id": project_id, "status": "queued"}
+
+
+@router.post(
+    "/api/project/{project_id}/retry-upload",
+    summary="Start a failed uploaded song again from the file the server kept",
+)
+def retry_upload(project_id: str, bg_tasks: BackgroundTasks, req: UploadRetryRequest | None = None):
+    """The upload is kept on the server once it is converted, so a song that failed later
+    (the separation, a restart) does not have to be sent again. Answers 409 when the file is
+    gone or the song is not a failed upload."""
+    return retry_uploaded_song(project_id, bg_tasks, req.separation_quality if req else None)
 
 
 def _register_upload(project_id: str, proj_data: dict) -> None:

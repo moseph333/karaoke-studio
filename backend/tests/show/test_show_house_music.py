@@ -22,7 +22,15 @@ from backend import config, show_auth
 from backend.main import app
 from backend.project_store import SAVE_FAILED_DETAIL
 from backend.routers import show as show_routes
-from backend.services import show_files, show_music, show_playlists, song_search
+from backend.services import (
+    show_files,
+    show_music,
+    show_playlists,
+    show_videos,
+    song_search,
+    youtube_health,
+    youtube_pace,
+)
 from backend.services.downloader import refuse_unsuitable
 from backend.services.media_links import UnusableLink
 from backend.tests.helpers.song_catalogs import FakeCatalogs, deezer_entry
@@ -64,21 +72,23 @@ class YouTube:
     def __init__(self):
         self.uploads = [DREAMS_UPLOAD, DREAMS_LIVE, JOLENE_UPLOAD]
         self.failing: set[str] = set()
+        self.error = "HTTP Error 403: Forbidden"
         self.down = False
+        self.down_error = "The read operation timed out"
         self.searches: list[str] = []
         self.downloaded: list[str] = []
 
     def search(self, query, limit=5):
         self.searches.append(query)
         if self.down:
-            raise RuntimeError("HTTP Error 429: Too Many Requests")
+            raise RuntimeError(self.down_error)
         words = query.lower().split()
         return [u for u in self.uploads if all(w in u["title"].lower() for w in words[-1:])]
 
     def download(self, video_id, on_progress):
         self.downloaded.append(video_id)
         if video_id in self.failing:
-            raise RuntimeError("HTTP Error 403: Forbidden")
+            raise RuntimeError(f"Could not download {video_id}: default clients: {self.error}")
         on_progress(50.0)
         target = show_music.audio_dir() / f"{video_id}.fetch.m4a"
         target.write_bytes(M4A_BYTES)
@@ -267,6 +277,99 @@ def test_youtube_not_answering_is_a_failure_to_try_again(client, youtube):
 
     (track,) = _music(client)["tracks"]
     assert (track["status"], track["error"]) == ("failed", show_music.FETCH_FAILED_DETAIL)
+
+
+# --- When YouTube turns the server away ---
+
+BOT_CHECK = "Sign in to confirm you’re not a bot"
+HEY_YA = {"title": "Hey Ya!", "artist": "OutKast", "duration": 235}
+HEY_YA_UPLOAD = {
+    "id": "heyyaAAAAAA",
+    "title": "OutKast - Hey Ya! (Official Audio)",
+    "artist": "OutKast",
+    "duration": 235,
+}
+
+
+def _standing(client) -> list[tuple[str, str, str | None]]:
+    return [(t["title"], t["status"], t["error"]) for t in _music(client)["tracks"]]
+
+
+@pytest.mark.parametrize("error", [BOT_CHECK, "HTTP Error 429: Too Many Requests"])
+def test_the_rest_of_a_playlist_is_left_once_youtube_refuses_a_song(client, youtube, error):
+    """The queue went on through every song of a pasted playlist, a search and up to three
+    uploads each, into a refusal that every one of them would meet."""
+    youtube.uploads.append(HEY_YA_UPLOAD)
+    youtube.failing = {"dreamsAAAAA", "dreamsLIVE1"}
+    youtube.error = error
+
+    _add_all(client, [DREAMS, JOLENE, HEY_YA])
+
+    assert _standing(client) == [
+        ("Dreams", "failed", show_music.YOUTUBE_REFUSING_DETAIL),
+        ("Jolene", "failed", show_music.LEFT_DETAIL),
+        ("Hey Ya!", "failed", show_music.LEFT_DETAIL),
+    ]
+    # One download was asked for: not the song's other upload, and no other song
+    assert youtube.downloaded == ["dreamsAAAAA"]
+    assert all("dreams" in words.lower() for words in youtube.searches)
+    # The job is over, so the next fetch starts one
+    assert show_music.WORKER_KEY not in main_mod.active_cancellations
+    assert show_music.claim_worker() is False
+
+
+def test_a_search_youtube_refuses_leaves_the_rest_too(client, youtube):
+    youtube.down = True
+    youtube.down_error = "HTTP Error 429: Too Many Requests"
+
+    _add_all(client, [DREAMS, JOLENE])
+
+    assert _standing(client) == [
+        ("Dreams", "failed", show_music.YOUTUBE_REFUSING_DETAIL),
+        ("Jolene", "failed", show_music.LEFT_DETAIL),
+    ]
+    assert len(youtube.searches) == 1
+
+
+def test_a_song_left_behind_is_fetched_when_asked_for_again(client, youtube):
+    youtube.failing = {"dreamsAAAAA", "dreamsLIVE1"}
+    youtube.error = BOT_CHECK
+    _add_all(client, [DREAMS, JOLENE])
+    jolene = next(t for t in _music(client)["tracks"] if t["title"] == "Jolene")
+    assert jolene["status"] == "failed"
+
+    # Still within the wait after the refusal: one song is tried all the same, which is
+    # how the server finds out that YouTube answers again
+    assert youtube_pace.refused_lately() > 0
+    res = client.post(f"/api/show/music/{jolene['id']}/fetch")
+
+    assert res.status_code == 200
+    assert ("Jolene", "ready", None) in _standing(client)
+
+
+def test_a_song_that_fails_some_other_way_does_not_stop_the_queue(client, youtube):
+    youtube.failing = {"dreamsAAAAA", "dreamsLIVE1"}  # a 403: this video, not this server
+
+    _add_all(client, [DREAMS, JOLENE])
+
+    assert [(title, status) for title, status, _ in _standing(client)] == [
+        ("Dreams", "failed"),
+        ("Jolene", "ready"),
+    ]
+
+
+def test_the_rest_is_left_when_house_music_fails_for_song_after_song(client, youtube):
+    """Not a refusal in so many words, but nothing has downloaded for three songs running
+    (an old yt-dlp, say): the rest of a hundred songs would fail the same way."""
+    for song in ("one", "two", "three"):
+        youtube_health.failed("music", song, "HTTP Error 403: Forbidden")
+    assert youtube_health.is_failing("music")
+    youtube.failing = {"dreamsAAAAA", "dreamsLIVE1"}
+
+    _add_all(client, [DREAMS, JOLENE])
+
+    assert _standing(client)[1] == ("Jolene", "failed", show_music.LEFT_DETAIL)
+    assert "joleneAAAAA" not in youtube.downloaded
 
 
 def test_a_recording_that_is_refused_says_why(client, youtube, monkeypatch):
@@ -1200,6 +1303,7 @@ class FakeYoutubeDL:
 
     attempts: ClassVar[list[dict]] = []
     failing: ClassVar[list[list[str] | None]] = []
+    error: ClassVar[str] = "HTTP Error 403: Forbidden"
 
     def __init__(self, options):
         self.options = options
@@ -1214,7 +1318,7 @@ class FakeYoutubeDL:
     def extract_info(self, url, download=False):
         clients = self.options.get("extractor_args", {}).get("youtube", {}).get("player_client")
         if clients in FakeYoutubeDL.failing:
-            raise RuntimeError("HTTP Error 403: Forbidden")
+            raise RuntimeError(FakeYoutubeDL.error)
         with open(self.options["outtmpl"].replace("%(ext)s", "webm"), "wb") as handle:
             handle.write(b"opus-bytes")
         return {"url": url}
@@ -1224,6 +1328,7 @@ class FakeYoutubeDL:
 def ytdl(monkeypatch):
     FakeYoutubeDL.attempts = []
     FakeYoutubeDL.failing = []
+    FakeYoutubeDL.error = "HTTP Error 403: Forbidden"
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYoutubeDL)
     levelled: list[tuple[str, str]] = []
 
@@ -1249,6 +1354,30 @@ def test_the_sound_alone_is_asked_for_and_brought_to_one_loudness(ytdl):
     assert options["match_filter"] is refuse_unsuitable
     assert ytdl == [("dreamsAAAAA.fetch.src.webm", "dreamsAAAAA.fetch.m4a")]
     assert heard[-1] == 92.0
+
+
+@pytest.mark.parametrize(
+    "error", ["Sign in to confirm you’re not a bot", "HTTP Error 429: Too Many Requests"]
+)
+def test_a_song_youtube_turned_the_server_away_for_is_not_tried_with_other_clients(ytdl, error):
+    FakeYoutubeDL.failing = [None, *show_videos.CLIENT_PROFILES]
+    FakeYoutubeDL.error = error
+
+    with pytest.raises(RuntimeError, match="Could not download"):
+        show_music.download_audio("dreamsAAAAA", lambda percent: None)
+
+    assert len(FakeYoutubeDL.attempts) == 1
+    assert youtube_pace.refused_lately() > 0
+
+
+def test_a_house_music_download_takes_its_turn_among_the_downloads(ytdl, monkeypatch):
+    turns = []
+    monkeypatch.setattr(youtube_pace, "wait_turn", lambda: turns.append(1) or 0.0)
+    FakeYoutubeDL.failing = [None]
+
+    show_music.download_audio("dreamsAAAAA", lambda percent: None)
+
+    assert turns == [1]
 
 
 def test_the_song_downloaders_clients_are_tried_when_the_first_is_refused(ytdl):

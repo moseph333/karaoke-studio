@@ -30,8 +30,20 @@ CASES = [
     ("Stem separation failed: the worker ran out of memory", "separation"),
     ("Separated stem output files are invalid or empty", "separation"),
     ("FFmpeg could not read the file", "audio"),
-    ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "network"),
+    # YouTube turning the server away, not a download that did not get through
+    ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "youtube_format"),
+    ("ERROR: [youtube] abc: This video is unavailable", "private"),
+    ("ERROR: [youtube] abc: This video is not available", "private"),
+    ("ERROR: [youtube] abc: This content isn’t available.", "private"),
+    ("YouTube search failed: The read operation timed out", "youtube_search"),
+    ("YouTube search failed: Unable to download API page: HTTP Error 403", "youtube_search"),
+    ("YouTube search failed: Sign in to confirm you’re not a bot", "youtube_sign_in"),
     ("ERROR: [youtube] abc: Read timed out.", "network"),
+    # The server's own deadline, not a lost connection
+    (
+        "The download took longer than 15 minutes and was stopped (DOWNLOAD_TIMEOUT_SEC)",
+        "download_slow",
+    ),
     ("KeyError: 'duration'", "other"),
     ("", "other"),
     (None, "other"),

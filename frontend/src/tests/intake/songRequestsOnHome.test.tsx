@@ -146,7 +146,10 @@ describe('the requests on the home screen', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /^Create Karaoke: Pink Pony Club/ }));
 
-    expect(onSelectTrack).toHaveBeenCalledWith(FOUND.url, undefined);
+    expect(onSelectTrack).toHaveBeenCalledWith(FOUND.url, undefined, {
+      title: FOUND.title,
+      artist: FOUND.artist,
+    });
     await waitFor(() => expect(server.removed).toEqual(['r1']));
     await waitFor(() =>
       expect(within(screen.getByTestId('song-requests')).getAllByRole('listitem')).toHaveLength(1)

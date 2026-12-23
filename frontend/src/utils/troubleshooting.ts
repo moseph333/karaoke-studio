@@ -22,7 +22,7 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'no-lyrics',
     symptom: 'There are no lyrics',
-    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”. A server with the cloud GPU then writes the words down as it hears them, for you to check.',
+    why: 'No lyrics listing matched the song’s title and artist. It happens with rare songs and with titles that carry extras such as “Official Video”. A server with the cloud GPU then writes the words down as it hears them, for you to check. Or the lyric sites did not answer while the song was made: the song’s check-up says so, and the same search finds the lyrics once the sites are back.',
     steps: [
       'Press Re-import in the timeline.',
       'Search again with a simpler title or the original artist, or paste the lyrics yourself as plain text or an .lrc file.',
@@ -107,10 +107,10 @@ export const PROBLEMS: Problem[] = [
   {
     id: 'fell-back',
     symptom: 'I asked for Best quality and got Fast',
-    why: 'When the better model cannot run (the cloud GPU is busy or unreachable, the model is not installed, there is too little memory) the studio falls back so you still get a song.',
+    why: 'When the better model cannot run (the cloud GPU is busy or unreachable, the server has used its cloud time for the day, the model is not installed, there is too little memory) the studio falls back so you still get a song.',
     steps: [
-      'Open the song check-up: it says which quality was used and why.',
-      'Re-make the stems later, when the better model can run.',
+      'Open the song check-up: it says which quality was used and why, in a sentence.',
+      'Press Make the stems again there. It opens on the quality you asked for; a cloud GPU that did not take the song is usually back within minutes.',
     ],
     actions: ['checkup', 'improve-stems'],
   },
@@ -185,11 +185,12 @@ export const PROBLEMS: Problem[] = [
     symptom: 'Processing failed, or seems stuck',
     why: 'Most failures are the download: the song is private, age-restricted, blocked where the server is, or was removed, the site wants a sign-in (most Vimeo videos do), or a song picked from the search (or a Spotify, Apple Music, TIDAL or Deezer link) has no matching upload on YouTube. A server restart also stops a song.',
     steps: [
-      'Open the failed song from the library and press Try again.',
-      'If it fails the same way, search for the song again and pick one of the YouTube uploads listed under the songs, paste another copy of it (YouTube, SoundCloud, Bandcamp, Vimeo or Internet Archive), or download the audio yourself and add it under Local Audio File.',
+      'Open the failed song from the library. It says what happened and lights the button most likely to work.',
+      'Try again is offered where the same song can work the second time: the download did not get through, or the server restarted.',
+      'For a video that is private, removed or blocked, press Find another upload: the search opens on the song with its YouTube uploads listed. Or paste another copy of it (YouTube, SoundCloud, Bandcamp, Vimeo or Internet Archive), or download the audio yourself and add it under Local Audio File.',
       'A live stream or a recording longer than the server allows (an hour unless it was changed) is refused: paste a video of the song alone, not a concert. A whole album is fine: the studio lists its songs and you pick the ones to make.',
       'A song picked from a whole album is cut out of the album again by Try again.',
-      'A song made from an uploaded file has no Try again: upload the file again from the home screen.',
+      'A song made from an uploaded file is tried again from the file the server kept. Upload it again only when the file itself could not be read.',
       'A server’s first Balanced or Best song downloads its model once, which can take several minutes with little progress.',
       'You can leave the page: the song keeps processing and waits in the library.',
     ],
