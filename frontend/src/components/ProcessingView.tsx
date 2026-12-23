@@ -2,7 +2,8 @@
 /**
  * Processing View Component
  *
- * The screen a song is made on: its name, how far along it is as one large numeral over a
+ * The screen a song is made on: its name, or the link it was started from while it has
+ * none (`ProcessingSong`, on the end states too), how far along it is as one large numeral over a
  * bar, the step it is on in plain words with the server's detail under it, the time so far
  * and the time left of the whole song (both counted on between the server's updates; the
  * time left to the nearest few seconds, see `utils/timeLeft`), the four steps as a numbered line, what to
@@ -17,18 +18,18 @@
  */
 
 import React from 'react';
-import { AlertTriangle, Check, Info, Music } from 'lucide-react';
+import { AlertTriangle, Check, Info } from 'lucide-react';
 import { ProjectState } from '../types';
 import { Button } from './ui/Button';
 import { ProgressBar } from './ui/Progress';
 import { InlineConfirm } from './ui/InlineConfirm';
 import { ProcessingExpectations } from './ProcessingExpectations';
+import { ProcessingSong } from './ProcessingSong';
 import { ProcessingTips } from './ProcessingTips';
 import { ReadyNoticeControl } from './ReadyNoticeControl';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
 import { formatTimer } from '../utils/format';
-import { coverArt } from '../utils/coverArt';
 import {
   explainProcessingError,
   isSeparationFailure,
@@ -214,6 +215,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   if (project?.status === 'cancelled') {
     return (
       <div className="max-w-3xl space-y-5 pb-10 font-theme-body">
+        <ProcessingSong project={project} compact />
         <h1 tabIndex={-1} data-view-heading className={cn(endHeadingCls, 'text-theme-text')}>
           Track Processing Cancelled
         </h1>
@@ -233,6 +235,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     });
     return (
       <div className="max-w-3xl space-y-5 pb-10 font-theme-body">
+        <ProcessingSong project={project} compact />
         <h1 tabIndex={-1} data-view-heading className={cn(endHeadingCls, 'text-theme-danger')}>
           Track Processing Failed
         </h1>
@@ -277,29 +280,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   const status = project?.status || 'queued';
   return (
     <div className="space-y-6 pb-10 font-theme-body">
-      {(project.title || project.thumbnail_url) && (
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          {project.thumbnail_url ? (
-            <img
-              {...coverArt(project)}
-              alt=""
-              className="h-12 w-12 shrink-0 object-cover sm:h-16 sm:w-16"
-            />
-          ) : (
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center bg-theme-surface-raised text-theme-text-muted sm:h-16 sm:w-16">
-              <Music className="h-5 w-5" aria-hidden="true" />
-            </span>
-          )}
-          <div className="min-w-0">
-            <p className="ks-display line-clamp-2 break-words text-[34px] font-black text-theme-text sm:line-clamp-none sm:truncate sm:text-[56px]">
-              {project.title || 'Untitled track'}
-            </p>
-            {project.artist && (
-              <p className="truncate text-sm text-theme-text-muted">{project.artist}</p>
-            )}
-          </div>
-        </div>
-      )}
+      <ProcessingSong project={project} />
 
       <div className="space-y-4 border-t-2 border-theme-border pt-5">
         <div className="flex flex-col gap-x-10 gap-y-3 sm:flex-row sm:items-end">

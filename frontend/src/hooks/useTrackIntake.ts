@@ -132,6 +132,8 @@ export function useTrackIntake({ currentUser, setProject }: UseTrackIntakeOption
         lines: [],
         semitones: 0,
         guide_volume: 0,
+        // The link names a song that has no title yet
+        ...(/^https?:\/\//i.test(urlOrId) ? { url: urlOrId } : {}),
         // Named at once, before the first poll answers: by the pick, or as the song
         // started again was (the server keeps that name too)
         ...(title || again?.title ? { title: title || again?.title } : {}),
