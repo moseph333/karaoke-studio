@@ -12,7 +12,8 @@ While it waits the song says so (``status_detail``): how many songs are ahead of
 about when it starts, where that can be told. It used to say nothing at all, "Waiting to
 start" on a server that looked idle. The time is worked out from what is known: the time
 left of each song being made, and the usual time of each song ahead in the line. Songs
-start in the order they began to wait, so "2 songs ahead" stays true. A slot held by
+start in the order they began to wait, so "2 songs ahead" stays true (songs started
+together, an album's, in the order they were picked: line_up). A slot held by
 other work (a video being made, stems being re-made) has no time to give; if the wait
 hangs on one, no time is said.
 """
@@ -37,14 +38,30 @@ POLL_SECONDS = 0.25
 SAY_EVERY_SECONDS = 5.0
 
 
-class _Waiter:
-    """A song in the line: its id, and how long it usually takes once it starts."""
+# How long a place kept for a song whose job has not begun yet is held (line_up)
+HELD_SECONDS = 10.0
 
-    def __init__(self, project_id: str, usual: Callable[[], float | None] | None):
+
+class _Waiter:
+    """A song in the line: its id, and how long it usually takes once it starts.
+    ``held_until`` is set on a place kept for a song whose job has not begun yet."""
+
+    def __init__(
+        self,
+        project_id: str,
+        usual: Callable[[], float | None] | None,
+        held_until: float | None = None,
+    ):
         self.project_id = project_id
         self._usual = usual
         self._seconds: float | None = None
         self._asked = False
+        self.held_until = held_until
+
+    def arrive(self, usual: Callable[[], float | None] | None) -> None:
+        """The song's job has begun and takes the place that was kept for it."""
+        self._usual = usual
+        self.held_until = None
 
     def usual_seconds(self) -> float | None:
         if not self._asked:
@@ -60,6 +77,36 @@ class _Waiter:
 # The songs waiting for a slot, first come first
 _line: list[_Waiter] = []
 _line_lock = threading.Lock()
+
+
+def line_up(project_ids: list[str]) -> None:
+    """Keeps places in the line, in this order, for songs whose jobs are about to begin:
+    the songs picked from an album, started together, are then made in the album's order
+    whichever of their threads runs first. A place nobody takes within HELD_SECONDS is
+    given up, so a job that never begins holds nobody back."""
+    until = time.monotonic() + HELD_SECONDS
+    with _line_lock:
+        _line.extend(_Waiter(project_id, None, until) for project_id in project_ids)
+
+
+def _take_place(project_id: str, usual: Callable[[], float | None] | None) -> _Waiter:
+    """The song's place in the line: the one kept for it, else a new one at the end."""
+    with _line_lock:
+        for waiter in _line:
+            if waiter.project_id == project_id and waiter.held_until is not None:
+                waiter.arrive(usual)
+                return waiter
+        waiter = _Waiter(project_id, usual)
+        _line.append(waiter)
+        return waiter
+
+
+def _first_in_line(waiter: _Waiter) -> bool:
+    """Whether the song is at the head of the line, past the places nobody came for."""
+    now = time.monotonic()
+    with _line_lock:
+        _line[:] = [w for w in _line if w.held_until is None or w.held_until > now]
+        return bool(_line) and _line[0] is waiter
 
 
 def _unwanted(project_id: str, cancel_event: threading.Event) -> bool:
@@ -178,14 +225,11 @@ def wait_for_slot(
     takes once it starts; it is asked only if the song has to wait."""
     import backend.main as main_mod
 
-    waiter = _Waiter(project_id, usual)
-    with _line_lock:
-        _line.append(waiter)
+    waiter = _take_place(project_id, usual)
     said_at: float | None = None
     try:
         while True:
-            with _line_lock:
-                first = _line[0] is waiter
+            first = _first_in_line(waiter)
             # Only the song at the head of the line takes a slot, so songs start in order
             if first and main_mod.WORKER_SEMAPHORE.acquire(timeout=POLL_SECONDS):
                 return True

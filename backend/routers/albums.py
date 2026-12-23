@@ -9,9 +9,9 @@ from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from backend import server_settings
+from backend import intake_queue, server_settings
 from backend.album_pipeline import ALBUM_STATUS, song_project_id
-from backend.background_jobs import BUSY_PIPELINE_STATES, run_job
+from backend.background_jobs import BUSY_PIPELINE_STATES, run_job, run_jobs_side_by_side
 from backend.config import DOWNLOADS_DIR
 from backend.project_store import (
     PROJECTS_LOCK,
@@ -164,8 +164,16 @@ def make_album_songs(project_id: str, req: AlbumSongsRequest, bg_tasks: Backgrou
         save_projects()
     # The links were read with the lock held: a song deleted since then must not stop the
     # ones after it from being queued (its own job finds it gone and ends)
-    for pid, url in to_run:
-        bg_tasks.add_task(run_job, main_mod.run_pipeline, pid, url, None)
+    # As one task that starts them all: added one by one they would be made one after
+    # another, each waiting for the one before to end, whatever the server's job slots
+    if to_run:
+        # Their places in the line for a job slot, in the order they were picked
+        intake_queue.line_up([pid for pid, _url in to_run])
+        bg_tasks.add_task(
+            run_jobs_side_by_side,
+            main_mod.run_pipeline,
+            [(pid, url, None) for pid, url in to_run],
+        )
     return {"projects": started}
 
 

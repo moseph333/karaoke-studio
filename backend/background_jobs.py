@@ -9,7 +9,8 @@ making the song's loop (``song_loop_job``, see backend.song_loop), changes nothi
 read, so it runs beside them: it only refuses a second loop for the same song.
 
 Every long job (intake pipelines, renders, re-separations, background re-alignments) is
-started with ``BackgroundTasks.add_task(run_job, func, *args)``, on worker threads of its own.
+started with ``BackgroundTasks.add_task(run_job, func, *args)``, on worker threads of its own
+(several from one request with run_jobs_side_by_side, so they do not wait for each other).
 A job registers a cancel event in ``active_cancellations`` before its song shows it as busy and
 removes only its own event when it ends (release_cancel_event), so a busy song with no event was
 cut off by a server restart: the settle_orphaned_* helpers mark such intakes and renders as
@@ -83,6 +84,20 @@ async def run_job(func: Callable[..., Any], *args: Any) -> None:
         from backend.services import server_stats
 
         server_stats.job_ended(name, args, time.monotonic() - started)
+
+
+async def run_jobs_side_by_side(func: Callable[..., Any], calls: list[tuple]) -> None:
+    """Runs several jobs of one kind as one background task, each as run_job would, all
+    started at once instead of each after the one before has ended.
+
+    ``BackgroundTasks`` runs what one request adds in turn, so the songs picked from an
+    album were made one at a time on a server with two job slots, and all but the first
+    sat at "queued" without a word, their jobs not begun. Started together, each waits for
+    a slot like any other song (WORKER_SEMAPHORE through intake_queue): as many are made at
+    once as the server allows, and the rest say where they stand."""
+    async with anyio.create_task_group() as group:
+        for args in calls:
+            group.start_soon(run_job, func, *args)
 
 
 def job_active(proj: dict, field: str) -> bool:

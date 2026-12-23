@@ -198,6 +198,10 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # Demucs commands must not depend on which Demucs version is installed; tests that cover
     # the 4.1 quality flags switch them on themselves
     monkeypatch.setattr(separator_service, "demucs_supports_quality_flags", lambda: False)
+    # No test starts with places another test kept in the line for a job slot
+    from backend import intake_queue
+
+    intake_queue.forget()
     # A cloud job that was refused is sent once more at once, without its pause
     monkeypatch.setattr(separator_service, "REMOTE_RETRY_AFTER_SEC", 0.0)
     # Show videos: no test asks YouTube whether a video can be embedded (a test that needs an
