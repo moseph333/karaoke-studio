@@ -21,6 +21,7 @@ import {
   A_FRIDAY_NIGHT,
   alertsOff,
   alertsOn,
+  cloudAppOlder,
   emptyServerStats,
   serverStats,
   youTubeFailing,
@@ -281,6 +282,71 @@ describe('the cloud and the disk', () => {
     await openUnlocked();
 
     expect(screen.queryByTestId('server-stats-cloud')).toBeNull();
+  });
+
+  it('says the cloud app is the one this server expects, and when it last answered', async () => {
+    await openUnlocked();
+
+    expect(section('cloud').getByTestId('cloud-app-current')).toHaveTextContent(
+      `The cloud app is version 4, the one this server expects (it last answered ${momentWords(
+        A_FRIDAY_NIGHT - 1800
+      )}).`
+    );
+    expect(section('cloud').queryByRole('alert')).toBeNull();
+  });
+
+  it('says to deploy a cloud app that is older than the server', async () => {
+    server.stats = { ...serverStats(), cloud_app: cloudAppOlder() };
+    await openUnlocked();
+
+    const alert = section('cloud').getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'The cloud app is older than this server: it is version 3, and this server expects version 4.'
+    );
+    expect(alert).toHaveTextContent('modal deploy gpu/modal_app.py');
+  });
+
+  it('says so of a cloud app deployed before it had a version', async () => {
+    server.stats = { ...serverStats(), cloud_app: cloudAppOlder(0) };
+    await openUnlocked();
+
+    expect(section('cloud').getByRole('alert')).toHaveTextContent(
+      'it was deployed before it had a version, and this server expects version 4'
+    );
+  });
+
+  it('says an older cloud app even where no cloud run is left in the log', async () => {
+    server.stats = {
+      ...serverStats(),
+      activity: { ...serverStats().activity, cloud_all: [], cloud_last_30_days: [] },
+      cloud_app: cloudAppOlder(),
+    };
+    await openUnlocked();
+
+    expect(section('cloud').getByRole('alert')).toHaveTextContent('older than this server');
+  });
+
+  it('says when the server is behind its cloud app', async () => {
+    server.stats = {
+      ...serverStats(),
+      cloud_app: { expected: 4, deployed: 5, seen_at: A_FRIDAY_NIGHT, state: 'newer' },
+    };
+    await openUnlocked();
+
+    expect(section('cloud').getByTestId('cloud-app-newer')).toHaveTextContent(
+      'The cloud app is version 5, newer than the version 4 this server expects.'
+    );
+  });
+
+  it.each([
+    ['a server from before the version', undefined],
+    ['a server whose cloud has not answered', { expected: 4, deployed: null, state: 'unknown' }],
+  ])('says nothing of the cloud app on %s', async (_which, cloud_app) => {
+    server.stats = { ...serverStats(), cloud_app };
+    await openUnlocked();
+
+    expect(section('cloud').getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(section('cloud').queryByText(/The cloud app/)).toBeNull();
   });
 
   it('says what fills the disk and how much is free', async () => {

@@ -16,6 +16,10 @@ is behind the deployment, as after going back to an earlier version) or ``unknow
 cloud job has answered yet). A deployment from before the version existed returns none and
 counts as version 0, which is older than any.
 
+The owner is told of an older deployment once for each version the server expects
+(``services/owner_watch.check_cloud_app``): which one that was is kept in the same file
+(``told``, ``mark_told``), since the throttle of ``alerts`` is forgotten at a restart.
+
 ``note`` never raises: it is called where a song's stems have just come back.
 """
 
@@ -73,6 +77,7 @@ def _read(path: Path) -> dict[str, Any] | None:
         "version": _as_version(kept.get("version")),
         "seen_at": int(kept["seen_at"]),
         "function": str(kept.get("function") or ""),
+        "told": _as_version(kept.get("told")),
         "written_at": float(kept["seen_at"]),
     }
 
@@ -105,6 +110,7 @@ def note(function_name: str, result: Any, now: float | None = None) -> None:
             "version": version,
             "seen_at": int(now),
             "function": str(function_name),
+            "told": before["told"] if before else 0,
             "written_at": before["written_at"] if before else 0.0,
         }
         changed = before is None or before["version"] != version
@@ -126,7 +132,7 @@ def _write(path: Path, seen: dict[str, Any]) -> None:
     try:
         from backend.project_store import write_text_atomically
 
-        kept = {key: seen[key] for key in ("version", "seen_at", "function")}
+        kept = {key: seen[key] for key in ("version", "seen_at", "function", "told")}
         write_text_atomically(path, json.dumps(kept) + "\n")
     except Exception:
         logger.debug("Could not keep the cloud app's version", exc_info=True)
@@ -142,6 +148,27 @@ def state() -> dict[str, Any]:
     have = seen["version"]
     standing = "current" if have == want else "older" if have < want else "newer"
     return {"expected": want, "deployed": have, "seen_at": seen["seen_at"], "state": standing}
+
+
+def told() -> int:
+    """The expected version the owner was last told an older deployment for (0: never)."""
+    seen = deployed()
+    return seen["told"] if seen else 0
+
+
+def mark_told(version: int) -> None:
+    """The owner was told that the deployment is older than ``version``. Never raises."""
+    try:
+        seen = deployed()
+        if seen is None:
+            return
+        seen["told"] = _as_version(version)
+        path = seen_file()
+        _write(path, seen)
+        with _lock:
+            _seen[str(path)] = seen
+    except Exception:  # pragma: no cover - see note
+        logger.debug("Could not keep that the owner was told", exc_info=True)
 
 
 def forget() -> None:

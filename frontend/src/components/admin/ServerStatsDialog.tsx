@@ -16,6 +16,7 @@ import { apiFetch, readApiError } from '../../api';
 import { adminHeaders } from '../../utils/adminSession';
 import { useServerStats } from '../../hooks/useServerStats';
 import {
+  cloudApp,
   cloudWorkName,
   failedSongs,
   fellBack,
@@ -26,6 +27,7 @@ import {
   songWords,
   youTubeHealth,
   youTubeKindName,
+  type CloudApp,
   type ServerStats,
 } from '../../utils/serverStats';
 import {
@@ -263,12 +265,50 @@ const Work: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => 
   );
 };
 
-const Cloud: React.FC<{ activity: ServerStats['activity'] }> = ({ activity }) => {
+/** Whether the workers deployed on Modal are as new as this server. They are deployed by
+ *  hand, so a server that was updated can be calling an older deployment, and what goes
+ *  wrong then looks like something else. */
+const CloudAppVersion: React.FC<{ app: CloudApp }> = ({ app }) => {
+  const deployed =
+    app.deployed > 0 ? `is version ${app.deployed}` : 'was deployed before it had a version';
+  if (app.state === 'older') {
+    return (
+      <p role="alert" className="mb-4 text-sm text-theme-danger" data-testid="cloud-app-older">
+        The cloud app is older than this server: it {deployed}, and this server expects version{' '}
+        {app.expected}. Deploy it again from the repository with “modal deploy gpu/modal_app.py”.
+        Until then cloud jobs run the older workers, and some may fail or run on this server
+        instead.
+      </p>
+    );
+  }
+  if (app.state === 'newer') {
+    return (
+      <p role="status" className="mb-4 text-sm text-theme-warning" data-testid="cloud-app-newer">
+        The cloud app is version {app.deployed}, newer than the version {app.expected} this server
+        expects. That is so after going back to an earlier version of the server; otherwise update
+        the server.
+      </p>
+    );
+  }
+  return (
+    <p className={`mb-4 ${NOTE}`} data-testid="cloud-app-current">
+      The cloud app is version {app.deployed}, the one this server expects
+      {app.seenAt ? ` (it last answered ${momentWords(app.seenAt)})` : ''}.
+    </p>
+  );
+};
+
+const Cloud: React.FC<{ activity: ServerStats['activity']; app: CloudApp | null }> = ({
+  activity,
+  app,
+}) => {
   const recent = activity.cloud_last_30_days;
   const all = activity.cloud_all.reduce((sum, run) => sum + run.seconds, 0);
-  if (activity.cloud_all.length === 0) return null;
+  // A server whose log of cloud runs is gone still says that its cloud app is behind
+  if (activity.cloud_all.length === 0 && (!app || app.state === 'current')) return null;
   return (
     <Section id="cloud" title="The cloud, in 30 days">
+      {app && <CloudAppVersion app={app} />}
       {recent.length === 0 ? (
         <p className={NOTE}>Nothing ran in the cloud in the last 30 days.</p>
       ) : (
@@ -591,7 +631,7 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
             <Alerts watch={stats.watch} />
             <Library library={stats.library} />
             <Work activity={stats.activity} />
-            <Cloud activity={stats.activity} />
+            <Cloud activity={stats.activity} app={cloudApp(stats.cloud_app)} />
             <Disk disk={stats.disk} />
             <DeletedSongs />
             <Shows shows={stats.shows} />

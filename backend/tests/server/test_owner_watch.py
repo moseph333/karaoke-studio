@@ -277,3 +277,93 @@ def test_a_daily_check_that_was_switched_off_is_not_missed(sent, monkeypatch):
 def test_both_are_among_the_checks_the_server_runs():
     assert owner_watch.check_updater in owner_watch.CHECKS
     assert owner_watch.check_daily_check in owner_watch.CHECKS
+
+
+# --- The cloud app --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def expects(monkeypatch):
+    """This server's code was written against version 4 of the cloud app."""
+    from backend.services import cloud_app
+
+    monkeypatch.setattr(cloud_app, "expected", lambda: 4)
+    return cloud_app
+
+
+def test_an_older_cloud_app_tells_the_owner_once(sent, expects):
+    expects.note("separate", {"returncode": 0, "app_version": 3})
+
+    assert owner_watch.check_cloud_app() is True
+    assert owner_watch.check_cloud_app() is True
+
+    assert sent == [
+        "Karaoke Studio: The cloud app on Modal is version 3 and this server expects version "
+        "4. Deploy it again from the repository: modal deploy gpu/modal_app.py. Until then "
+        "cloud jobs run the older workers, and some may fail or run on this server instead."
+    ]
+
+
+def test_it_is_not_said_again_after_a_restart(sent, expects):
+    expects.note("separate", {"returncode": 0, "app_version": 3})
+    owner_watch.check_cloud_app()
+
+    # A new process: nothing in memory, neither what was seen nor when an alert last went
+    expects.forget()
+    alerts.forget()
+    expects.note("render", {"returncode": 0, "app_version": 3})
+
+    assert owner_watch.check_cloud_app() is True
+    assert len(sent) == 1
+
+
+def test_a_server_that_expects_a_newer_one_still_says_so_again(sent, expects, monkeypatch):
+    expects.note("separate", {"returncode": 0, "app_version": 3})
+    owner_watch.check_cloud_app()
+
+    monkeypatch.setattr(expects, "expected", lambda: 5)  # the server was updated once more
+
+    assert owner_watch.check_cloud_app() is True
+    assert len(sent) == 2
+    assert "expects version 5" in sent[1]
+
+
+def test_a_deployment_from_before_versions_is_older_too(sent, expects):
+    expects.note("separate", {"returncode": 0, "vocals": b"RIFF"})
+
+    assert owner_watch.check_cloud_app() is True
+    assert "The cloud app on Modal was deployed before it had a version" in sent[0]
+
+
+@pytest.mark.parametrize("answered", [4, 5], ids=["the one expected", "a newer one"])
+def test_a_cloud_app_that_is_new_enough_tells_nobody(sent, expects, answered):
+    expects.note("separate", {"returncode": 0, "app_version": answered})
+
+    assert owner_watch.check_cloud_app() is False
+    assert sent == []
+
+
+def test_a_server_whose_cloud_never_answered_tells_nobody(sent, expects):
+    assert owner_watch.check_cloud_app() is False
+    assert sent == []
+
+
+def test_without_an_alert_address_it_is_said_once_there_is_one(expects, monkeypatch):
+    expects.note("separate", {"returncode": 0, "app_version": 3})
+    assert owner_watch.check_cloud_app() is True  # nowhere to send it
+    assert expects.told() == 0
+
+    lines: list[str] = []
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://ntfy.sh/karaoke-test-topic")
+    monkeypatch.setattr(alerts, "_post", lambda url, text: lines.append(text) or True)
+    real_send = alerts.send
+    monkeypatch.setattr(alerts, "send", lambda text, **kw: real_send(text, **{**kw, "wait": True}))
+
+    owner_watch.check_cloud_app()
+
+    assert len(lines) == 1
+    assert expects.told() == 4
+
+
+def test_the_cloud_app_is_among_the_checks_the_server_runs():
+    assert owner_watch.check_cloud_app in owner_watch.CHECKS

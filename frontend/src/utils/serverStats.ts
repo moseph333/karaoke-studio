@@ -133,6 +133,21 @@ export interface ServerStats {
   youtube?: unknown;
   /** Absent from a server older than the page. Read it with `ownerWatch`. */
   watch?: unknown;
+  /** Absent from a server older than the page. Read it with `cloudApp`. */
+  cloud_app?: unknown;
+}
+
+/** The cloud app (the workers deployed on Modal by hand) next to the server's own code. */
+export interface CloudApp {
+  /** `older`: deployed before the server's code changed what the app is made of, so it
+   *  must be deployed again. `newer`: the server is behind the deployment. */
+  state: 'current' | 'older' | 'newer';
+  /** The version the server's code was written against. */
+  expected: number;
+  /** The version that last answered; 0 for a deployment from before it had one. */
+  deployed: number;
+  /** When it last answered, in seconds since 1970. */
+  seenAt: number | null;
 }
 
 /** What watches the server for its owner: whether alerts are on, and the daily check. */
@@ -240,6 +255,21 @@ export function youTubeHealth(value: unknown): YouTubeHealth | null {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** What the server said of its cloud app, or null when it said nothing the page can read:
+ *  an older server says nothing, and a server whose cloud has not answered yet knows
+ *  nothing to say. */
+export function cloudApp(value: unknown): CloudApp | null {
+  if (!isObject(value)) return null;
+  const { state } = value;
+  if (state !== 'current' && state !== 'older' && state !== 'newer') return null;
+  return {
+    state,
+    expected: count(value.expected),
+    deployed: count(value.deployed),
+    seenAt: moment(value.seen_at),
+  };
+}
 
 /** What the server said of its alerts and its daily check, or null when it said nothing the
  *  page can read (an older server says nothing at all). */

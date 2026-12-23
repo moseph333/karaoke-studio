@@ -635,8 +635,30 @@ def test_the_owner_reads_the_page(owner):
         "shows",
         "youtube",
         "watch",
+        "cloud_app",
     }
     assert res.json()["library"]["songs"] == 1
+
+
+def test_the_page_says_which_cloud_app_answered_beside_the_one_expected(owner, monkeypatch):
+    from backend.services import cloud_app
+
+    monkeypatch.setattr(cloud_app, "expected", lambda: 4)
+    assert owner.get(URL).json()["cloud_app"] == {
+        "expected": 4,
+        "deployed": None,
+        "seen_at": None,
+        "state": "unknown",
+    }
+
+    cloud_app.note("separate", {"returncode": 0, "app_version": 3}, now=1_797_000_000.0)
+
+    assert owner.get(URL).json()["cloud_app"] == {
+        "expected": 4,
+        "deployed": 3,
+        "seen_at": 1_797_000_000,
+        "state": "older",
+    }
 
 
 def test_the_studio_passphrase_alone_does_not_open_it(client, monkeypatch):
