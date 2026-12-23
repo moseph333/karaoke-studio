@@ -8,6 +8,9 @@ services:
         # A new value installs the newest yt-dlp into the image (scripts/update_when_idle.sh
         # passes the day); by hand: YTDLP_REFRESH=$(date +%F) docker compose build
         YTDLP_REFRESH: ${YTDLP_REFRESH:-}
+        # "nightly" installs yt-dlp's nightly build instead of its newest release; the
+        # update script sets it while YouTube fails and no newer release is out
+        YTDLP_CHANNEL: ${YTDLP_CHANNEL:-}
     container_name: karaoke-studio
     restart: unless-stopped
     # Lets requests in flight finish when an update recreates the container

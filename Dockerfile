@@ -80,10 +80,15 @@ RUN mkdir -p /models/torch /models/hf /models/audio-separator /models/mms_fa \
 # built again whenever YTDLP_REFRESH changes (scripts/update_when_idle.sh passes the day),
 # takes a few seconds, and keeps the copy it has when PyPI cannot be reached. The extras
 # bring Deno and the challenge solver of the same yt-dlp release: without a JavaScript
-# runtime yt-dlp reads YouTube with one client only, and that way of reading is going away
+# runtime yt-dlp reads YouTube with one client only, and that way of reading is going away.
+# YTDLP_CHANNEL=nightly installs yt-dlp's nightly build (a pre-release on PyPI), which holds
+# the fix for a change at YouTube days before a release does: the update script asks for it
+# while YouTube fails and no newer release is out, and keeps it only if downloads then work
 ARG YTDLP_REFRESH=
-RUN echo "yt-dlp as of ${YTDLP_REFRESH:-the dependency layer}" \
-    && (pip install --no-cache-dir --upgrade "yt-dlp[default,deno]" \
+ARG YTDLP_CHANNEL=
+RUN echo "yt-dlp as of ${YTDLP_REFRESH:-the dependency layer}${YTDLP_CHANNEL:+, $YTDLP_CHANNEL builds}" \
+    && PRE=$([ "$YTDLP_CHANNEL" = "nightly" ] && echo "--pre" || true) \
+    && (pip install --no-cache-dir --upgrade $PRE "yt-dlp[default,deno]" \
         || echo "yt-dlp could not be upgraded; keeping the installed copy") \
     && python -c "import yt_dlp.version as v; print('yt-dlp', v.__version__)" \
     && deno --version

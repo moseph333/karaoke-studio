@@ -73,12 +73,17 @@ class Install:
             '  [[ -f "$state_dir/container" ]] && cat "$state_dir/container"\n'
             "  exit 0\n"
             "fi\n"
-            # exec runs the container's tool: --newer-yt-dlp answers from the file "newer",
-            # the check exits with the code in "canary_exit"; each call goes to exec.log
+            # exec runs the container's tool: --newer-yt-dlp answers from the file "newer"
+            # (with --nightly: "nightly"), the check exits with the code in "canary_exit";
+            # each call goes to exec.log
             'if [[ "$1" == exec ]]; then\n'
             '  echo "$*" >> "$state_dir/exec.log"\n'
             '  if [[ "$*" == *--newer-yt-dlp* ]]; then\n'
-            '    if [[ -f "$state_dir/newer" ]]; then cat "$state_dir/newer"; else echo "current 2026.1.1"; fi\n'
+            "    answer=newer\n"
+            '    [[ "$*" == *--nightly* ]] && answer=nightly\n'
+            '    if [[ -f "$state_dir/$answer" ]]; then cat "$state_dir/$answer"\n'
+            '    elif [[ -f "$state_dir/current" ]]; then cat "$state_dir/current"\n'
+            '    else echo "current 2026.1.1 2026.1.1"; fi\n'
             "    exit 0\n"
             "  fi\n"
             '  echo "PASS youtube search"\n'
@@ -169,14 +174,25 @@ class Install:
         df.chmod(0o755)
         return {"UPDATE_DF_CMD": str(df), "UPDATE_BUILD_MIN_FREE_MB": "6144"}
 
-    def with_tool(self, newer: str | None = None, canary_exit: int = 0) -> None:
+    def with_tool(
+        self,
+        newer: str | None = None,
+        canary_exit: int = 0,
+        nightly: str | None = None,
+        installed: str = "2026.1.1",
+        release: str | None = None,
+    ) -> None:
         """What the container's python -m backend.tools.canary answers: newer is the yt-dlp
-        on PyPI when it is newer than the container's 2026.1.1, canary_exit the check's code."""
-        newer_file = self.docker_state / "newer"
-        if newer:
-            newer_file.write_text(f"newer 2026.1.1 {newer}\n")
-        else:
-            newer_file.unlink(missing_ok=True)
+        release on PyPI when it is newer than the container's (installed), nightly its
+        newest nightly build when that is, canary_exit the check's code, release the
+        newest release when it is no newer than the installed yt-dlp."""
+        for name, version in (("newer", newer), ("nightly", nightly)):
+            answer = self.docker_state / name
+            if version:
+                answer.write_text(f"newer {installed} {version}\n")
+            else:
+                answer.unlink(missing_ok=True)
+        (self.docker_state / "current").write_text(f"current {installed} {release or installed}\n")
         (self.docker_state / "canary_exit").write_text(f"{canary_exit}\n")
 
     def exec_calls(self) -> list[str]:

@@ -2,7 +2,8 @@
 
     python -m backend.tools.canary                 # the check; exit 0 passed, 1 failed
     python -m backend.tools.canary --no-alert      # the same, without telling the owner
-    python -m backend.tools.canary --newer-yt-dlp  # "newer <installed> <latest>" or "current <installed>"
+    python -m backend.tools.canary --newer-yt-dlp  # "newer <installed> <latest>" or "current <installed> <latest>"
+    python -m backend.tools.canary --newer-yt-dlp --nightly   # the same, counting nightly builds
 
 YouTube changes under yt-dlp every few weeks, and the first person to find out used to be a
 friend whose song failed. This does what making a song does, on a small scale, from the
@@ -25,7 +26,11 @@ nothing more while it keeps failing with the same yt-dlp; a check that still fai
 yt-dlp changed says so, and the first check that passes after an alert says so too.
 
 ``--newer-yt-dlp`` asks PyPI for the newest yt-dlp and compares it with the installed one,
-for the update script (exit 2, with ``unknown <why>``, when either cannot be read).
+for the update script (exit 2, with ``unknown <why>``, when either cannot be read). The
+newest is the newest release; with ``--nightly`` it is the newest of everything PyPI lists,
+yt-dlp's nightly builds included (pre-releases such as ``2026.9.27.232945.dev0``, which
+``pip install --pre`` installs and which call themselves ``2026.9.27.232945``): a fix for a
+change at YouTube is in a nightly build days before it is in a release.
 
 ``scripts/update_when_idle.sh`` runs the check once a day and after each update, inside the
 container. Without Docker, run it from cron the same way.
@@ -202,11 +207,27 @@ def run_check(*, alert: bool = True, steps=STEPS) -> dict[str, Any]:
 
 
 def _version_key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in re.findall(r"\d+", version))
+    return tuple(int(part) for part in re.findall(r"\d+", _as_installed(version)))
 
 
-def newer_yt_dlp() -> tuple[str, str, str]:
-    """("newer" | "current", installed, latest); raises when either cannot be read."""
+def _as_installed(version: str) -> str:
+    """A version as the installed yt-dlp says it: PyPI lists a nightly build as
+    "2026.9.27.232945.dev0", and that build calls itself "2026.9.27.232945"."""
+    return re.sub(r"\.?dev\d*$", "", version.strip())
+
+
+def _newest_listed(releases: Any) -> str:
+    """The newest of every version PyPI lists, nightly builds included ("" for none)."""
+    if not isinstance(releases, dict):
+        return ""
+    listed = [name for name, files in releases.items() if files and _version_key(str(name))]
+    return _as_installed(max(listed, key=_version_key)) if listed else ""
+
+
+def newer_yt_dlp(*, nightly: bool = False) -> tuple[str, str, str]:
+    """("newer" | "current", installed, latest); raises when either cannot be read.
+    ``latest`` is the newest release, or with ``nightly`` the newest of the releases and the
+    nightly builds."""
     import httpx
 
     installed = youtube_health.version()
@@ -214,9 +235,14 @@ def newer_yt_dlp() -> tuple[str, str, str]:
         raise RuntimeError("yt-dlp is not installed")
     response = httpx.get(PYPI_URL, timeout=20.0, follow_redirects=True)
     response.raise_for_status()
-    latest = str(response.json()["info"]["version"]).strip()
+    listing = response.json()
+    latest = str(listing["info"]["version"]).strip()
     if not _version_key(latest):
         raise RuntimeError(f"PyPI gave an unreadable version: {latest!r}")
+    if nightly:
+        newest = _newest_listed(listing.get("releases"))
+        if newest and _version_key(newest) > _version_key(latest):
+            latest = newest
     word = "newer" if _version_key(latest) > _version_key(installed) else "current"
     return word, installed, latest
 
@@ -231,15 +257,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="only say whether PyPI has a newer yt-dlp than the installed one",
     )
+    parser.add_argument(
+        "--nightly",
+        action="store_true",
+        help="with --newer-yt-dlp: count yt-dlp's nightly builds too",
+    )
     args = parser.parse_args(argv)
 
     if args.newer_yt_dlp:
         try:
-            word, installed, latest = newer_yt_dlp()
+            word, installed, latest = newer_yt_dlp(nightly=args.nightly)
         except Exception as exc:
             print(f"unknown {_detail(exc)}")
             return 2
-        print(f"newer {installed} {latest}" if word == "newer" else f"current {installed}")
+        print(f"{word} {installed} {latest}")
         return 0
 
     result = run_check(alert=not args.no_alert)
