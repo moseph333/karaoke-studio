@@ -185,8 +185,9 @@ export const PROBLEMS: Problem[] = [
     symptom: 'Processing failed, or seems stuck',
     why: 'Most failures are the download: the song is private, age-restricted, blocked where the server is, or was removed, the site wants a sign-in (most Vimeo videos do), or a song picked from the search (or a Spotify, Apple Music, TIDAL or Deezer link) has no matching upload on YouTube. A server restart also stops a song.',
     steps: [
-      'Open the failed song from the library and press Try again.',
-      'If it fails the same way, search for the song again and pick one of the YouTube uploads listed under the songs, paste another copy of it (YouTube, SoundCloud, Bandcamp, Vimeo or Internet Archive), or download the audio yourself and add it under Local Audio File.',
+      'Open the failed song from the library. It says what happened and lights the button most likely to work.',
+      'Try again is offered where the same song can work the second time: the download did not get through, or the server restarted.',
+      'For a video that is private, removed or blocked, press Find another upload: the search opens on the song with its YouTube uploads listed. Or paste another copy of it (YouTube, SoundCloud, Bandcamp, Vimeo or Internet Archive), or download the audio yourself and add it under Local Audio File.',
       'A live stream or a recording longer than the server allows (an hour unless it was changed) is refused: paste a video of the song alone, not a concert. A whole album is fine: the studio lists its songs and you pick the ones to make.',
       'A song picked from a whole album is cut out of the album again by Try again.',
       'A song made from an uploaded file has no Try again: upload the file again from the home screen.',

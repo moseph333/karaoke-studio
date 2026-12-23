@@ -20,6 +20,9 @@ export interface ErrorExplanation {
   /** Whether starting the same song again can work. The failed screen leaves **Try again**
    * out where it cannot: a private video is as private the second time. */
   retry: Offer;
+  /** Whether another upload of the same song can work, which **Find another upload**
+   * searches for. Never for a song made from a file. */
+  another: Offer;
 }
 
 const OWN_FILE = 'download the audio yourself and add it under Local Audio File';
@@ -32,6 +35,7 @@ const OWN_FILE = 'download the audio yourself and add it under Local Audio File'
 const RULES: {
   test: RegExp;
   retry: Offer;
+  another: Offer;
   summary: string;
   advice: string;
   uploadAdvice?: string;
@@ -39,6 +43,7 @@ const RULES: {
   {
     test: /interrupted by a server restart/i,
     retry: 'first',
+    another: 'no',
     summary: 'The server restarted while this song was being made.',
     advice:
       'Nothing is wrong with the song. The server starts such songs again by itself; if this one did not start, try again.',
@@ -47,6 +52,7 @@ const RULES: {
   {
     test: /is a live stream/i,
     retry: 'no',
+    another: 'first',
     summary: 'This link is a live stream, which has no end to download.',
     advice: 'Paste a link to a finished recording of the song.',
   },
@@ -55,6 +61,7 @@ const RULES: {
     // newer yt-dlp is needed (the server fetches one by itself once a day, or when it fails)
     test: /requested format is not available|no video formats found|only images are available/i,
     retry: 'also',
+    another: 'no',
     summary: 'YouTube would not hand over this song’s audio to the server.',
     advice: `YouTube changes this now and then, and the server updates itself to keep up. Try again later, or ${OWN_FILE}.`,
   },
@@ -62,6 +69,7 @@ const RULES: {
     // A whole album longer than the server's MAX_ALBUM_MINUTES
     test: /the longest album this server downloads/i,
     retry: 'no',
+    another: 'first',
     summary: 'This album is longer than this server downloads.',
     advice: `Find a video of the song you want on its own, or ${OWN_FILE}.`,
   },
@@ -69,6 +77,7 @@ const RULES: {
     // Longer than the server's MAX_SONG_MINUTES
     test: /minutes long\. the longest this server downloads/i,
     retry: 'no',
+    another: 'first',
     summary: 'This recording is longer than this server downloads.',
     advice: `Pick a video of the song alone, not a concert, or ${OWN_FILE}.`,
   },
@@ -76,6 +85,7 @@ const RULES: {
     // A song picked from an album whose album was deleted meanwhile
     test: /the album (?:file )?this song came from (?:is gone|was deleted)/i,
     retry: 'no',
+    another: 'no',
     summary: 'The album this song was picked from is no longer in the library.',
     advice: 'Paste the album’s link again (or upload the album again) and pick the song.',
   },
@@ -83,6 +93,7 @@ const RULES: {
     // An Internet Archive item of a whole album or concert
     test: /holds \d+ recordings/i,
     retry: 'no',
+    another: 'no',
     summary: 'This link holds several recordings, such as a whole album.',
     advice: 'Open the one song you want on that site and paste its link.',
   },
@@ -91,24 +102,28 @@ const RULES: {
     // no matching YouTube upload
     test: /could not find .* on youtube/i,
     retry: 'no',
+    another: 'first',
     summary: 'No YouTube upload of this song matched its title, artist and length.',
     advice: `Search for the song again and pick one of the YouTube uploads listed under the songs, or ${OWN_FILE}.`,
   },
   {
     test: /has no song at that link|could not read the song's title/i,
     retry: 'also',
+    another: 'first',
     summary: 'The streaming service did not say which song this link is.',
     advice: `Copy the song's link again, search for it by name, or ${OWN_FILE}.`,
   },
   {
     test: /\bprivate\b/i,
     retry: 'no',
+    another: 'first',
     summary: 'This video is private, so the server cannot download it.',
     advice: `Pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
     test: /age[- ]restrict|confirm your age|sign in to confirm|not a bot|log ?in required/i,
     retry: 'also',
+    another: 'also',
     summary:
       'YouTube asked for a sign-in before handing over this video (an age limit or a bot check).',
     advice: `Try again in a while, pick another upload of the song, or ${OWN_FILE}.`,
@@ -117,18 +132,21 @@ const RULES: {
     // Vimeo, for most videos, and password-protected uploads on any site
     test: /logged[- ]in|--cookies|protected by a password|--video-password/i,
     retry: 'no',
+    another: 'first',
     summary: 'The site asked for a sign-in or a password before handing over this song.',
     advice: `Many Vimeo videos need one. Pick another copy of the song (YouTube, SoundCloud or Bandcamp), or ${OWN_FILE}.`,
   },
   {
     test: /\b(in|from) your (country|region)\b|geo[- ]?(restrict|block)/i,
     retry: 'no',
+    another: 'first',
     summary: 'This song is blocked in the region the server is in.',
     advice: `Pick another upload of the song, or ${OWN_FILE}.`,
   },
   {
     test: /video unavailable|has been removed|no longer available|does not exist|account.{0,20}terminated|http error 404/i,
     retry: 'no',
+    another: 'first',
     summary: 'This song is no longer available at that link.',
     advice: `Pick another upload of the song, or ${OWN_FILE}.`,
   },
@@ -137,6 +155,7 @@ const RULES: {
     // following (it was deleted, or the server started again without it)
     test: /server no longer has this song/i,
     retry: 'first',
+    another: 'no',
     summary: 'The server no longer has this song.',
     advice: 'Go back to the library and open it again. If it is not there, add it again.',
   },
@@ -144,6 +163,7 @@ const RULES: {
     // Room is the owner's to make: on a shared server the songs are other people's
     test: /no space left|disk (is )?(almost )?full|not enough (free )?(disk )?space|out of room/i,
     retry: 'no',
+    another: 'no',
     summary: 'This server is out of room.',
     advice: 'Tell the person who runs it. The song can be made once there is room again.',
     uploadAdvice: 'Tell the person who runs it.',
@@ -151,6 +171,7 @@ const RULES: {
   {
     test: /no separation engine|stem separation|\bdemucs\b|roformer|separation (timed out|stalled|failed)|out of memory|\bcuda\b/i,
     retry: 'first',
+    another: 'no',
     summary: 'Separating the vocals from the music failed.',
     advice:
       'Try again. If it keeps failing, add the song again with Fast picked under Advanced options.',
@@ -160,6 +181,7 @@ const RULES: {
     // Before the download rule: "FFmpeg timed out" is about the audio, not the network
     test: /ffmpeg|could not (read|decode)|invalid data|unsupported|not found or empty/i,
     retry: 'no',
+    another: 'first',
     summary: 'The audio could not be read.',
     advice: 'Try another upload of the song, or another audio file (MP3, WAV, FLAC or M4A).',
     uploadAdvice: 'If it fails the same way, try another audio file (MP3, WAV, FLAC or M4A).',
@@ -167,6 +189,7 @@ const RULES: {
   {
     test: /timed? ?out|connection|network|temporar|too many requests|http error (429|5\d\d)|unable to download|name resolution/i,
     retry: 'first',
+    another: 'no',
     summary: 'The download did not get through.',
     advice: 'This is usually temporary. Try again in a minute.',
   },
@@ -176,12 +199,14 @@ const UNKNOWN: ErrorExplanation = {
   summary: 'Something went wrong while making this song.',
   advice: `Try again. If it fails the same way, pick another upload of the song or ${OWN_FILE}.`,
   retry: 'first',
+  another: 'also',
 };
 
 const UNKNOWN_UPLOAD: ErrorExplanation = {
   summary: UNKNOWN.summary,
   advice: 'If it fails the same way, try another audio file (MP3, WAV, FLAC or M4A).',
   retry: 'first',
+  another: 'no',
 };
 
 /** `uploaded`: the song came from a file, so nothing about links or other uploads applies. */
@@ -193,11 +218,13 @@ export function explainProcessingError(
   if (uploaded) {
     const rule = RULES.find((r) => r.uploadAdvice && r.test.test(text));
     return rule?.uploadAdvice
-      ? { summary: rule.summary, advice: rule.uploadAdvice, retry: rule.retry }
+      ? { summary: rule.summary, advice: rule.uploadAdvice, retry: rule.retry, another: 'no' }
       : UNKNOWN_UPLOAD;
   }
   const rule = RULES.find((r) => r.test.test(text));
-  return rule ? { summary: rule.summary, advice: rule.advice, retry: rule.retry } : UNKNOWN;
+  return rule
+    ? { summary: rule.summary, advice: rule.advice, retry: rule.retry, another: rule.another }
+    : UNKNOWN;
 }
 
 const RESTART = /interrupted by a server restart/i;
@@ -234,4 +261,13 @@ export function isUploadedSong(project: Pick<ProjectState, 'id' | 'album_track'>
  * be downloaded from, so it is never sent. */
 export function retryInput(project: Pick<ProjectState, 'id' | 'track_id' | 'url'>): string {
   return project.url || project.track_id || project.id;
+}
+
+/** The words **Find another upload** searches for: the failed song's title and artist. A
+ * song that never got a name has none, and a placeholder name finds nothing. */
+export function uploadSearchWords(project: Pick<ProjectState, 'title' | 'artist'>): string | null {
+  const title = (project.title ?? '').trim();
+  if (!title || /^Track \S+$/.test(title)) return null;
+  const artist = (project.artist ?? '').trim();
+  return [title, artist === 'Unknown Artist' ? '' : artist].filter(Boolean).join(' ');
 }

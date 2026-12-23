@@ -103,6 +103,9 @@ export interface ProcessingViewProps {
   isRetrying?: boolean;
   /** Starts a failed song again with the Fast preset, after its separation failed. */
   onRetryFast?: () => void;
+  /** Opens the home screen's search on this song with its YouTube uploads listed, for a
+   * failure another upload can get past. Left out for a song with no name to search by. */
+  onFindAnother?: () => void;
   /** Opens the home screen on Local Audio File, to add the song from a file instead. */
   onUploadFile?: () => void;
   /** Opens the demo song, something to try while this one is made (or after it failed). */
@@ -124,6 +127,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   onRetry,
   isRetrying = false,
   onRetryFast,
+  onFindAnother,
   onUploadFile,
   onTryDemo,
   isOpeningDemo = false,
@@ -175,16 +179,24 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   // private the second time, and a button that cannot succeed is a wasted wait
   const retry = explanation?.retry === 'no' ? undefined : (retryFast ?? onRetry);
   const uploadFile = failed && onUploadFile && offersUpload(project) ? onUploadFile : undefined;
+  // Another upload of the song: only a linked song has other uploads to look among
+  const findAnother =
+    explanation && explanation.another !== 'no' && !project.album_track ? onFindAnother : undefined;
   // One button is lit, the one most likely to get the song made: Try again where that is
-  // the thing to do, else the audio file, else Try again where it may work later
-  const lit: 'retry' | 'upload' | 'new' =
+  // the thing to do, else another upload where one can work, else the audio file, else
+  // whichever of the first two may work
+  const lit: 'retry' | 'another' | 'upload' | 'new' =
     retry && explanation?.retry !== 'also'
       ? 'retry'
-      : uploadFile
-        ? 'upload'
-        : retry
-          ? 'retry'
-          : 'new';
+      : findAnother && explanation?.another === 'first'
+        ? 'another'
+        : uploadFile
+          ? 'upload'
+          : retry
+            ? 'retry'
+            : findAnother
+              ? 'another'
+              : 'new';
   const endActions = (retryLabel: string) => {
     const retryButton = retry && (
       <Button
@@ -196,6 +208,17 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
         data-testid="retry-song"
       >
         {isRetrying ? 'Starting…' : retryFast ? 'Try again with Fast' : retryLabel}
+      </Button>
+    );
+    const anotherButton = findAnother && (
+      <Button
+        key="another"
+        variant={lit === 'another' ? 'primary' : 'secondary'}
+        size="lg"
+        onClick={findAnother}
+        data-testid="find-another-upload"
+      >
+        Find another upload
       </Button>
     );
     const uploadButton = uploadFile && (
@@ -212,7 +235,13 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
     return (
       <div className="flex flex-wrap items-center gap-3">
         {/* The lit button comes first */}
-        {lit === 'upload' ? [uploadButton, retryButton] : [retryButton, uploadButton]}
+        {[
+          ['retry', retryButton] as const,
+          ['another', anotherButton] as const,
+          ['upload', uploadButton] as const,
+        ]
+          .sort(([a], [b]) => Number(b === lit) - Number(a === lit))
+          .map(([, button]) => button)}
         <Button
           variant={lit === 'new' ? 'primary' : 'secondary'}
           size="lg"

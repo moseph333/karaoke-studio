@@ -69,6 +69,9 @@ export interface TrackSearchProps {
   /** Pre-filled search text, e.g. a YouTube link shared into the installed app. It is never
    * submitted automatically. */
   initialQuery?: string;
+  /** A song whose upload failed, to find another upload of: its words open in the search
+   * with the YouTube uploads listed, the one that failed left out. */
+  findUploads?: UploadsToFind | null;
   /** The intake tab to open on, e.g. the upload tab for the "Upload audio" app shortcut. */
   initialMode?: IntakeMode;
   /** Puts keyboard focus in the song search, for the "New song" app shortcut. */
@@ -84,6 +87,14 @@ export interface TrackSearchProps {
 }
 
 export type IntakeMode = 'youtube' | 'local';
+
+/** What **Find another upload** on a failed song asks the home screen for. */
+export interface UploadsToFind {
+  /** The song's title and artist. */
+  words: string;
+  /** The id of the upload that failed, where it was a YouTube video. */
+  except?: string | null;
+}
 
 const STEPS: Array<{ title: string; text: string }> = [
   {
@@ -124,6 +135,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   separationQuality = null,
   onSeparationQualityChange,
   initialQuery = '',
+  findUploads = null,
   initialMode = 'youtube',
   focusSearch = false,
   openingProjectId = null,
@@ -131,7 +143,7 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   onTryDemo,
   isOpeningDemo = false,
 }) => {
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(findUploads?.words || initialQuery);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customLyrics, setCustomLyrics] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +157,21 @@ export const TrackSearch: React.FC<TrackSearchProps> = ({
   const resultsRef = useRef<HTMLElement>(null);
   const resultsId = useId();
   // Typed words are searched as the typing pauses; a link is not searched at all
-  const search = useSongSearch(query, intakeMode === 'youtube');
+  const found = useSongSearch(query, intakeMode === 'youtube');
+  // The upload that failed is not offered again
+  const failedUpload = findUploads?.except;
+  const search = failedUpload
+    ? { ...found, videos: found.videos.filter((video) => video.id !== failedUpload) }
+    : found;
+  // Opened from a failed song's "Find another upload": its uploads are listed unasked.
+  // Once, as the screen opens: what is typed afterwards is searched as usual
+  const findUploadsNow = found.findUploads;
+  const uploadsWanted = useRef(Boolean(findUploads?.words));
+  useEffect(() => {
+    if (!uploadsWanted.current) return;
+    uploadsWanted.current = false;
+    findUploadsNow();
+  }, [findUploadsNow]);
   const preview = useSongPreview();
   // The songs shows asked for, and the one whose words are in the search now
   const songRequests = useSongRequests(authToken);
