@@ -1,5 +1,47 @@
 # Changelog
 
+## [2.35.0](https://github.com/moseph333/karaoke-studio/compare/v2.34.0...v2.35.0) (2026-12-23)
+
+
+### Features
+
+* a song that cannot start says why, and youtube trouble is survivable (roadmap phase 2) ([3d21f5e](https://github.com/moseph333/karaoke-studio/commit/3d21f5ebd3f6b67b80e05734e6b93a201928fdab))
+* **cloud:** a daily ceiling on cloud time, as a server setting ([e303b63](https://github.com/moseph333/karaoke-studio/commit/e303b639d282ba359c0570c89753e4b31ab35927))
+* **cloud:** the modal app carries a version the server reads ([62d1368](https://github.com/moseph333/karaoke-studio/commit/62d13688172f6e3ae8d498a4c8a02bc88b11532c))
+* **intake:** a song picked from a list has its name from the start ([89b17c3](https://github.com/moseph333/karaoke-studio/commit/89b17c34c55c9caced90f197c9ba65a71def2633))
+* **intake:** a song waiting behind other songs says so, with a time ([139d9f0](https://github.com/moseph333/karaoke-studio/commit/139d9f0ef2c693485983baa80b4b488f07086fca))
+* **intake:** an uploaded song is tried again from the file the server kept ([d3f403b](https://github.com/moseph333/karaoke-studio/commit/d3f403b14fccfd6ac335ca909d8ec70ac753e9c7))
+* **intake:** find another upload from a song that failed ([a75a48f](https://github.com/moseph333/karaoke-studio/commit/a75a48f6406e4beefec8d76d96ae1abc0bbee191))
+* **intake:** the failed screen offers try again only where it can work ([5909b8f](https://github.com/moseph333/karaoke-studio/commit/5909b8f0bc40ec78d3c5137d258f051b6e13d6ed))
+* **intake:** the waiting, failed and cancelled screens name the song ([5195a07](https://github.com/moseph333/karaoke-studio/commit/5195a0700fdbb4a1e98a93e8a072b3bf68730fa3))
+* **lyrics:** the check-up and the lyric search say when the lyric sites did not answer ([e66f1cb](https://github.com/moseph333/karaoke-studio/commit/e66f1cb9b6a099df78c4b29cfda651e20150e693))
+* **stats:** server stats says when the cloud app is older than the server ([4bec4e4](https://github.com/moseph333/karaoke-studio/commit/4bec4e46c51330dfb76af8581b2b858f20d2fe6a))
+* **stems:** the check-up says why the stems fell back, with make the stems again ([4a88633](https://github.com/moseph333/karaoke-studio/commit/4a886332f55ca1becc72e8af38767b9bf3213660))
+
+
+### Bug Fixes
+
+* **albums:** songs picked from an album are made two at a time ([ca34a6a](https://github.com/moseph333/karaoke-studio/commit/ca34a6a3da8f1b7b1510191a286cfc8bdbc44926))
+* **intake:** a download that trickles is stopped at a deadline ([4461a08](https://github.com/moseph333/karaoke-studio/commit/4461a08dcdbcfc8e076c858445bb3abbc02d8c98))
+* **intake:** a queued song stops waiting for a slot when it is cancelled ([873a165](https://github.com/moseph333/karaoke-studio/commit/873a165b359a7a2cd562741f7a61ff2852adec2e))
+* **intake:** a quiet server is measured on the page's own clock ([8f4413d](https://github.com/moseph333/karaoke-studio/commit/8f4413d97875f6149416d533008635bd1485cfc4))
+* **intake:** a refused retry is said on the failed screen ([34f02e9](https://github.com/moseph333/karaoke-studio/commit/34f02e97476568ba3131d0c294333f67fe5d7dad))
+* **intake:** a song started again keeps its name ([0b2f5ac](https://github.com/moseph333/karaoke-studio/commit/0b2f5ac5a9e6e7bcc893065a651e21c36f5d525c))
+* **intake:** album songs and uploads start again after a restart ([9296ea3](https://github.com/moseph333/karaoke-studio/commit/9296ea3adfb09074d5a4a6b29961939bb2f1db2e))
+* **intake:** no "try again with fast" after fast itself failed ([ac43e36](https://github.com/moseph333/karaoke-studio/commit/ac43e36598cfc5cb425a0da65aa0769b05d4c6f6))
+* **intake:** plain reasons for an unavailable video, a 403 and a failed search ([dee5653](https://github.com/moseph333/karaoke-studio/commit/dee5653fe35546262e27878eb892eaf1c97a9708))
+* **intake:** the heartbeat keeps moving through the gpu wait, the upload and the listening ([9db66e4](https://github.com/moseph333/karaoke-studio/commit/9db66e4211062f635f5d1adb5d93eeb0d54ad34e))
+* **lookup:** an accent the catalog or the upload drops no longer rejects a song ([1871e52](https://github.com/moseph333/karaoke-studio/commit/1871e5280744670efbb244e620805cdfa9c48c72))
+* **lookup:** an artist named like a version word matches its own uploads ([08068de](https://github.com/moseph333/karaoke-studio/commit/08068de36af37327ee3e1dd7da002ed0db7e48be))
+* **lyrics:** a lyric site that did not answer is told apart from a song with no lyrics ([42d38aa](https://github.com/moseph333/karaoke-studio/commit/42d38aaa2568a972e607a33dea9968459e3d9173))
+* **lyrics:** lyric sites that did not answer are asked once more ([2c473ec](https://github.com/moseph333/karaoke-studio/commit/2c473ec6b924e73c95c9d8d7b3bfb7b3df29eab6))
+* **show:** a house-music fetch stops when youtube starts refusing ([9f2dbdf](https://github.com/moseph333/karaoke-studio/commit/9f2dbdfeda288f041c1584803bceccae1f7edeb1))
+* **stems:** a cloud gpu that refused a song is skipped for 5 minutes, not 30 ([cf5b3fd](https://github.com/moseph333/karaoke-studio/commit/cf5b3fdbc089c14c0afdf0b33ebe44d35e80fa36))
+* **stems:** a cloud job that was refused is sent once more before the song falls to fast ([49435fa](https://github.com/moseph333/karaoke-studio/commit/49435fa76123724d1509a95a2932690d7c9c84b2))
+* **updates:** yt-dlp's nightly build is tried while youtube fails ([ff51e30](https://github.com/moseph333/karaoke-studio/commit/ff51e30e214cbb23eff1eca0480070fb6ac909d3))
+* **youtube:** downloads are paced and stop at a bot check or a 429 ([5231247](https://github.com/moseph333/karaoke-studio/commit/5231247828a283f41a9f91bd623e65790ac0e1f1))
+* **youtube:** one song's blocked uploads count as one failure ([2cae383](https://github.com/moseph333/karaoke-studio/commit/2cae383eb116f27df12a7674fecd1a4040ab78d0))
+
 ## [2.34.0](https://github.com/moseph333/karaoke-studio/compare/v2.33.0...v2.34.0) (2026-12-23)
 
 
