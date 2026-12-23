@@ -65,7 +65,8 @@ def test_tags_keep_the_plain_v_prefix_of_earlier_releases():
 def test_the_release_workflow_runs_on_main_with_the_default_file_names():
     workflow = (REPO / ".github" / "workflows" / "release-please.yml").read_text()
 
-    assert "googleapis/release-please-action@v4" in workflow
+    # Which version is not held here: the Actions updates move it (.github/dependabot.yml)
+    assert re.search(r"uses: googleapis/release-please-action@v\d+\n", workflow)
     assert re.search(r"on:\s*\n\s+push:\s*\n\s+branches: \[main\]", workflow)
     for permission in ("contents: write", "pull-requests: write"):
         assert permission in workflow
