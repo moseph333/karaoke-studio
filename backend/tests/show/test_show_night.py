@@ -507,3 +507,17 @@ def test_hosts_long_gone_are_forgotten_once_there_are_many(client, monkeypatch):
     # The song it sang still counts when it is heard from again
     show_night.heartbeat("host-0", room="room-0")
     assert show_night.active()
+
+
+def test_a_restart_does_not_hand_the_room_to_the_first_screen_that_asks(client):
+    client.post("/api/show/host", json={"host": "bar", "playing": True})
+    _save(client, "bar", 0, [_entry("a", "Dana", "playing")])
+
+    show_night.forget_hosts()
+
+    waiting = client.post("/api/show/host", json={"host": "laptop"}).json()
+    assert waiting["host_here"] is False
+    assert client.get("/api/show/night?host=laptop").json()["host_here"] is False
+    assert client.post("/api/show/host", json={"host": "bar", "playing": True}).json()["host_here"]
+    taken = client.post("/api/show/host", json={"host": "laptop", "take": True}).json()
+    assert taken["host_here"] is True
