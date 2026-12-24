@@ -21,6 +21,7 @@ from typing import Any
 
 from backend.project_store import PROJECTS_LOCK, get_project_or_404, save_projects
 from backend.services import melody, song_key
+from backend.services.edit_revision import CHORDS_REV, bump
 from backend.services.vocal_mix import any_vocal_kept
 
 logger = logging.getLogger("karaoke_backend")
@@ -113,6 +114,7 @@ def ensure_chords(
             edited = replacing is not _UNSET and current != replacing
             if (force and not edited) or current is None:
                 proj["chords"] = detected
+                bump(proj, CHORDS_REV)
                 save_projects()
             return proj["chords"]
 

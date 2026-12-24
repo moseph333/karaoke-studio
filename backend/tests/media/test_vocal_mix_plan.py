@@ -138,7 +138,8 @@ def test_the_key_follows_the_levels_and_the_line_timing_but_not_the_words(vocals
 
 
 def test_parts_older_than_the_vocals_are_not_mixed(split, vocals):
-    os.utime(vocals)  # re-made after the split
+    later = time.time() + 1
+    os.utime(vocals, (later, later))  # re-made after the split
 
     plan = plan_mix(vocals, LINES, 0.0, {"backing": 1.0})
 

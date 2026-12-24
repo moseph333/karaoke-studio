@@ -64,6 +64,9 @@ export interface ExportModalProps {
   singer2Color?: string;
   bothColor?: string;
   fontSizeScale?: number;
+  /** Unsaved lyric or chord edits: Export offers Save and render. */
+  hasUnsavedEdits?: boolean;
+  onSaveEdits?: () => Promise<void>;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -82,6 +85,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   singer2Color,
   bothColor,
   fontSizeScale,
+  hasUnsavedEdits = false,
+  onSaveEdits,
 }) => {
   const { toast } = useToast();
   const [includeVisualizer, setIncludeVisualizer] = useState(false);
@@ -113,6 +118,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleStartRenderClick = async () => {
     if (startingRef.current) return;
+    if (hasUnsavedEdits && onSaveEdits) {
+      startingRef.current = true;
+      setStarting(true);
+      try {
+        await onSaveEdits();
+      } catch {
+        startingRef.current = false;
+        setStarting(false);
+        return;
+      }
+      startingRef.current = false;
+      setStarting(false);
+    }
     if (onStartRender) {
       const renderOptions: {
         includeVisualizer?: boolean;
@@ -386,7 +404,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     loading={starting}
                     loadingLabel="Starting…"
                   >
-                    Render 1080p Video
+                    {hasUnsavedEdits ? 'Save and render' : 'Render 1080p Video'}
                   </Button>
                 </Tooltip>
                 {replacingVideo && (

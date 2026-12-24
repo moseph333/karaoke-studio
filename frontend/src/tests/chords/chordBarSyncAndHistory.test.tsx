@@ -543,7 +543,7 @@ describe('Adversarial Workstation & UI Integration Stress Suite (Challenger 2)',
       expect(apiSpy).toHaveBeenCalledWith('/api/project/valid_proj/chords', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chords: current }),
+        body: JSON.stringify({ chords: current, rev: 0 }),
       });
       expect(result.current.isDirty).toBe(false);
     });

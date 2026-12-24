@@ -161,8 +161,8 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       level: 'fix',
       title: 'These lyrics may belong to another song',
       detail: `Only ${Math.round(check.lyrics_heard * 100)}% of their words were heard in the singing. Try another listing, or paste the right lyrics.`,
-      action: 'find-lyrics',
-      actionLabel: 'Try other lyrics',
+      action: project.heard_lyrics ? 'heard-lyrics' : 'find-lyrics',
+      actionLabel: project.heard_lyrics ? 'Use the words as heard' : 'Try other lyrics',
       lyricsReview: 'mark',
     });
   }
@@ -174,8 +174,8 @@ function lyricRows(project: ProjectState): CheckupRow[] {
       level: 'fix',
       title: 'These lyrics may be from another version of the song',
       detail: otherVersionDetail(check, lines.length),
-      action: 'find-lyrics',
-      actionLabel: 'Try other lyrics',
+      action: project.heard_lyrics ? 'heard-lyrics' : 'find-lyrics',
+      actionLabel: project.heard_lyrics ? 'Use the words as heard' : 'Try other lyrics',
       lyricsReview: 'mark',
     });
   }

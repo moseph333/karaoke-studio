@@ -16,7 +16,6 @@ import {
   registerUndoScope,
 } from '../utils/undoRouter';
 import { isModalActive, isTextEntryElement } from './useKeyboardShortcuts';
-import type { RequestBody } from '../apiSchema';
 
 const DEFAULT_EMPTY_CHORDS: ChordSegment[] = [];
 
@@ -29,6 +28,8 @@ export interface UseChordHistoryOptions {
   onApplySnapshot?: (chords: ChordSegment[], direction?: 'undo' | 'redo') => void;
   onDirtyChange?: (isDirty: boolean) => void;
   onSaveSuccess?: (savedChords: ChordSegment[]) => void;
+  /** The chords revision the next save was made from. */
+  chordsRev?: number;
 }
 
 const cloneChords = (chords: ChordSegment[]): ChordSegment[] => {
@@ -44,7 +45,10 @@ export function useChordHistory({
   onApplySnapshot,
   onDirtyChange,
   onSaveSuccess,
+  chordsRev = 0,
 }: UseChordHistoryOptions = {}) {
+  const chordsRevRef = useRef(chordsRev);
+  chordsRevRef.current = chordsRev;
   const [undoStack, setUndoStack] = useState<ChordSegment[][]>([]);
   const [redoStack, setRedoStack] = useState<ChordSegment[][]>([]);
   const [baselineChords, setBaselineChords] = useState<ChordSegment[]>(initialChords);
@@ -209,15 +213,22 @@ export function useChordHistory({
         const res = await apiFetch(`/api/project/${projectId}/chords`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chords: target } satisfies RequestBody<
-            '/api/project/{project_id}/chords',
-            'post'
-          >),
+          body: JSON.stringify({ chords: target, rev: chordsRevRef.current }),
         });
 
         if (!res.ok) {
-          throw new Error(await readApiError(res, `Server returned HTTP ${res.status}`));
+          throw new Error(
+            await readApiError(
+              res,
+              res.status === 409
+                ? 'These chords were saved somewhere else.'
+                : `Server returned HTTP ${res.status}`
+            )
+          );
         }
+        const saved = await res.json().catch(() => null);
+        if (typeof saved?.chords_rev === 'number') chordsRevRef.current = saved.chords_rev;
+        else chordsRevRef.current += 1;
 
         updateBaseline(target);
         onSaveSuccessRef.current?.(target);

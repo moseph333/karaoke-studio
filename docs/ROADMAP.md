@@ -120,29 +120,32 @@ off unless set). The cloud app must be deployed once more by hand for its versio
 
 ### Phase 3. Work is never lost, and the first song comes out right
 
-- [ ] Saving lyrics or chords from a stale tab or a second device no longer overwrites newer
+- [x] Saving lyrics or chords from a stale tab or a second device no longer overwrites newer
       work without a word: a save carries the revision it was made from. M
-- [ ] An older mix request that finishes late no longer stores a key the person moved away
+- [x] An older mix request that finishes late no longer stores a key the person moved away
       from. S
-- [ ] After a quick re-import the studio agrees with the server about what is saved. S
-- [ ] Replacing lyrics asks before it drops the singers' parts. M
-- [ ] A whole-song offset keeps the review marks and does not make every line hand-timed. S
-- [ ] Merging overlapping lines gives a song the server accepts; a cancel that failed says so;
+- [x] After a quick re-import the studio agrees with the server about what is saved. S
+- [x] Replacing lyrics asks before it drops the singers' parts. M
+- [x] A whole-song offset keeps the review marks and does not make every line hand-timed. S
+- [x] Merging overlapping lines gives a song the server accepts; a cancel that failed says so;
       pasted `[mm:ss:xx]` time tags are read as timing. S each
-- [ ] The last-resort lyric search checks what it found against the title, artist and length,
+- [x] The last-resort lyric search checks what it found against the title, artist and length,
       and an instrumental is not given another song's lyrics. M
-- [ ] Unsaved edits survive a phone dropping the tab, and Export offers **Save and render**
+- [x] Unsaved edits survive a phone dropping the tab, and Export offers **Save and render**
       when edits are unsaved. M
-- [ ] **Use the words as heard** in Re-import and the check-up, for a listing that is the
+- [x] **Use the words as heard** in Re-import and the check-up, for a listing that is the
       wrong song or version. M
-- [ ] Timing tools: tap sync from the chosen line, an offset with an end line, and a quick way
+- [x] Timing tools: tap sync from the chosen line, an offset with an end line, and a quick way
       to add a chorus the lyrics left out. M to L
 - [ ] A kept set of songs with known lyrics and timing, and a runner that scores lyric choice
       and timing without downloading anything. L, the owner's call
 
 **Structural item:** lift the unsaved lyrics out of the timeline, split `App.tsx` by region,
 and give the stage, the timeline, the mix panel and the player an error boundary each, so one
-render error cannot take the unsaved edits with it. L
+render error cannot take the unsaved edits with it. L Done: unsaved lyrics live in the
+editor shell (`useLyricEditorState` in `LyricTimelineEditor`), the stage, the timeline, the
+mix panel and the player each sit behind an error boundary, and the studio workspace is
+already its own region beside `App.tsx`.
 
 ### Phase 4. A night that holds
 

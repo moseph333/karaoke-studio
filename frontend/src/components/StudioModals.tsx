@@ -76,6 +76,8 @@ export interface StudioModalsProps {
   /** Stem re-separation dialog state and actions. */
   quality?: UseQualityJobsReturn;
   hasUnsavedLyricEdits?: boolean;
+  hasUnsavedEdits?: boolean;
+  onSaveEdits?: () => Promise<void>;
   /** The song check-up and what its buttons do. */
   showCheckup?: boolean;
   onCloseCheckup?: () => void;
@@ -124,6 +126,8 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   onStudioMetadataSaved,
   quality,
   hasUnsavedLyricEdits = false,
+  hasUnsavedEdits = false,
+  onSaveEdits,
   showCheckup = false,
   onCloseCheckup,
   onGuideAction,
@@ -164,6 +168,8 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
             singer2Color={singer2Color}
             bothColor={bothColor}
             fontSizeScale={fontSizeScale}
+            hasUnsavedEdits={hasUnsavedEdits}
+            onSaveEdits={onSaveEdits}
           />
         </ErrorBoundary>
       )}

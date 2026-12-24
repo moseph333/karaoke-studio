@@ -149,6 +149,13 @@ QUALITY_PENALTIES: dict[str, float] = {
 }
 LONG_LINE_CHARS = 120
 _LRC_TAG = re.compile(r"\[(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?\]")
+# Line and word time tags: [mm:ss], [mm:ss.xx], [mm:ss:xx] (colon centiseconds)
+_LRC_TIME = r"\[(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?\]"
+_LRC_WORD_TIME = r"<(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?>"
+_LRC_META = re.compile(r"^\[(ti|ar|al|length):([^\]]*)\]\s*$", re.IGNORECASE | re.MULTILINE)
+_INSTRUMENTAL_WORDS = re.compile(
+    r"\b(instrumental|instr\.?|karaoke version|no vocals)\b", re.IGNORECASE
+)
 
 
 # A lyric file "writes repeats once" when a short line comes back (a hook) and a stretch of
@@ -634,27 +641,9 @@ class LyricsService:
             lrc_content = future.result(timeout=SYNCEDLYRICS_TIMEOUT_SEC)
 
             if isinstance(lrc_content, str) and lrc_content.strip():
-                if self.is_lrc(lrc_content):
-                    parsed_lines = self.parse_lrc(lrc_content)
-                    if parsed_lines:
-                        return {
-                            "source": "syncedlyrics",
-                            "synced": True,
-                            "plain_lyrics": "\n".join(line["text"] for line in parsed_lines),
-                            "lrc": lrc_content,
-                            "lines": parsed_lines,
-                        }
-                else:
-                    # Some providers only have untimed lyrics: align them like pasted text
-                    plain_lines = self.parse_plain_text(lrc_content)
-                    if plain_lines:
-                        return {
-                            "source": "syncedlyrics",
-                            "synced": False,
-                            "plain_lyrics": lrc_content.strip(),
-                            "lrc": "",
-                            "lines": plain_lines,
-                        }
+                fitted = self._last_resort_fits(lrc_content, clean_title, clean_artist, duration)
+                if fitted:
+                    return fitted
         except FuturesTimeout:
             _did_not_answer(OTHER_SITES)
             logger.warning(
@@ -667,6 +656,54 @@ class LyricsService:
             executor.shutdown(wait=False, cancel_futures=True)
 
         return {"source": "none", "synced": False, "plain_lyrics": "", "lrc": "", "lines": []}
+
+    def _last_resort_fits(
+        self,
+        lrc_content: str,
+        title: str,
+        artist: str,
+        duration: float | None,
+    ) -> dict[str, Any] | None:
+        """syncedlyrics' hit, kept only when it looks like this song: its title, artist and
+        length, and not an instrumental given another song's words."""
+        if _INSTRUMENTAL_WORDS.search(f"{title} {artist}"):
+            return None
+        meta = {key.lower(): value.strip() for key, value in _LRC_META.findall(lrc_content)}
+        cand = {
+            "trackName": meta.get("ti", ""),
+            "artistName": meta.get("ar", ""),
+            "duration": _lrc_length_seconds(meta.get("length")),
+        }
+        if (cand["trackName"] or cand["artistName"]) and not self.is_related(cand, title, artist):
+            return None
+        if self.is_lrc(lrc_content):
+            parsed_lines = self.parse_lrc(lrc_content)
+            if not parsed_lines or _lyrics_look_instrumental(parsed_lines):
+                return None
+            last = max((float(line.get("end_time") or 0) for line in parsed_lines), default=0.0)
+            if cand["duration"] and not self.duration_matches(
+                {"duration": cand["duration"]}, duration
+            ):
+                return None
+            if duration and last > float(duration) + DURATION_MATCH_SEC:
+                return None
+            return {
+                "source": "syncedlyrics",
+                "synced": True,
+                "plain_lyrics": "\n".join(line["text"] for line in parsed_lines),
+                "lrc": lrc_content,
+                "lines": parsed_lines,
+            }
+        plain_lines = self.parse_plain_text(lrc_content)
+        if not plain_lines or _lyrics_look_instrumental(plain_lines):
+            return None
+        return {
+            "source": "syncedlyrics",
+            "synced": False,
+            "plain_lyrics": lrc_content.strip(),
+            "lrc": "",
+            "lines": plain_lines,
+        }
 
     def _fuller_transcription(
         self, current: dict[str, Any], query: str, duration: float | None = None
@@ -1490,12 +1527,12 @@ class LyricsService:
     def is_lrc(text: str) -> bool:
         """
         Checks whether the given lyrics text contains LRC-formatted line timestamps
-        such as [mm:ss.xx] or [mm:ss.xxx]. Safely ignores metadata headers ([ti:...])
-        and section headers ([Verse 1], [Chorus]).
+        such as [mm:ss.xx], [mm:ss.xxx] or [mm:ss:xx]. Safely ignores metadata headers
+        ([ti:...]) and section headers ([Verse 1], [Chorus]).
         """
         if not text or not isinstance(text, str):
             return False
-        return bool(re.search(r"\[\d{1,4}:\d{2}(?:\.\d{1,3})?\]", text))
+        return bool(re.search(r"\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\]", text))
 
     @staticmethod
     def parse_lrc(lrc_text: str) -> list[dict[str, Any]]:
@@ -1503,8 +1540,8 @@ class LyricsService:
         if not lrc_text or not isinstance(lrc_text, str):
             return []
 
-        tag_pattern = re.compile(r"\[(\d{1,4}):(\d{2})(?:\.(\d{1,3}))?\]")
-        word_tag_pattern = re.compile(r"<(\d{1,4}):(\d{2})(?:\.(\d{1,3}))?>")
+        tag_pattern = re.compile(_LRC_TIME)
+        word_tag_pattern = re.compile(_LRC_WORD_TIME)
         offset_pattern = re.compile(r"^\[offset:\s*([+-]?\d+)\s*\]", re.IGNORECASE | re.MULTILINE)
 
         # [offset:+/-ms] header. LRC convention: a positive offset makes the lyrics appear
@@ -1718,8 +1755,8 @@ class LyricsService:
         sorts lines chronologically by start_time, strips raw timestamp tags,
         and formats timestamps as [mm:ss.xx].
         """
-        tag_pattern = re.compile(r"\[\d{1,4}:\d{2}(?:\.\d{1,3})?\]")
-        bracket_pattern = re.compile(r"<\d{1,4}:\d{2}(?:\.\d{1,3})?>")
+        tag_pattern = re.compile(r"\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\]")
+        bracket_pattern = re.compile(r"<\d{1,4}:\d{2}(?:[.:]\d{1,3})?>")
 
         lrc_lines: list[str] = []
 
@@ -1821,6 +1858,32 @@ class LyricsService:
                 }
             )
         return lines
+
+
+def _lrc_length_seconds(value: str | None) -> float:
+    """An LRC [length:] tag as seconds, or 0 when it cannot be read."""
+    text = (value or "").strip()
+    if not text:
+        return 0.0
+    try:
+        if ":" in text:
+            minutes, seconds = text.split(":", 1)
+            return int(minutes) * 60 + float(seconds)
+        return float(text)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _lyrics_look_instrumental(lines: list[dict[str, Any]]) -> bool:
+    """Whether a listing is an instrumental card rather than a song's words."""
+    texts = [str(line.get("text") or "").strip() for line in lines]
+    sung = [text for text in texts if text]
+    if not sung:
+        return True
+    marked = sum(
+        1 for text in sung if _INSTRUMENTAL_WORDS.search(text) or text in {"♪", "♫", "..."}
+    )
+    return marked >= max(1, len(sung) - 1) and len(sung) <= 4
 
 
 @lru_cache(maxsize=8192)

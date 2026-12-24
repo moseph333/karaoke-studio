@@ -36,6 +36,7 @@ from backend.services import (
 from backend.services.album_audio import file_chapters
 from backend.services.album_tracks import ALBUM_MIN_SECONDS
 from backend.services.downloader import DETAILS_MISSING, AlbumDetected, DownloadCancelled
+from backend.services.edit_revision import LYRICS_REV, bump
 from backend.services.lyric_sync import sync_lyrics
 from backend.services.lyrics import note_unanswered
 from backend.services.separation_presets import (
@@ -361,6 +362,7 @@ def sync_project_lyrics(
     with PROJECTS_LOCK:
         proj = get_project_or_404(project_id)
         proj["lines"] = lines
+        bump(proj, LYRICS_REV)
         proj["sync_report"] = report
         proj["lyric_timing"] = result.lyric_timing
         proj["voice_parts"] = {**voices.report(), "applied": False}

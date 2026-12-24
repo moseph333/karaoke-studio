@@ -46,6 +46,11 @@ const TOOL_COMMANDS: Partial<
     timeline: true,
     busy: () => 'Open a song first to change its lyrics',
   },
+  'heard-lyrics': {
+    id: 'lyrics-replace',
+    timeline: true,
+    busy: () => 'Open a song first to use the words as heard',
+  },
   offset: {
     id: 'lyrics-offset',
     timeline: true,

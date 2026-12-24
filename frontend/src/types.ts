@@ -449,6 +449,12 @@ export interface ProjectState {
   /** Set when somebody marked the lyrics as right: a fingerprint of their words
    * (`utils/lyricsReview`). The lyric check's warning stays off while it matches. */
   lyrics_reviewed?: string | null;
+  /** The revision of the saved lyrics. A save carries the revision it was made from. */
+  lyrics_rev?: number;
+  /** The revision of the saved chords. A save carries the revision it was made from. */
+  chords_rev?: number;
+  /** Whether the singing was written down, so the words as heard can replace a wrong listing. */
+  heard_lyrics?: boolean;
   /** Whether two voices were told apart when the song was processed. */
   voice_parts?: VoicePartsReport | null;
   /** Names given to the singer parts, shown on the stage instead of "Singer 1" and so on. */

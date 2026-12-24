@@ -265,7 +265,7 @@ describe('Lyric Timeline Power Tools', () => {
       fireEvent.click(screen.getByText('+0.5s'));
       fireEvent.click(screen.getByText('Apply Offset'));
 
-      expect(handleApply).toHaveBeenCalledWith(0.5, 1);
+      expect(handleApply).toHaveBeenCalledWith(0.5, 1, 1);
       expect(handleClose).toHaveBeenCalled();
     });
   });

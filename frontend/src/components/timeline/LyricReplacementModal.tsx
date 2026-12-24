@@ -37,6 +37,7 @@ import { plainReason } from '../../utils/serverReason';
 import { formatTime } from '../../utils/format';
 import { TEXT_LIMITS } from '../../utils/textLimits';
 import { LyricsLimitNote } from '../LyricsLimitNote';
+import { HeardLyricsButton } from './HeardLyricsButton';
 import type { RequestBody } from '../../apiSchema';
 import { fieldFocus } from '../ui/variants';
 
@@ -57,7 +58,7 @@ export interface LyricReplacementModalProps {
   projectId: string;
   trackTitle?: string;
   trackArtist?: string;
-  onSuccess: (newLines: LyricLine[]) => void;
+  onSuccess: (newLines: LyricLine[], lyricsRev?: number) => void;
   /** The timeline's lines, offered for re-timing without changing the text. */
   currentLines?: LyricLine[];
   /** Starts a background re-alignment; offered when the server has the neural aligner. */
@@ -121,7 +122,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
     const lines = trimmed.split('\n').filter((l) => l.trim().length > 0);
     const totalLines = lines.length;
     // The same test as the server's LyricsService.is_lrc_format: [m:ss], [mm:ss.xx], [mmm:ss.xxx]
-    const lrcRegex = /\[\d{1,4}:\d{2}(?:\.\d{1,3})?\]/;
+    const lrcRegex = /\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\]/;
     const lrcLines = lines.filter((l) => lrcRegex.test(l));
     const isLrc = lrcLines.length > 0;
 
@@ -167,7 +168,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
     }
     const data = await res.json();
     toast.success(done);
-    onSuccess(data.lines || []);
+    onSuccess(data.lines || [], data.lyrics_rev);
     onClose();
   };
 
@@ -194,6 +195,9 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
   // work. Pasting, another listing and "Re-query" each did it at one press; with hand-timed
   // lines in the song they now ask first. ("Re-align current lyrics" keeps those lines.)
   const handTimed = (currentLines ?? []).filter((line) => line.align_method === 'manual').length;
+  const singerParts = (currentLines ?? []).filter(
+    (line) => line.singer === 'singer2' || line.singer === 'both'
+  ).length;
   const [asking, setAsking] = useState<{ run: () => void } | null>(null);
   const agreed = useRef(false);
   const keepButtonRef = useRef<HTMLButtonElement>(null);
@@ -209,7 +213,7 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
   }, [asking]);
   /** True when the press must wait for an answer; the handler then returns. */
   const asksFirst = (run: () => void): boolean => {
-    if (handTimed === 0 || agreed.current) return false;
+    if ((handTimed === 0 && singerParts === 0) || agreed.current) return false;
     setAsking({ run });
     return true;
   };
@@ -376,9 +380,12 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
             Replace all {currentLines?.length ?? 0} lines?
           </p>
           <p className="text-base text-theme-text-muted">
-            {handTimed === 1
-              ? 'One of them was timed by hand.'
-              : `${handTimed} of them were timed by hand.`}{' '}
+            {handTimed > 0
+              ? `${handTimed === 1 ? 'One of them was' : `${handTimed} of them were`} timed by hand. `
+              : ''}
+            {singerParts > 0
+              ? `${singerParts === 1 ? 'One line has' : `${singerParts} lines have`} a singer part. `
+              : ''}
             New lyrics are timed again from the start, so that work is replaced. To keep it, use
             Re-align current lyrics instead.
           </p>
@@ -441,6 +448,18 @@ export const LyricReplacementModal: React.FC<LyricReplacementModalProps> = ({
                   {neural.reason ? ` (${plainReason(neural.reason)})` : ''}.
                 </p>
               ) : null}
+              <HeardLyricsButton
+                projectId={projectId}
+                disabled={isBusy}
+                asksFirst={asksFirst}
+                onUse={(lrc) =>
+                  void realign(
+                    { custom_lyrics: lrc, fetch_lrclib: false },
+                    'The words as heard are being timed',
+                    'Could not use the words as heard'
+                  )
+                }
+              />
               {(currentLines?.length ?? 0) > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="text-xs text-theme-text-muted">

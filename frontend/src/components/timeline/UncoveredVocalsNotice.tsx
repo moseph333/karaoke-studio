@@ -16,9 +16,14 @@ import { focusRing } from '../ui/variants';
 export interface UncoveredVocalsNoticeProps {
   spans: VocalSpan[];
   onSeek: (time: number) => void;
+  onAddChorus?: (span: VocalSpan) => void;
 }
 
-export const UncoveredVocalsNotice: React.FC<UncoveredVocalsNoticeProps> = ({ spans, onSeek }) => {
+export const UncoveredVocalsNotice: React.FC<UncoveredVocalsNoticeProps> = ({
+  spans,
+  onSeek,
+  onAddChorus,
+}) => {
   if (spans.length === 0) return null;
   return (
     <div
@@ -41,6 +46,19 @@ export const UncoveredVocalsNotice: React.FC<UncoveredVocalsNoticeProps> = ({ sp
           {formatTime(span.start)}–{formatTime(span.end)}
         </button>
       ))}
+      {onAddChorus && spans[0] && (
+        <button
+          type="button"
+          data-testid="add-chorus-btn"
+          onClick={() => onAddChorus(spans[0])}
+          className={cn(
+            'inline-flex min-h-[44px] items-center px-1.5 font-semibold text-theme-text underline-offset-2 hover:underline',
+            focusRing
+          )}
+        >
+          Add the chorus here
+        </button>
+      )}
     </div>
   );
 };

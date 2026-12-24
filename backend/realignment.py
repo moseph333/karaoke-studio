@@ -32,6 +32,7 @@ from backend.project_store import (
     save_projects_throttled,
 )
 from backend.services import local_listening, lyric_choice
+from backend.services.edit_revision import LYRICS_REV, bump
 from backend.services.lyric_sync import AlignmentCancelled, sync_lyrics
 from backend.services.lyrics import note_unanswered
 from backend.services.sync_review import review
@@ -103,6 +104,7 @@ def store_aligned_lines(proj: dict, lines: list[dict]) -> None:
     """Puts newly timed lines on a song, stretching its duration to fit them and refreshing
     its YouTube chapters. Call with PROJECTS_LOCK held."""
     proj["lines"] = lines
+    bump(proj, LYRICS_REV)
     # A mix whose vocals follow the lines was made for the lines as they were
     mark_master_stale(proj)
     # So was what the song's vocals sounded like, one voice or two (voice_parts): the

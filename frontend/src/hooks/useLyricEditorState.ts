@@ -26,6 +26,10 @@ import { markManualEdits, wordsSpreadEvenly } from '../utils/manualEdits';
 import { markLineReviewed, unmarkLineReviewed } from '../utils/timelineReview';
 import { mergeLineWithNext, splitLineAfterWord } from '../utils/lineSplitMerge';
 import { leaveIsAgreed } from '../utils/agreedLeave';
+import { clearLyricDraft, readLyricDraft, writeLyricDraft } from '../utils/lyricDraft';
+import { getLineIssues, reviewSignature } from '../utils/timelineReview';
+import { insertChorusAtSpan } from '../utils/addChorus';
+import type { VocalSpan } from '../utils/uncoveredVocals';
 
 export interface UseLyricEditorStateOptions {
   lines: LyricLine[];
@@ -35,6 +39,8 @@ export interface UseLyricEditorStateOptions {
   duration: number;
   onSaveLines: (updatedLines: LyricLine[]) => Promise<void | boolean> | void;
   onDirtyChange?: (isDirty: boolean) => void;
+  projectId?: string;
+  lyricsRev?: number;
 }
 
 export function useLyricEditorState({
@@ -44,9 +50,12 @@ export function useLyricEditorState({
   duration,
   onSaveLines,
   onDirtyChange,
+  projectId,
+  lyricsRev = 0,
 }: UseLyricEditorStateOptions) {
   const { toast } = useToast();
-  const [editableLines, setRawLines] = useState<LyricLine[]>(lines);
+  const restored = projectId ? readLyricDraft(projectId, lyricsRev) : null;
+  const [editableLines, setRawLines] = useState<LyricLine[]>(restored ?? lines);
   const [initialLines, setInitialLines] = useState<LyricLine[]>(lines);
   const initialLinesRef = useRef(initialLines);
   initialLinesRef.current = initialLines;
@@ -177,6 +186,23 @@ export function useLyricEditorState({
   }, [hasUnsavedChanges, onDirtyChange]);
 
   useEffect(() => {
+    if (!projectId) return;
+    if (hasUnsavedChanges) writeLyricDraft(projectId, lyricsRev, editableLines);
+    else clearLyricDraft(projectId);
+  }, [projectId, lyricsRev, hasUnsavedChanges, editableLines]);
+
+  useEffect(() => {
+    if (!projectId || !hasUnsavedChanges) return;
+    const keep = () => writeLyricDraft(projectId, lyricsRev, editableLines);
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', keep);
+    return () => {
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', keep);
+    };
+  }, [projectId, lyricsRev, hasUnsavedChanges, editableLines]);
+
+  useEffect(() => {
     if (!hasUnsavedChanges) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       // A command that already asked about these edits is leaving: one question is enough
@@ -304,18 +330,39 @@ export function useLyricEditorState({
     );
   };
 
-  const handleApplyBatchOffset = (deltaSeconds: number, fromLineIndex: number = 0) => {
+  const handleApplyBatchOffset = (
+    deltaSeconds: number,
+    fromLineIndex: number = 0,
+    toLineIndex: number = editableLines.length - 1
+  ) => {
     pushSnapshot(editableLines);
-    setEditableLines(applyBatchOffset(editableLines, deltaSeconds, fromLineIndex));
+    const shifted = applyBatchOffset(editableLines, deltaSeconds, fromLineIndex, toLineIndex);
+    // A whole-song shift is the same timing moved: keep how each line was timed, and
+    // rewrite a "looks right" mark so it still matches the line it was given for
+    const withMarks = shifted.map((line, idx) => {
+      if (!editableLines[idx]?.reviewed) return line;
+      return { ...line, reviewed: reviewSignature(line, getLineIssues(line, shifted[idx + 1])) };
+    });
+    setRawLines(withMarks);
     toast.success('Batch offset applied');
   };
 
   const handleReplaceLyrics = (newLines: LyricLine[]) => {
-    pushSnapshot(editableLines);
+    // The server already saved a quick re-import: the studio's copy is what is saved
     setRawLines(newLines);
+    setInitialLines(newLines);
+    clearHistory();
     setSelectedLineId(newLines.length > 0 ? newLines[0].id : null);
     setTapTargetIndex(0);
     setTapTargetWordIndex(0);
+  };
+
+  const handleAddChorus = (span: VocalSpan) => {
+    const next = insertChorusAtSpan(editableLines, span);
+    if (!next) return;
+    pushSnapshot(editableLines);
+    setEditableLines(next);
+    toast.success('Chorus added');
   };
 
   const handleSave = async () => {
@@ -325,17 +372,19 @@ export function useLyricEditorState({
       await onSaveLines(editableLines);
       setInitialLines(editableLines);
       clearHistory();
+      if (projectId) clearLyricDraft(projectId);
       toast.success('Lyric changes saved');
     } catch (err) {
       console.error('Failed to save lyric timings:', err);
       const reason = err instanceof Error && err.message ? `: ${err.message}` : '';
       toast.error(`Failed to save lyric timings${reason}`);
+      throw err;
     } finally {
       setIsSaving(false);
     }
   };
 
-  useSaveShortcut(() => void handleSave());
+  useSaveShortcut(() => void handleSave().catch(() => undefined));
 
   /** Puts a line re-timed by the aligner in place (an undoable edit, not a hand edit). */
   const applyRealignedLine = (lineId: number, line: LyricLine) => {
@@ -358,6 +407,7 @@ export function useLyricEditorState({
     setLineToDelete(null);
     setShowDiscardModal(false);
     clearHistory();
+    if (projectId) clearLyricDraft(projectId);
     toast.info('Lyric edits discarded');
   };
 
@@ -595,6 +645,7 @@ export function useLyricEditorState({
     updateWordTiming,
     handleApplyBatchOffset,
     handleReplaceLyrics,
+    handleAddChorus,
     applyRealignedLine,
     adoptServerLines,
     handleCycleLineSinger,

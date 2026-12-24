@@ -27,6 +27,7 @@ export interface TimelineDialogsProps {
   trackArtist: string;
   selectedLineIndex: number;
   onStartBackground?: (request: BackgroundRealignRequest) => Promise<unknown>;
+  onAdoptSavedLines?: (lines: LyricLine[], lyricsRev?: number) => void;
 }
 
 export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
@@ -39,6 +40,7 @@ export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
   trackArtist,
   selectedLineIndex,
   onStartBackground,
+  onAdoptSavedLines,
 }) => (
   <>
     <BatchOffsetModal
@@ -54,7 +56,10 @@ export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
       projectId={projectId}
       trackTitle={trackTitle}
       trackArtist={trackArtist}
-      onSuccess={ed.handleReplaceLyrics}
+      onSuccess={(newLines, lyricsRev) => {
+        ed.handleReplaceLyrics(newLines);
+        onAdoptSavedLines?.(newLines, lyricsRev);
+      }}
       currentLines={lines}
       onStartBackground={onStartBackground}
     />

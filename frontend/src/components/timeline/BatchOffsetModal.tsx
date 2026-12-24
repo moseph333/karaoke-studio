@@ -16,7 +16,7 @@ import { cn } from '../../utils/cn';
 export interface BatchOffsetModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onApplyOffset: (deltaSeconds: number, fromLineIndex: number) => void;
+  onApplyOffset: (deltaSeconds: number, fromLineIndex: number, toLineIndex?: number) => void;
   selectedLineIndex?: number;
   totalLines: number;
 }
@@ -31,15 +31,21 @@ export const BatchOffsetModal: React.FC<BatchOffsetModalProps> = ({
   totalLines,
 }) => {
   const [deltaInput, setDeltaInput] = useState<string>('0.5');
-  const [scope, setScope] = useState<'all' | 'selected'>('all');
+  const [scope, setScope] = useState<'all' | 'selected' | 'range'>('all');
+  const [endLine, setEndLine] = useState(String(Math.max(1, totalLines)));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const delta = parseFloat(deltaInput);
     if (!Number.isFinite(delta) || isNaN(delta) || delta === 0) return;
 
-    const fromIndex = scope === 'selected' ? selectedLineIndex : 0;
-    onApplyOffset(delta, fromIndex);
+    const fromIndex = scope === 'all' ? 0 : selectedLineIndex;
+    const parsedEnd = parseInt(endLine, 10);
+    const toIndex =
+      scope === 'range' && Number.isFinite(parsedEnd)
+        ? Math.max(fromIndex, Math.min(totalLines - 1, parsedEnd - 1))
+        : totalLines - 1;
+    onApplyOffset(delta, fromIndex, toIndex);
     onClose();
   };
 
@@ -67,7 +73,7 @@ export const BatchOffsetModal: React.FC<BatchOffsetModalProps> = ({
         <div className="space-y-5">
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-theme-text">Apply Scope</span>
-            <SegmentedControl<'all' | 'selected'>
+            <SegmentedControl<'all' | 'selected' | 'range'>
               ariaLabel="Apply scope"
               value={scope}
               onChange={setScope}
@@ -77,8 +83,24 @@ export const BatchOffsetModal: React.FC<BatchOffsetModalProps> = ({
               options={[
                 { value: 'all', label: `All Lines (${totalLines})` },
                 { value: 'selected', label: `From Line #${selectedLineIndex + 1} Onward` },
+                { value: 'range', label: 'Through a line' },
               ]}
             />
+            {scope === 'range' && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-theme-text">
+                  Last line to shift (from #{selectedLineIndex + 1})
+                </span>
+                <input
+                  type="number"
+                  min={selectedLineIndex + 1}
+                  max={totalLines}
+                  value={endLine}
+                  onChange={(e) => setEndLine(e.target.value)}
+                  className={`min-h-[44px] w-full border border-theme-border bg-transparent px-3.5 py-2.5 text-base tabular-nums text-theme-text ${fieldFocus} mouse:text-sm`}
+                />
+              </label>
+            )}
           </div>
 
           <div className="space-y-2">

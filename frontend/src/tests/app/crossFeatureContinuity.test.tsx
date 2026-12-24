@@ -414,7 +414,7 @@ describe('M4 Challenger 2: Cross-Milestone Integration & Viewport Continuity', (
       const applyBtn = screen.getByRole('button', { name: /apply offset/i });
       fireEvent.click(applyBtn);
 
-      expect(handleApply).toHaveBeenCalledWith(0.5, 0);
+      expect(handleApply).toHaveBeenCalledWith(0.5, 0, 2);
       expect(handleClose).toHaveBeenCalled();
     });
 
