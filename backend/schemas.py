@@ -230,6 +230,11 @@ class ShowNightSave(BaseModel):
     signup: ShowSignupSettings | None = None
     new_night: bool = Field(default=False, description="Start another night with this save")
     new_code: bool = Field(default=False, description="Replace the sign-up code")
+    put_back: list[str] | None = Field(
+        default=None,
+        max_length=SHOW_QUEUE_MAX,
+        description="Queue entries the host put back with Undo, so they are not counted as sung",
+    )
 
 
 # --- A show run from a phone (services/show_remote) -------------------------------------
@@ -388,6 +393,7 @@ class ShowRemoteCommand(BaseModel):
         "house",
         "house-volume",
         "last-call",
+        "swap",
     ]
     entry: str | None = Field(
         default=None, min_length=1, max_length=64, description="The queue entry or the sign-up"
@@ -429,6 +435,8 @@ class ShowRemoteCommand(BaseModel):
             raise ValueError(f"`{name}` names an entry")
         if name == "add" and not (self.entry and self.singer and self.source):
             raise ValueError("`add` needs the entry's id, the singer and the song")
+        if name == "swap" and not (self.entry and self.source):
+            raise ValueError("`swap` needs the entry and the song")
         if name == "move" and not (self.entry and self.anchor):
             raise ValueError("`move` names an entry and the one it goes beside")
         if name in ("volume", "house-volume") and self.volume is None:
@@ -451,7 +459,7 @@ class ShowRemoteCommand(BaseModel):
         """As the host screen is handed it: its id, its name and only what that name reads."""
         name = self.name
         told: dict[str, Any] = {"id": self.id, "name": name}
-        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move", "hold", "rename"):
+        if name in SHOW_REMOTE_OF_ENTRY or name in ("add", "move", "hold", "rename", "swap"):
             told["entry"] = self.entry
         if name == "start" and self.resume:
             told["resume"] = True
@@ -463,6 +471,8 @@ class ShowRemoteCommand(BaseModel):
             told["source"] = self.source.stored()
             if self.roulette:
                 told["roulette"] = self.roulette.model_dump()
+        if name == "swap" and self.source:
+            told["source"] = self.source.stored()
         if name == "rename":
             told["singer"] = " ".join((self.singer or "").split())
         if name == "move":

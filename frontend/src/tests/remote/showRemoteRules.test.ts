@@ -55,6 +55,21 @@ const view = (queue: ShowQueue, change: Partial<RemoteView> = {}): RemoteView =>
 const order = (v: RemoteView) => v.queue.map((e) => `${e.singer}:${e.status}`);
 
 describe('what a command does to the night', () => {
+  it('puts another song in a singer’s place, twice the same as once', () => {
+    const other: ShowSource = {
+      kind: 'youtube',
+      videoId: 'dQw4w9WgXcQ',
+      title: 'Dancing Queen',
+      artist: 'KaraFun',
+    };
+    const start = view([entry('a', 'Ana', 'playing')]);
+    const once = applyCommand(start, { name: 'swap', entry: 'a', source: other });
+    expect(once.queue[0].source).toEqual(other);
+    expect(applyCommand(once, { name: 'swap', entry: 'a', source: other }).queue[0].source).toEqual(
+      other
+    );
+  });
+
   it('starts a waiting singer only while nobody is on', () => {
     const waiting = view([entry('a', 'Ana'), entry('b', 'Bo')]);
     const started = applyCommand(waiting, { name: 'start', entry: 'b' });

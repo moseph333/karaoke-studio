@@ -5,6 +5,7 @@ import threading
 import time
 from pathlib import Path
 
+from backend import job_slots
 from backend.background_jobs import release_cancel_event, superseded
 from backend.config import BACKGROUNDS_DIR, OUTPUT_DIR
 from backend.errors import public_error
@@ -96,6 +97,14 @@ def _acquire_unless_cancelled(lock, cancel_event: threading.Event) -> bool:
     return True
 
 
+def _acquire_slot_unless_cancelled(sem, cancel_event: threading.Event) -> bool:
+    """Waits for a job slot, with the show and memory rules of ``job_slots.acquire``."""
+    while not job_slots.acquire(sem, 0.25):
+        if cancel_event.is_set():
+            return False
+    return True
+
+
 def run_video_render(project_id: str, req: RenderRequest):
     import backend.main as main_mod
 
@@ -156,7 +165,9 @@ def run_video_render(project_id: str, req: RenderRequest):
     try:
         song_lock_acquired = _acquire_unless_cancelled(song_lock, cancel_event)
         if song_lock_acquired:
-            semaphore_acquired = _acquire_unless_cancelled(main_mod.WORKER_SEMAPHORE, cancel_event)
+            semaphore_acquired = _acquire_slot_unless_cancelled(
+                main_mod.WORKER_SEMAPHORE, cancel_event
+            )
 
         if cancel_event.is_set():
             logger.info(f"Render for {project_id} was cancelled while queued")

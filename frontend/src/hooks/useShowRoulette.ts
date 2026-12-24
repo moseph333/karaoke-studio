@@ -28,6 +28,7 @@ import {
   type ShowSource,
 } from '../utils/showQueue';
 import { showRoom } from '../utils/showRoom';
+import { afterShowMs } from '../utils/showClock';
 import {
   DEFAULT_WHEEL,
   SPIN_MS,
@@ -128,14 +129,14 @@ export function useShowRoulette({
   const [drawing, setDrawing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const counter = useRef(0);
-  const timer = useRef<number | null>(null);
+  const timer = useRef<(() => void) | null>(null);
   const queueNow = useRef(queue);
   queueNow.current = queue;
   const wheelNow = useRef(wheel);
   wheelNow.current = wheel;
 
   const stop = useCallback(() => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current?.();
     timer.current = null;
   }, []);
   useEffect(() => stop, [stop]);
@@ -145,14 +146,11 @@ export function useShowRoulette({
       stop();
       const n = ++counter.current;
       setSpin({ entryId, n, landed: false });
-      timer.current = window.setTimeout(
-        () => {
-          timer.current = null;
-          setSpin((now) => (now && now.n === n ? { ...now, landed: true } : now));
-          dispatch({ type: 'reveal', id: entryId });
-        },
-        prefersReducedMotion() ? SPIN_REDUCED_MS : SPIN_MS
-      );
+      timer.current = afterShowMs(prefersReducedMotion() ? SPIN_REDUCED_MS : SPIN_MS, () => {
+        timer.current = null;
+        setSpin((now) => (now && now.n === n ? { ...now, landed: true } : now));
+        dispatch({ type: 'reveal', id: entryId });
+      });
     },
     [dispatch, stop]
   );

@@ -275,6 +275,23 @@ describe('the house music player', () => {
     expect(pauseMock()).toHaveBeenCalledTimes(1);
   });
 
+  it('stays down while the applause meter is still listening', async () => {
+    const { set } = await openPlayer([DREAMS]);
+    await pass(HOUSE_FADE_IN_MS);
+    await set({ onStage: true });
+    await pass(HOUSE_FADE_OUT_MS);
+
+    await set({ onStage: false, listening: true });
+    await pass(HOUSE_APPLAUSE_MS + 100);
+    expect(playMock()).toHaveBeenCalledTimes(1);
+    expect(house.sounding).toBe(false);
+
+    await set({ listening: false });
+    await pass(HOUSE_APPLAUSE_MS);
+    expect(playMock()).toHaveBeenCalledTimes(2);
+    expect(house.sounding).toBe(true);
+  });
+
   it('comes back with the same song once the applause is over', async () => {
     const { audio, set } = await openPlayer([DREAMS, JOLENE]);
     await pass(HOUSE_FADE_IN_MS);

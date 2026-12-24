@@ -151,30 +151,36 @@ already its own region beside `App.tsx`.
 
 Moves to the front when a date is set for a first full night.
 
-- [ ] A covered or minimised host window keeps answering: the heartbeat, cheers, count-in,
+- [x] A covered or minimised host window keeps answering: the heartbeat, cheers, count-in,
       wheel and applause meter no longer depend on page timers. Sized by Step 0's rehearsal. M
-- [ ] A server restart in the middle of a night does not hand the room to a second screen. M
-- [ ] A save the server refuses is said in words, and a request that never answers has a time
+      Done with a clock that ticks from a worker and from the page becoming visible; Step 0's
+      real-device rehearsal was not run.
+- [x] A server restart in the middle of a night does not hand the room to a second screen. M
+- [x] A save the server refuses is said in words, and a request that never answers has a time
       limit instead of holding back every later save. M
-- [ ] A video that never gets going has a time limit and words, falls back to the server's
+- [x] A video that never gets going has a time limit and words, falls back to the server's
       copy, and can be replaced from the phone remote. M
-- [ ] House music stays down until the applause meter has finished listening. S
+- [x] House music stays down until the applause meter has finished listening. S
 - [ ] **End the night** apart from **Start a new night**, so guests keep their setlists, and a
       closed sign-up code still shows a guest their place. M, the owner's call
-- [ ] A late Undo does not count a song twice, and Stats and Past nights agree. M
-- [ ] While a show is on, song-making waits or runs one job at a time, and heavy local work
+- [x] A late Undo does not count a song twice, and Stats and Past nights agree. M
+- [x] While a show is on, song-making waits or runs one job at a time, and heavy local work
       checks free memory first. Measured first. M
-- [ ] Guest limits per address sized for a whole room behind one address, measured with a
+      Measured here: one Fast separation peaked at 1055 MB, two together at 2027 MB.
+- [x] Guest limits per address sized for a whole room behind one address, measured with a
       scripted night of forty phones. M
-- [ ] **Before the doors open**: one button that checks the stage window and its sound, a
+      Measured here: thirty sign-ups a minute turned ten of forty phones away; eighty
+      let all forty through.
+- [x] **Before the doors open**: one button that checks the stage window and its sound, a
       YouTube search and one video copy, disk room, how long the sign-in lasts, the guests'
       address and the microphone. M
-- [ ] A one-page guide for a host running a night alone, linked from the host screen's Help. M
+- [x] A one-page guide for a host running a night alone, linked from the host screen's Help. M
 
 **Structural item:** one declaration of who may call each show route, with a test that every
 route is in exactly one table; a compile-time check that every remote command is handled
 everywhere; and the host screen split by region with an error boundary each, so a broken
-section cannot stop the room's song. L
+section cannot stop the room's song. L Done: `backend/show_routes.py`, `never` checks on
+the remote command switches, and error boundaries around the host screen's regions.
 
 ### Phase 5. The studio on a phone, and getting the video out
 

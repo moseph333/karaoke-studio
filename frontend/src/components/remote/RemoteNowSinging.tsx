@@ -36,6 +36,8 @@ export interface RemoteNowSingingProps {
   /** When it said so, by this phone's clock (milliseconds). */
   statusAt: number;
   onCommand: (command: RemoteCommand) => void;
+  /** Opens the search for another video for the singer on stage. */
+  onPickVideo?: () => void;
   /** The walk-up song of the singer who is up, as the host screen has it. */
   walkUp?: HostWalkUp | null;
   /** "Song is over" and "Skip": the screen wraps them to offer an undo. */
@@ -74,7 +76,11 @@ function useSongTime(status: HostStatus | null, statusAt: number): number {
   return Math.max(0, status.duration > 0 ? Math.min(time, status.duration) : time);
 }
 
-const Trouble: React.FC<{ trouble: HostTrouble; onRetry: () => void }> = ({ trouble, onRetry }) => {
+const Trouble: React.FC<{
+  trouble: HostTrouble;
+  onRetry: () => void;
+  onPickVideo?: () => void;
+}> = ({ trouble, onRetry, onPickVideo }) => {
   if (trouble.kind === 'fetching') {
     return (
       <div role="status" className="flex flex-col gap-2 text-sm text-theme-text">
@@ -109,6 +115,11 @@ const Trouble: React.FC<{ trouble: HostTrouble; onRetry: () => void }> = ({ trou
       <Button variant="secondary" className="min-h-[44px]" onClick={onRetry}>
         Try again
       </Button>
+      {onPickVideo && (
+        <Button variant="secondary" className="min-h-[44px]" onClick={onPickVideo}>
+          Pick another video
+        </Button>
+      )}
     </div>
   );
 };
@@ -148,6 +159,7 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
   status,
   statusAt,
   onCommand,
+  onPickVideo,
   walkUp = null,
   onFinish,
   onSkip,
@@ -308,7 +320,13 @@ export const RemoteNowSinging: React.FC<RemoteNowSingingProps> = ({
             song still plays can only be seen in the room.
           </p>
         )}
-        {trouble && <Trouble trouble={trouble} onRetry={() => onCommand({ name: 'retry' })} />}
+        {trouble && (
+          <Trouble
+            trouble={trouble}
+            onRetry={() => onCommand({ name: 'retry' })}
+            onPickVideo={onPickVideo}
+          />
+        )}
         {mine?.counting && (
           <p role="status" data-testid="remote-counting-in" className="text-sm text-theme-text">
             The stage window is counting {billedName(current)} in. The song starts with it.

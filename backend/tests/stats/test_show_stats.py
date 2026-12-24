@@ -275,6 +275,14 @@ def test_a_song_put_back_at_once_was_not_sung():
     assert _summary()["by_night"][0]["first_song"] == FRIDAY_9PM + 90
 
 
+def test_a_late_undo_named_by_the_host_was_not_sung():
+    _sung(FRIDAY_9PM, "Dana", "Halo", entry="a")
+    activity_log.record("unsung", at=FRIDAY_9PM + 90, room="main", entry="a", always=True)
+    _sung(FRIDAY_9PM + 120, "Dana", "Halo", entry="a")
+
+    assert _summary()["songs"] == 1
+
+
 def test_a_singer_who_goes_again_later_sang_twice():
     _sung(FRIDAY_9PM, "Dana", "Halo", entry="a")
     activity_log.record("unsung", at=FRIDAY_9PM + 20 * 60, room="main", entry="a")
@@ -394,7 +402,7 @@ def test_taking_the_end_of_a_song_back_does_not_count_it_twice(client):
     _save(client, 0, [_entry("a", "playing")])
     _save(client, 1, [_entry("a", "done")])
     # Undo: the singer is called next again, goes back on and finishes
-    _save(client, 2, [_entry("a", "waiting")])
+    _save(client, 2, [_entry("a", "waiting")], put_back=["a"])
     _save(client, 3, [_entry("a", "playing")])
     _save(client, 4, [_entry("a", "done")])
 

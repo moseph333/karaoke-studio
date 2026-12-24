@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '../api';
+import { afterShowMs } from '../utils/showClock';
 import type { ProjectState } from '../types';
 import {
   billingOf,
@@ -178,6 +179,10 @@ const NO_COPIES =
 /** YouTube refuses this server copy after copy (`ShowVideoInfo.copies_failing`). */
 export const COPIES_FAILING =
   'YouTube is not letting this server copy videos right now, so this one cannot be played. Pick a video with no note on its row, or a library song.';
+/** How long a video may stay loading before it is treated as never started. */
+export const VIDEO_START_MS = 20_000;
+export const VIDEO_STALLED =
+  'That video never started. The server’s copy is tried next, or pick another upload.';
 
 export function useShowPlayer({
   queue,
@@ -232,20 +237,20 @@ export function useShowPlayer({
   // --- Counting a singer in ---------------------------------------------------------------
   /** The entry the stage window is counting in, and when its song starts. */
   const [counting, setCounting] = useState<{ entryId: string; until: number } | null>(null);
-  const countTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countTimer = useRef<(() => void) | null>(null);
   /** A library song that has loaded waits for the end of the count. */
   const heldBack = useRef(false);
   /** The song's element has said it can play, while it was held back. */
   const couldPlay = useRef(false);
   const stopCount = useCallback(() => {
-    if (countTimer.current) clearTimeout(countTimer.current);
+    countTimer.current?.();
     countTimer.current = null;
     heldBack.current = false;
     setCounting(null);
   }, []);
   useEffect(
     () => () => {
-      if (countTimer.current) clearTimeout(countTimer.current);
+      countTimer.current?.();
     },
     []
   );
@@ -477,7 +482,7 @@ export function useShowPlayer({
         setProject(null);
         setVideo(null);
       }
-      countTimer.current = setTimeout(() => {
+      countTimer.current = afterShowMs(WALK_ON_MS, () => {
         countTimer.current = null;
         setCounting(null);
         if (entry.source.kind !== 'library') {
@@ -488,7 +493,7 @@ export function useShowPlayer({
         const element = audioRef.current;
         const ready = couldPlay.current || (element?.readyState ?? 0) >= 3;
         if (pendingPlay.current && ready) playSong();
-      }, WALK_ON_MS);
+      });
     },
     [audioRef, dispatch, begin, playSong, stopCount, askForCopy]
   );
@@ -538,6 +543,26 @@ export function useShowPlayer({
     setVideo(null);
     setSongFailure(null);
   }, [currentId, audioRef, stopCount]);
+
+  // A video that never gets going: fall back to the server's copy and say so
+  const videoPlay = video?.play;
+  const videoStatus = video?.status;
+  const videoKey = video?.videoId;
+  const videoFailure = video?.failure;
+  useEffect(() => {
+    if (videoPlay === undefined || !videoKey || videoStatus !== 'loading' || videoFailure) return;
+    const play = videoPlay;
+    const videoId = videoKey;
+    return afterShowMs(VIDEO_START_MS, () => {
+      const playing = latest.current.video;
+      if (!playing || playing.play !== play || playing.status !== 'loading') return;
+      setFoundBlocked((all) => new Set(all).add(videoId));
+      latest.current.fetchCopy(videoId);
+      setVideo((v) =>
+        v && v.play === play ? { ...v, status: 'loading', failure: VIDEO_STALLED } : v
+      );
+    });
+  }, [videoPlay, videoStatus, videoKey, videoFailure]);
 
   // --- The library song's <audio> element -----------------------------------------------
   const audioEvents = useMemo(
@@ -622,7 +647,9 @@ export function useShowPlayer({
       ...between,
     };
     if (songOnStage) return { kind: 'lyrics' };
-    if (!videoOnStage || videoOnStage.failure) return calling;
+    if (!videoOnStage || (videoOnStage.failure && videoOnStage.failure !== VIDEO_STALLED)) {
+      return calling;
+    }
     // A playing that was asked to start part-way says where
     const from = videoOnStage.at ? { at: videoOnStage.at } : {};
     if (mode === 'embed') {
@@ -707,8 +734,9 @@ export function useShowPlayer({
   let trouble: ShowTrouble | null = null;
   if (songFailure) trouble = { kind: 'failed', message: songFailure };
   else if (isVideo && videoOnStage) {
-    if (videoOnStage.failure) trouble = { kind: 'failed', message: videoOnStage.failure };
-    else if (mode === 'failed') {
+    if (videoOnStage.failure && !(videoOnStage.failure === VIDEO_STALLED && mode === 'file')) {
+      trouble = { kind: 'failed', message: videoOnStage.failure };
+    } else if (mode === 'failed') {
       trouble = { kind: 'failed', message: info && !info.downloads ? NO_COPIES : VIDEO_FAILED };
       if (info?.status === 'failed' && info.error) trouble.message = info.error;
       // Not this video's fault: every copy fails tonight, and another upload from the

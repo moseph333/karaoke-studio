@@ -16,6 +16,7 @@
 import rules from '@shared/show_line.json';
 import { apiFetch, readApiError } from '../api';
 import { ConnectionError } from './connection';
+import { afterShowMs } from './showClock';
 import { asCheers, type Cheers } from './showCheers';
 import { asCommands, type HostStatus, type SentCommand } from './showRemote';
 import { addressNamesRoom, rememberedRoom, roomKey, showRoom } from './showRoom';
@@ -174,8 +175,19 @@ export interface BeatForRemote {
 export type SaveResult =
   | { ok: true; night: ShowNight | null }
   /** `host`: another screen runs the show. `revision`: the save was made from an older
-   *  copy. `offline`: the server could not be reached. */
-  | { ok: false; reason: 'host' | 'revision' | 'offline' | 'error'; night: ShowNight | null };
+   *  copy. `offline`: the server could not be reached. `said`: the words to show. */
+  | {
+      ok: false;
+      reason: 'host' | 'revision' | 'offline' | 'error';
+      night: ShowNight | null;
+      said?: string;
+    };
+
+/** How long a night save may go unanswered before the next save is allowed to try. */
+export const SAVE_ANSWER_MS = 15_000;
+
+const SAVE_SLOW = 'The server is taking too long to save the night. It will try again.';
+const SAVE_AWAY = 'The server cannot be reached. Sign-ups arrive when it is back.';
 
 let memoryHostId: string | null = null;
 
@@ -339,21 +351,38 @@ export interface NightToSave {
   };
   new_night?: boolean;
   new_code?: boolean;
+  /** Entries the host put back with Undo, so they are not counted as sung. */
+  put_back?: string[];
 }
 
 export async function saveNight(body: NightToSave): Promise<SaveResult> {
+  const limit = new AbortController();
+  let tooSlow = false;
+  const stopLimit = afterShowMs(SAVE_ANSWER_MS, () => {
+    tooSlow = true;
+    limit.abort();
+  });
   let res: Response;
   try {
     res = await apiFetch('/api/show/night', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      signal: limit.signal,
       body: JSON.stringify({ ...body, room: showRoom() } satisfies RequestBody<
         '/api/show/night',
         'put'
       >),
     });
   } catch (err) {
-    return { ok: false, reason: err instanceof ConnectionError ? 'offline' : 'error', night: null };
+    if (tooSlow) return { ok: false, reason: 'offline', night: null, said: SAVE_SLOW };
+    return {
+      ok: false,
+      reason: err instanceof ConnectionError ? 'offline' : 'error',
+      night: null,
+      said: SAVE_AWAY,
+    };
+  } finally {
+    stopLimit();
   }
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return { ok: true, night: asShowNight(data) };
@@ -367,7 +396,13 @@ export async function saveNight(body: NightToSave): Promise<SaveResult> {
   }
   // A proxy's answer for a server that is away counts as away
   const away = res.status === 502 || res.status === 503 || res.status === 504;
-  return { ok: false, reason: away ? 'offline' : 'error', night: null };
+  const said =
+    typeof (data as { detail?: unknown } | null)?.detail === 'string'
+      ? String((data as { detail: string }).detail)
+      : away
+        ? SAVE_AWAY
+        : 'The server did not take this change.';
+  return { ok: false, reason: away ? 'offline' : 'error', night: null, said };
 }
 
 /**

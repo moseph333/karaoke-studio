@@ -53,6 +53,9 @@ describe('help on the host screen', () => {
       expect(within(fixes).getByText(problem.title)).toBeInTheDocument();
     }
     expect(help.getByRole('region', { name: 'Keys' })).toHaveTextContent('Space');
+    expect(
+      help.getByRole('link', { name: 'A one-page guide for a host running a night alone' })
+    ).toHaveAttribute('href', '/hosting-a-night.md');
 
     fireEvent.click(help.getByRole('button', { name: 'Close help' }));
     expect(screen.queryByRole('dialog')).toBeNull();

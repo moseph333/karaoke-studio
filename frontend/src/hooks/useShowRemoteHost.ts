@@ -22,6 +22,7 @@ import {
   nextEntry,
   waitingEntries,
   type ShowAction,
+  type ShowEntry,
   type ShowQueue,
   type ShowSource,
 } from '../utils/showQueue';
@@ -86,6 +87,8 @@ export interface ShowRemoteHostOptions {
   /** Plays the walk-up song of the singer who is up. */
   callUp: (id: string) => void;
   stopWalkUp: () => void;
+  /** Puts another song in a singer's place, as Pick another video does. */
+  pickVideo: (entry: ShowEntry, source: ShowSource) => void;
 }
 
 export interface ShowRemoteHost {
@@ -250,8 +253,15 @@ function perform(now: ShowRemoteHostOptions, view: RemoteView, command: SentComm
     case 'shout-down':
       now.setShout(null);
       return;
-    default:
+    case 'swap': {
+      const entry = queue.find((e) => e.id === command.entry);
+      if (entry) now.pickVideo(entry, command.source);
       return;
+    }
+    default: {
+      const _never: never = command;
+      return _never;
+    }
   }
 }
 

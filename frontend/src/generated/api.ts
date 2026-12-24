@@ -2028,6 +2028,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/show/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a host can check before the doors open
+         * @description Disk room, whether copies of videos are kept, and the address this request came
+         *     from, for the host screen's check before a night. A show sign-in may ask.
+         */
+        get: operations["show_ready_api_show_ready_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/show/remote": {
         parameters: {
             query?: never;
@@ -3898,6 +3919,11 @@ export interface components {
              * @default false
              */
             new_night?: boolean;
+            /**
+             * Put Back
+             * @description Queue entries the host put back with Undo, so they are not counted as sung
+             */
+            put_back?: string[] | null;
             /** Queue */
             queue?: components["schemas"]["ShowQueueEntry"][];
             /**
@@ -4001,7 +4027,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "play" | "pause" | "restart" | "retry" | "clear-finished" | "shout-down" | "end" | "skip" | "start" | "spin" | "take-off" | "recall" | "again" | "signup-add" | "signup-turn-away" | "add" | "move" | "hold" | "rename" | "volume" | "signup" | "turns" | "wheel" | "shout" | "call-up" | "call-up-stop" | "house" | "house-volume" | "last-call";
+            name: "play" | "pause" | "restart" | "retry" | "clear-finished" | "shout-down" | "end" | "skip" | "start" | "spin" | "take-off" | "recall" | "again" | "signup-add" | "signup-turn-away" | "add" | "move" | "hold" | "rename" | "volume" | "signup" | "turns" | "wheel" | "shout" | "call-up" | "call-up-stop" | "house" | "house-volume" | "last-call" | "swap";
             /**
              * Off
              * @description `last-call`: no last call any more
@@ -7733,6 +7759,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_ready_api_show_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

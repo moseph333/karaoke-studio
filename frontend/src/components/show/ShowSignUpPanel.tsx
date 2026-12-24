@@ -34,6 +34,8 @@ export interface ShowSignUpPanelProps {
   onNewCode: () => void;
   /** The server has not taken the latest changes: it cannot be reached. */
   behind?: boolean;
+  /** Why the last save was not taken, in words. */
+  behindSaid?: string;
 }
 
 // 1 to 5: each said in full to a screen reader, and to somebody who presses it by voice
@@ -51,6 +53,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
   onChange,
   onNewCode,
   behind = false,
+  behindSaid = '',
 }) => {
   const url = signup.code ? joinUrl(signup.code, window.location) : null;
   return (
@@ -76,7 +79,8 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
       {signup.open && !url && (
         <p role="status" className="mt-3 text-sm text-theme-text-muted">
           {behind
-            ? 'The server cannot be reached, so there is no code yet. It is made as soon as it answers.'
+            ? behindSaid ||
+              'The server cannot be reached, so there is no code yet. It is made as soon as it answers.'
             : 'Making the code…'}
         </p>
       )}
@@ -164,7 +168,7 @@ export const ShowSignUpPanel: React.FC<ShowSignUpPanelProps> = ({
           />
           {behind && (
             <p role="status" className="text-sm font-semibold text-theme-warning">
-              The server cannot be reached. Sign-ups arrive when it is back.
+              {behindSaid || 'The server cannot be reached. Sign-ups arrive when it is back.'}
             </p>
           )}
         </div>

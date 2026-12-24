@@ -13,8 +13,9 @@ and a way in for people who are not the host:
   (``heartbeat``). While one does, a second screen is told the show is run elsewhere and can
   take it over; the first then learns it no longer is the host. A save is taken only from
   the host, and only on top of the revision it was made from, so two screens never write
-  over each other. Who the host is lives in memory: a restart forgets it and the next
-  heartbeat says it again.
+  over each other. Who the host is lives in memory and is written on the night: a restart
+  forgets the heartbeat, and the screen that last held the room still holds it until
+  ``HOST_AWAY_SEC`` has passed or somebody takes the show.
 - **Sign-ups from phones.** A guest does not change the queue. Their name and song go to an
   inbox the host screen collects with its heartbeat. The host adds each to the queue by its
   own rule (singers take turns), by itself (``signup.auto``, which a room nobody has saved
@@ -122,9 +123,9 @@ INBOX_MAX = 100
 # How many of those may have come from one address. A phone names itself (``device``), so one
 # that makes up a new name for every sign-up is not held by WAITING_PER_DEVICE; its address
 # is the one thing it cannot make up. A bar's phones share the bar's address, so this is
-# sized for a whole room whose host has fallen behind, and still leaves the rest of the
-# inbox to everybody who is not at that address
-INBOX_PER_ADDRESS = 40
+# sized for a whole room of forty whose host has fallen behind, and still leaves the rest of
+# the inbox to everybody who is not at that address
+INBOX_PER_ADDRESS = 50
 # How many songs one phone may have waiting at once, counting the ones already in the queue,
 # until the host says otherwise: a night's ``signup.limit``, from PHONE_SONGS_MIN to
 # PHONE_SONGS_MAX (backend/assets/shared/show_line.json, which the host screen reads too)
@@ -170,8 +171,11 @@ _write_lock = threading.Lock()
 # Every room's night, by the file they are kept in (tests give every case a data folder of
 # its own)
 _rooms: dict[str, dict[str, dict[str, Any]]] = {}
-# Who hosts each room's night, in memory only: (file, room) -> host
+# Who hosts each room's night: (file, room) -> host. The id is also written on the night
 _hosts: dict[tuple[str, str], dict[str, Any]] = {}
+# When this process started, or when tests last simulated a restart: a persisted host holds
+# the room from then until HOST_AWAY_SEC, so a second screen cannot take it by being first
+_boot_at = time.time()
 # When each room's night was last written, in memory only: (file, room) -> time.time(). Every
 # write is somebody doing something (the host screen saves when its night changes, never by
 # the clock), which is what tells a night that is under way from a screen left open
@@ -288,6 +292,9 @@ def _empty() -> dict[str, Any]:
         "cancels": [],
         "changes": [],
         "gone": [],
+        # The screen that last held the room. Kept so a restart does not hand the night to
+        # whichever screen heartbeats first
+        "host": "",
     }
 
 
@@ -368,6 +375,9 @@ def _as_night(stored: Any) -> dict[str, Any]:
         night["changes"] = [c for c in stored["changes"] if _is_change(c)][-CHANGES_KEPT:]
     if isinstance(stored.get("gone"), list):
         night["gone"] = [g for g in stored["gone"] if _is_gone(g)][-GONE_KEPT:]
+    host = stored.get("host")
+    if isinstance(host, str) and host:
+        night["host"] = host[:64]
     return night
 
 
@@ -546,6 +556,25 @@ def _host(room: str) -> dict[str, Any] | None:
     return _fresh(_hosts.get((str(state_file()), room)))
 
 
+def _saved_host(room: str) -> str:
+    host = _night(room).get("host")
+    return host if isinstance(host, str) else ""
+
+
+def _after_restart(room: str) -> dict[str, Any] | None:
+    """The host written on the night, while this process is still within HOST_AWAY_SEC of
+    starting and nobody has heartbeated yet. A second screen that opens first must not
+    become the host: the karaoke computer's screen is the one that had the room."""
+    saved = _saved_host(room)
+    if not saved:
+        return None
+    quiet = time.time() - _boot_at
+    if quiet >= HOST_AWAY_SEC:
+        return None
+    playing = any(entry.get("status") == "playing" for entry in _night(room).get("queue") or [])
+    return {"id": saved, "seen_at": _boot_at, "playing": playing, "sang_at": 0.0}
+
+
 def _holder(room: str) -> dict[str, Any] | None:
     """The screen the room's night belongs to: the host that is there now, or one that went
     quiet with a song on stage, for ``HOST_AWAY_SEC``. A song lasts minutes and a host
@@ -553,10 +582,11 @@ def _holder(room: str) -> dict[str, Any] | None:
     a covered window must not hand the room to a screen that happens to be waiting, because
     the song stops in front of the room when its host is told to step aside. Such a room is
     taken only by a screen that says so (``take``); a host that went quiet between songs
-    gives the show up after ``HOST_FRESH_SEC`` as it always did."""
+    gives the show up after ``HOST_FRESH_SEC`` as it always did. After a restart the screen
+    written on the night still holds it for ``HOST_AWAY_SEC``."""
     host = _hosts.get((str(state_file()), room))
     if host is None:
-        return None
+        return _after_restart(room)
     quiet = time.time() - host["seen_at"]
     if quiet < HOST_FRESH_SEC or (host["playing"] and quiet < HOST_AWAY_SEC):
         return host
@@ -605,6 +635,7 @@ def _touch(room: str, host_id: str, playing: bool | None = None) -> None:
 
 def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, Any]:
     host = _host(room)
+    holder = _holder(room)
     return {
         "room": room,
         "night": night["night"],
@@ -617,9 +648,10 @@ def _public(room: str, night: dict[str, Any], host_id: str | None) -> dict[str, 
         "saved_at": night["saved_at"],
         "signup": _signup_told(night),
         "inbox": copy.deepcopy(night["inbox"]),
-        # Whether a host is there, and whether it is the one asking
+        # Whether a host is there, and whether it is the one asking. After a restart the
+        # last host still holds the room, even before its next heartbeat
         "host_on": host is not None,
-        "host_here": host is None or host["id"] == host_id,
+        "host_here": holder is None or holder["id"] == host_id,
     }
 
 
@@ -627,6 +659,33 @@ def snapshot(host_id: str | None = None, room: str = MAIN_ROOM) -> dict[str, Any
     """The room's night as a host screen reads it."""
     with _lock:
         return _public(room, _night(room), host_id)
+
+
+def _keep_host(room: str, host_id: str) -> None:
+    """Writes the host id on a night that has already been saved, when it changed.
+
+    A heartbeat must not create a room nobody saved, and must not count as the night
+    stirring: an open host screen with nobody singing does not hold an update back.
+    Call with _write_lock and _lock."""
+    night = _night(room)
+    if night.get("host") == host_id:
+        return
+    night["host"] = host_id
+    if night["rev"] == 0:
+        return
+    kept = copy.deepcopy(night)
+    rooms = dict(_all_rooms())
+    rooms[room] = kept
+    path = state_file()
+    text = json.dumps({"version": 2, "rooms": rooms}, ensure_ascii=False, indent=1)
+    _lock.release()
+    try:
+        show_files.write(path, text)
+    except OSError:
+        logger.warning("Could not write which screen hosts the show", exc_info=True)
+    finally:
+        _lock.acquire()
+    _rooms[str(path)] = rooms
 
 
 def heartbeat(
@@ -641,9 +700,10 @@ def heartbeat(
     what singers asked to change about their own songs (``changes``: each an ``id``, the
     queue ``entry`` it is for and its ``kind``, ``song`` with the new ``source`` or
     ``later``)."""
-    with _lock:
+    with _write_lock, _lock:
         if take or _is_host(room, host_id):
             _touch(room, host_id, playing)
+            _keep_host(room, host_id)
         night = _night(room)
         here = _is_host(room, host_id)
         return {
@@ -670,6 +730,7 @@ def save(
     signup: dict[str, Any] | None = None,
     new_night: bool = False,
     new_code: bool = False,
+    put_back: list[str] | None = None,
     room: str = MAIN_ROOM,
 ) -> dict[str, Any]:
     """Saves the night as the host screen has it, on top of revision ``rev``.
@@ -685,6 +746,10 @@ def save(
     sign-up takes no new songs, as the host screen counts them (0 for now, a negative number
     for no last call; without it the last call stands, unless this save opens or closes
     sign-up, which ends it).
+    ``put_back`` names the entries the host put back with Undo: those are taken out of
+    what was counted as sung, however long ago they ended. A singer who goes again is not
+    named there, and counts twice. A save from before ``put_back`` still uses the time
+    window in the history and the stats.
     ``new_night`` starts another night with it: sign-ups waiting are dropped, and a last
     call is over. ``new_code`` replaces the code in the QR, so slips and screens showing
     the old one stop working."""
@@ -707,6 +772,9 @@ def save(
         # only a night the server has followed says what was sung while it was away
         found = _found_sung(current["queue"], night["queue"]) if current["rev"] > 0 else []
         undone = _sung_undone(current["queue"], night["queue"])
+        if put_back is not None:
+            named = {entry_id for entry_id in put_back if isinstance(entry_id, str)}
+            undone = [entry_id for entry_id in undone if entry_id in named]
         # Whose phone each of those was signed up from: read here, since a save that starts
         # a new night forgets it
         phones = {
@@ -740,12 +808,13 @@ def save(
             night["changes"] = []
         if new_code or (night["signup"]["open"] and not night["signup"]["code"]):
             night["signup"]["code"] = _new_code()
+        night["host"] = host_id
         _commit(room, night)
         _touch(room, host_id)
         saved = _public(room, night, host_id)
     # Outside the locks: they are files of their own, and the night is saved whatever they do
     for entry_id in undone:
-        show_stats.unsung(room, entry_id)
+        show_stats.unsung(room, entry_id, always=put_back is not None)
     for entry in sung:
         show_stats.sung(room, entry, saved["title"], entry["id"] in phones)
         source = entry["source"]
@@ -762,6 +831,7 @@ def save(
         found=found,
         undone=undone,
         phones=phones,
+        undo_any_time=put_back is not None,
     )
     return saved
 
@@ -1415,9 +1485,11 @@ def active() -> bool:
 
 def forget_hosts() -> None:
     """Forgets who hosts and what is in memory (tests start each case from the files)."""
+    global _boot_at
     with _lock:
         _hosts.clear()
         _rooms.clear()
         _stirred.clear()
         _filed_from.clear()
         _asked_for.clear()
+        _boot_at = time.time()
