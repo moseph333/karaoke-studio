@@ -10,7 +10,7 @@ import { AlertTriangle, RotateCcw, RefreshCw, ChevronDown, ChevronUp } from 'luc
 import { Button } from './ui/Button';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
-import { reportClientError } from '../utils/clientReports';
+import { reportClientError } from '../utils/clientErrorBeacon';
 import { FeedbackButton } from './feedback/FeedbackButton';
 
 export interface ErrorBoundaryFallbackProps {

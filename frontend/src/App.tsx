@@ -71,7 +71,7 @@ import { useAchievementNotices } from './hooks/useAchievements';
 import { noteFavorite, noteMark, noteSongOpened } from './utils/achievementLog';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
-import { rememberReportNote } from './utils/clientReports';
+import { rememberReportNote } from './utils/clientErrorBeacon';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
 import {
   SHORTCUT_PARAM,

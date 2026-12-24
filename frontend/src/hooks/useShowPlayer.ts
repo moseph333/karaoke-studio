@@ -31,7 +31,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '../api';
-import { reportClientError } from '../utils/clientReports';
+import { reportClientError } from '../utils/clientErrorBeacon';
 import { afterShowMs } from '../utils/showClock';
 import type { ProjectState } from '../types';
 import {

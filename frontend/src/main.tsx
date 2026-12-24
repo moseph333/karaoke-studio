@@ -26,7 +26,7 @@ import { getAuthToken, getShowToken } from './api';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { JoinDidNotOpen, JoinOpening } from './components/join/JoinOpening';
 import { ToastProvider } from './hooks/useToast';
-import { startClientErrorBeacon } from './utils/clientReports';
+import { startClientErrorBeacon } from './utils/clientErrorBeacon';
 import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';

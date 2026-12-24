@@ -8,9 +8,9 @@ import {
   cleanReportText,
   reportClientError,
   resetClientReports,
-  sendFeedback,
   startClientErrorBeacon,
-} from '../../utils/clientReports';
+} from '../../utils/clientErrorBeacon';
+import { sendFeedback } from '../../utils/clientReports';
 import { browserSummary } from '../../utils/browserSummary';
 import { pageScreen, screenWords } from '../../utils/pageScreen';
 

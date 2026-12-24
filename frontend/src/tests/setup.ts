@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { resetClientReports } from '../utils/clientReports';
+import { resetClientReports } from '../utils/clientErrorBeacon';
 import { resetConnection } from '../utils/connection';
 import { resetInputModality } from '../utils/inputModality';
 import {
