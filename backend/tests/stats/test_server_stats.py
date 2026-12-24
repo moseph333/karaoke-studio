@@ -637,6 +637,7 @@ def test_the_owner_reads_the_page(owner):
         "watch",
         "cloud_app",
         "cloud_limit",
+        "reports",
     }
     assert res.json()["library"]["songs"] == 1
 

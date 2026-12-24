@@ -1,4 +1,4 @@
-"""Only /api/auth/* (and GET /api/health) answer without a session."""
+"""Only /api/auth/*, GET /api/health and POST /api/client-errors answer without a session."""
 
 import pytest
 
@@ -13,6 +13,14 @@ def passphrase(monkeypatch):
 def test_the_auth_routes_are_public(unauth_client):
     assert unauth_client.get("/api/auth/status").status_code == 200
     assert unauth_client.post("/api/auth/logout").status_code == 200
+
+
+def test_a_browser_error_can_be_reported_without_a_session(unauth_client):
+    res = unauth_client.post(
+        "/api/client-errors",
+        json={"kind": "error", "message": "Boom", "screen": "studio"},
+    )
+    assert res.status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/api/authority", "/api/authors", "/api/auth-export"])

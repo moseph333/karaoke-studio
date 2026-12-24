@@ -137,6 +137,35 @@ export interface ServerStats {
   cloud_app?: unknown;
   /** Absent from a server older than the page. Read it with `cloudLimit`. */
   cloud_limit?: unknown;
+  /** Absent from a server older than the page. Read it with `asReports`. */
+  reports?: unknown;
+}
+
+export interface FeedbackReport {
+  id: string;
+  at: number;
+  kind: string;
+  message: string;
+  screen: string;
+  version: string;
+  browser: string;
+  note: string;
+}
+
+export interface ClientErrorSample {
+  kind: string;
+  message: string;
+  screen: string;
+  count: number;
+  first_at: number;
+  last_at: number;
+  version: string;
+  browser: string;
+}
+
+export interface ServerReports {
+  feedback: FeedbackReport[];
+  errors: { total: number; samples: ClientErrorSample[] };
 }
 
 /** The owner's ceiling on cloud time in a day, and what the last 24 hours used of it. */
@@ -226,6 +255,62 @@ const YOUTUBE_KINDS: Record<string, string> = {
 /** What a kind of asking is called on the page; null for one the page does not know. */
 export function youTubeKindName(kind: string): string | null {
   return YOUTUBE_KINDS[kind] ?? null;
+}
+
+const REPORT_KINDS: Record<string, string> = {
+  feedback: 'Feedback',
+  problem: 'A problem',
+  error: 'A page error',
+  rejection: 'A promise that failed',
+  boundary: 'A part of the page that stopped',
+  video: 'A video that would not play',
+};
+
+/** What a report's kind is called on the page. */
+export function reportKindWords(kind: string): string {
+  return REPORT_KINDS[kind] ?? kind;
+}
+
+const asText = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** Feedback and browser errors as the page reads them, or null when the server said nothing. */
+export function asReports(value: unknown): ServerReports | null {
+  if (!isObject(value) || !Array.isArray(value.feedback) || !isObject(value.errors)) return null;
+  const feedback: FeedbackReport[] = [];
+  for (const item of value.feedback) {
+    if (!isObject(item) || typeof item.id !== 'string' || typeof item.message !== 'string')
+      continue;
+    feedback.push({
+      id: item.id,
+      at: typeof item.at === 'number' ? item.at : 0,
+      kind: asText(item.kind) || 'feedback',
+      message: item.message,
+      screen: asText(item.screen) || 'studio',
+      version: asText(item.version),
+      browser: asText(item.browser),
+      note: asText(item.note),
+    });
+  }
+  const samples: ClientErrorSample[] = [];
+  const rawSamples = Array.isArray(value.errors.samples) ? value.errors.samples : [];
+  for (const item of rawSamples) {
+    if (!isObject(item) || typeof item.message !== 'string') continue;
+    samples.push({
+      kind: asText(item.kind) || 'error',
+      message: item.message,
+      screen: asText(item.screen) || 'studio',
+      count: typeof item.count === 'number' && item.count > 0 ? Math.floor(item.count) : 1,
+      first_at: typeof item.first_at === 'number' ? item.first_at : 0,
+      last_at: typeof item.last_at === 'number' ? item.last_at : 0,
+      version: asText(item.version),
+      browser: asText(item.browser),
+    });
+  }
+  const total =
+    typeof value.errors.total === 'number' && value.errors.total >= 0
+      ? Math.floor(value.errors.total)
+      : samples.reduce((sum, sample) => sum + sample.count, 0);
+  return { feedback, errors: { total, samples } };
 }
 
 const count = (value: unknown): number =>

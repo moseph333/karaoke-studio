@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '../api';
+import { reportClientError } from '../utils/clientErrorBeacon';
 import { afterShowMs } from '../utils/showClock';
 import type { ProjectState } from '../types';
 import {
@@ -332,10 +333,22 @@ export function useShowPlayer({
       }
       if (report.status === 'error' && report.error === 'embed') {
         // Not allowed in YouTube's player after all: play the server's copy instead
+        reportClientError({
+          kind: 'video',
+          message: 'YouTube would not play the video here; trying the server copy',
+          screen: 'show',
+        });
         setFoundBlocked((all) => new Set(all).add(playing.videoId));
         latest.current.fetchCopy(playing.videoId);
         setVideo((v) => (v && v.play === report.play ? { ...v, status: 'loading' } : v));
         return;
+      }
+      if (report.status === 'error') {
+        reportClientError({
+          kind: 'video',
+          message: `Video playback failed: ${report.error || 'playback'}`,
+          screen: 'show',
+        });
       }
       const failure =
         report.status !== 'error'

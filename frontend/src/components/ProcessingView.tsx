@@ -28,6 +28,7 @@ import { InlineConfirm } from './ui/InlineConfirm';
 import { ProcessingExpectations } from './ProcessingExpectations';
 import { ProcessingSong } from './ProcessingSong';
 import { ProcessingTips } from './ProcessingTips';
+import { FeedbackButton } from './feedback/FeedbackButton';
 import { ReadyNoticeControl } from './ReadyNoticeControl';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
@@ -332,6 +333,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
             Fix a problem: open Help
           </Button>
         )}
+        <FeedbackButton kind="problem" note={explanation.summary} size="sm" />
         <details>
           <summary
             className={cn(

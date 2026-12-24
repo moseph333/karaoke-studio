@@ -13,6 +13,7 @@ import { Compass } from 'lucide-react';
 import { Button, Kbd } from '../ui';
 import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
 import { SHOW_PROBLEMS, SHOW_STEPS } from '../../utils/showHelp';
+import { FeedbackButton } from '../feedback/FeedbackButton';
 
 export interface ShowHelpProps {
   isOpen: boolean;
@@ -116,6 +117,7 @@ export const ShowHelp: React.FC<ShowHelpProps> = ({ isOpen, onClose, onStartTour
     </div>
 
     <DialogFooter>
+      <FeedbackButton screen="show" />
       <Button variant="ghost" className="min-h-[44px]" onClick={onClose}>
         Close
       </Button>

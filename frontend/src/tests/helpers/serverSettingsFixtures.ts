@@ -182,6 +182,23 @@ export function mockAdminServer(options: { enabled?: boolean } = {}): AdminServe
         server.statsRequests.push(url);
         return json(server.stats);
       }
+      if (url.includes('/api/admin/feedback/') && method === 'DELETE') {
+        if (!isOwner(init)) return refuse();
+        const stats = server.stats as { reports?: { feedback?: Array<{ id: string }> } };
+        const id = decodeURIComponent(url.split('/api/admin/feedback/')[1] ?? '');
+        if (stats.reports?.feedback) {
+          stats.reports.feedback = stats.reports.feedback.filter((item) => item.id !== id);
+        }
+        return json(stats.reports ?? { feedback: [], errors: { total: 0, samples: [] } });
+      }
+      if (url.includes('/api/admin/client-errors') && method === 'DELETE') {
+        if (!isOwner(init)) return refuse();
+        const stats = server.stats as {
+          reports?: { feedback?: unknown; errors?: { total: number; samples: unknown[] } };
+        };
+        if (stats.reports) stats.reports.errors = { total: 0, samples: [] };
+        return json(stats.reports ?? { feedback: [], errors: { total: 0, samples: [] } });
+      }
       if (url.includes('/api/admin/settings')) {
         if (!isOwner(init)) return refuse();
         if (method !== 'PUT') return json(server.state);

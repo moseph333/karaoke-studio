@@ -688,6 +688,45 @@ class ShowVideoMark(BaseModel):
     channel: str = Field("", max_length=300)
 
 
+class FeedbackRequest(BaseModel):
+    """A note somebody sends from Help or a failure notice."""
+
+    model_config = ConfigDict(extra="ignore")
+    kind: Literal["feedback", "problem"] = "feedback"
+    message: str = Field(..., min_length=1, max_length=2000)
+    screen: str = Field("studio", max_length=20)
+    version: str = Field("", max_length=80)
+    browser: str = Field("", max_length=80)
+    note: str = Field("", max_length=500)
+
+    @field_validator("message")
+    @classmethod
+    def message_not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("Write a short note before sending.")
+        return text
+
+
+class ClientErrorRequest(BaseModel):
+    """A browser-side failure the page reports. No cookies and no personal data."""
+
+    model_config = ConfigDict(extra="ignore")
+    kind: Literal["error", "rejection", "boundary", "video"]
+    message: str = Field(..., min_length=1, max_length=2000)
+    screen: str = Field("studio", max_length=20)
+    version: str = Field("", max_length=80)
+    browser: str = Field("", max_length=80)
+
+    @field_validator("message")
+    @classmethod
+    def error_not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("The report needs a message.")
+        return text
+
+
 class AdminLoginRequest(BaseModel):
     password: str = Field(..., max_length=256, description="The server's admin passphrase")
 

@@ -96,6 +96,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Client Errors
+         * @description Clears the rolled-up browser errors. Answers the reports as they now stand.
+         *     The owner only.
+         */
+        delete: operations["clear_client_errors_api_admin_client_errors_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/feedback/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Dismiss Feedback
+         * @description Removes one feedback report the owner has dealt with. 404 when it is not there.
+         *     Answers the reports as they now stand. The owner only.
+         */
+        delete: operations["dismiss_feedback_api_admin_feedback__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/login": {
         parameters: {
             query?: never;
@@ -335,6 +377,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Client Error
+         * @description Counts a browser-side failure. Open without a sign-in, rate-limited, and never
+         *     stores a query string. 429 when this address has sent too many lately.
+         */
+        post: operations["report_client_error_api_client_errors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo-song": {
         parameters: {
             query?: never;
@@ -354,6 +417,27 @@ export interface paths {
          *     Answers `{project_id, status, created}`. 507 when the disk is too full to make it.
          */
         post: operations["open_demo_song_api_demo_song_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Feedback
+         * @description Keeps a note somebody sent and answers `{ok: true}`. 429 when this address has sent
+         *     too many lately, 507 when the disk would not write.
+         */
+        post: operations["send_feedback_api_feedback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2816,6 +2900,34 @@ export interface components {
              */
             rev?: number | null;
         };
+        /**
+         * ClientErrorRequest
+         * @description A browser-side failure the page reports. No cookies and no personal data.
+         */
+        ClientErrorRequest: {
+            /**
+             * Browser
+             * @default
+             */
+            browser?: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "error" | "rejection" | "boundary" | "video";
+            /** Message */
+            message: string;
+            /**
+             * Screen
+             * @default studio
+             */
+            screen?: string;
+            /**
+             * Version
+             * @default
+             */
+            version?: string;
+        };
         /** FavoriteRequest */
         FavoriteRequest: {
             /**
@@ -2829,6 +2941,40 @@ export interface components {
              * @description The nickname whose favourites change (the one songs are made under)
              */
             user: string;
+        };
+        /**
+         * FeedbackRequest
+         * @description A note somebody sends from Help or a failure notice.
+         */
+        FeedbackRequest: {
+            /**
+             * Browser
+             * @default
+             */
+            browser?: string;
+            /**
+             * Kind
+             * @default feedback
+             * @enum {string}
+             */
+            kind?: "feedback" | "problem";
+            /** Message */
+            message: string;
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+            /**
+             * Screen
+             * @default studio
+             */
+            screen?: string;
+            /**
+             * Version
+             * @default
+             */
+            version?: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4706,6 +4852,57 @@ export interface operations {
             };
         };
     };
+    clear_client_errors_api_admin_client_errors_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    dismiss_feedback_api_admin_feedback__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_login_api_admin_login_post: {
         parameters: {
             query?: never;
@@ -5021,6 +5218,39 @@ export interface operations {
             };
         };
     };
+    report_client_error_api_client_errors_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientErrorRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     open_demo_song_api_demo_song_post: {
         parameters: {
             query?: never;
@@ -5037,6 +5267,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    send_feedback_api_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

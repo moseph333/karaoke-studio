@@ -243,6 +243,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     from backend import show_join
     from backend.services import (
         alerts,
+        client_reports,
         cloud_app,
         cloud_ceiling,
         remote_separation,
@@ -271,6 +272,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     # A webhook in the shell running the tests must not get their alerts
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
     alerts.forget()
+    client_reports.forget()
     remote_separation.forget_down()
     cloud_app.forget()
     cloud_ceiling.forget()
@@ -289,6 +291,7 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     youtube_pace.forget()
     show_join.forget()
     alerts.forget()
+    client_reports.forget()
     remote_separation.forget_down()
 
 

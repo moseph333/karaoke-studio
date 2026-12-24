@@ -83,6 +83,7 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/project/[^/]+/cover")),
     (_READ, re.compile(r"/api/capabilities")),
     (_POST, re.compile(r"/api/search")),
+    (_POST, re.compile(r"/api/feedback")),
     # Every show route a show token may call: one declaration in ``show_routes``
     *show_routes.rows_for("show"),
 )

@@ -22,6 +22,7 @@ import { GUIDE_ACTION_LABELS, type GuideAction, type HelpTab } from '../utils/gu
 import { FIRST_SONG_STEPS, PROBLEMS } from '../utils/troubleshooting';
 import type { GuideScreen } from '../utils/guideStops';
 import { HelpFeatures } from './help/HelpFeatures';
+import { FeedbackButton } from './feedback/FeedbackButton';
 import { cn } from '../utils/cn';
 import { focusRing } from './ui/variants';
 
@@ -551,6 +552,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
             Server settings
           </Button>
         )}
+        <FeedbackButton screen="studio" />
         <Button variant="secondary" fullWidth="mobile" onClick={onClose} className="min-w-[44px]">
           Close
         </Button>

@@ -32,6 +32,7 @@ import { useSongRequests } from '../../hooks/useSongRequests';
 import { useToast } from '../../hooks/useToast';
 import { useTurnAway } from '../../hooks/useTurnAway';
 import { cn } from '../../utils/cn';
+import { FeedbackButton } from '../feedback/FeedbackButton';
 import { joinUrl, joinUrlShown } from '../../utils/joinLink';
 import { CLOSING_SIGNUP_NOTE, type ShowSignup } from '../../utils/showNight';
 import {
@@ -448,6 +449,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
             </div>
           </>
         )}
+        <FeedbackButton screen="remote" />
       </main>
       <ShowPickVideo
         entry={pickingFor}

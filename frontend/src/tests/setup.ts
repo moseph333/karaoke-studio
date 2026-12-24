@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { resetClientReports } from '../utils/clientErrorBeacon';
 import { resetConnection } from '../utils/connection';
 import { resetInputModality } from '../utils/inputModality';
 import {
@@ -84,6 +85,7 @@ afterEach(() => {
   resetFakeBroadcastChannels();
   // A request one test left unanswered must not leave the next one's server unreachable
   resetConnection();
+  resetClientReports();
   // A keydown in one test must not make the next one's focus look keyboard-driven
   resetInputModality();
   // The studio keeps the open song in the URL (?project=…); a leftover one would make the
