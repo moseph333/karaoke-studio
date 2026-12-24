@@ -26,6 +26,7 @@ import { getAuthToken, getShowToken } from './api';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { JoinDidNotOpen, JoinOpening } from './components/join/JoinOpening';
 import { ToastProvider } from './hooks/useToast';
+import { startClientErrorBeacon } from './utils/clientReports';
 import { startInstallPromptCapture } from './utils/installPrompt';
 import { registerServiceWorker } from './utils/serviceWorker';
 import { isShowUrl, isStageWindowUrl } from './utils/stageLink';
@@ -65,6 +66,8 @@ const isShow =
   !isRemote &&
   (isShowUrl(window.location.search) || (Boolean(getShowToken()) && !getAuthToken()));
 
+// Browser errors go to this server only: no cookies, no third-party script
+startClientErrorBeacon();
 // Before React mounts: the browser can offer installation as soon as the page loads
 if (!isStageWindow && !isGuestPage) startInstallPromptCapture();
 // Not on a guest's phone: it came for one page, and is offered nothing to install or keep

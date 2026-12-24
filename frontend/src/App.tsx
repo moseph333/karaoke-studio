@@ -71,6 +71,7 @@ import { useAchievementNotices } from './hooks/useAchievements';
 import { noteFavorite, noteMark, noteSongOpened } from './utils/achievementLog';
 import { focusQuietly } from './utils/focusIntent';
 import { pageTitle } from './utils/pageTitle';
+import { rememberReportNote } from './utils/clientReports';
 import { SHARE_PARAMS, sharedIntakeQuery, urlWithoutShareParams } from './utils/sharedLink';
 import {
   SHORTCUT_PARAM,
@@ -788,6 +789,7 @@ export const AppContent: React.FC = () => {
     playbackEnded: () => setIsPlaying(false),
     playbackError: (err: AudioPlaybackError) => {
       console.error('Audio playback error:', err);
+      rememberReportNote(err.message);
       setIsPlaying(false);
     },
   });

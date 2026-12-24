@@ -243,11 +243,30 @@ export const FileVideo = React.forwardRef<StageVideoHandle, StageVideoProps & { 
       const onEnded = () => send('ended');
       const onTime = () => send(video.paused ? 'paused' : 'playing');
       const onError = () => send('error', 'playback');
-      video.addEventListener('playing', onPlaying);
+      let stallTimer: ReturnType<typeof setTimeout> | null = null;
+      const onStall = () => {
+        if (stallTimer) return;
+        stallTimer = setTimeout(() => {
+          stallTimer = null;
+          if (!cancelled && video.readyState < 3 && !video.paused) {
+            send('error', 'playback');
+          }
+        }, 8000);
+      };
+      const onPlayingClearStall = () => {
+        if (stallTimer) {
+          clearTimeout(stallTimer);
+          stallTimer = null;
+        }
+        onPlaying();
+      };
+      video.addEventListener('playing', onPlayingClearStall);
       video.addEventListener('pause', onPause);
       video.addEventListener('ended', onEnded);
       video.addEventListener('timeupdate', onTime);
       video.addEventListener('error', onError);
+      video.addEventListener('stalled', onStall);
+      video.addEventListener('waiting', onStall);
       send('loading');
       const started = video.play();
       if (started && typeof started.catch === 'function') {
@@ -258,11 +277,14 @@ export const FileVideo = React.forwardRef<StageVideoHandle, StageVideoProps & { 
       }
       return () => {
         cancelled = true;
-        video.removeEventListener('playing', onPlaying);
+        video.removeEventListener('playing', onPlayingClearStall);
         video.removeEventListener('pause', onPause);
         video.removeEventListener('ended', onEnded);
         video.removeEventListener('timeupdate', onTime);
         video.removeEventListener('error', onError);
+        video.removeEventListener('stalled', onStall);
+        video.removeEventListener('waiting', onStall);
+        if (stallTimer) clearTimeout(stallTimer);
         video.pause();
       };
     }, [url, play]);
