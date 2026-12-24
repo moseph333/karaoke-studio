@@ -88,6 +88,8 @@ export interface UseHouseMusicOptions {
   songs: SongToSing[];
   /** The singer who is next, whom "Call up" calls; null when nobody waits. */
   next?: { id: string; singer: string; partners?: readonly string[] } | null;
+  /** The applause meter is still listening: the music stays down until it has finished. */
+  listening?: boolean;
 }
 
 type AudioProps = Pick<
@@ -242,6 +244,7 @@ export function useHouseMusic({
   credits,
   songs,
   next = null,
+  listening = false,
 }: UseHouseMusicOptions): UseHouseMusic {
   // --- The list ---------------------------------------------------------------------------
   const [kept, setMusic] = useState<HouseMusic>(NO_HOUSE_MUSIC);
@@ -482,7 +485,7 @@ export function useHouseMusic({
   // The music comes when it is wanted and goes when it is not
   const hasSong = current !== null;
   useEffect(() => {
-    if (!wanted) {
+    if (!wanted || listening) {
       fadeTo(0, latest.current.countingIn ? HOUSE_COUNT_FADE_MS : HOUSE_FADE_OUT_MS);
       return;
     }
@@ -500,7 +503,7 @@ export function useHouseMusic({
     const timer = setTimeout(begin, HOUSE_APPLAUSE_MS);
     return () => clearTimeout(timer);
     // `trackId`: a new song starts as the old one did
-  }, [wanted, hasSong, trackId, fadeTo, play]);
+  }, [wanted, hasSong, trackId, fadeTo, play, listening]);
 
   // The credits roll to the closing song, from the top
   const rolled = useRef<number | null>(null);
