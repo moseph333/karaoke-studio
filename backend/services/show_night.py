@@ -730,6 +730,7 @@ def save(
     signup: dict[str, Any] | None = None,
     new_night: bool = False,
     new_code: bool = False,
+    put_back: list[str] | None = None,
     room: str = MAIN_ROOM,
 ) -> dict[str, Any]:
     """Saves the night as the host screen has it, on top of revision ``rev``.
@@ -745,6 +746,10 @@ def save(
     sign-up takes no new songs, as the host screen counts them (0 for now, a negative number
     for no last call; without it the last call stands, unless this save opens or closes
     sign-up, which ends it).
+    ``put_back`` names the entries the host put back with Undo: those are taken out of
+    what was counted as sung, however long ago they ended. A singer who goes again is not
+    named there, and counts twice. A save from before ``put_back`` still uses the time
+    window in the history and the stats.
     ``new_night`` starts another night with it: sign-ups waiting are dropped, and a last
     call is over. ``new_code`` replaces the code in the QR, so slips and screens showing
     the old one stop working."""
@@ -767,6 +772,9 @@ def save(
         # only a night the server has followed says what was sung while it was away
         found = _found_sung(current["queue"], night["queue"]) if current["rev"] > 0 else []
         undone = _sung_undone(current["queue"], night["queue"])
+        if put_back is not None:
+            named = {entry_id for entry_id in put_back if isinstance(entry_id, str)}
+            undone = [entry_id for entry_id in undone if entry_id in named]
         # Whose phone each of those was signed up from: read here, since a save that starts
         # a new night forgets it
         phones = {
@@ -806,7 +814,7 @@ def save(
         saved = _public(room, night, host_id)
     # Outside the locks: they are files of their own, and the night is saved whatever they do
     for entry_id in undone:
-        show_stats.unsung(room, entry_id)
+        show_stats.unsung(room, entry_id, always=put_back is not None)
     for entry in sung:
         show_stats.sung(room, entry, saved["title"], entry["id"] in phones)
         source = entry["source"]
@@ -823,6 +831,7 @@ def save(
         found=found,
         undone=undone,
         phones=phones,
+        undo_any_time=put_back is not None,
     )
     return saved
 

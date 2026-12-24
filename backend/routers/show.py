@@ -856,6 +856,7 @@ def save_show_night(req: ShowNightSave):
             signup=req.signup.model_dump(exclude_none=True) if req.signup else None,
             new_night=req.new_night,
             new_code=req.new_code,
+            put_back=req.put_back,
             room=req.room,
         )
     except show_night.NotHost:

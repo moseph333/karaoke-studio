@@ -230,6 +230,11 @@ class ShowNightSave(BaseModel):
     signup: ShowSignupSettings | None = None
     new_night: bool = Field(default=False, description="Start another night with this save")
     new_code: bool = Field(default=False, description="Replace the sign-up code")
+    put_back: list[str] | None = Field(
+        default=None,
+        max_length=SHOW_QUEUE_MAX,
+        description="Queue entries the host put back with Undo, so they are not counted as sung",
+    )
 
 
 # --- A show run from a phone (services/show_remote) -------------------------------------

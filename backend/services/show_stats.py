@@ -69,10 +69,11 @@ def sung(room: str, entry: dict[str, Any], night: str = "", phone: bool = False)
     )
 
 
-def unsung(room: str, entry_id: str) -> None:
-    """A queue entry that was sung waits again. It only takes the song back when that
-    follows within UNDO_SEC (``_songs`` decides, from the times). Never raises."""
-    activity_log.record("unsung", room=room, entry=entry_id)
+def unsung(room: str, entry_id: str, always: bool = False) -> None:
+    """A queue entry that was sung waits again. It takes the song back when that follows
+    within UNDO_SEC, or whenever ``always`` (the host named it as put back with Undo).
+    Never raises."""
+    activity_log.record("unsung", room=room, entry=entry_id, **({"always": True} if always else {}))
 
 
 def _fold(text: Any) -> str:
@@ -105,7 +106,9 @@ def _songs(room: str | None) -> list[dict[str, Any]]:
             kept.append(event)
         else:
             at = latest.pop(key, None)
-            if at is not None and event["t"] - kept[at]["t"] <= UNDO_SEC:
+            if at is not None and (
+                event.get("always") is True or event["t"] - kept[at]["t"] <= UNDO_SEC
+            ):
                 kept[at] = {}
     return [event for event in kept if event]
 

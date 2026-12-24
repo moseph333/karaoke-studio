@@ -98,9 +98,10 @@ MAX_NIGHTS = 200
 MAX_SONGS = 500
 # A song joins the latest night only while that night's last song is younger than this
 NIGHT_GAP_SEC = 12 * 3600
-# A song ended and put back within this long was ended by mistake (the host screen offers
-# Undo for ten seconds, and saves a moment after)
-UNDO_SEC = 20
+# A song ended and put back within this long was ended by mistake, when the save does not
+# name the entries the host put back (a host screen from before that). The host screen
+# offers Undo until the next song starts, so a named put-back is taken out however late
+UNDO_SEC = 60
 # How many names the host screen is given to offer, and how many of one singer's songs
 SINGERS_LISTED = 500
 SONGS_LISTED = 30
@@ -265,6 +266,7 @@ def record(
     found: list[dict[str, Any]] | None = None,
     undone: list[str] | None = None,
     phones: dict[str, str] | None = None,
+    undo_any_time: bool = False,
 ) -> None:
     """Writes down what a save of the room's night says of its songs: the queue entries
     ``sung`` since the save before, the ones ``found`` already sung (kept only when the room
@@ -290,7 +292,7 @@ def record(
                     (i for i in range(len(songs) - 1, -1, -1) if songs[i]["entry"] == entry_id),
                     None,
                 )
-                if at is not None and now - songs[at]["at"] <= UNDO_SEC:
+                if at is not None and (undo_any_time or now - songs[at]["at"] <= UNDO_SEC):
                     del songs[at]
                     changed = True
             if latest is not None and not latest["songs"]:

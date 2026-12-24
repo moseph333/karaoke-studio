@@ -233,6 +233,16 @@ def test_a_song_ended_by_mistake_and_put_back_is_taken_out_again(client, clock):
     assert _history(client)["nights"][0]["songs"] == 1
 
 
+def test_a_late_undo_is_taken_out_when_the_host_names_it(client, clock):
+    host = Host(client)
+    host.save([_entry("a", "Dana", "playing")])
+    host.save([_entry("a", "Dana", "done")])
+    clock(90)
+    host.save([_entry("a", "Dana", "waiting")], put_back=["a"])
+
+    assert _history(client) == {"nights": [], "singers": [], "most_sung": []}
+
+
 def test_a_singer_who_goes_again_has_sung_twice(client, clock):
     host = Host(client)
     host.sings(_entry("a", "Dana", "waiting"))
