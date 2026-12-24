@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react';
 import { collectCheers } from '../utils/showNight';
 import { cheerCount, type Cheers } from '../utils/showCheers';
+import { everyShowMs } from '../utils/showClock';
 
 /** How often the host screen asks: what a tap on a phone waits for, at most. */
 export const CHEERS_POLL_MS = 1500;
@@ -45,10 +46,10 @@ export function useShowCheers({ on, hostId, onCheers }: UseShowCheersOptions): v
       }
     };
     void ask();
-    const timer = setInterval(() => void ask(), CHEERS_POLL_MS);
+    const stop = everyShowMs(CHEERS_POLL_MS, () => void ask());
     return () => {
       gone = true;
-      clearInterval(timer);
+      stop();
     };
   }, [on, hostId]);
 }

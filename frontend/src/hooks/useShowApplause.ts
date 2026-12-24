@@ -29,6 +29,7 @@ import {
 } from '../utils/showApplause';
 import { billingOf, type ShowEntry, type ShowQueue } from '../utils/showQueue';
 import type { StageScene } from '../utils/stageLink';
+import { afterShowMs } from '../utils/showClock';
 
 /** Fewer readings than this in a whole round are no measurement: the microphone opened
  *  too late, or not at all. */
@@ -83,11 +84,11 @@ export function useShowApplause(options: UseShowApplauseOptions): UseShowApplaus
   /** Counts rounds, so a microphone that opens after its round ended is let go. */
   const round = useRef(0);
   const mic = useRef<RoomMic | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<(() => void) | null>(null);
 
   const stop = useCallback(() => {
     round.current += 1;
-    if (timer.current) clearTimeout(timer.current);
+    timer.current?.();
     timer.current = null;
     mic.current?.stop();
     mic.current = null;
@@ -122,7 +123,7 @@ export function useShowApplause(options: UseShowApplauseOptions): UseShowApplaus
         },
         (err: unknown) => troubled(err instanceof RoomMicError ? err.trouble : 'unavailable')
       );
-      timer.current = setTimeout(() => {
+      timer.current = afterShowMs(LISTEN_MS, () => {
         timer.current = null;
         mic.current?.stop();
         mic.current = null;
@@ -134,11 +135,11 @@ export function useShowApplause(options: UseShowApplauseOptions): UseShowApplaus
         const record = best !== null && score > best;
         setPhase({ kind: 'verdict', entry, until, best, score, record });
         latest.current.onScore(entry, score, record);
-        timer.current = setTimeout(() => {
+        timer.current = afterShowMs(VERDICT_MS, () => {
           timer.current = null;
           if (mine === round.current) setPhase(null);
-        }, VERDICT_MS);
-      }, LISTEN_MS);
+        });
+      });
     },
     [stop]
   );
