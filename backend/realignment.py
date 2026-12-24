@@ -20,6 +20,7 @@ import time
 import uuid
 from typing import Any
 
+from backend import job_slots
 from backend.background_jobs import SYNC_JOB, job_active, release_cancel_event
 from backend.background_jobs import conflict_reason as job_conflict
 from backend.errors import public_error
@@ -179,7 +180,7 @@ def run_realignment(
 
     acquired = False
     try:
-        while not main_mod.WORKER_SEMAPHORE.acquire(timeout=0.25):
+        while not job_slots.acquire(main_mod.WORKER_SEMAPHORE, 0.25):
             if cancel_event.is_set():
                 raise RealignmentCancelled()
         acquired = True

@@ -26,6 +26,7 @@ import threading
 import time
 from collections.abc import Callable
 
+from backend import job_slots
 from backend.background_jobs import BUSY_PIPELINE_STATES
 from backend.project_store import PROJECTS_LOCK, find_project, save_projects_throttled
 
@@ -181,9 +182,7 @@ def _running_left(main_mod, waiting: set[str]) -> list[float | None]:
 
 
 def _slots() -> int:
-    from backend import config
-
-    return max(1, int(getattr(config, "MAX_CONCURRENT_JOBS", 2) or 2))
+    return job_slots.slots_now()
 
 
 def _say(main_mod, waiter: _Waiter) -> None:
@@ -231,7 +230,7 @@ def wait_for_slot(
         while True:
             first = _first_in_line(waiter)
             # Only the song at the head of the line takes a slot, so songs start in order
-            if first and main_mod.WORKER_SEMAPHORE.acquire(timeout=POLL_SECONDS):
+            if first and job_slots.acquire(main_mod.WORKER_SEMAPHORE, POLL_SECONDS):
                 return True
             if not first:
                 cancel_event.wait(POLL_SECONDS)

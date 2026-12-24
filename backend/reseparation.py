@@ -25,6 +25,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from backend import job_slots
 from backend.background_jobs import SEPARATION_JOB, job_active, release_cancel_event
 from backend.background_jobs import conflict_reason as job_conflict
 from backend.config import OUTPUT_DIR, STEMS_DIR
@@ -198,7 +199,7 @@ def run_reseparation(project_id: str, job_id: str) -> None:
 
     acquired = False
     try:
-        while not main_mod.WORKER_SEMAPHORE.acquire(timeout=0.25):
+        while not job_slots.acquire(main_mod.WORKER_SEMAPHORE, 0.25):
             if cancel_event.is_set():
                 raise ReseparationCancelled()
         acquired = True
