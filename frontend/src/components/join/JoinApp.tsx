@@ -46,6 +46,7 @@ import { JoinSetlist } from './JoinSetlist';
 import { JoinSungHere } from './JoinSungHere';
 import { JoinYourSongs, YOURS_HEADING_ID } from './JoinYourSongs';
 import { JoinYourTurn } from './JoinYourTurn';
+import { FeedbackButton } from '../feedback/FeedbackButton';
 import {
   JoinError,
   NameTakenError,
@@ -1079,6 +1080,8 @@ export const JoinApp: React.FC<JoinAppProps> = ({ code }) => {
       <JoinSetlist code={code} device={device} ended={ended} stage={stage} />
 
       <JoinLoved code={code} device={device} ended={ended} stage={stage} />
+
+      <FeedbackButton screen="join" joinCode={code} onSent={setSaid} />
 
       {cheering && <JoinCheer singer={cheering} onSend={cheer} />}
     </main>

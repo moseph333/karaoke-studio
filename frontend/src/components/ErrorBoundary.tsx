@@ -10,6 +10,8 @@ import { AlertTriangle, RotateCcw, RefreshCw, ChevronDown, ChevronUp } from 'luc
 import { Button } from './ui/Button';
 import { focusRing } from './ui/variants';
 import { cn } from '../utils/cn';
+import { reportClientError } from '../utils/clientReports';
+import { FeedbackButton } from './feedback/FeedbackButton';
 
 export interface ErrorBoundaryFallbackProps {
   error: Error;
@@ -62,6 +64,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // (drawn by now, whether the break came on the first draw or a later one)
     this.headingRef.current?.focus({ preventScroll: true });
     console.error('Uncaught error caught by ErrorBoundary:', error, errorInfo);
+    reportClientError({
+      kind: 'boundary',
+      message: error.message || 'A part of the page stopped.',
+    });
     this.props.onError?.(error, errorInfo);
   }
 
@@ -229,6 +235,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <Button variant="secondary" size="lg" onClick={this.handleReload}>
               Reload Studio
             </Button>
+            <FeedbackButton kind="problem" note={error?.message} size="lg" />
           </div>
         </div>
       </div>
