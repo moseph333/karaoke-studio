@@ -52,6 +52,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { BarChart3, HelpCircle, MonitorUp } from 'lucide-react';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { isInputElement, isModalActive } from '../../hooks/useKeyboardShortcuts';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { useShowApplause } from '../../hooks/useShowApplause';
@@ -138,6 +139,7 @@ import type { UseShowStage } from '../../hooks/useShowStage';
 import { Button, InlineConfirm, Input } from '../ui';
 import { ShowAddSinger } from './ShowAddSinger';
 import { ShowCredits } from './ShowCredits';
+import { ShowDoorsCheck } from './ShowDoorsCheck';
 import { ShowCrowd } from './ShowCrowd';
 import { ShowDoNotPlay } from './ShowDoNotPlay';
 import { ShowHouseMusic } from './ShowHouseMusic';
@@ -678,9 +680,11 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The last one also stays under Now singing after its toast has left, and takes Ctrl+Z
   const { current: onNow, finish, skip } = player;
   const recall = useCallback(
-    (id: string, head: boolean) =>
-      dispatch(head ? { type: 'recall', id, head: true } : { type: 'recall', id }),
-    []
+    (id: string, head: boolean) => {
+      sync.notePutBack(id);
+      dispatch(head ? { type: 'recall', id, head: true } : { type: 'recall', id });
+    },
+    [sync]
   );
   const {
     step: undoNow,
@@ -811,6 +815,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
     credits: credits?.play ?? null,
     songs: toSing,
     next: nextUp,
+    listening: applause.phase?.kind === 'listening',
   });
   const nextSong = nextUp ? walkUpOf(house.music.walkUps, nextUp) : null;
   const nextWalkUp =
@@ -844,7 +849,10 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
   // The host's phone: what it asks for is done with the handlers above
   remoteHost.current = useShowRemoteHost({
     queue,
-    dispatch,
+    dispatch: (action) => {
+      if (action.type === 'recall') sync.notePutBack(action.id);
+      dispatch(action);
+    },
     inbox: sync.inbox,
     turns,
     wheel,
@@ -892,6 +900,7 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
       if (entry) house.callUp(entry);
     },
     stopWalkUp: house.stopWalkUp,
+    pickVideo,
   });
 
   // Space plays and pauses the song on stage
@@ -1094,61 +1103,67 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               />
             </div>
           )}
-          <div className="flex min-w-0 flex-col gap-3">
-            <ShowNowSinging
-              player={player}
-              next={nextUp}
-              held={waiting.length - calledEntries(waiting).length}
-              theme={theme}
-              onOpenStage={openStage}
-              onFinish={endSong}
-              onSkip={skipSong}
-              onPickVideo={setPickingFor}
-              nextNote={nextUp ? noteFor(nextUp) : null}
-              walkOn={walkOn}
-              onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
-              roulette={roulette}
-              walkUp={nextWalkUp}
-            />
-            <ShowUndo step={undoNow} undone={undone} onUndo={takeBack} keys />
-          </div>
+          <ErrorBoundary isolate>
+            <div className="flex min-w-0 flex-col gap-3">
+              <ShowNowSinging
+                player={player}
+                next={nextUp}
+                held={waiting.length - calledEntries(waiting).length}
+                theme={theme}
+                onOpenStage={openStage}
+                onFinish={endSong}
+                onSkip={skipSong}
+                onPickVideo={setPickingFor}
+                nextNote={nextUp ? noteFor(nextUp) : null}
+                walkOn={walkOn}
+                onWalkOnChange={stage.canOpen ? setWalkOn : undefined}
+                roulette={roulette}
+                walkUp={nextWalkUp}
+              />
+              <ShowUndo step={undoNow} undone={undone} onUndo={takeBack} keys />
+            </div>
+          </ErrorBoundary>
           {!signup.auto && (
-            <ShowSignUps
-              signups={signUps}
-              onAdd={addSignup}
-              onTurnAway={turnAway}
-              blocked={blocked}
-              taking={signup.open}
-            />
+            <ErrorBoundary isolate>
+              <ShowSignUps
+                signups={signUps}
+                onAdd={addSignup}
+                onTurnAway={turnAway}
+                blocked={blocked}
+                taking={signup.open}
+              />
+            </ErrorBoundary>
           )}
-          <ShowQueueList
-            waiting={waiting}
-            finished={finished}
-            videos={videos}
-            blocked={blocked}
-            busy={onStage}
-            onStart={player.start}
-            onMove={(id, by) => dispatch({ type: 'move', id, by })}
-            onPlace={(id, at) => dispatch({ type: 'place', id, at })}
-            onRemove={takeOff}
-            onPickVideo={setPickingFor}
-            onHold={hold}
-            onRename={rename}
-            onAgain={goAgain}
-            turns={turns}
-            onTurnsChange={setTurns}
-            firstTimers={signup.first_timers}
-            onFirstTimersChange={
-              sync.enabled ? (first_timers) => sync.setSignup({ first_timers }) : undefined
-            }
-            isFirstTimer={firstTimer}
-            onFirstTimer={sayFirst}
-            walkUpOf={(entry) => walkUpOf(house.music.walkUps, entry)?.title ?? null}
-            onClearFinished={() => dispatch({ type: 'clear-finished' })}
-            // Offered once at a time: the line above asks the same while it is up
-            onNewNight={oldQueue ? undefined : newNight}
-            phoneSignUps={signUps.length}
-          />
+          <ErrorBoundary isolate>
+            <ShowQueueList
+              waiting={waiting}
+              finished={finished}
+              videos={videos}
+              blocked={blocked}
+              busy={onStage}
+              onStart={player.start}
+              onMove={(id, by) => dispatch({ type: 'move', id, by })}
+              onPlace={(id, at) => dispatch({ type: 'place', id, at })}
+              onRemove={takeOff}
+              onPickVideo={setPickingFor}
+              onHold={hold}
+              onRename={rename}
+              onAgain={goAgain}
+              turns={turns}
+              onTurnsChange={setTurns}
+              firstTimers={signup.first_timers}
+              onFirstTimersChange={
+                sync.enabled ? (first_timers) => sync.setSignup({ first_timers }) : undefined
+              }
+              isFirstTimer={firstTimer}
+              onFirstTimer={sayFirst}
+              walkUpOf={(entry) => walkUpOf(house.music.walkUps, entry)?.title ?? null}
+              onClearFinished={() => dispatch({ type: 'clear-finished' })}
+              // Offered once at a time: the line above asks the same while it is up
+              onNewNight={oldQueue ? undefined : newNight}
+              phoneSignUps={signUps.length}
+            />
+          </ErrorBoundary>
         </div>
         <div className="flex min-w-0 flex-col gap-10">
           {welcome && twoColumns && welcomeLine}
@@ -1164,90 +1179,118 @@ export const ShowScreen: React.FC<ShowScreenProps> = ({
               library song.
             </p>
           )}
-          <ShowAddSinger
-            onAdd={(singer, source, drawn, partners) =>
-              joinSinger(singer, source, drawn, undefined, partners)
-            }
-            onRequest={requestSong}
-            blocked={blocked}
-            singers={history.singers}
-            sungBefore={history.sungBefore}
-            tonight={inShow}
-            taken={taken}
-            wheel={wheel}
-            onWheelChange={setWheel}
-          />
-          {sync.enabled && (
-            <ShowSignUpPanel
-              signup={signup}
-              onChange={sync.setSignup}
-              onNewCode={sync.newCode}
-              behind={sync.behind}
+          <ErrorBoundary isolate>
+            <ShowDoorsCheck stageOpen={stage.isOpen} onOpenStage={openStage} />
+          </ErrorBoundary>
+          <ErrorBoundary isolate>
+            <ShowAddSinger
+              onAdd={(singer, source, drawn, partners) =>
+                joinSinger(singer, source, drawn, undefined, partners)
+              }
+              onRequest={requestSong}
+              blocked={blocked}
+              singers={history.singers}
+              sungBefore={history.sungBefore}
+              tonight={inShow}
+              taken={taken}
+              wheel={wheel}
+              onWheelChange={setWheel}
             />
+          </ErrorBoundary>
+          {sync.enabled && (
+            <ErrorBoundary isolate>
+              <ShowSignUpPanel
+                signup={signup}
+                onChange={sync.setSignup}
+                onNewCode={sync.newCode}
+                behind={sync.behind}
+                behindSaid={sync.behindSaid}
+              />
+            </ErrorBoundary>
           )}
           {night && !sync.enabled && <ShowNoServer differs={night.differs} />}
           {stage.canOpen && (
-            <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
+            <ErrorBoundary isolate>
+              <ShowShoutOut shout={shout} onPut={setShout} onTakeDown={() => setShout(null)} />
+            </ErrorBoundary>
           )}
-          <ShowHouseMusic house={house} songsFold={folds['house-songs']} />
+          <ErrorBoundary isolate>
+            <ShowHouseMusic house={house} songsFold={folds['house-songs']} />
+          </ErrorBoundary>
           {stage.canOpen && (
             <>
-              <ShowCrowd
-                cheers={
-                  sync.enabled
-                    ? {
-                        on: cheersOn,
-                        onChange: setCheersOn,
-                        reachable: signup.open,
-                        singer: current ? billedName(current) : null,
-                        count: cheersFor(crowd, current?.id),
-                      }
-                    : undefined
-                }
-                applause={{
-                  settings: applauseSettings,
-                  onChange: setApplauseSettings,
-                  phase: applause.phase,
-                  onStop: applause.stop,
-                  trouble: micTrouble,
-                  stageOpen: stage.isOpen,
-                }}
-              />
-              <ShowCredits
-                up={credits !== null}
-                sung={sung > 0 || lastNight !== null}
-                onStage={onStage}
-                onRoll={rollCredits}
-                onTakeDown={() => setCredits(null)}
-              />
+              <ErrorBoundary isolate>
+                <ShowCrowd
+                  cheers={
+                    sync.enabled
+                      ? {
+                          on: cheersOn,
+                          onChange: setCheersOn,
+                          reachable: signup.open,
+                          singer: current ? billedName(current) : null,
+                          count: cheersFor(crowd, current?.id),
+                        }
+                      : undefined
+                  }
+                  applause={{
+                    settings: applauseSettings,
+                    onChange: setApplauseSettings,
+                    phase: applause.phase,
+                    onStop: applause.stop,
+                    trouble: micTrouble,
+                    stageOpen: stage.isOpen,
+                  }}
+                />
+              </ErrorBoundary>
+              <ErrorBoundary isolate>
+                <ShowCredits
+                  up={credits !== null}
+                  sung={sung > 0 || lastNight !== null}
+                  onStage={onStage}
+                  onRoll={rollCredits}
+                  onTakeDown={() => setCredits(null)}
+                />
+              </ErrorBoundary>
             </>
           )}
           {/* What a venue sets up once, and what it only reads: folded until asked for */}
-          <ShowFold fold={folds['walk-ups']}>
-            <ShowWalkUps house={house} singers={singersTonight} />
-          </ShowFold>
-          <ShowFold fold={folds['do-not-play']}>
-            <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
-          </ShowFold>
-          <ShowFold fold={folds.requests}>
-            <ShowRequests requests={requests} />
-          </ShowFold>
-          {sync.enabled && (
-            <ShowFold fold={folds.remote}>
-              <ShowRemotePanel room={room} connected={sync.remoteOn} openToAll={openToAll} />
+          <ErrorBoundary isolate>
+            <ShowFold fold={folds['walk-ups']}>
+              <ShowWalkUps house={house} singers={singersTonight} />
             </ShowFold>
+          </ErrorBoundary>
+          <ErrorBoundary isolate>
+            <ShowFold fold={folds['do-not-play']}>
+              <ShowDoNotPlay blocked={blocked} onAdd={blocklist.add} onRemove={blocklist.remove} />
+            </ShowFold>
+          </ErrorBoundary>
+          <ErrorBoundary isolate>
+            <ShowFold fold={folds.requests}>
+              <ShowRequests requests={requests} />
+            </ShowFold>
+          </ErrorBoundary>
+          {sync.enabled && (
+            <ErrorBoundary isolate>
+              <ShowFold fold={folds.remote}>
+                <ShowRemotePanel room={room} connected={sync.remoteOn} openToAll={openToAll} />
+              </ShowFold>
+            </ErrorBoundary>
           )}
-          <ShowFold fold={folds['past-nights']}>
-            <ShowPastNights
-              nights={history.nights}
-              readNight={history.readNight}
-              // A venue's show sign-in reads the history and removes nothing from it
-              onRemove={canLeave ? history.remove : undefined}
-            />
-          </ShowFold>
-          <ShowFold fold={folds['most-sung']}>
-            <ShowMostSung songs={history.mostSung} />
-          </ShowFold>
+          <ErrorBoundary isolate>
+            <ShowFold fold={folds['past-nights']}>
+              <ShowPastNights
+                nights={history.nights}
+                readNight={history.readNight}
+                // A venue's show sign-in reads the history and removes nothing from it
+                onRemove={canLeave ? history.remove : undefined}
+              />
+            </ShowFold>
+          </ErrorBoundary>
+          <ErrorBoundary isolate>
+            <ShowFold fold={folds['most-sung']}>
+              <ShowMostSung songs={history.mostSung} />
+            </ShowFold>
+          </ErrorBoundary>
         </div>
       </main>
       <ShowPickVideo entry={pickingFor} onPick={pickVideo} onClose={() => setPickingFor(null)} />
