@@ -998,6 +998,11 @@ class LyricLineSchema(BaseModel):
 class LyricsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     lines: list[LyricLineSchema] = Field(..., description="List of lyric line timing models")
+    rev: int | None = Field(
+        default=None,
+        ge=0,
+        description="The lyrics revision this save was made from. A stale revision is refused",
+    )
 
 
 class ChordSegmentSchema(BaseModel):
@@ -1064,6 +1069,11 @@ class ChordsUpdateRequest(BaseModel):
         default_factory=list,
         description="List of timecoded chord segments to persist",
     )
+    rev: int | None = Field(
+        default=None,
+        ge=0,
+        description="The chords revision this save was made from. A stale revision is refused",
+    )
 
     @field_validator("chords")
     @classmethod
@@ -1101,6 +1111,11 @@ class ProjectChordsResponse(BaseModel):
     detected: bool = Field(
         default=True,
         description="Whether chords were successfully detected or populated",
+    )
+    chords_rev: int = Field(
+        default=0,
+        ge=0,
+        description="The revision of the saved chords",
     )
 
 
@@ -1196,6 +1211,14 @@ class MixRequest(BaseModel):
     vocal_levels: VocalLevels | None = Field(
         default=None,
         description="Which vocal parts stay in the mix, and each singer's level",
+    )
+    seq: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "The mix request's place in this song's sequence. A request that finishes after "
+            "a later one does not store its key"
+        ),
     )
 
 
@@ -1833,6 +1856,20 @@ class KaraokeProject(BaseModel):
             "Set when somebody marked the lyrics as right: a fingerprint of their words "
             "(services/lyrics_review). The lyric check's warning stays off while it matches"
         ),
+    )
+    lyrics_rev: int = Field(
+        default=0,
+        ge=0,
+        description="The revision of the saved lyrics. A save carries the revision it was made from",
+    )
+    chords_rev: int = Field(
+        default=0,
+        ge=0,
+        description="The revision of the saved chords. A save carries the revision it was made from",
+    )
+    heard_lyrics: bool = Field(
+        default=False,
+        description="Whether the singing was written down, so the words as heard can replace a wrong listing",
     )
     part_names: dict[str, str] | None = Field(
         default=None, description="Names given to the singer parts, shown on the stage"

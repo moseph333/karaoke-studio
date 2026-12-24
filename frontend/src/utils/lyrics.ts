@@ -310,7 +310,8 @@ export function calculateLineInsertTimes(
 export function applyBatchOffset(
   lines: LyricLine[],
   deltaSeconds: number,
-  fromLineIndex: number = 0
+  fromLineIndex: number = 0,
+  toLineIndex: number = lines.length - 1
 ): LyricLine[] {
   if (!lines || lines.length === 0) return [];
   const delta = round3(deltaSeconds);
@@ -322,9 +323,10 @@ export function applyBatchOffset(
   }
 
   const startIndex = Math.max(0, Math.min(lines.length, fromLineIndex));
+  const endIndex = Math.max(startIndex, Math.min(lines.length - 1, toLineIndex));
 
   return lines.map((line, idx) => {
-    if (idx < startIndex) {
+    if (idx < startIndex || idx > endIndex) {
       return {
         ...line,
         words: line.words ? line.words.map((w) => ({ ...w })) : [],

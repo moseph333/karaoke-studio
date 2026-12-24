@@ -33,6 +33,7 @@ import { singerPartsInLines } from '../../utils/vocalLevels';
 import { songKey as keyOfSong } from '../../utils/songKey';
 import { OPEN_SHEET_COMMAND } from '../../utils/sheetLink';
 import { useCommandPalette } from '../commandPalette/context';
+import { ErrorBoundary } from '../ErrorBoundary';
 
 export interface StudioWorkspaceProps {
   project: ProjectState;
@@ -41,6 +42,8 @@ export interface StudioWorkspaceProps {
   hasUnsavedChanges: boolean;
   onLyricsDirtyChange: (isDirty: boolean) => void;
   onSaveLines: (lines: LyricLine[]) => Promise<void>;
+  onAdoptSavedLines?: (lines: LyricLine[], lyricsRev?: number) => void;
+  onSaveReady?: (save: () => Promise<void>) => void;
   onEditChord: (index: number, chord: string) => void;
   /** Sets the song's key by hand (null takes the choice back). */
   onChooseKey?: (key: string | null) => void;
@@ -84,6 +87,8 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
   hasUnsavedChanges,
   onLyricsDirtyChange,
   onSaveLines,
+  onAdoptSavedLines,
+  onSaveReady,
   onEditChord,
   onChooseKey,
   onDetectChords,
@@ -292,6 +297,9 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
             onTogglePlay={audio.handleTogglePlay}
             onSeek={audio.handleSeek}
             onSaveLines={onSaveLines}
+            onAdoptSavedLines={onAdoptSavedLines}
+            lyricsRev={project.lyrics_rev ?? 0}
+            onSaveReady={onSaveReady}
             albumArtUrl={project.thumbnail_url}
             artworkUrl={artworkUrl}
             backgroundMedia={backgroundMedia}
@@ -346,39 +354,41 @@ const StudioWorkspaceView: React.FC<StudioWorkspaceProps> = ({
           data-testid="studio-panel-audio"
           className={cn(panelVisibility(activeTab, 'mix'), 'scroll-mt-3')}
         >
-          <AudioControls
-            projectId={project.id}
-            instrumentalUrl={project.instrumental_url}
-            vocalsUrl={project.vocals_url}
-            semitones={mix.semitones}
-            guideVolume={mix.guideVolume}
-            onSemitonesChange={mix.setSemitones}
-            onGuideVolumeChange={mix.setGuideVolume}
-            onGuideVolumeCommit={mix.commitGuideVolume}
-            isRemixing={mix.isRemixing}
-            // A change that failed is not on its way: the panel says so in its place
-            isMixPending={mix.isPending && !mix.isRemixing && !mix.failed}
-            mixFailed={mix.failed}
-            onRequestRemix={() => void mix.applyNow()}
-            onCustomInstrumentalUploaded={onCustomInstrumentalUploaded}
-            vocalRange={project.vocal_range}
-            songKey={songKey}
-            onChooseKey={onChooseKey}
-            onDetectChords={onDetectChords}
-            detectingChords={detectingChords}
-            separation={project.separation}
-            separationJob={project.separation_job}
-            onImproveStems={quality?.openReseparate}
-            onCancelReseparation={quality ? () => void quality.cancelReseparation() : undefined}
-            stemsBusyReason={
-              syncJobActive
-                ? 'Wait for the lyric re-alignment to finish first'
-                : vocalSplitActive
-                  ? 'Wait for the vocal split to finish first'
-                  : null
-            }
-            vocalParts={vocalParts}
-          />
+          <ErrorBoundary isolate>
+            <AudioControls
+              projectId={project.id}
+              instrumentalUrl={project.instrumental_url}
+              vocalsUrl={project.vocals_url}
+              semitones={mix.semitones}
+              guideVolume={mix.guideVolume}
+              onSemitonesChange={mix.setSemitones}
+              onGuideVolumeChange={mix.setGuideVolume}
+              onGuideVolumeCommit={mix.commitGuideVolume}
+              isRemixing={mix.isRemixing}
+              // A change that failed is not on its way: the panel says so in its place
+              isMixPending={mix.isPending && !mix.isRemixing && !mix.failed}
+              mixFailed={mix.failed}
+              onRequestRemix={() => void mix.applyNow()}
+              onCustomInstrumentalUploaded={onCustomInstrumentalUploaded}
+              vocalRange={project.vocal_range}
+              songKey={songKey}
+              onChooseKey={onChooseKey}
+              onDetectChords={onDetectChords}
+              detectingChords={detectingChords}
+              separation={project.separation}
+              separationJob={project.separation_job}
+              onImproveStems={quality?.openReseparate}
+              onCancelReseparation={quality ? () => void quality.cancelReseparation() : undefined}
+              stemsBusyReason={
+                syncJobActive
+                  ? 'Wait for the lyric re-alignment to finish first'
+                  : vocalSplitActive
+                    ? 'Wait for the vocal split to finish first'
+                    : null
+              }
+              vocalParts={vocalParts}
+            />
+          </ErrorBoundary>
         </div>
 
         <div

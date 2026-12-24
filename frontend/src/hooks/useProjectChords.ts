@@ -90,18 +90,20 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
         const res = await apiFetch(`/api/project/${project.id}/chords`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chords: chordsToSave } satisfies RequestBody<
-            '/api/project/{project_id}/chords',
-            'post'
-          >),
+          body: JSON.stringify({ chords: chordsToSave, rev: project?.chords_rev ?? 0 }),
         });
         if (res.ok) {
           const data = await res.json().catch(() => null);
           const savedChords = (data?.chords as ChordSegment[]) || chordsToSave;
+          const chordsRev =
+            typeof data?.chords_rev === 'number' ? data.chords_rev : (project?.chords_rev ?? 0) + 1;
           setLocalChords(savedChords);
+          setProject((prev) => (prev ? { ...prev, chords_rev: chordsRev } : prev));
           chordHistoryRef.current?.updateBaseline(savedChords);
           toast.success('Chord progression saved');
           return true;
+        } else if (res.status === 409) {
+          throw new Error(await readApiError(res, 'These chords were saved somewhere else.'));
         } else {
           throw new Error(await readApiError(res, 'Failed to save chords'));
         }
@@ -111,7 +113,7 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
         throw err;
       }
     },
-    [project?.id, project?.chords, setLocalChords, toast]
+    [project?.id, project?.chords, project?.chords_rev, setLocalChords, setProject, toast]
   );
 
   // 50-step bounded Undo / Redo history stack hook
@@ -119,6 +121,7 @@ export function useProjectChords({ project, setProject, isStudioReady }: UseProj
     projectId: project?.id,
     initialChords,
     currentChords: project?.chords,
+    chordsRev: project?.chords_rev ?? 0,
     enabled: isStudioReady,
     onApplySnapshot: (restoredChords) => {
       setLocalChords(restoredChords);

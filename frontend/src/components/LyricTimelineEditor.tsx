@@ -1,7 +1,7 @@
 /** Lyric Timeline Editor: Line/word timing, editing, duet parts, undo/redo, tap sync */
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Plus } from 'lucide-react';
+import { ErrorBoundary } from './ErrorBoundary';
 import { LyricLine, WordTiming, StudioWorkspaceTab, SyncJob, SyncReport } from '../types';
 import { LyricDisplay, LyricDisplayProps } from './LyricDisplay';
 import {
@@ -18,7 +18,7 @@ import {
   workspacePanelProps,
 } from './studio/workspacePanels';
 import { useTimelineAutoScroll } from '../hooks/useTimelineAutoScroll';
-import { TIMELINE_KEYS_HINT_ID, useTimelineRoving } from '../hooks/useTimelineRoving';
+import { useTimelineRoving } from '../hooks/useTimelineRoving';
 import { useLyricEditorState } from '../hooks/useLyricEditorState';
 import { useTimelineFilter } from '../hooks/useTimelineFilter';
 import { useStableHandlers } from '../hooks/useStableHandlers';
@@ -27,7 +27,7 @@ import { useLineRealign } from '../hooks/useLineRealign';
 import { useSyncJobResult } from '../hooks/useSyncJobResult';
 import { useToast } from '../hooks/useToast';
 import type { BackgroundRealignRequest } from '../hooks/useQualityJobs';
-import { TimelineLineCard } from './timeline/TimelineLineCard';
+import { TimelineLineList } from './timeline/TimelineLineList';
 import { TimelineToolbar } from './timeline/TimelineToolbar';
 import { TimelineModals } from './timeline/TimelineModals';
 import { TapToSyncBanner } from './timeline/TapToSyncBanner';
@@ -35,12 +35,9 @@ import { SyncJobBanner } from './timeline/SyncJobBanner';
 import { UncoveredVocalsNotice } from './timeline/UncoveredVocalsNotice';
 import { uncoveredVocals } from '../utils/uncoveredVocals';
 import { TimelineDialogs, type TimelineDialog } from './timeline/TimelineDialogs';
-import { TimelineEmptyState } from './timeline/TimelineEmptyState';
-import { Button } from './ui/Button';
-import { S_ADD_LINE_BTN, S_RESUME_PILL, S_SCROLL_AREA } from './timeline/timelineStyles';
+import { S_RESUME_PILL } from './timeline/timelineStyles';
 
 export { recalculateWordTimings };
-
 const panelCls = (a?: StudioWorkspaceTab, t?: StudioWorkspaceTab) =>
   !a || a === t ? 'block' : 'hidden md:block';
 
@@ -49,6 +46,9 @@ export interface LyricTimelineEditorProps extends LyricDisplayProps {
   onSeek: (time: number) => void;
   onSaveLines: (updatedLines: LyricLine[]) => Promise<void | boolean> | void;
   onDirtyChange?: (isDirty: boolean) => void;
+  onAdoptSavedLines?: (lines: LyricLine[], lyricsRev?: number) => void;
+  onSaveReady?: (save: () => Promise<void>) => void;
+  lyricsRev?: number;
   projectId?: string;
   activeWorkspaceTab?: StudioWorkspaceTab;
   /** Live playback clock, more precise than `currentTime`, for taps and playhead snaps. */
@@ -94,6 +94,8 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     onStartBackgroundRealign,
     onCancelRealign,
     practicePanel,
+    onAdoptSavedLines,
+    onSaveReady,
   } = props;
   const { toast } = useToast();
   const clock = usePlaybackClock();
@@ -102,7 +104,15 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     readTime: (): number => getCurrentTime?.() ?? currentTime ?? clock?.now() ?? 0,
   });
   const [dialog, setDialog] = useState<TimelineDialog>(null);
-  const ed = useLyricEditorState({ ...props, getCurrentTime: readTime });
+  const ed = useLyricEditorState({
+    ...props,
+    getCurrentTime: readTime,
+    projectId: props.projectId,
+    lyricsRev: props.lyricsRev,
+  });
+  React.useEffect(() => {
+    onSaveReady?.(ed.handleSave);
+  }, [ed.handleSave, onSaveReady]);
   const review = useTimelineFilter(ed.editableLines);
   const effectiveProjectId =
     projectId || new URLSearchParams(window.location.search).get('project') || '';
@@ -210,8 +220,10 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
   });
 
   const toggleTapToSync = () => {
-    ed.setIsTapToSyncActive(!ed.isTapToSyncActive);
-    ed.setTapTargetIndex(0);
+    const turningOn = !ed.isTapToSyncActive;
+    ed.setIsTapToSyncActive(turningOn);
+    const chosen = ed.editableLines.findIndex((line) => line.id === ed.selectedLineId);
+    ed.setTapTargetIndex(turningOn && chosen >= 0 ? chosen : 0);
     ed.setTapTargetWordIndex(0);
   };
   useTimelineCommands({
@@ -222,7 +234,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
     isTapToSyncActive: ed.isTapToSyncActive,
     reviewCount: review.reviewCount,
     filter: review.filter,
-    onSave: ed.handleSave,
+    onSave: () => void ed.handleSave().catch(() => undefined),
     onDiscard: () => ed.setShowDiscardModal(true),
     onUndo: ed.handleUndo,
     onRedo: ed.handleRedo,
@@ -256,7 +268,9 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
         data-testid="studio-panel-stage"
         className={`${panelCls(activeWorkspaceTab, 'stage')} ${STAGE_SCROLL_MARGIN} studio:shrink-0`}
       >
-        <LyricDisplay {...stagePropsOf(props)} lines={ed.editableLines} />
+        <ErrorBoundary isolate>
+          <LyricDisplay {...stagePropsOf(props)} lines={ed.editableLines} />
+        </ErrorBoundary>
       </div>
       {practicePanel}
 
@@ -268,142 +282,98 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
         hidden={Boolean(practicePanel)}
         className={`${practicePanel ? 'hidden' : panelCls(activeWorkspaceTab, 'timeline')} studio:min-h-0 studio:flex-1`}
       >
-        <div className="@container relative flex flex-col gap-2 border-t-2 border-theme-border pt-2.5 studio:h-full studio:min-h-0">
-          <TimelineToolbar
-            lineCount={ed.editableLines.length}
-            hasUnsavedChanges={ed.hasUnsavedChanges}
-            isSaving={ed.isSaving}
-            canUndo={ed.canUndo}
-            canRedo={ed.canRedo}
-            onUndo={ed.handleUndo}
-            onRedo={ed.handleRedo}
-            onOpenOffset={() => setDialog('offset')}
-            onOpenDuet={() => setDialog('duet')}
-            onOpenReplace={() => setDialog('replace')}
-            isTapToSyncActive={ed.isTapToSyncActive}
-            onToggleTapToSync={toggleTapToSync}
-            onDiscard={() => ed.setShowDiscardModal(true)}
-            onSave={ed.handleSave}
-            filter={review.filter}
-            onFilterChange={review.setFilter}
-            reviewCount={review.reviewCount}
-          />
-          <p className="text-xs text-theme-text-muted studio:hidden">
-            Click any line to jump audio. Nudge words or lines to fine-tune sync with the beat.
-          </p>
-
-          <SyncJobBanner
-            job={syncJob}
-            onCancel={onCancelRealign}
-            hasReadyResult={syncResult.hasReadyResult}
-            onLoadResult={syncResult.loadResult}
-            onKeepEdits={syncResult.keepEdits}
-          />
-
-          <UncoveredVocalsNotice
-            spans={uncoveredVocals(props.syncReport?.vocal_regions, ed.editableLines)}
-            onSeek={onSeek}
-          />
-
-          <TapToSyncBanner
-            isActive={ed.isTapToSyncActive}
-            syncMode={ed.tapSyncMode}
-            onModeChange={ed.setTapSyncMode}
-            targetLine={ed.editableLines[ed.tapTargetIndex] ?? null}
-            targetIndex={ed.tapTargetIndex}
-            targetWordIndex={ed.tapTargetWordIndex}
-            totalLines={ed.editableLines.length}
-            onTap={ed.handleTriggerTap}
-            onExit={() => ed.setIsTapToSyncActive(false)}
-          />
-
-          <div
-            ref={containerRef}
-            data-testid="timeline-scroll-container"
-            data-guide="timeline-list"
-            onScroll={handleScroll}
-            onWheel={handleUserScrollInteraction}
-            onTouchMove={handleUserScrollInteraction}
-            {...roving.listProps}
-            className={S_SCROLL_AREA}
-          >
-            <p id={TIMELINE_KEYS_HINT_ID} className="sr-only">
-              The arrow keys move between the lines and their controls.
+        <ErrorBoundary isolate>
+          <div className="@container relative flex flex-col gap-2 border-t-2 border-theme-border pt-2.5 studio:h-full studio:min-h-0">
+            <TimelineToolbar
+              lineCount={ed.editableLines.length}
+              hasUnsavedChanges={ed.hasUnsavedChanges}
+              isSaving={ed.isSaving}
+              canUndo={ed.canUndo}
+              canRedo={ed.canRedo}
+              onUndo={ed.handleUndo}
+              onRedo={ed.handleRedo}
+              onOpenOffset={() => setDialog('offset')}
+              onOpenDuet={() => setDialog('duet')}
+              onOpenReplace={() => setDialog('replace')}
+              isTapToSyncActive={ed.isTapToSyncActive}
+              onToggleTapToSync={toggleTapToSync}
+              onDiscard={() => ed.setShowDiscardModal(true)}
+              onSave={() => void ed.handleSave().catch(() => undefined)}
+              filter={review.filter}
+              onFilterChange={review.setFilter}
+              reviewCount={review.reviewCount}
+            />
+            <p className="text-xs text-theme-text-muted studio:hidden">
+              Click any line to jump audio. Nudge words or lines to fine-tune sync with the beat.
             </p>
-            <p aria-live="polite" className="sr-only">
-              {ed.said}
-            </p>
-            {isEmpty ? (
-              <TimelineEmptyState
-                onFindLyrics={() => setDialog('replace')}
-                onAddLine={ed.handleInsertLineAtEnd}
-              />
-            ) : review.rows.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-                <CheckCircle2 className="h-6 w-6 text-theme-success" aria-hidden="true" />
-                <p className="text-sm text-theme-text">No lines need review.</p>
-                <Button variant="ghost" size="sm" onClick={() => review.setFilter('all')}>
-                  Show all lines
-                </Button>
-              </div>
-            ) : (
-              <>
-                {review.rows.map(({ line, index }) => {
-                  const isActive = currentLine?.id === line.id;
-                  const isExpanded = ed.selectedLineId === line.id;
-                  const hasActiveWord = activeWordLoc?.lineId === line.id;
-                  const isEditing = ed.editingLineId === line.id;
-                  return (
-                    <TimelineLineCard
-                      key={line.id}
-                      line={line}
-                      idx={index}
-                      tabStop={roving.stopFor(line.id)}
-                      isCurrentlyActive={isActive}
-                      isExpanded={isExpanded}
-                      editingLineId={isEditing ? line.id : null}
-                      editingText={isEditing ? ed.editingText : ''}
-                      activeWordLoc={hasActiveWord ? activeWordLoc : null}
-                      currentTime={isExpanded ? currentTime : undefined}
-                      showWords={isActive || isExpanded || hasActiveWord}
-                      issues={review.issuesById.get(line.id)}
-                      wordsToCheck={review.heardIds.has(line.id)}
-                      reviewed={review.reviewedIds.has(line.id)}
-                      editInputRef={ed.editInputRef}
-                      {...rowHandlers}
-                      onRealignLine={effectiveProjectId ? rowHandlers.onRealignLine : undefined}
-                      isRealigning={realign.realigningLineId === line.id}
-                    />
-                  );
-                })}
-                {review.filter === 'all' && (
-                  <div className="pt-1.5">
-                    <button
-                      type="button"
-                      onClick={ed.handleInsertLineAtEnd}
-                      data-testid="add-line-btn"
-                      className={S_ADD_LINE_BTN}
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" /> Add Lyric Line
-                    </button>
-                  </div>
-                )}
-              </>
+
+            <SyncJobBanner
+              job={syncJob}
+              onCancel={onCancelRealign}
+              hasReadyResult={syncResult.hasReadyResult}
+              onLoadResult={syncResult.loadResult}
+              onKeepEdits={syncResult.keepEdits}
+            />
+
+            <UncoveredVocalsNotice
+              spans={uncoveredVocals(props.syncReport?.vocal_regions, ed.editableLines)}
+              onSeek={onSeek}
+              onAddChorus={ed.handleAddChorus}
+            />
+
+            <TapToSyncBanner
+              isActive={ed.isTapToSyncActive}
+              syncMode={ed.tapSyncMode}
+              onModeChange={ed.setTapSyncMode}
+              targetLine={ed.editableLines[ed.tapTargetIndex] ?? null}
+              targetIndex={ed.tapTargetIndex}
+              targetWordIndex={ed.tapTargetWordIndex}
+              totalLines={ed.editableLines.length}
+              onTap={ed.handleTriggerTap}
+              onExit={() => ed.setIsTapToSyncActive(false)}
+            />
+
+            <TimelineLineList
+              containerRef={containerRef}
+              listProps={roving.listProps}
+              onScroll={handleScroll}
+              onUserScroll={handleUserScrollInteraction}
+              said={ed.said}
+              isEmpty={isEmpty}
+              rows={review.rows}
+              filter={review.filter}
+              currentLineId={currentLine?.id}
+              selectedLineId={ed.selectedLineId}
+              editingLineId={ed.editingLineId}
+              editingText={ed.editingText}
+              activeWordLoc={activeWordLoc}
+              currentTime={currentTime}
+              issuesById={review.issuesById}
+              heardIds={review.heardIds}
+              reviewedIds={review.reviewedIds}
+              editInputRef={ed.editInputRef}
+              rowHandlers={rowHandlers}
+              canRealign={Boolean(effectiveProjectId)}
+              realigningLineId={realign.realigningLineId}
+              stopFor={roving.stopFor}
+              onFindLyrics={() => setDialog('replace')}
+              onAddLine={ed.handleInsertLineAtEnd}
+              onShowAll={() => review.setFilter('all')}
+            />
+
+            {isUserScrolling && (
+              <button
+                type="button"
+                onClick={resumeAutoScroll}
+                title="Auto-scroll is paused. Click to resume."
+                className={S_RESUME_PILL}
+              >
+                Auto-scroll paused
+                <span className="text-theme-text-muted">· Resume</span>
+              </button>
             )}
           </div>
-
-          {isUserScrolling && (
-            <button
-              type="button"
-              onClick={resumeAutoScroll}
-              title="Auto-scroll is paused. Click to resume."
-              className={S_RESUME_PILL}
-            >
-              Auto-scroll paused
-              <span className="text-theme-text-muted">· Resume</span>
-            </button>
-          )}
-        </div>
+        </ErrorBoundary>
       </div>
       <TimelineModals
         showDiscardModal={ed.showDiscardModal}
@@ -423,6 +393,7 @@ export const LyricTimelineEditor: React.FC<LyricTimelineEditorProps> = (props) =
         trackArtist={trackArtist}
         selectedLineIndex={activeLineIdx}
         onStartBackground={onStartBackgroundRealign}
+        onAdoptSavedLines={onAdoptSavedLines}
       />
     </div>
   );

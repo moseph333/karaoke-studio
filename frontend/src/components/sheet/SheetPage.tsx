@@ -16,7 +16,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, Minus, Pencil, Plus, Printer, Undo2 } from 'lucide-react';
 import { apiFetch, readApiError } from '../../api';
-import type { RequestBody } from '../../apiSchema';
 import { useStudioAuth } from '../../hooks/useStudioAuth';
 import { useUpdatePrompt } from '../../hooks/useUpdatePrompt';
 import type { ChordSegment } from '../../types';
@@ -129,6 +128,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
 
   // --- Fixing chords by hand ---------------------------------------------------------------
   const [stored, setStored] = useState<ChordSegment[] | null>(null);
+  const chordsRevRef = useRef(0);
   const [undo, setUndo] = useState<ChordSegment[][]>([]);
   const [saving, setSaving] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
@@ -154,6 +154,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
       .then((data) => {
         if (stale) return;
         const read = Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : [];
+        if (typeof data?.chords_rev === 'number') chordsRevRef.current = data.chords_rev;
         const held = heldRef.current;
         heldRef.current = null;
         if (held && JSON.stringify(held) !== JSON.stringify(read)) {
@@ -194,6 +195,7 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
           if (!Array.isArray(data?.chords) || storedRef.current !== had || savingRef.current)
             return;
           if (JSON.stringify(data.chords) === JSON.stringify(had)) return;
+          if (typeof data?.chords_rev === 'number') chordsRevRef.current = data.chords_rev;
           setStored(data.chords as ChordSegment[]);
           setUndo([]);
           setPressed(null);
@@ -223,13 +225,12 @@ export const SheetPage: React.FC<SheetPageProps> = ({ songId }) => {
         const res = await apiFetch(`/api/project/${encodeURIComponent(songId)}/chords`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chords: next } satisfies RequestBody<
-            '/api/project/{project_id}/chords',
-            'post'
-          >),
+          body: JSON.stringify({ chords: next, rev: chordsRevRef.current }),
         });
         if (!res.ok) throw new Error(await readApiError(res, 'The change could not be saved'));
         const data = await res.json().catch(() => null);
+        if (typeof data?.chords_rev === 'number') chordsRevRef.current = data.chords_rev;
+        else chordsRevRef.current += 1;
         setStored(Array.isArray(data?.chords) ? (data.chords as ChordSegment[]) : next);
         setUndo((steps) =>
           previous ? [...steps.slice(-(UNDO_STEPS - 1)), previous] : steps.slice(0, -1)

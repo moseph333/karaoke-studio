@@ -93,6 +93,7 @@ export const AppContent: React.FC = () => {
   const { project, setProject, isReconnecting, retryPolling } = useProjectPolling(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isLyricsDirty, setIsLyricsDirty] = useState(false);
+  const saveLyricsRef = useRef<(() => Promise<void>) | null>(null);
   // Read by handlers defined before the chord history: whether edits are waiting to be saved
   const unsavedEditsRef = useRef(false);
   const [showStudioDeleteModal, setShowStudioDeleteModal] = useState(false);
@@ -333,10 +334,19 @@ export const AppContent: React.FC = () => {
     if (!project?.id) return;
     try {
       const res = await apiFetch(`/api/project/${project.id}/cancel`, { method: 'POST' });
-      if (!res.ok) toast.error(await readApiError(res, 'Could not cancel processing'));
+      if (!res.ok) {
+        toast.error(await readApiError(res, 'Could not cancel processing'));
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data?.cancelled === false) {
+        toast.error('The song could not be cancelled. It may already have finished.');
+        return;
+      }
     } catch (e) {
       console.error('Cancel failed', e);
       toast.error('Could not reach the server to cancel processing');
+      return;
     }
     setProject(null);
   };
@@ -347,10 +357,19 @@ export const AppContent: React.FC = () => {
       const res = await apiFetch(`/api/project/${project.id}/cancel-render`, {
         method: 'POST',
       });
-      if (!res.ok) toast.error(await readApiError(res, 'Could not cancel the render'));
+      if (!res.ok) {
+        toast.error(await readApiError(res, 'Could not cancel the render'));
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data?.cancelled === false) {
+        toast.error('The render could not be cancelled. It may already have finished.');
+        return;
+      }
     } catch (e) {
       console.error('Cancel render failed', e);
       toast.error('Could not reach the server to cancel the render');
+      return;
     }
     setProject((prev) => (prev ? { ...prev, render_status: 'idle', render_progress: 0 } : null));
     setIsExportOpen(false);
@@ -433,12 +452,18 @@ export const AppContent: React.FC = () => {
     if (headingFocusPending.current) focusViewHeading();
   }, [focusViewHeading]);
 
-  const { chordHistory, handleEditChord, handleDetectChords, detectingChords, handleChooseKey } =
-    useProjectChords({
-      project,
-      setProject,
-      isStudioReady,
-    });
+  const {
+    chordHistory,
+    handleEditChord,
+    handleDetectChords,
+    detectingChords,
+    handleChooseKey,
+    handleSaveChords,
+  } = useProjectChords({
+    project,
+    setProject,
+    isStudioReady,
+  });
   useVocalRangeBackfill({ project, setProject });
   const waveform = useWaveformPeaksState(project?.id, isStudioReady, project?.master_audio_url);
   const intake = useTrackIntake({ currentUser, setProject });
@@ -568,19 +593,25 @@ export const AppContent: React.FC = () => {
       const res = await apiFetch(`/api/project/${project.id}/lyrics`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines: updatedLines } satisfies RequestBody<
-          '/api/project/{project_id}/lyrics',
-          'post'
-        >),
+        body: JSON.stringify({
+          lines: updatedLines,
+          rev: project.lyrics_rev ?? 0,
+        }),
       });
       if (res.ok) {
         // A mix whose vocals follow the lines was made for the lines as they were
         const saved = await res.json().catch(() => ({}));
         const masterStale = saved?.master_stale === true;
+        const lyricsRev =
+          typeof saved?.lyrics_rev === 'number' ? saved.lyrics_rev : (project.lyrics_rev ?? 0) + 1;
         setProject((prev) =>
-          prev ? { ...prev, lines: updatedLines, master_stale: masterStale } : null
+          prev
+            ? { ...prev, lines: updatedLines, master_stale: masterStale, lyrics_rev: lyricsRev }
+            : null
         );
         noteMark('edits');
+      } else if (res.status === 409) {
+        throw new Error(await readApiError(res, 'These lyrics were saved somewhere else.'));
       } else {
         throw new Error(await readApiError(res, 'Server returned non-200 while saving lyrics'));
       }
@@ -975,6 +1006,23 @@ export const AppContent: React.FC = () => {
                   hasUnsavedChanges={isLyricsDirty || chordHistory.isDirty}
                   onLyricsDirtyChange={setIsLyricsDirty}
                   onSaveLines={handlers.saveLines}
+                  onSaveReady={(save) => {
+                    saveLyricsRef.current = save;
+                  }}
+                  onAdoptSavedLines={(lines, lyricsRev) =>
+                    setProject((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            lines,
+                            lyrics_rev:
+                              typeof lyricsRev === 'number'
+                                ? lyricsRev
+                                : (prev.lyrics_rev ?? 0) + 1,
+                          }
+                        : null
+                    )
+                  }
                   onEditChord={handleEditChord}
                   onChooseKey={(key) => void handleChooseKey(key)}
                   onDetectChords={() => void handleDetectChords()}
@@ -1005,32 +1053,34 @@ export const AppContent: React.FC = () => {
           {/* Transport dock: fixed mini-player on phones, docked bar on desktop */}
           {isStudioReady && project && (
             <Suspense fallback={null}>
-              <TransportDock
-                masterAudioUrl={project.master_audio_url}
-                lines={project.lines}
-                duration={duration}
-                isPlaying={isPlaying}
-                onTogglePlay={audio.handleTogglePlay}
-                onSeek={audio.handleSeek}
-                audioRef={audioRef}
-                onTimeUpdate={audio.handleTimeUpdate}
-                onLoadedMetadata={audio.handleLoadedMetadata}
-                onEnded={handlers.playbackEnded}
-                onPlaybackError={handlers.playbackError}
-                initialMuted={isMuted}
-                onMuteChange={audio.setIsMuted}
-                playbackRate={audio.playbackRate}
-                onPlaybackRateChange={audio.setPlaybackRate}
-                semitones={mix.semitones}
-                isRemixing={mix.isRemixing}
-                onOpenMixSettings={handleOpenMixSettings}
-                peaks={waveform.peaks}
-                peaksPending={!waveform.settled}
-                mediaTitle={project.title}
-                mediaArtist={project.artist}
-                mediaArtworkUrl={project.thumbnail_url}
-                loopRange={practice.loop.range}
-              />
+              <ErrorBoundary isolate>
+                <TransportDock
+                  masterAudioUrl={project.master_audio_url}
+                  lines={project.lines}
+                  duration={duration}
+                  isPlaying={isPlaying}
+                  onTogglePlay={audio.handleTogglePlay}
+                  onSeek={audio.handleSeek}
+                  audioRef={audioRef}
+                  onTimeUpdate={audio.handleTimeUpdate}
+                  onLoadedMetadata={audio.handleLoadedMetadata}
+                  onEnded={handlers.playbackEnded}
+                  onPlaybackError={handlers.playbackError}
+                  initialMuted={isMuted}
+                  onMuteChange={audio.setIsMuted}
+                  playbackRate={audio.playbackRate}
+                  onPlaybackRateChange={audio.setPlaybackRate}
+                  semitones={mix.semitones}
+                  isRemixing={mix.isRemixing}
+                  onOpenMixSettings={handleOpenMixSettings}
+                  peaks={waveform.peaks}
+                  peaksPending={!waveform.settled}
+                  mediaTitle={project.title}
+                  mediaArtist={project.artist}
+                  mediaArtworkUrl={project.thumbnail_url}
+                  loopRange={practice.loop.range}
+                />
+              </ErrorBoundary>
             </Suspense>
           )}
           {isStudioReady && project && <RenderProgressAnnouncer project={project} />}
@@ -1077,6 +1127,11 @@ export const AppContent: React.FC = () => {
           onStudioMetadataSaved={handleStudioMetadataSaved}
           quality={quality}
           hasUnsavedLyricEdits={isLyricsDirty}
+          hasUnsavedEdits={isLyricsDirty || chordHistory.isDirty}
+          onSaveEdits={async () => {
+            if (isLyricsDirty) await saveLyricsRef.current?.();
+            if (chordHistory.isDirty) await handleSaveChords();
+          }}
           showCheckup={showCheckup}
           onCloseCheckup={() => setShowCheckup(false)}
           onGuideAction={runGuideAction}

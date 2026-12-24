@@ -812,6 +812,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/{project_id}/lyrics/heard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Heard Lyrics
+         * @description The words written down from what was heard sung, for a listing that is the wrong
+         *     song or version. `available` is false when there is no transcript or too little was heard.
+         */
+        get: operations["get_heard_lyrics_api_project__project_id__lyrics_heard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/{project_id}/melody": {
         parameters: {
             query?: never;
@@ -2768,6 +2789,11 @@ export interface components {
              * @description List of timecoded chord segments to persist
              */
             chords?: components["schemas"]["ChordSegmentSchema"][];
+            /**
+             * Rev
+             * @description The chords revision this save was made from. A stale revision is refused
+             */
+            rev?: number | null;
         };
         /** FavoriteRequest */
         FavoriteRequest: {
@@ -2947,6 +2973,11 @@ export interface components {
              * @description List of lyric line timing models
              */
             lines: components["schemas"]["LyricLineSchema"][];
+            /**
+             * Rev
+             * @description The lyrics revision this save was made from. A stale revision is refused
+             */
+            rev?: number | null;
         };
         /** MelodyResponse */
         MelodyResponse: {
@@ -3008,6 +3039,11 @@ export interface components {
              * @default 0
              */
             semitones?: number;
+            /**
+             * Seq
+             * @description The mix request's place in this song's sequence. A request that finishes after a later one does not store its key
+             */
+            seq?: number | null;
             /** @description Which vocal parts stay in the mix, and each singer's level */
             vocal_levels?: components["schemas"]["VocalLevels"] | null;
         };
@@ -3087,6 +3123,12 @@ export interface components {
              * @description Timecoded harmonic chord segments
              */
             chords: components["schemas"]["ChordSegmentSchema"][];
+            /**
+             * Chords Rev
+             * @description The revision of the saved chords
+             * @default 0
+             */
+            chords_rev: number;
             /**
              * Detected
              * @description Whether chords were successfully detected or populated
@@ -5757,6 +5799,37 @@ export interface operations {
                 track_name?: string | null;
                 artist_name?: string | null;
             };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_heard_lyrics_api_project__project_id__lyrics_heard_get: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 project_id: string;

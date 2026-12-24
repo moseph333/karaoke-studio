@@ -562,11 +562,9 @@ describe('CHALLENGER 1: UX-3 LRCLIB Candidate Search & Live Paste Syntax Inspect
         screen.getByText(/ℹ Plain Text \(2 lines, will require alignment\)/i)
       ).toBeInTheDocument();
 
-      // Colon-separated timestamps without dot: [01:23:45]
+      // Colon-separated centiseconds: [01:23:45] is timing, the same as [01:23.45]
       fireEvent.change(textarea, { target: { value: '[01:23:45] Track title' } });
-      expect(
-        screen.getByText(/ℹ Plain Text \(1 lines, will require alignment\)/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/✓ Synced LRC \(1 lines detected\)/i)).toBeInTheDocument();
     });
 
     it('differentiates mixed input (some lines with LRC, some plain)', async () => {

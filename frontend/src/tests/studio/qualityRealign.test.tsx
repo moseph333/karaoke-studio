@@ -330,7 +330,7 @@ describe('Replace / re-align dialog', () => {
     const { onSuccess } = renderModal({ onStartBackground: start });
     await user.click(await screen.findByRole('checkbox', { name: /Use the neural aligner/ }));
     await user.click(screen.getByRole('button', { name: 'Re-align current lyrics' }));
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(after));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(after, undefined));
     expect(JSON.parse(String(realignCalls(spy)[0][1]?.body))).toEqual({
       lines: before,
       keep_manual: true,

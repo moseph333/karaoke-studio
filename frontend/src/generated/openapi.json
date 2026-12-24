@@ -382,6 +382,19 @@
             },
             "title": "Chords",
             "type": "array"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chords revision this save was made from. A stale revision is refused",
+            "title": "Rev"
           }
         },
         "title": "ChordsUpdateRequest",
@@ -737,6 +750,19 @@
             },
             "title": "Lines",
             "type": "array"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lyrics revision this save was made from. A stale revision is refused",
+            "title": "Rev"
           }
         },
         "required": [
@@ -851,6 +877,19 @@
             "minimum": -12.0,
             "title": "Semitones",
             "type": "integer"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mix request's place in this song's sequence. A request that finishes after a later one does not store its key",
+            "title": "Seq"
           },
           "vocal_levels": {
             "anyOf": [
@@ -1002,6 +1041,13 @@
             "title": "Chords",
             "type": "array"
           },
+          "chords_rev": {
+            "default": 0,
+            "description": "The revision of the saved chords",
+            "minimum": 0.0,
+            "title": "Chords Rev",
+            "type": "integer"
+          },
           "detected": {
             "default": true,
             "description": "Whether chords were successfully detected or populated",
@@ -1030,7 +1076,8 @@
           "project_id",
           "chords",
           "estimated_key",
-          "detected"
+          "detected",
+          "chords_rev"
         ],
         "title": "ProjectChordsResponse",
         "type": "object"
@@ -5746,6 +5793,47 @@
           }
         },
         "summary": "Get Lyric Candidates",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/project/{project_id}/lyrics/heard": {
+      "get": {
+        "description": "The words written down from what was heard sung, for a listing that is the wrong\nsong or version. `available` is false when there is no transcript or too little was heard.",
+        "operationId": "get_heard_lyrics_api_project__project_id__lyrics_heard_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Heard Lyrics",
         "tags": [
           "projects"
         ]

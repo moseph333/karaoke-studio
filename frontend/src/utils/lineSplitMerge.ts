@@ -63,12 +63,27 @@ export function mergeLineWithNext(lines: LyricLine[], lineId: number): LyricLine
   const lastWord = line.words[line.words.length - 1]?.word ?? line.text.slice(-1);
   const firstWord = next.words[0]?.word ?? next.text.slice(0, 1);
   const gap = line.text && next.text && needsSpace(lastWord, firstWord) ? ' ' : '';
+  const words = [...line.words, ...next.words].map((word) => ({ ...word }));
+  // Overlapping lines can put a later word's start before the one before it, which the
+  // server refuses. Keep every word, in sung order, each starting no earlier than the last.
+  for (let i = 1; i < words.length; i++) {
+    if (words[i].start_time < words[i - 1].start_time) {
+      words[i].start_time = words[i - 1].start_time;
+    }
+    if (words[i].end_time < words[i].start_time) {
+      words[i].end_time = words[i].start_time;
+    }
+  }
   const merged: LyricLine = {
     ...reshaped(line),
     text: `${line.text}${gap}${next.text}`,
-    words: [...line.words, ...next.words],
-    start_time: Math.min(line.start_time, next.start_time),
-    end_time: Math.max(line.end_time, next.end_time),
+    words,
+    start_time: words.length
+      ? Math.min(line.start_time, next.start_time, words[0].start_time)
+      : Math.min(line.start_time, next.start_time),
+    end_time: words.length
+      ? Math.max(line.end_time, next.end_time, words[words.length - 1].end_time)
+      : Math.max(line.end_time, next.end_time),
   };
   return renumber([...lines.slice(0, at), merged, ...lines.slice(at + 2)]);
 }

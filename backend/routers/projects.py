@@ -85,6 +85,15 @@ from backend.services import (
     uploaded_backgrounds,
     web_images,
 )
+from backend.services.edit_revision import (
+    CHORDS_REV,
+    LYRICS_REV,
+    MIX_SEQ,
+    bump,
+    current,
+    refuse_if_stale,
+)
+from backend.services.lyric_choice import was_heard, written_by_ear
 from backend.services.lyric_sync import prepare_existing_lines, sync_lyrics
 from backend.services.lyrics import (
     SEARCH_SILENT_DETAIL,
@@ -379,7 +388,12 @@ def get_project(project_id: str):
     proj = get_project_or_404(project_id)
     with PROJECTS_LOCK:
         _settle_stale_jobs(proj)
-        return copy.deepcopy(proj)
+        data = copy.deepcopy(proj)
+    data["lyrics_rev"] = current(data, LYRICS_REV)
+    data["chords_rev"] = current(data, CHORDS_REV)
+    vocals = data.get("vocals_path")
+    data["heard_lyrics"] = bool(vocals) and was_heard(vocals)
+    return data
 
 
 @router.get("/api/project/{project_id}/status")
@@ -550,6 +564,7 @@ def get_project_chords(project_id: str, semitones: int = 0):
         chords=chords,
         estimated_key=key,
         detected=True,
+        chords_rev=current(proj, CHORDS_REV),
     )
 
 
@@ -573,8 +588,15 @@ def update_project_chords_endpoint(project_id: str, req: ChordsUpdateRequest):
 
     with PROJECTS_LOCK:
         target_proj = get_project_or_404(project_id)
-        with restore_on_failed_save(target_proj, ("chords",)):
+        refuse_if_stale(
+            target_proj,
+            CHORDS_REV,
+            req.rev,
+            "These chords were saved somewhere else. Reload the song to see them.",
+        )
+        with restore_on_failed_save(target_proj, ("chords", CHORDS_REV)):
             target_proj["chords"] = serialized_chords
+            bump(target_proj, CHORDS_REV)
             save_projects(strict=True)
 
     return {
@@ -582,6 +604,7 @@ def update_project_chords_endpoint(project_id: str, req: ChordsUpdateRequest):
         "project_id": target_proj.get("id", project_id),
         "chords_count": len(serialized_chords),
         "chords": target_proj["chords"],
+        "chords_rev": current(target_proj, CHORDS_REV),
     }
 
 
@@ -745,8 +768,17 @@ def update_lyrics(project_id: str, req: LyricsUpdateRequest):
         proj = get_project_or_404(project_id)
         # A failed save answers an error and puts the old lines back in memory, so a reload
         # shows what projects.json holds instead of an edit the next restart would lose
-        with restore_on_failed_save(proj, ("lines", "duration", "youtube_package", "master_stale")):
+        refuse_if_stale(
+            proj,
+            LYRICS_REV,
+            req.rev,
+            "These lyrics were saved somewhere else. Reload the song to see them.",
+        )
+        with restore_on_failed_save(
+            proj, ("lines", "duration", "youtube_package", "master_stale", LYRICS_REV)
+        ):
             proj["lines"] = [line.model_dump() for line in req.lines]
+            bump(proj, LYRICS_REV)
             # A mix whose vocals follow the lines was made for the lines as they were
             mark_master_stale(proj)
 
@@ -761,7 +793,30 @@ def update_lyrics(project_id: str, req: LyricsUpdateRequest):
             refresh_youtube_package(proj)
             save_projects(strict=True)
         stale = bool(proj.get("master_stale"))
-    return {"status": "ok", "lines_count": len(req.lines), "master_stale": stale}
+        rev = current(proj, LYRICS_REV)
+    return {
+        "status": "ok",
+        "lines_count": len(req.lines),
+        "master_stale": stale,
+        "lyrics_rev": rev,
+    }
+
+
+@router.get("/api/project/{project_id}/lyrics/heard")
+def get_heard_lyrics(project_id: str):
+    """The words written down from what was heard sung, for a listing that is the wrong
+    song or version. `available` is false when there is no transcript or too little was heard."""
+    proj = get_project_or_404(project_id)
+    vocals = proj.get("vocals_path")
+    data = written_by_ear(vocals) if vocals else None
+    if not data:
+        return {"available": False, "lines": [], "lrc": "", "plain_lyrics": ""}
+    return {
+        "available": True,
+        "lines": data["lines"],
+        "lrc": data["lrc"],
+        "plain_lyrics": data["plain_lyrics"],
+    }
 
 
 @router.get("/api/project/{project_id}/lyrics/candidates")
@@ -952,7 +1007,7 @@ def realign_lyrics(
                 raise HTTPException(status_code=404, detail="Project not found")
             # The response reports the new lines as saved: a failed write answers 507 (or
             # 500) and puts the old ones back, so a reload never shows an unsaved timing
-            with restore_on_failed_save(proj, REALIGNED_FIELDS):
+            with restore_on_failed_save(proj, (*REALIGNED_FIELDS, LYRICS_REV)):
                 realignment.store_aligned_lines(proj, aligned_lines)
                 if mode == "lines":
                     if proj.get("lyric_timing") in (None, "none"):
@@ -973,6 +1028,7 @@ def realign_lyrics(
             "is_synced": proj.get("is_synced"),
             "sync_report": result.report,
             "lyric_timing": proj.get("lyric_timing", result.lyric_timing),
+            "lyrics_rev": current(proj, LYRICS_REV),
         }
     except HTTPException:
         raise
@@ -998,6 +1054,12 @@ def mix_audio(project_id: str, req: MixRequest):
     track_id = proj.get("track_id") or proj.get("id") or "track"
     vocal_levels = req.vocal_levels.stored() if req.vocal_levels else {}
 
+    # Claim this request's place before the mix runs, so a later request that finishes
+    # first is not overwritten by this one
+    with PROJECTS_LOCK:
+        proj = get_project_or_404(project_id)
+        seq = bump(proj, MIX_SEQ)
+
     # Key / guide changes revisit the same few combinations: a render that is still newer
     # than its stems is reused instead of re-running FFmpeg
     output_dir = getattr(main_mod, "OUTPUT_DIR", OUTPUT_DIR)
@@ -1009,6 +1071,12 @@ def mix_audio(project_id: str, req: MixRequest):
         # Looked up again: a song deleted during the mix gets a 404, not a write to a dict
         # that is no longer stored
         proj = get_project_or_404(project_id)
+        if current(proj, MIX_SEQ) != seq:
+            return {
+                "status": "ok",
+                "master_audio_url": proj.get("master_audio_url"),
+                "superseded": True,
+            }
         with restore_on_failed_save(
             proj,
             (
@@ -1018,6 +1086,7 @@ def mix_audio(project_id: str, req: MixRequest):
                 "guide_volume",
                 "vocal_levels",
                 "master_stale",
+                MIX_SEQ,
             ),
         ):
             proj.update(fields)

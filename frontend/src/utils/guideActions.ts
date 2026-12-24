@@ -9,6 +9,7 @@ export type GuideAction =
   | 'timeline'
   | 'review-lines'
   | 'find-lyrics'
+  | 'heard-lyrics'
   | 'realign-all'
   | 'offset'
   | 'duet'
@@ -28,6 +29,7 @@ export const GUIDE_ACTION_LABELS: Record<GuideAction, string> = {
   timeline: 'Open the timeline',
   'review-lines': 'Show the lines to review',
   'find-lyrics': 'Find or paste lyrics',
+  'heard-lyrics': 'Use the words as heard',
   'realign-all': 'Re-time every line',
   offset: 'Shift all the timing',
   duet: 'Assign singer parts',
