@@ -2497,6 +2497,22 @@
             "title": "New Night",
             "type": "boolean"
           },
+          "put_back": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Queue entries the host put back with Undo, so they are not counted as sung",
+            "title": "Put Back"
+          },
           "queue": {
             "items": {
               "$ref": "#/components/schemas/ShowQueueEntry"
@@ -2731,7 +2747,8 @@
               "call-up-stop",
               "house",
               "house-volume",
-              "last-call"
+              "last-call",
+              "swap"
             ],
             "title": "Name",
             "type": "string"
@@ -8527,6 +8544,26 @@
           }
         },
         "summary": "Save the night from the host screen",
+        "tags": [
+          "show"
+        ]
+      }
+    },
+    "/api/show/ready": {
+      "get": {
+        "description": "Disk room, whether copies of videos are kept, and the address this request came\nfrom, for the host screen's check before a night. A show sign-in may ask.",
+        "operationId": "show_ready_api_show_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What a host can check before the doors open",
         "tags": [
           "show"
         ]

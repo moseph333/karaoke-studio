@@ -81,7 +81,9 @@ export type RemoteCommand =
   | { name: 'last-call'; seconds: number; off?: boolean; at?: number }
   /** What the roulette's wheel holds from now on. */
   | { name: 'wheel'; wheel: RouletteWheel }
-  | { name: 'shout'; text: string; confetti?: boolean };
+  | { name: 'shout'; text: string; confetti?: boolean }
+  /** Puts another video or library song in a singer's place. */
+  | { name: 'swap'; entry: string; source: ShowSource };
 
 /** A command as it travels: with the id the remote gave it. */
 export type SentCommand = RemoteCommand & { id: string };
@@ -290,6 +292,12 @@ function asCommand(raw: unknown): SentCommand | null {
     return typeof value.anchor === 'string' && value.anchor
       ? { id, name, entry, anchor: value.anchor, after: value.after === true }
       : null;
+  }
+  if (name === 'swap') {
+    const [changed] = validShowQueue([
+      { id: entry, singer: 'x', status: 'waiting', source: value.source },
+    ]);
+    return changed ? { id, name, entry, source: changed.source } : null;
   }
   if (name === 'add') {
     // Read as a queue entry is: the same checks apply to its song and to what the wheel says
@@ -542,7 +550,21 @@ export function applyCommand(view: RemoteView, command: RemoteCommand): RemoteVi
       return withStatus({ shout: { text: command.text, confetti: command.confetti === true } });
     case 'shout-down':
       return withStatus({ shout: null });
-    default:
-      return view;
+    case 'swap': {
+      const entry = queue.find((e) => e.id === command.entry);
+      if (!entry) return view;
+      return withQueue(
+        showQueueReducer(queue, {
+          type: 'swap',
+          id: command.entry,
+          source: command.source,
+          stage: entry.status === 'playing',
+        })
+      );
+    }
+    default: {
+      const _never: never = command;
+      return _never;
+    }
   }
 }

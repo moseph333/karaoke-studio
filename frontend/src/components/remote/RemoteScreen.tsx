@@ -64,6 +64,7 @@ import { QrCode } from '../ui/QrCode';
 import { focusRing } from '../ui/variants';
 import { RemoteHouseMusic } from './RemoteHouseMusic';
 import { RemoteNowSinging } from './RemoteNowSinging';
+import { ShowPickVideo } from '../show/ShowPickVideo';
 
 const NO_QUEUE: ShowQueue = [];
 const NO_SIGNUPS: ShowSignup[] = [];
@@ -81,6 +82,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
   const { toast } = useToast();
   const [room] = useState(() => showRoom());
   const [tab, setTab] = useState<RemoteTab>('queue');
+  const [pickingFor, setPickingFor] = useState<ShowEntry | null>(null);
   const refused = useCallback((message: string) => toast.warning(message), [toast]);
   const { night, away, send } = useShowRemote({ session, onRefused: refused });
 
@@ -313,6 +315,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
               status={night.hostOn ? night.status : null}
               statusAt={night.statusAt}
               onCommand={send}
+              onPickVideo={current ? () => setPickingFor(current) : undefined}
               walkUp={night.hostOn ? (night.status?.walkUp ?? null) : null}
               onFinish={(entry) => offStage(entry, 'end')}
               onSkip={(entry) => offStage(entry, 'skip')}
@@ -446,6 +449,14 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ session = 0 }) => {
           </>
         )}
       </main>
+      <ShowPickVideo
+        entry={pickingFor}
+        onPick={(entry: ShowEntry, source: ShowSource) => {
+          setPickingFor(null);
+          send({ name: 'swap', entry: entry.id, source });
+        }}
+        onClose={() => setPickingFor(null)}
+      />
     </div>
   );
 };
