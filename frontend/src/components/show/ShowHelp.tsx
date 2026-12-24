@@ -86,6 +86,20 @@ export const ShowHelp: React.FC<ShowHelpProps> = ({ isOpen, onClose, onStartTour
         </dl>
       </section>
 
+      <section aria-labelledby="show-help-alone">
+        <h3 id="show-help-alone" className={HEADING}>
+          Running a night alone
+        </h3>
+        <p className="py-3 text-base text-theme-text">
+          <a
+            href="/hosting-a-night.md"
+            className="font-semibold text-theme-text underline underline-offset-4"
+          >
+            A one-page guide for a host running a night alone
+          </a>
+        </p>
+      </section>
+
       <section aria-labelledby="show-help-problems">
         <h3 id="show-help-problems" className={HEADING}>
           Fix a problem
