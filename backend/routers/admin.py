@@ -20,6 +20,7 @@ from backend.schemas import AdminLoginRequest, AdminSettingsUpdate
 from backend.services import (
     admin_settings,
     alerts,
+    client_reports,
     owner_watch,
     server_stats,
     show_stats,
@@ -169,3 +170,29 @@ def empty_bin(request: Request):
     count = song_bin.empty()
     logger.info(f"The bin was emptied from {get_client_ip(request)}: {count} song(s)")
     return song_bin.listing()
+
+
+NOT_IN_FEEDBACK_DETAIL = "That note is not there any more."
+
+
+@router.delete("/api/admin/feedback/{item_id}", dependencies=[Depends(admin_auth.require_admin)])
+def dismiss_feedback(item_id: str, request: Request):
+    """Removes one feedback report the owner has dealt with. 404 when it is not there.
+    Answers the reports as they now stand. The owner only."""
+    if not client_reports.dismiss_feedback(item_id):
+        raise HTTPException(status_code=404, detail=NOT_IN_FEEDBACK_DETAIL)
+    logger.info(f"Feedback {item_id} dismissed from {get_client_ip(request)}")
+    return client_reports.summary()
+
+
+@router.delete("/api/admin/client-errors", dependencies=[Depends(admin_auth.require_admin)])
+def clear_client_errors(request: Request):
+    """Clears the rolled-up browser errors. Answers the reports as they now stand.
+    The owner only."""
+    try:
+        client_reports.clear_errors()
+    except OSError as exc:
+        logger.error(f"Could not clear browser errors: {exc}")
+        raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from exc
+    logger.info(f"Browser errors cleared from {get_client_ip(request)}")
+    return client_reports.summary()

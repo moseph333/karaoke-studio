@@ -41,6 +41,7 @@ from backend.background_jobs import BUSY_PIPELINE_STATES, PROCESS_STARTED_AT_MS
 from backend.services import (
     activity_log,
     alerts,
+    client_reports,
     cloud_app,
     cloud_ceiling,
     failure_causes,
@@ -557,4 +558,5 @@ def summary(tz_minutes: int = 0, now: float | None = None) -> dict[str, Any]:
         "watch": owner_watch.summary(),
         "cloud_app": cloud_app.state(),
         "cloud_limit": cloud_ceiling.state(now),
+        "reports": client_reports.summary(),
     }

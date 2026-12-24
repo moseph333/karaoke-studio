@@ -400,6 +400,51 @@
         "title": "ChordsUpdateRequest",
         "type": "object"
       },
+      "ClientErrorRequest": {
+        "description": "A browser-side failure the page reports. No cookies and no personal data.",
+        "properties": {
+          "browser": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Browser",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "error",
+              "rejection",
+              "boundary",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "screen": {
+            "default": "studio",
+            "maxLength": 20,
+            "title": "Screen",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "ClientErrorRequest",
+        "type": "object"
+      },
       "FavoriteRequest": {
         "properties": {
           "favorite": {
@@ -419,6 +464,55 @@
           "user"
         ],
         "title": "FavoriteRequest",
+        "type": "object"
+      },
+      "FeedbackRequest": {
+        "description": "A note somebody sends from Help or a failure notice.",
+        "properties": {
+          "browser": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Browser",
+            "type": "string"
+          },
+          "kind": {
+            "default": "feedback",
+            "enum": [
+              "feedback",
+              "problem"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "screen": {
+            "default": "studio",
+            "maxLength": 20,
+            "title": "Screen",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "FeedbackRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -4066,6 +4160,67 @@
         ]
       }
     },
+    "/api/admin/client-errors": {
+      "delete": {
+        "description": "Clears the rolled-up browser errors. Answers the reports as they now stand.\nThe owner only.",
+        "operationId": "clear_client_errors_api_admin_client_errors_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Client Errors",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/feedback/{item_id}": {
+      "delete": {
+        "description": "Removes one feedback report the owner has dealt with. 404 when it is not there.\nAnswers the reports as they now stand. The owner only.",
+        "operationId": "dismiss_feedback_api_admin_feedback__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Feedback",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/login": {
       "post": {
         "description": "Trades the admin passphrase for a token the page sends as X-Admin-Token.",
@@ -4428,6 +4583,46 @@
         ]
       }
     },
+    "/api/client-errors": {
+      "post": {
+        "description": "Counts a browser-side failure. Open without a sign-in, rate-limited, and never\nstores a query string. 429 when this address has sent too many lately.",
+        "operationId": "report_client_error_api_client_errors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientErrorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Client Error",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/demo-song": {
       "post": {
         "description": "The studio's demo song: a minute of synthesised music with word-timed lyrics, made on\nthe spot (about a second, no download and no model), so there is a song to try before a\nfirst real one has been separated. One per server, made by \"Karaoke Studio\"; when it is\nalready in the library that one is answered, whatever has been done to it since.\n\nAnswers `{project_id, status, created}`. 507 when the disk is too full to make it.",
@@ -4445,6 +4640,46 @@
         "summary": "Open the demo song, making it first if needed",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/feedback": {
+      "post": {
+        "description": "Keeps a note somebody sent and answers `{ok: true}`. 429 when this address has sent\ntoo many lately, 507 when the disk would not write.",
+        "operationId": "send_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Feedback",
+        "tags": [
+          "reports"
         ]
       }
     },
