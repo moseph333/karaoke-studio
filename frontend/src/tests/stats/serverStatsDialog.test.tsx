@@ -509,6 +509,24 @@ describe('the shows', () => {
   });
 });
 
+describe('feedback and browser errors', () => {
+  it('lists a note and a browser error, and lets the owner dismiss the note', async () => {
+    const user = userEvent.setup();
+    await openUnlocked();
+
+    const reports = section('reports');
+    expect(reports.getByText('The search could not find the song I wanted.')).toBeInTheDocument();
+    expect(reports.getByText('Cannot read properties of null')).toBeInTheDocument();
+
+    await user.click(
+      reports.getByRole('button', { name: 'Dismiss: The search could not find the song I wanted.' })
+    );
+    await waitFor(() =>
+      expect(reports.queryByText('The search could not find the song I wanted.')).toBeNull()
+    );
+  });
+});
+
 describe('a server just installed', () => {
   it('says what will be counted instead of drawing empty lists', async () => {
     server.stats = emptyServerStats();

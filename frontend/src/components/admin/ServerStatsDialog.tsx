@@ -48,6 +48,7 @@ import { Button } from '../ui/Button';
 import { Dialog, DialogFooter, DialogHeader } from '../ui/Dialog';
 import { AdminGate } from './AdminGate';
 import { DeletedSongs } from './DeletedSongs';
+import { ServerReports } from './ServerReports';
 import { NOTE, Section, SUBHEADING } from './statsSection';
 
 export interface ServerStatsDialogProps {
@@ -666,6 +667,7 @@ export const ServerStatsDialog: React.FC<ServerStatsDialogProps> = ({
             <DeletedSongs />
             <Shows shows={stats.shows} />
             <YouTube youtube={stats.youtube} />
+            <ServerReports reports={stats.reports} onChanged={() => void refresh()} />
           </div>
           <p className={`mt-6 ${NOTE}`}>
             Karaoke Studio {stats.server.version}, running since{' '}

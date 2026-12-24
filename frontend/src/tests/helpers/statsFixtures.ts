@@ -212,6 +212,35 @@ export function serverStats(): ServerStats {
     watch: alertsOn(),
     cloud_app: cloudAppCurrent(),
     cloud_limit: { minutes: 0, used_seconds: 1560, reached: false, clears_at: null },
+    reports: {
+      feedback: [
+        {
+          id: 'note-1',
+          at: A_FRIDAY_NIGHT - 600,
+          kind: 'problem',
+          message: 'The search could not find the song I wanted.',
+          screen: 'studio',
+          version: '2.14.0',
+          browser: 'Chrome on Linux',
+          note: '',
+        },
+      ],
+      errors: {
+        total: 3,
+        samples: [
+          {
+            kind: 'error',
+            message: 'Cannot read properties of null',
+            screen: 'studio',
+            count: 2,
+            first_at: A_FRIDAY_NIGHT - 3600,
+            last_at: A_FRIDAY_NIGHT - 120,
+            version: '2.14.0',
+            browser: 'Chrome on Linux',
+          },
+        ],
+      },
+    },
   };
 }
 
