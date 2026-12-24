@@ -49,6 +49,7 @@ import {
 import type { HostStatus, SentCommand } from '../utils/showRemote';
 import { DEFAULT_WHEEL, type RouletteWheel } from '../utils/showRoulette';
 import type { NightStart } from './useShowNight';
+import { afterShowMs, everyShowMs } from '../utils/showClock';
 
 export const HOST_BEAT_MS = 4000;
 /** How often the screen says it is there while a remote is: what a press on the phone
@@ -107,6 +108,10 @@ export interface UseShowSync {
   settle: (ids: string[], away?: boolean) => void;
   /** The server has not taken the latest changes (it cannot be reached). */
   behind: boolean;
+  /** Why the last save was not taken, in words; empty while the server is keeping up. */
+  behindSaid: string;
+  /** The host put this entry back with Undo: the next save names it. */
+  notePutBack: (id: string) => void;
   /** How many times the server has taken the night from this screen: what it counts (the
    *  stats page's songs sung) is worth reading again once this goes up. */
   saves: number;
@@ -133,6 +138,8 @@ export function useShowSync({
   const [signup, setSignupState] = useState<ShowSignupSettings>(start?.signup ?? DEFAULT_SIGNUP);
   const [inbox, setInbox] = useState<ShowSignup[]>([]);
   const [behind, setBehind] = useState(false);
+  const [behindSaid, setBehindSaid] = useState('');
+  const putBack = useRef(new Set<string>());
   const [saves, setSaves] = useState(0);
 
   const rev = useRef(start?.rev ?? loadShowSync()?.rev ?? 0);
@@ -216,6 +223,7 @@ export function useShowSync({
           },
           ...(sent.new_night ? { new_night: true } : {}),
           ...(sent.new_code ? { new_code: true } : {}),
+          ...(putBack.current.size > 0 ? { put_back: [...putBack.current] } : {}),
         });
         if (gone.current) return;
         if (result.ok) {
@@ -223,6 +231,8 @@ export function useShowSync({
           taken.current = sentChanges;
           noteWhereItStands();
           setBehind(false);
+          setBehindSaid('');
+          putBack.current.clear();
           setSaves((n) => n + 1);
           const code = result.night?.signup.code;
           if (code !== undefined) {
@@ -245,6 +255,7 @@ export function useShowSync({
         }
         noteWhereItStands();
         setBehind(true);
+        setBehindSaid(result.said ?? '');
         return;
       }
     } finally {
@@ -296,13 +307,13 @@ export function useShowSync({
     changes.current += 1;
     noteWhereItStands();
     due.current = true;
-    const timer = setTimeout(() => {
+    const stop = afterShowMs(SAVE_DELAY_MS, () => {
       due.current = false;
       void save();
-    }, SAVE_DELAY_MS);
+    });
     return () => {
       due.current = false;
-      clearTimeout(timer);
+      stop();
     };
   }, [
     enabled,
@@ -415,11 +426,11 @@ export function useShowSync({
     };
     void beat();
     beatNow.current = () => void beat();
-    const timer = setInterval(() => void beat(), HOST_BEAT_MS);
+    const stop = everyShowMs(HOST_BEAT_MS, () => void beat());
     return () => {
       gone.current = true;
       beatNow.current = null;
-      clearInterval(timer);
+      stop();
     };
   }, [enabled, save, unsaved]);
 
@@ -431,8 +442,8 @@ export function useShowSync({
   // A remote is there: the screen says so more often, and a press on the phone waits less
   useEffect(() => {
     if (!enabled || !remoteOn) return;
-    const timer = setInterval(() => beatNow.current?.(), REMOTE_BEAT_MS);
-    return () => clearInterval(timer);
+    const stop = everyShowMs(REMOTE_BEAT_MS, () => beatNow.current?.());
+    return () => stop();
   }, [enabled, remoteOn]);
 
   // Signed in again: what changed meanwhile is saved now
@@ -478,5 +489,22 @@ export function useShowSync({
     void takeSignups(night.hostId, ids, [], away ? ids : []);
   }, []);
 
-  return { enabled, signup, setSignup, newCode, newNight, inbox, settle, behind, saves, remoteOn };
+  const notePutBack = useCallback((id: string) => {
+    putBack.current.add(id);
+  }, []);
+
+  return {
+    enabled,
+    signup,
+    setSignup,
+    newCode,
+    newNight,
+    inbox,
+    settle,
+    behind,
+    behindSaid,
+    notePutBack,
+    saves,
+    remoteOn,
+  };
 }
