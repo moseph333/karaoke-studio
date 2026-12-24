@@ -61,9 +61,10 @@ class RequestContext:
 
 class PassphraseAuth:
     """While APP_PASSWORD is set (read on each request), answers 401 to /api/ and /static/
-    requests without a valid session. /api/auth stays open, and GET /api/health for health
-    checks and uptime monitors; its POST form and /api/system/update can start a production
-    update, so they need a session.
+    requests without a valid session. /api/auth stays open, GET /api/health for health
+    checks and uptime monitors, and POST /api/client-errors so a page can report a browser
+    failure; its POST form and /api/system/update can start a production update, so they
+    need a session.
 
     Wrong credentials in headers or cookies count against the login rate limit, and a client
     IP over it gets a 429 with Retry-After before a guess is compared; a token that is still
@@ -88,6 +89,8 @@ class PassphraseAuth:
                 path == "/api/auth"
                 or path.startswith("/api/auth/")
                 or (path == "/api/health" and scope["method"] in ("GET", "HEAD"))
+                # A stage window and a page that crashed before sign-in still report errors
+                or (path == "/api/client-errors" and scope["method"] == "POST")
             )
             protected = (path.startswith("/api/") and not is_public_api) or path.startswith(
                 "/static/"
@@ -152,8 +155,10 @@ class PassphraseAuth:
                         await refused(scope, receive, send)
                         return
                     # A guest in the room, with the code from the venue's QR: it signs up
-                    # for a song and reads the line, nothing else
-                    if show_join.allows(scope["method"], path):
+                    # for a song and reads the line, nothing else. Feedback is the one
+                    # note a guest may leave for the person who runs the server
+                    guest_feedback = path == "/api/feedback" and scope["method"] == "POST"
+                    if show_join.allows(scope["method"], path) or guest_feedback:
                         try:
                             guest = show_join.holds_code(request)
                         except HTTPException as exc:

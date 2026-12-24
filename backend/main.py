@@ -103,6 +103,7 @@ from backend.routers.projects import (
     router as projects_router,
 )
 from backend.routers.quality import router as quality_router
+from backend.routers.reports import router as reports_router
 from backend.routers.search import router as search_router
 from backend.routers.show import router as show_router
 from backend.routers.system import router as system_router
@@ -471,6 +472,7 @@ app.include_router(exports_router)
 app.include_router(uploads_router)
 app.include_router(quality_router)
 app.include_router(system_router)
+app.include_router(reports_router)
 app.include_router(admin_router)
 app.include_router(api_docs_router)
 # A guest's sign-up address typed with a slip: before the frontend, which would answer 404
