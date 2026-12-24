@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.36.0](https://github.com/moseph333/karaoke-studio/compare/v2.35.0...v2.36.0) (2026-12-24)
+
+
+### Features
+
+* keep lyric and mix work from being lost ([9deed1e](https://github.com/moseph333/karaoke-studio/commit/9deed1e23ae526c3634da61635f70778147f454c))
+
 ## [2.35.0](https://github.com/moseph333/karaoke-studio/compare/v2.34.0...v2.35.0) (2026-12-23)
 
 
