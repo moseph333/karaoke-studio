@@ -20,15 +20,17 @@ loved it, never who (``services/show_loves``)."""
 
 import logging
 import re
+import shutil
 import threading
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from backend import show_join
+from backend import config, show_join
 from backend.auth import get_client_ip
 from backend.background_jobs import run_job
 from backend.project_store import (
+    DATA_DIR,
     PROJECTS_LOCK,
     SAVE_FAILED_DETAIL,
     ensure_free_space,
@@ -825,6 +827,22 @@ def _night_conflict(reason: str, host: str, room: str) -> JSONResponse:
         status_code=409,
         content={"detail": detail, "reason": reason, "night": show_night.snapshot(host, room)},
     )
+
+
+@router.get("/api/show/ready", summary="What a host can check before the doors open")
+def show_ready(request: Request):
+    """Disk room, whether copies of videos are kept, and the address this request came
+    from, for the host screen's check before a night. A show sign-in may ask."""
+    try:
+        free_mb = shutil.disk_usage(DATA_DIR).free // (1024 * 1024)
+    except OSError:
+        free_mb = None
+    return {
+        "disk_free_mb": free_mb,
+        "disk_ok": free_mb is None or free_mb >= config.DISK_MIN_FREE_MB,
+        "downloads": show_videos.downloads_enabled(),
+        "address": get_client_ip(request),
+    }
 
 
 @router.get("/api/show/night", summary="The night as the host screen last saved it")

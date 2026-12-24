@@ -38,7 +38,7 @@ import re
 
 from fastapi import HTTPException, Request
 
-from backend import config
+from backend import config, show_routes
 from backend.auth import (
     _token_status,
     check_login_rate_limit,
@@ -83,59 +83,14 @@ ALLOWED: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ, re.compile(r"/api/project/[^/]+/cover")),
     (_READ, re.compile(r"/api/capabilities")),
     (_POST, re.compile(r"/api/search")),
-    (_POST, re.compile(r"/api/show/videos/search")),
-    (_READ, re.compile(r"/api/show/videos/[^/]+")),
-    (_READ, re.compile(r"/api/show/videos/[^/]+/file")),
-    (_POST, re.compile(r"/api/show/videos/[^/]+/fetch")),
-    # The host's like or dislike of a video: the show's own memory, nothing of the library
-    (frozenset({"PUT"}), re.compile(r"/api/show/videos/[^/]+/mark")),
-    # The roulette: a song drawn for a singer who lets the wheel pick. It changes nothing
-    (_POST, re.compile(r"/api/show/roulette")),
-    # The songs it could not find: it reads the list and adds to it, and removes nothing
-    (_READ | _POST, re.compile(r"/api/show/requests")),
-    # The night itself: the queue it runs, that it is the host, the sign-ups it collects
-    (_READ | frozenset({"PUT"}), re.compile(r"/api/show/night")),
-    (_POST, re.compile(r"/api/show/host")),
-    (_POST, re.compile(r"/api/show/signups/taken")),
-    # The host's phone: it reads the night and its player, and leaves commands for the host
-    # screen, which is the only one that carries them out
-    (_READ, re.compile(r"/api/show/remote")),
-    (_POST, re.compile(r"/api/show/remote/commands")),
-    # The cheers guests tap on their phones while somebody sings: the host screen collects
-    # them for the stage window
-    (_POST, re.compile(r"/api/show/cheers/collect")),
-    # The venue's own do-not-play list: it reads it, adds to it and takes entries off it
-    (_READ | _POST, re.compile(r"/api/show/blocklist")),
-    (frozenset({"DELETE"}), re.compile(r"/api/show/blocklist/[0-9a-f]{1,32}")),
-    # The venue's own house music: it reads the list, looks for songs, adds and removes them,
-    # asks for a copy again, chooses the closing song and plays the copies
-    (_READ | _POST, re.compile(r"/api/show/music")),
-    (_POST, re.compile(r"/api/show/music/search")),
-    (_POST, re.compile(r"/api/show/music/all")),
-    (frozenset({"PUT"}), re.compile(r"/api/show/music/(?:closing|walkups)")),
-    (frozenset({"DELETE"}), re.compile(r"/api/show/music/walkups/[0-9a-f]{1,32}")),
-    (frozenset({"DELETE"}), re.compile(r"/api/show/music/[0-9a-f]{1,32}")),
-    (_POST, re.compile(r"/api/show/music/[0-9a-f]{1,32}/(?:fetch|another)")),
-    (_READ, re.compile(r"/api/show/music/audio/[^/]+")),
-    # What the room's shows have sung: it reads the nights and a singer's songs, and removes
-    # no night
-    (_READ, re.compile(r"/api/show/history")),
-    (_READ, re.compile(r"/api/show/history/singer")),
-    (_READ, re.compile(r"/api/show/history/nights/[0-9a-f]{1,32}")),
-    # The venue's own numbers: what its shows have sung
-    (_READ, re.compile(r"/api/show/stats")),
+    # Every show route a show token may call: one declaration in ``show_routes``
+    *show_routes.rows_for("show"),
 )
 
 # What needs a show token on a server that has a show passphrase, even from a studio session:
 # the requests by which a screen becomes a night's host, changes it or takes from it. Each
 # is also in ALLOWED, or nobody could make it
-HOSTS_ONLY: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
-    (_POST, re.compile(r"/api/show/host")),
-    (frozenset({"PUT"}), re.compile(r"/api/show/night")),
-    (_POST, re.compile(r"/api/show/signups/taken")),
-    (_POST, re.compile(r"/api/show/remote/commands")),
-    (_POST, re.compile(r"/api/show/cheers/collect")),
-)
+HOSTS_ONLY: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = show_routes.hosts_only_rows()
 
 
 def enabled() -> bool:

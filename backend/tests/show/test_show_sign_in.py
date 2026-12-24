@@ -389,6 +389,7 @@ def test_without_a_studio_passphrase_there_is_nothing_to_sign_in_to(monkeypatch)
         ("DELETE", "/api/show/history/nights/0a1b2c3d4e5f", False),
         ("DELETE", "/api/show/history", False),
         ("GET", "/api/show/history/nights/../../x", False),
+        ("GET", "/api/show/ready", True),
         ("GET", "/api/show/stats", True),
         ("GET", "/api/show/remote", True),
         ("POST", "/api/show/remote/commands", True),
