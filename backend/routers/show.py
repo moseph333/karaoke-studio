@@ -1013,10 +1013,11 @@ NAME_TAKEN_DETAIL = (
 SONG_GONE_DETAIL = "That song is not here any more. Pick another."
 YOUTUBE_THUMBNAIL = "https://i.ytimg.com/"
 SEARCHES_PER_PHONE = 12
-SEARCHES_PER_ADDRESS = 90
+# Forty phones each searching twice as the doors open
+SEARCHES_PER_ADDRESS = 160
 SIGNUPS_PER_PHONE = 6
-# A room signing up when the doors open is a few a minute, all from the bar's one address
-SIGNUPS_PER_ADDRESS = 30
+# A scripted night of forty phones behind one address: thirty turned ten of them away
+SIGNUPS_PER_ADDRESS = 80
 NOT_THEIRS_DETAIL = "That song is not waiting in the line any more."
 ON_STAGE_DETAIL = "That song is on now. Tell the host."
 TAKE_BACKS_PER_PHONE = 12

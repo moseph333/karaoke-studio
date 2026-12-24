@@ -125,7 +125,7 @@ INBOX_MAX = 100
 # is the one thing it cannot make up. A bar's phones share the bar's address, so this is
 # sized for a whole room of forty whose host has fallen behind, and still leaves the rest of
 # the inbox to everybody who is not at that address
-INBOX_PER_ADDRESS = 40
+INBOX_PER_ADDRESS = 50
 # How many songs one phone may have waiting at once, counting the ones already in the queue,
 # until the host says otherwise: a night's ``signup.limit``, from PHONE_SONGS_MIN to
 # PHONE_SONGS_MAX (backend/assets/shared/show_line.json, which the host screen reads too)
