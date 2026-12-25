@@ -1,5 +1,35 @@
 # Changelog
 
+## [2.37.0](https://github.com/moseph333/karaoke-studio/compare/v2.36.0...v2.37.0) (2026-12-24)
+
+
+### Features
+
+* **reports:** keep feedback and browser errors in a bounded local store ([df05818](https://github.com/moseph333/karaoke-studio/commit/df05818246dd9f4fcc70f60b9d99f6e233f7acde))
+* **reports:** offer Send feedback from Help and failure notices ([834aa10](https://github.com/moseph333/karaoke-studio/commit/834aa10716c45f7366e1af718ea831695a08c4e3))
+* **reports:** send browser errors from the page to this server ([df19304](https://github.com/moseph333/karaoke-studio/commit/df19304284b5cdbe2c8921c66a12159d24e9c4a7))
+* **reports:** take feedback and browser errors from each sign-in ([ae9521f](https://github.com/moseph333/karaoke-studio/commit/ae9521f4265cb5bbd0a54f337ae69868ed3e65c0))
+* **show:** a night that holds ([fbc4f27](https://github.com/moseph333/karaoke-studio/commit/fbc4f27be2b0c8e17700e603a09f887ce892acb2))
+* **show:** check the night before the doors open ([716db8c](https://github.com/moseph333/karaoke-studio/commit/716db8cb0755b05f25e1ce211776dacc240295fe))
+* **show:** keep a broken host-screen section from stopping the song ([a42ee1b](https://github.com/moseph333/karaoke-studio/commit/a42ee1ba5fc8ce99ab55408f49b8ba522a8fde7b))
+* **show:** replace a singer's video from the phone remote ([0cfb1ad](https://github.com/moseph333/karaoke-studio/commit/0cfb1ad6ccd053e54b2d471d12163577a4b41dbe))
+* **show:** while a show is on, song-making runs one job at a time ([3dec305](https://github.com/moseph333/karaoke-studio/commit/3dec305683c5df7b7e6a278596cbe975251e0c54))
+* **stats:** list feedback and browser errors on Server stats ([62d7cf0](https://github.com/moseph333/karaoke-studio/commit/62d7cf068d498f679d013f7911ce93ef55804b72))
+* **stats:** show reports on Server stats and let the owner dismiss them ([04e7803](https://github.com/moseph333/karaoke-studio/commit/04e78031f1a5045675f546f5d8c13d3bb705adea))
+
+
+### Bug Fixes
+
+* **reports:** keep the feedback dialog out of the first-screen script ([39458e0](https://github.com/moseph333/karaoke-studio/commit/39458e03cd7f24d140005e5c52ae8f7c4d377fe8))
+* **show:** a late undo does not count a song twice ([d4051ce](https://github.com/moseph333/karaoke-studio/commit/d4051ce6d957919d09c56fb8e3f4c25f640bb410))
+* **show:** a video that never starts falls back to the server copy ([8b8c0c2](https://github.com/moseph333/karaoke-studio/commit/8b8c0c2ed93ccf46c4e5d19e5298d90243f9f6ae))
+* **show:** keep a covered host window answering from a worker clock ([d83f2c3](https://github.com/moseph333/karaoke-studio/commit/d83f2c352c1232cc104e13395da29463231960b1))
+* **show:** keep house music down until the applause meter finishes ([5f312db](https://github.com/moseph333/karaoke-studio/commit/5f312db47ad4d7c9c6ea4b76ffb48ba95e8aeb64))
+* **show:** keep the room's host across a server restart ([eccd114](https://github.com/moseph333/karaoke-studio/commit/eccd114a496159366df628249e7ebaa2338a6d47))
+* **show:** let job-slot tests use a semaphore double ([9d20b9b](https://github.com/moseph333/karaoke-studio/commit/9d20b9bd59ec57df5b42c04ac9157ee809fba57f))
+* **show:** say a refused night save in words and time out a hung one ([1b35560](https://github.com/moseph333/karaoke-studio/commit/1b35560ed70e5baf58fbe9b8d326841686beaa11))
+* **show:** size guest limits for a room of forty phones ([b6f7a1f](https://github.com/moseph333/karaoke-studio/commit/b6f7a1fb0e66d4e4dc362c45c88a698074a138dc))
+
 ## [2.36.0](https://github.com/moseph333/karaoke-studio/compare/v2.35.0...v2.36.0) (2026-12-24)
 
 
