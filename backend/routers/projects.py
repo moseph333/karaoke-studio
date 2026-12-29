@@ -1285,8 +1285,12 @@ def get_project_cover(
     return kept_file_response(request, target, "image/webp", COVER_CACHE)
 
 
-@router.post("/api/project/{project_id}/render")
-def render_video(project_id: str, req: RenderRequest, bg_tasks: BackgroundTasks):
+def queue_video_render(project_id: str, req: RenderRequest) -> None:
+    """Mark a song's video as queued, the same way POST /render does.
+
+    Raises HTTPException 409 when a render is already running, 400 when the stems are
+    not ready, and the usual 507/503 when the disk or an update drain refuses new work.
+    """
     import backend.main as main_mod
 
     render_key = f"{project_id}_render"
@@ -1330,6 +1334,11 @@ def render_video(project_id: str, req: RenderRequest, bg_tasks: BackgroundTasks)
         # Held from here, not from when the render reaches FFmpeg: the studio may let go
         # of the upload while the render waits behind other jobs
         uploaded_backgrounds.hold(req.custom_bg_id)
+
+
+@router.post("/api/project/{project_id}/render")
+def render_video(project_id: str, req: RenderRequest, bg_tasks: BackgroundTasks):
+    queue_video_render(project_id, req)
     bg_tasks.add_task(run_job, run_render_job, project_id, req)
 
     return {"status": "queued"}

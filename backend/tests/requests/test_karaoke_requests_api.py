@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import time
+import warnings
 
 from backend import api_tokens
 from backend.services import karaoke_requests, song_search
@@ -266,6 +267,233 @@ def test_failed_song_is_plain_language(unauth_client, monkeypatch):
     polled = unauth_client.get(f"/api/karaoke-requests/{request_id}", headers=headers)
     assert polled.json()["status"] == "failed"
     assert "private" in polled.json()["error"].lower()
+
+
+def _ready_with_stems(project_id, tmp_path, **extra):
+    import backend.main as main_mod
+
+    inst = tmp_path / f"{project_id}-inst.wav"
+    inst.write_bytes(b"RIFF")
+    proj = main_mod.projects[project_id]
+    proj["status"] = "ready"
+    proj["progress"] = 100
+    proj["instrumental_path"] = str(inst)
+    proj.update(extra)
+    return proj
+
+
+def test_make_video_renders_and_finishes(unauth_client, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        song_search,
+        "search_songs",
+        lambda query, sources=None: SearchOutcome(
+            results=[_song("Halo", "Beyonce", 91.0, track="888")],
+            sources=("deezer",),
+        ),
+    )
+    renders = []
+
+    def fake_pipeline(project_id, url_or_id, custom_lyrics=None):
+        _ready_with_stems(
+            project_id,
+            tmp_path,
+            title="Halo",
+            artist="Beyonce",
+            song_match={
+                "site": "deezer",
+                "youtube_url": "https://www.youtube.com/watch?v=halo1234567",
+                "youtube_id": "halo1234567",
+            },
+        )
+
+    def fake_render(project_id, req):
+        import backend.main as main_mod
+
+        renders.append(project_id)
+        proj = main_mod.projects[project_id]
+        proj["render_status"] = "completed"
+        proj["video_url"] = f"/static/output/{project_id}_karaoke.mp4"
+        key = f"{project_id}_render"
+        main_mod.active_cancellations.pop(key, None)
+
+    monkeypatch.setattr("backend.main.run_pipeline", fake_pipeline)
+    monkeypatch.setattr("backend.main.run_video_render", fake_render)
+    monkeypatch.setattr(karaoke_requests, "WATCH_EVERY_SEC", 0.05)
+    posted = []
+
+    class FakeResponse:
+        status_code = 204
+
+    monkeypatch.setattr(
+        karaoke_requests.requests,
+        "post",
+        lambda url, data=None, headers=None, timeout=None: posted.append(data) or FakeResponse(),
+    )
+    _, headers = _auth()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        created = unauth_client.post(
+            "/api/karaoke-requests",
+            json={
+                "text": "Halo by Beyonce",
+                "make_video": True,
+                "callback_url": "https://example.test/karaoke",
+            },
+            headers=headers,
+        )
+        assert created.status_code == 202, created.text
+        request_id = created.json()["id"]
+        done = None
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            polled = unauth_client.get(f"/api/karaoke-requests/{request_id}", headers=headers)
+            done = polled.json()
+            if done["status"] == "ready":
+                break
+            time.sleep(0.05)
+    assert done is not None
+    assert done["status"] == "ready", done
+    assert done["links"]["mp4"]
+    assert renders, "the video render should have started"
+    deadline = time.time() + 2
+    while time.time() < deadline and not posted:
+        time.sleep(0.05)
+    assert posted, "the callback should fire once the video is ready"
+    payload = json.loads(posted[0])
+    assert payload["status"] == "ready"
+    assert payload["links"]["mp4"]
+
+
+def test_a_finished_video_is_not_rendered_again(unauth_client, monkeypatch, tmp_path):
+    import backend.main as main_mod
+
+    monkeypatch.setattr(
+        song_search,
+        "search_songs",
+        lambda query, sources=None: SearchOutcome(
+            results=[_song("Dancing Queen", "ABBA", 88.0, track="321")],
+            sources=("deezer",),
+        ),
+    )
+    inst = tmp_path / "inst.wav"
+    inst.write_bytes(b"RIFF")
+    main_mod.projects["deezer-321"] = {
+        "id": "deezer-321",
+        "track_id": "deezer-321",
+        "status": "ready",
+        "progress": 100,
+        "title": "Dancing Queen",
+        "artist": "ABBA",
+        "semitones": 0,
+        "instrumental_path": str(inst),
+        "video_url": "/static/output/deezer-321_karaoke.mp4",
+        "render_status": "completed",
+        "lines": [{"text": "You can dance"}],
+    }
+    renders = []
+    monkeypatch.setattr("backend.main.run_pipeline", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "backend.main.run_video_render", lambda project_id, req: renders.append(project_id)
+    )
+    _, headers = _auth()
+    created = unauth_client.post(
+        "/api/karaoke-requests",
+        json={"text": "Dancing Queen by ABBA", "make_video": True},
+        headers=headers,
+    )
+    assert created.status_code == 202, created.text
+    request_id = created.json()["id"]
+    done = None
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        done = unauth_client.get(f"/api/karaoke-requests/{request_id}", headers=headers).json()
+        if done["status"] == "ready":
+            break
+        time.sleep(0.05)
+    assert done["status"] == "ready"
+    assert done["links"]["mp4"] == "/static/output/deezer-321_karaoke.mp4"
+    assert renders == []
+
+
+def test_a_render_already_running_is_not_started_twice(unauth_client, monkeypatch, tmp_path):
+    import threading
+
+    import backend.main as main_mod
+
+    monkeypatch.setattr(
+        song_search,
+        "search_songs",
+        lambda query, sources=None: SearchOutcome(
+            results=[_song("Halo", "Beyonce", 91.0, track="654")],
+            sources=("deezer",),
+        ),
+    )
+
+    def fake_pipeline(project_id, url_or_id, custom_lyrics=None):
+        _ready_with_stems(project_id, tmp_path, render_status="rendering")
+        main_mod.active_cancellations[f"{project_id}_render"] = threading.Event()
+
+    renders = []
+    monkeypatch.setattr("backend.main.run_pipeline", fake_pipeline)
+    monkeypatch.setattr(
+        "backend.main.run_video_render", lambda project_id, req: renders.append(project_id)
+    )
+    monkeypatch.setattr(karaoke_requests, "WATCH_EVERY_SEC", 0.05)
+    _, headers = _auth()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        created = unauth_client.post(
+            "/api/karaoke-requests",
+            json={"text": "Halo", "make_video": True},
+            headers=headers,
+        )
+        request_id = created.json()["id"]
+        time.sleep(0.3)
+        body = unauth_client.get(f"/api/karaoke-requests/{request_id}", headers=headers).json()
+    assert renders == []
+    assert body["status"] == "making"
+    proj = main_mod.projects[body["project_id"]]
+    assert proj.get("render_status") == "rendering"
+
+
+def test_resolved_names_the_catalog_match_and_the_audio_source(
+    unauth_client, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        song_search,
+        "search_songs",
+        lambda query, sources=None: SearchOutcome(
+            results=[_song("Halo", "Beyonce", 91.0, track="111")],
+            sources=("deezer",),
+        ),
+    )
+
+    def fake_pipeline(project_id, url_or_id, custom_lyrics=None):
+        _ready_with_stems(
+            project_id,
+            tmp_path,
+            title="Halo",
+            artist="Beyonce",
+            url="https://www.deezer.com/track/111",
+            song_match={
+                "site": "deezer",
+                "youtube_url": "https://www.youtube.com/watch?v=abc12345678",
+                "youtube_id": "abc12345678",
+            },
+        )
+
+    monkeypatch.setattr("backend.main.run_pipeline", fake_pipeline)
+    _, headers = _auth()
+    created = unauth_client.post(
+        "/api/karaoke-requests",
+        json={"text": "Halo by Beyonce", "make_video": False},
+        headers=headers,
+    )
+    request_id = created.json()["id"]
+    done = unauth_client.get(f"/api/karaoke-requests/{request_id}", headers=headers).json()
+    resolved = done["resolved"]
+    assert resolved["metadata_url"] == "https://www.deezer.com/track/111"
+    assert resolved["audio_url"] == "https://www.youtube.com/watch?v=abc12345678"
 
 
 def test_studio_session_can_also_create_a_request(client, monkeypatch):

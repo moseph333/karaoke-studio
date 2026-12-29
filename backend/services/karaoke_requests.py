@@ -7,6 +7,7 @@ signed so the receiver can check it.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -170,6 +171,33 @@ def _plain_failure(error: str | None, status: str | None) -> str:
     return text
 
 
+def _resolved_view(row: dict[str, Any], proj: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The pick, with the catalog link kept apart from the audio that was downloaded."""
+    resolved = dict(row.get("resolved") or {})
+    if not resolved and not isinstance(proj, dict):
+        return row.get("resolved")
+    metadata = (
+        resolved.get("metadata_url")
+        or resolved.get("source_url")
+        or row.get("source_url")
+        or (proj.get("url") if isinstance(proj, dict) else None)
+    )
+    audio = resolved.get("audio_url")
+    if isinstance(proj, dict):
+        match = proj.get("song_match") if isinstance(proj.get("song_match"), dict) else {}
+        audio = match.get("youtube_url") or audio
+        if not audio:
+            url = str(proj.get("url") or "")
+            if "youtube.com" in url or "youtu.be" in url:
+                audio = url
+    if metadata:
+        resolved["metadata_url"] = metadata
+        resolved["source_url"] = metadata
+    if audio:
+        resolved["audio_url"] = audio
+    return resolved or None
+
+
 def _links(project_id: str | None, proj: dict[str, Any] | None) -> dict[str, str | None]:
     if not project_id:
         return {"app": None, "mp4": None, "lrc": None, "ass": None}
@@ -190,7 +218,7 @@ def public_view(row: dict[str, Any]) -> dict[str, Any]:
     with _LOCK:
         current = dict((_load_locked()["requests"] or {}).get(row["id"]) or row)
     proj = find_project(current["project_id"]) if current.get("project_id") else None
-    resolved = current.get("resolved")
+    resolved = _resolved_view(current, proj if isinstance(proj, dict) else None)
     return {
         "id": current["id"],
         "status": current.get("status"),
@@ -319,35 +347,54 @@ def _apply_mix(project_id: str, semitones: int) -> None:
         save_projects()
 
 
+def _render_on_job_thread(project_id: str, req: Any) -> None:
+    """Run the same job wrapper the web app uses, from the request watcher thread."""
+    from backend.background_jobs import run_job
+    from backend.routers.projects import run_render_job
+
+    asyncio.run(run_job(run_render_job, project_id, req))
+
+
 def _maybe_render(project_id: str, make_video: bool) -> None:
     if not make_video:
         return
     import backend.main as main_mod
-    from backend.background_jobs import run_job
-    from backend.project_store import save_projects
-    from backend.routers.projects import run_render_job
+    from backend.routers.projects import queue_video_render
     from backend.schemas import RenderRequest
 
     proj = find_project(project_id)
     if not isinstance(proj, dict) or proj.get("status") != "ready":
         return
-        if proj.get("video_url") and proj.get("render_status") in (None, "completed", "idle"):
-            return
-        render_key = f"{project_id}_render"
-        with PROJECTS_LOCK:
-            running = main_mod.active_cancellations.get(render_key)
-            if running is not None and not running.is_set():
-                return
-            if proj.get("render_status") in ("queued", "rendering"):
-                return
-        main_mod.active_cancellations[render_key] = threading.Event()
-        proj["render_status"] = "queued"
-        proj["render_progress"] = 5
-        save_projects()
+    if proj.get("video_url") and proj.get("render_status") in (None, "completed", "idle"):
+        return
+    render_key = f"{project_id}_render"
+    running = main_mod.active_cancellations.get(render_key)
+    if running is not None and not running.is_set():
+        return
+    if proj.get("render_status") in ("queued", "rendering"):
+        return
     req = RenderRequest(semitones=int(proj.get("semitones") or 0))
+    try:
+        queue_video_render(project_id, req)
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            return
+        logger.warning(
+            "Could not queue a video for karaoke request song %s: %s", project_id, exc.detail
+        )
+        with PROJECTS_LOCK:
+            current = find_project(project_id)
+            if isinstance(current, dict) and current.get("render_status") not in (
+                "queued",
+                "rendering",
+                "completed",
+            ):
+                current["render_status"] = "error"
+                current["render_error"] = str(exc.detail)
+        return
     thread = threading.Thread(
-        target=run_job,
-        args=(run_render_job, project_id, req),
+        target=_render_on_job_thread,
+        args=(project_id, req),
         name=f"karaoke-render-{project_id}",
         daemon=True,
     )
@@ -612,6 +659,8 @@ def _start_picked(
         "title": picked.title or (find_project(queued["project_id"]) or {}).get("title"),
         "artist": picked.artist or (find_project(queued["project_id"]) or {}).get("artist"),
         "source_url": url,
+        "metadata_url": url,
+        "audio_url": None,
         "confidence": resolution.confidence,
         "reason": resolution.reason,
         "picked": True,

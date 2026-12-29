@@ -68,6 +68,8 @@ The studio changes key without changing tempo. `tempo` other than `1` is refused
     "title": "Mr. Brightside",
     "artist": "The Killers",
     "source_url": "https://www.deezer.com/track/…",
+    "metadata_url": "https://www.deezer.com/track/…",
+    "audio_url": "https://www.youtube.com/watch?v=…",
     "confidence": 0.91,
     "reason": "Picked Mr. Brightside by The Killers.",
     "picked": true
@@ -76,7 +78,13 @@ The studio changes key without changing tempo. `tempo` other than `1` is refused
 }
 ```
 
-States: `resolving`, `needs_choice`, `queued`, `making`, `ready`, `failed`.
+`metadata_url` (also sent as `source_url`) is the catalog listing used to identify the song.
+`audio_url` is the recording the studio downloads, usually a YouTube upload matched to that
+listing. `audio_url` is filled in once the download has matched; until then it is null.
+
+States: `resolving`, `needs_choice`, `queued`, `making`, `ready`, `failed`. With
+`make_video` true (the default), `making` includes rendering the MP4, and `ready` means
+`links.mp4` is set.
 
 When `on_ambiguous` is `ask` and two songs are close, `status` is `needs_choice` and
 `candidates` lists them. Pick one:
