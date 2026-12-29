@@ -45,6 +45,12 @@ Wrong credentials count against a per-IP rate limit (429 with `Retry-After`).
 **Long jobs.** Processing, renders, re-separation and re-alignment run in the background:
 the starting route returns at once and the project's `status`, `progress` and job fields
 report how it goes, so poll `GET /api/project/{id}`.
+
+**Karaoke requests.** A bot or a hotkey asks for a song in plain language at
+`POST /api/karaoke-requests` and polls `GET /api/karaoke-requests/{id}`. Authenticate with a
+request token (`Authorization: Bearer ks_…` or `X-Api-Token`), created with
+`python -m backend.tools.api_tokens create`. The token opens only those routes and the
+finished song's downloads. See `docs/api.md`.
 """
 
 router = APIRouter()
@@ -78,6 +84,14 @@ def build_openapi(app: FastAPI) -> dict[str, Any]:
             "in": "cookie",
             "name": "session_token",
             "description": "Set by POST /api/auth/login when a passphrase is configured.",
+        },
+        "requestToken": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": (
+                "A karaoke request token (ks_…), from python -m backend.tools.api_tokens create. "
+                "Opens only /api/karaoke-requests and the finished song's downloads."
+            ),
         },
     }
     # Any one scheme is enough, and none while no passphrase is set

@@ -200,8 +200,13 @@ def settle_all_stale_jobs() -> int:
     return settled
 
 
-@router.post("/api/process")
-def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
+def queue_song_from_link(
+    req: ProcessRequest,
+    bg_tasks: BackgroundTasks,
+    *,
+    created_via: str | None = None,
+) -> dict:
+    """Queue the normal intake for a song link. Used by the studio and by karaoke requests."""
     import backend.main as main_mod
 
     merge_disk_projects(main_mod.projects)
@@ -257,6 +262,8 @@ def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
             "created_by": req.created_by or "Friend",
             "created_at": int(time.time()),
         }
+        if created_via:
+            proj_data["created_via"] = created_via
         if video_id:
             proj_data["track_id"] = video_id
         if link:
@@ -296,6 +303,11 @@ def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
         run_job, main_mod.run_pipeline, project_id, req.url_or_id, lyrics or req.custom_lyrics
     )
     return {"project_id": project_id, "status": "queued"}
+
+
+@router.post("/api/process")
+def process_track(req: ProcessRequest, bg_tasks: BackgroundTasks):
+    return queue_song_from_link(req, bg_tasks)
 
 
 # What a library card shows. GET /api/projects?summary=1 returns only these (plus
@@ -338,6 +350,8 @@ def _project_summary(proj: dict) -> dict:
     flag = lyrics_flag(proj)
     if flag:
         summary["lyrics_flag"] = flag
+    if proj.get("created_via"):
+        summary["created_via"] = proj["created_via"]
     summary["summary"] = True
     return summary
 
