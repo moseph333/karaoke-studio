@@ -414,6 +414,8 @@ export interface ProjectState {
   /** In a library summary only: what the lyric check found wrong with the song's lyrics
    * (lyrics of another song, or of another version of it). Absent when nothing was. */
   lyrics_flag?: 'other_song' | 'other_version';
+  /** Set when a karaoke request (a bot or a hotkey) started the song. */
+  created_via?: string;
   status:
     | 'queued'
     | 'processing'
