@@ -240,12 +240,13 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
                 monkeypatch.setattr(route.app, "all_directories", [str(test_backgrounds)])
 
     # Who hosts a show, and what guests have asked for lately, are kept in memory
-    from backend import show_join
+    from backend import api_tokens, show_join
     from backend.services import (
         alerts,
         client_reports,
         cloud_app,
         cloud_ceiling,
+        karaoke_requests,
         remote_separation,
         show_cheers,
         show_files,
@@ -269,6 +270,8 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(youtube_pace, "DEFAULT_GAP_SEC", 0.0)
     youtube_pace.forget()
     show_join.forget()
+    api_tokens.forget()
+    karaoke_requests.forget()
     # A webhook in the shell running the tests must not get their alerts
     monkeypatch.delenv("ALERT_WEBHOOK_URL", raising=False)
     alerts.forget()
@@ -290,6 +293,8 @@ def isolate_test_environment(tmp_path: Path, monkeypatch):
     youtube_health.forget()
     youtube_pace.forget()
     show_join.forget()
+    api_tokens.forget()
+    karaoke_requests.forget()
     alerts.forget()
     client_reports.forget()
     remote_separation.forget_down()

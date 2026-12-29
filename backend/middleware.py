@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from backend import config, show_auth, show_join
+from backend import api_tokens, config, show_auth, show_join
 from backend.auth import authenticate_request, get_client_ip, log_credential_rejection
 from backend.http_delivery import cache_control_for
 from backend.logging_setup import request_id_var
@@ -79,8 +79,28 @@ class PassphraseAuth:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
+    async def _refuse(
+        self, scope: Scope, receive: Receive, send: Send, status: int, detail: str, headers=None
+    ):
+        response = JSONResponse(status_code=status, content={"detail": detail}, headers=headers)
+        await response(scope, receive, send)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         app_pwd = config.APP_PASSWORD
+        if scope["type"] == "http":
+            request = Request(scope)
+            try:
+                machine = api_tokens.authenticate(request)
+            except HTTPException as exc:
+                await self._refuse(scope, receive, send, exc.status_code, exc.detail, exc.headers)
+                return
+            if machine is not None:
+                if api_tokens.allows(scope["method"], scope["path"]):
+                    scope.setdefault("state", {})["api_token"] = machine
+                    await self.app(scope, receive, send)
+                    return
+                await self._refuse(scope, receive, send, 403, api_tokens.TOKEN_ONLY_DETAIL)
+                return
         if scope["type"] == "http" and app_pwd:
             path = scope["path"]
             # /api/auth/* exactly: a later route that merely starts with "/api/auth" (say

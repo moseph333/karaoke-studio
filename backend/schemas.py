@@ -908,6 +908,89 @@ class ProcessRequest(BaseModel):
         return clean
 
 
+class KaraokeRequestCreate(BaseModel):
+    """A song asked for in plain language, for a bot or a hotkey."""
+
+    model_config = ConfigDict(extra="ignore")
+    text: str | None = Field(
+        default=None,
+        max_length=500,
+        description=(
+            "The request as spoken or typed, e.g. "
+            '"Mr. Brightside by the Killers, down a whole step" or "make me Dancing Queen"'
+        ),
+    )
+    title: str | None = Field(
+        default=None, max_length=TEXT_LIMITS["title"], description="Song title, if known"
+    )
+    artist: str | None = Field(
+        default=None, max_length=TEXT_LIMITS["artist"], description="Artist, if known"
+    )
+    source_url: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="A song link to use instead of searching",
+    )
+    lyrics: str | None = Field(
+        default=None, max_length=TEXT_LIMITS["lyrics"], description="Optional plain or LRC lyrics"
+    )
+    semitones: int | None = Field(
+        default=None,
+        ge=-12,
+        le=12,
+        description="Key shift in semitones, applied when the song is ready",
+    )
+    key_shift: int | None = Field(default=None, ge=-12, le=12, description="Same as semitones")
+    tempo: float | None = Field(
+        default=None,
+        description="Must be 1 or unset: the studio changes key without changing tempo",
+    )
+    duet: bool | None = Field(
+        default=None,
+        description="Noted on the request. Split the voices in the studio after the song is ready",
+    )
+    separation_quality: str | None = Field(
+        default=None, description="fast, balanced or best; the server default if unset"
+    )
+    callback_url: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="http(s) address POSTed when the request finishes or fails",
+    )
+    on_ambiguous: Literal["pick", "ask"] = Field(
+        default="pick",
+        description="pick takes the best match; ask returns candidates when two songs are close",
+    )
+    make_video: bool = Field(
+        default=True,
+        description="When true, render a 16:9 video after the song is ready so the MP4 link works",
+    )
+    created_by: str | None = Field(default=None, max_length=TEXT_LIMITS["singer"])
+
+    @field_validator("separation_quality", mode="before")
+    @classmethod
+    def validate_separation_quality(cls, v: Any) -> str | None:
+        return parse_separation_quality(v, optional=True)
+
+
+class KaraokeRequestChoice(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    url: str | None = Field(default=None, description="The candidate's source url")
+    index: int | None = Field(
+        default=None, ge=0, description="The candidate's place in the list, from 0"
+    )
+
+
+class ApiTokenCreate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str = Field(
+        ..., min_length=1, max_length=80, description="Who the token is for, e.g. tesla"
+    )
+    scopes: list[str] | None = Field(
+        default=None, description="requests:write and requests:read; both if unset"
+    )
+
+
 class WordTimingSchema(BaseModel):
     model_config = ConfigDict(extra="ignore")
     word: str = Field(..., description="Word text")
