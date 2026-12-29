@@ -147,6 +147,7 @@ cp .env.example .env
 | `PORT` | `8000` | Docker only: the port on the host that reaches the studio. The server inside the container, and `./run.sh`, always listen on 8000. |
 | `APP_PASSWORD` | *(empty)* | Optional shared passphrase (`HttpOnly` cookie session). Leave blank for open local access. |
 | `ADMIN_PASSWORD` | *(empty)* | The owner's passphrase for the [Server settings](SELF_HOSTING.md#server-settings) page, asked for on top of `APP_PASSWORD`. It is also what makes starting an update the owner's alone (`SELF_UPDATE`), and what lets you rename or delete a song somebody else made: a browser where Server settings was unlocked has the pencil and the bin on every song, everybody else on their own. Empty turns the page off: no server setting can be changed from the studio, and there is no owner to tell from a friend. |
+| `REQUEST_CALLBACK_URL` | *(empty)* | Default address POSTed when a [karaoke request](api.md) finishes or fails and the caller sent no `callback_url`. Tokens for that API are made with `python -m backend.tools.api_tokens create`, not with an environment variable. |
 | `SHOW_PASSWORD` | *(empty)* | A passphrase that only runs [a karaoke night](FEATURES.md#a-karaoke-night): it opens the host screen, reads the songs and plays them, and can change or delete nothing. For a venue's host, in place of `APP_PASSWORD`. While it is set it is the only passphrase that runs a show: the host screen and the phone remote ask for it even from somebody signed in to the studio, and `APP_PASSWORD` alone can no longer host a night, save its queue or steer it (it still opens the studio and reads the night). Empty: the host screen takes `APP_PASSWORD`. |
 | `SESSION_SECRET` | *(empty)* | Server secret session tokens are signed with, together with the passphrase. Empty uses a random secret the server creates in `<data dir>/.session_secret` on first sign-in. Changing either signs everyone out. |
 | `SELF_UPDATE` | *(off)* | `1` where a host service applies updates written to `<data dir>/.update_requested` (as on the homelab). The studio then shows an **Update now** toast when GitHub's `main` is ahead of the running build: with `ADMIN_PASSWORD` set, only in a browser that has unlocked Server settings, and the request is refused (403) from anybody else. Without it, anybody signed in is offered the update. |
@@ -364,6 +365,8 @@ A venue's karaoke nights are kept the same way, in six files beside the library:
 
 The server hosts an interactive API reference at [`/api/docs`](http://localhost:8000/api/docs): every route with its request and response schemas, code samples, and a panel for sending test requests. The raw OpenAPI schema is at `/api/openapi.json`. Both need a session when `APP_PASSWORD` is set, so sign in to the studio first (the page uses its cookie) or enter the passphrase in the page's Authentication box.
 
+Bots and hotkeys use the [karaoke request API](api.md): a scoped token, `POST /api/karaoke-requests`, and a poll or a signed callback.
+
 ## Tools
 
 ```bash
@@ -392,4 +395,9 @@ python -m backend.tools.look_frames --out /tmp/looks --background loop.mp4 --cli
 
 # Make a loop for a few lyrics files with each video model, to compare them (uses your Modal account)
 modal run gpu/modal_app.py::song_loop_trial --lyrics a.txt,b.txt --out /tmp/loops
+
+# Karaoke request tokens for bots and hotkeys (the token is printed once)
+python -m backend.tools.api_tokens create --name tesla
+python -m backend.tools.api_tokens list
+python -m backend.tools.api_tokens revoke tok_…
 ```
