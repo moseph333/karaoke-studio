@@ -11,6 +11,7 @@ fit the rest is therefore never written::
                                                             # added and dropped for what the
                                                             # requirements files bring now
     python -m backend.tools.pin_packages --upgrade          # the newest of everything that fits
+                                                            # (a package in HELD stays)
     python -m backend.tools.pin_packages --upgrade fastapi  # the newest of these, the rest kept
     python -m backend.tools.pin_packages --check            # write nothing; exit 1 if it would
 
@@ -45,6 +46,13 @@ ALWAYS_NEWEST = frozenset({"yt-dlp", "yt-dlp-ejs", "deno"})
 # The installer's own, which no install of the studio asks for by name. setuptools is not
 # one of them: torch names it, so it is installed with the rest and pinned like the rest
 INSTALLERS = frozenset({"pip", "wheel"})
+# Packages --upgrade may not raise, each at the version it is held to. torch 2.16.0 made
+# local Fast separation (Demucs htdemucs) about 14 times slower on an Intel Xeon without
+# AVX2: 2.3 s of audio a minute, against 32.1 s a minute on 2.15.0, with the same song,
+# hardware and load. 2.16 bundles MKL 2026.2 and oneDNN 3.14.1, where 2.15 has 2024.2 and
+# 3.13.3, and NNPACK is not listed. Take the hold out only after measuring Fast on that
+# kind of processor again.
+HELD = {"torch": "2.15.0"}
 
 
 class CannotResolve(Exception):
@@ -154,15 +162,34 @@ def run_pip(constraints: Path | None) -> dict:
         return json.loads(report.read_text(encoding="utf-8"))
 
 
-def resolve(pins: dict[str, str], upgrade: list[str] | None) -> dict[str, str]:
-    """The pins pip chooses: held to `pins`, but for the packages in `upgrade` (all, if empty)."""
+def kept_for(pins: dict[str, str], upgrade: list[str] | None) -> dict[str, str]:
+    """The pins pip is held to: every HELD package, and the rest that `upgrade` does not name."""
     if upgrade is not None and not upgrade:
-        return chosen(run_pip(None))
-    free = {canonical(name) for name in upgrade or ()}
-    with tempfile.TemporaryDirectory() as folder:
-        held = Path(folder) / "constraints.txt"
-        held.write_text(render("", {n: v for n, v in pins.items() if n not in free}))
-        return chosen(run_pip(held))
+        kept: dict[str, str] = {}
+    else:
+        free = {canonical(name) for name in upgrade or ()}
+        kept = {n: v for n, v in pins.items() if n not in free}
+    kept.update(HELD)
+    return kept
+
+
+def resolve(pins: dict[str, str], upgrade: list[str] | None) -> dict[str, str]:
+    """The pins pip chooses: held to `pins`, but for the packages in `upgrade` (all, if empty).
+
+    A package in HELD is never let go, even when `upgrade` names every other package.
+    """
+    kept = kept_for(pins, upgrade)
+    if not kept:
+        new = chosen(run_pip(None))
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            held = Path(folder) / "constraints.txt"
+            held.write_text(render("", kept))
+            new = chosen(run_pip(held))
+    for name, version in HELD.items():
+        if name in new and new[name] != version:
+            raise CannotResolve(f"{name} is held at {version}, and pip chose {new[name]}")
+    return new
 
 
 def wrong_place() -> str | None:
@@ -183,7 +210,10 @@ def main(argv: list[str] | None = None) -> int:
         "--upgrade",
         nargs="*",
         metavar="PACKAGE",
-        help="Take the newest of these packages (of every package, when none is named)",
+        help=(
+            "Take the newest of these packages "
+            "(of every package that is not held, when none is named)"
+        ),
     )
     parser.add_argument(
         "--check",
@@ -204,6 +234,12 @@ def main(argv: list[str] | None = None) -> int:
         # A misspelt name would hold every pin and say there is nothing to change
         if name in ALWAYS_NEWEST:
             print(f"{name} is never pinned: every install takes the newest.", file=sys.stderr)
+            return 2
+        if name in HELD:
+            print(
+                f"{name} is held at {HELD[name]}: --upgrade cannot raise it.",
+                file=sys.stderr,
+            )
             return 2
         if name not in old:
             print(f"{name} has no line in {args.file.name}: nothing to upgrade.", file=sys.stderr)

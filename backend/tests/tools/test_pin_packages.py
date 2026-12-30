@@ -57,23 +57,42 @@ def _run(pip, *args: str) -> int:
 
 def test_it_writes_what_pip_chose_for_the_whole_install(pip, capsys):
     pip.answer = _report(
-        fastapi="0.168.4", pydantic="2.14.4", pydantic_core="2.50.5", torch="2.16.0+cpu"
+        fastapi="0.168.4", pydantic="2.14.4", pydantic_core="2.50.5", torch="2.15.0+cpu"
     )
 
     assert _run(pip, "--upgrade") == 0
 
     assert pip.file.read_text() == (
-        HEADER + "fastapi==0.168.4\npydantic==2.14.4\npydantic-core==2.50.5\ntorch==2.16.0\n"
+        HEADER + "fastapi==0.168.4\npydantic==2.14.4\npydantic-core==2.50.5\ntorch==2.15.0\n"
     )
     said = capsys.readouterr().out
     assert "pydantic 2.14.3 -> 2.14.4" in said
     assert "pydantic-core 2.50.4 -> 2.50.5" in said
 
 
-def test_an_upgrade_of_everything_holds_pip_to_nothing(pip):
+def test_an_upgrade_of_everything_holds_pip_to_the_held_packages(pip):
     _run(pip, "--upgrade")
 
-    assert pip.held == [None]
+    assert pip.held == ["torch==2.15.0\n"]
+
+
+def test_a_held_package_cannot_be_named_for_upgrade(pip, capsys):
+    assert _run(pip, "--upgrade", "torch") == 2
+
+    assert "torch is held at 2.15.0" in capsys.readouterr().err
+    assert pip.held == []
+    assert pip.file.read_text() == FILE
+
+
+def test_pip_raising_a_held_package_writes_nothing(pip, capsys):
+    pip.answer = _report(
+        fastapi="0.163.2", pydantic="2.14.3", pydantic_core="2.50.4", torch="2.16.0+cpu"
+    )
+
+    assert _run(pip, "--upgrade") == 2
+
+    assert pip.file.read_text() == FILE
+    assert "torch is held at 2.15.0, and pip chose 2.16.0" in capsys.readouterr().err
 
 
 def test_without_upgrade_every_version_is_kept(pip):
@@ -160,7 +179,7 @@ def test_a_torch_from_pypi_is_refused_and_nothing_is_written(pip, capsys):
 def test_check_writes_nothing_and_says_whether_it_would(pip):
     assert _run(pip, "--check") == 0
 
-    pip.answer = _report(fastapi="0.168.4")
+    pip.answer = _report(fastapi="0.168.4", torch="2.15.0+cpu")
     assert _run(pip, "--check", "--upgrade") == 1
     assert pip.file.read_text() == FILE
 
