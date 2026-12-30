@@ -26,7 +26,11 @@
 #
 #   python -m backend.tools.pin_packages                    after changing a requirements file
 #   python -m backend.tools.pin_packages --upgrade          the newest of everything that fits
+#                                                           (torch stays at the version HELD names)
 #   python -m backend.tools.pin_packages --upgrade fastapi  the newest of one, the rest kept
+#
+# torch is held at 2.15.0: 2.16.0 made local Fast separation about 14 times slower on an
+# Intel Xeon without AVX2 (2.3 s of audio a minute against 32.1 s a minute on 2.15.0).
 #
 # .github/workflows/pins.yml runs the second once a week and proposes the result as a pull
 # request. backend/tests/meta/test_constraints_pin_requirements.py checks that nothing is
@@ -37,7 +41,7 @@ aiohttp==3.14.5
 aiosignal==1.4.0
 annotated-doc==0.0.7
 annotated-types==0.9.0
-anyio==4.16.0
+anyio==4.17.0
 attrs==26.1.0
 audio-separator==0.47.2
 audioread==3.1.0
@@ -59,7 +63,7 @@ demucs==4.1.0
 diffq==0.2.4
 docopt==0.6.2
 einops==0.8.2
-fastapi==0.170.0
+fastapi==0.170.6
 faster-whisper==1.2.1
 filelock==4.7.0
 flatbuffers==26.12.11
@@ -71,10 +75,10 @@ h2==4.4.1
 hf-xet==1.8.2
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.18.3
+httpcore2==2.18.4
 httptools==0.9.0
 httpx==0.29.0
-httpx2==2.18.3
+httpx2==2.18.4
 huggingface-hub==2.8.0
 hyperframe==6.2.1
 idna==3.22
@@ -125,7 +129,7 @@ python-dotenv==1.2.5
 python-multipart==0.0.37
 pyyaml==6.0.5
 rapidfuzz==3.14.7
-regex==2026.12.31
+regex==2026.12.32
 requests==2.34.2
 resampy==0.4.3
 rich==15.0.0
@@ -147,7 +151,7 @@ syncedlyrics==1.0.1
 synchronicity==0.12.7
 threadpoolctl==3.8.0
 tokenizers==0.23.3
-torch==2.16.0
+torch==2.15.0
 torchaudio==2.11.1
 torchvision==0.29.2
 tqdm==4.70.2

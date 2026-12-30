@@ -308,6 +308,13 @@ def test_the_committed_file_is_written_the_way_the_tool_writes_it():
     assert header.startswith("#") and len(pins) > 100
 
 
+def test_the_committed_pins_keep_every_hold():
+    _, pins = pin_packages.read(pin_packages.CONSTRAINTS.read_text())
+
+    for name, version in pin_packages.HELD.items():
+        assert pins[name] == version
+
+
 def test_it_asks_for_one_install_of_both_requirements_files_beside_pytorch_s_index(monkeypatch):
     seen = {}
 
