@@ -28,6 +28,7 @@ def test_the_inputs_are_the_files_a_deploy_uploads_or_installs_from():
 
     assert "gpu/modal_app.py" in names
     assert "backend/requirements-ml.txt" in names
+    assert "backend/requirements-stem-fission.txt" in names
     for worker in ("roformer", "ctc_align", "transcribe", "song_loop"):
         assert f"backend/workers/{worker}_worker.py" in names
     assert any(name.startswith("backend/assets/fonts/") and name.endswith(".ttf") for name in names)

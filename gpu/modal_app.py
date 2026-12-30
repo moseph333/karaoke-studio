@@ -7,8 +7,9 @@ Deploy once from the repository root (needs `pip install modal` and `modal setup
 
 then let the server use them with SEPARATION_REMOTE=modal, RENDER_REMOTE=modal and/or
 SONG_LOOP_REMOTE=modal and a Modal token in .env (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; see
-.env.example). Deploy again after changing the RoFormer, CTC or song loop worker,
-backend/requirements-ml.txt or backend/assets/fonts, or the transcribe worker.
+.env.example). Deploy again after changing the RoFormer, CTC, Stem Fission or song loop worker,
+backend/requirements-ml.txt, backend/requirements-stem-fission.txt or
+backend/assets/fonts, or the transcribe worker.
 
 The app has a version, the number in backend/assets/cloud_app.json, which
 `python -m backend.tools.cloud_app` raises when one of those files (or this one) changes.
@@ -17,8 +18,10 @@ so the server can tell a deployment that is older than its own code
 (backend/services/cloud_app.py) and the owner's Server stats page says to deploy again.
 
 `separate` runs backend.workers.roformer_worker unchanged on the first free GPU from
-SEPARATION_REMOTE_GPUS and sends the worker's stderr back through the queue it is handed, for
-backend.services.remote_separation to read. Once the stems are made it also runs
+SEPARATION_REMOTE_GPUS, or backend.workers.stem_fission_worker when the server asks for
+Stem Fission (`engine="stem_fission"`), and sends the worker's stderr back through the queue
+it is handed, for backend.services.remote_separation to read. The default GPUs all have more
+than the ~7 GB v1-Large needs at bf16 (T4 is 16 GB). Once the stems are made it also runs
 backend.workers.ctc_align_worker in emission-only mode on the new vocals and returns that
 emission too (backend.services.emission_cache), so the server's lyric alignment does not have
 to run the MMS model on its CPU, and backend.workers.transcribe_worker, which writes down the
@@ -89,6 +92,7 @@ LOOP_SCALEDOWN_SECONDS = int(os.environ.get("SONG_LOOP_REMOTE_SCALEDOWN_SEC", "3
 LOOP_TIMEOUT_SECONDS = int(os.environ.get("SONG_LOOP_REMOTE_TIMEOUT_SEC", "2400"))
 LOOP_MODEL_DIR = "/models/loops"
 MODEL_DIR = "/models/audio-separator"
+STEM_FISSION_MODEL_DIR = "/models/stem-fission"
 ALIGN_MODEL_DIR = "/models/mms_fa"
 # The emission takes seconds on a GPU (plus a one-time 1.2 GB download); never let it hold
 # the stems back for long
@@ -244,6 +248,21 @@ def _transcript(vocals: Path, work: Path, model: str = "") -> bytes | None:
     return target.read_bytes()
 
 
+def _stem_fission_requirement() -> str:
+    """The pinned Stem Fission install from backend/requirements-stem-fission.txt.
+
+    Read where the repository is (deploy time); inside the container the image already exists.
+    """
+    path = ROOT / "backend" / "requirements-stem-fission.txt"
+    if not path.is_file():
+        return ""
+    for line in path.read_text().splitlines():
+        clean = line.split("#", 1)[0].strip()
+        if clean:
+            return clean
+    return ""
+
+
 def _ml_requirements() -> list[str]:
     """backend/requirements-ml.txt with the GPU build of audio-separator, and without
     faster-whisper, which the image installs on its own below.
@@ -263,7 +282,7 @@ def _ml_requirements() -> list[str]:
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    .apt_install("ffmpeg")
+    .apt_install("ffmpeg", "git")
     .pip_install(*_ml_requirements(), "torchaudio>=2.10.0", "soundfile")
     # The transcribe worker's library, without its dependencies: it asks for the CPU build of
     # onnxruntime (for a voice filter the worker does not use), which would overwrite the GPU
@@ -273,6 +292,14 @@ image = (
     # faster-whisper / CTranslate2 need CUDA 12 cuBLAS; PyTorch's wheels no longer ship it
     .pip_install("nvidia-cublas-cu12")
     .run_commands(_CUBLAS_CHECK)
+    # Stem Fission without its own torch pin, so the GPU build already installed stays
+    .run_commands(
+        "pip install --no-deps "
+        + repr(
+            _stem_fission_requirement()
+            or "stem-fission @ git+https://github.com/facebookresearch/stem-fission"
+        )
+    )
     .env({"PYTHONPATH": "/app", VERSION_ENV: str(APP_VERSION)})
 )
 if modal.is_local():  # the worker code is uploaded at deploy time
@@ -335,13 +362,17 @@ def separate(
     warmup: bool = False,
     first_tags: list[str] | None = None,
     second_tags: list[str] | None = None,
+    engine: str = "roformer",
+    quality: str = "",
 ) -> dict:
     """Separate one song: the worker's stderr goes to `lines`, the two stems (and, when they
     could be made, the vocals' MMS emission and the transcript of what is sung) are returned.
     With warmup=True it returns at once: the call only starts a GPU container for a
     separation that is about to follow. first_tags and second_tags go to the worker, for a
     model whose two outputs are not vocals and instrumental (the server sends them only for
-    such a model, a vocal split, whose parts are not listened to)."""
+    such a model, a vocal split, whose parts are not listened to). engine="stem_fission"
+    runs that worker instead; the server sends engine and quality only then, so an older
+    server's call still works."""
     if warmup or lines is None or not models:
         return _stamped({"warmup": True})
     lines.put(STARTED)
@@ -350,28 +381,48 @@ def separate(
         song = work / (Path(filename).name or "song.wav")
         song.write_bytes(audio)
         out = work / "out"
-        cmd = [
-            sys.executable,
-            "-u",
-            "-m",
-            "backend.workers.roformer_worker",
-            "--audio",
-            str(song),
-            "--out",
-            str(out),
-            "--models",
-            *models,
-            "--overlap",
-            str(overlap),
-            "--model-dir",
-            MODEL_DIR,
-            "--allow-download",
-            "1",
-        ]
-        if len(models) > 1:
-            cmd += ["--ensemble", ensemble]
-        if first_tags and second_tags:
-            cmd += ["--first-tags", *first_tags, "--second-tags", *second_tags]
+        if engine == "stem_fission":
+            cmd = [
+                sys.executable,
+                "-u",
+                "-m",
+                "backend.workers.stem_fission_worker",
+                "--audio",
+                str(song),
+                "--out",
+                str(out),
+                "--model",
+                models[0],
+                "--model-dir",
+                STEM_FISSION_MODEL_DIR,
+                "--allow-download",
+                "1",
+            ]
+            if quality:
+                cmd += ["--quality", quality]
+        else:
+            cmd = [
+                sys.executable,
+                "-u",
+                "-m",
+                "backend.workers.roformer_worker",
+                "--audio",
+                str(song),
+                "--out",
+                str(out),
+                "--models",
+                *models,
+                "--overlap",
+                str(overlap),
+                "--model-dir",
+                MODEL_DIR,
+                "--allow-download",
+                "1",
+            ]
+            if len(models) > 1:
+                cmd += ["--ensemble", ensemble]
+            if first_tags and second_tags:
+                cmd += ["--first-tags", *first_tags, "--second-tags", *second_tags]
         process = subprocess.Popen(
             cmd,
             cwd="/app",
