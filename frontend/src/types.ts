@@ -130,7 +130,7 @@ export type SeparationPreset = 'fast' | 'balanced' | 'best';
 /** How the song's stems were made (recorded by the server when separation runs). */
 export interface SeparationInfo {
   preset: SeparationPreset | 'custom';
-  engine?: 'demucs' | 'roformer';
+  engine?: 'demucs' | 'roformer' | 'stem_fission';
   models?: string[];
   label?: string;
   requested?: SeparationPreset | 'custom';
@@ -143,7 +143,7 @@ export interface SeparationInfo {
 export interface SeparationPresetInfo {
   id: SeparationPreset;
   label: string;
-  engine: 'demucs' | 'roformer';
+  engine: 'demucs' | 'roformer' | 'stem_fission';
   models: string[];
   available: boolean;
   reason?: string | null;

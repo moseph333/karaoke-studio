@@ -124,6 +124,7 @@ backend/
     chord_detector.py, vocal_analyzer.py, downloader.py, youtube_uploader.py
   workers/
     roformer_worker.py      RoFormer separation in its own process
+    stem_fission_worker.py  Stem Fission separation in its own process (opt-in)
     ctc_align_worker.py     MMS forced alignment in its own process
     transcribe_worker.py    writes down the words a vocal stem sings, with times (Whisper; cloud GPU, or the server's CPU)
     song_loop_worker.py     writes a scene from lyrics, draws it and loops the clip (cloud GPU only)
@@ -395,6 +396,8 @@ Availability is decided without importing PyTorch: package metadata (`find_spec`
 ```
 
 It runs one `audio_separator` pass per model into `DIR/passN`, averages ensemble stems, and writes `DIR/vocals.wav` and `DIR/no_vocals.wav`. Stderr carries `{"event": "stage" | "download" | "error", …}` lines. Exit codes: `0` ok, `2` usage, `3` weights missing (downloads disabled), `4` import error, `5` failed.
+
+**Stem Fission (opt-in)** (`SEPARATION_STEM_FISSION`, `backend.workers.stem_fission_worker`). Empty by default, so Balanced and Best stay RoFormer. When the variable names `balanced` and/or `best`, that preset runs Stem Fission (`v1-Small` for Balanced, `v1-Large` for Best, unless the matching `SEPARATION_STEM_FISSION_*` variable says otherwise) in its own process, writes the same `vocals.wav` / `no_vocals.wav` (the instrumental is the mixture minus the vocals), and falls back down the same chain. Availability checks look for the `stem_fission` package and the weight files; they never import torch. The cloud GPU still runs RoFormer: a preset switched to Stem Fission stays on this server.
 
 ### 2.7 Lyric sync
 

@@ -9,10 +9,10 @@
 import React, { useId } from 'react';
 import type { SeparationPreset, StudioCapabilities } from '../../types';
 import {
-  PRESET_BLURBS,
   PRESET_NAMES,
   defaultPreset,
   offeredPresets,
+  presetBlurb,
   presetInfo,
   separationEstimate,
 } from '../../utils/quality';
@@ -62,7 +62,9 @@ export const SeparationQualityPicker: React.FC<SeparationQualityPickerProps> = (
           const titleId = `${baseId}-${preset}-title`;
           const descId = `${baseId}-${preset}-desc`;
           const needsDownload =
-            info.engine === 'roformer' && info.weights_cached === false && !unavailable;
+            (info.engine === 'roformer' || info.engine === 'stem_fission') &&
+            info.weights_cached === false &&
+            !unavailable;
           return (
             <label
               key={preset}
@@ -98,7 +100,7 @@ export const SeparationQualityPicker: React.FC<SeparationQualityPickerProps> = (
                 ) : null}
               </span>
               <span id={descId} className="space-y-1 text-sm text-theme-text-muted">
-                <span className="block">{PRESET_BLURBS[preset]}</span>
+                <span className="block">{presetBlurb(preset, capabilities)}</span>
                 <span className="block text-theme-text">
                   {separationEstimate(info.cpu_realtime_factor, durationSeconds, info.runs_on)}
                   {info.gpu_recommended ? ' · GPU recommended' : ''}

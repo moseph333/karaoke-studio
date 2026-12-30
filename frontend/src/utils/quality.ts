@@ -24,6 +24,20 @@ export const PRESET_BLURBS: Record<SeparationPreset, string> = {
   best: 'Two RoFormer models averaged: the cleanest stems, and the slowest.',
 };
 
+/** What a preset does on this server: Stem Fission when the owner turned it on, else the
+ * usual engine. */
+export function presetBlurb(
+  preset: SeparationPreset,
+  capabilities?: StudioCapabilities['separation'] | null
+): string {
+  const info = capabilities?.presets.find((entry) => entry.id === preset);
+  if (info?.engine === 'stem_fission') {
+    const model = info.models[0] === 'v1-Large' ? 'Large' : 'Small';
+    return `Stem Fission ${model}: vocals separated from the backing track.`;
+  }
+  return PRESET_BLURBS[preset];
+}
+
 /** Used until the server has said what it can run (matches the server's own figures). */
 const FALLBACK_PRESETS: Record<SeparationPreset, SeparationPresetInfo> = {
   fast: {

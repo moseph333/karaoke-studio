@@ -88,6 +88,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
 pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-ml.txt  # optional
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-stem-fission.txt  # optional Stem Fission
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Frontend (proxies API requests to localhost:8000)
@@ -204,6 +205,10 @@ cp .env.example .env
 | `SEPARATION_ALLOW_DOWNLOAD` | `1` | Download RoFormer weights on first use |
 | `AUDIO_SEPARATOR_MODEL_DIR` | `<data dir>/models/audio-separator` | Where RoFormer weights live |
 | `SEPARATION_BALANCED_MODEL` / `SEPARATION_BEST_MODELS` | built-in | Override the RoFormer checkpoints |
+| `SEPARATION_STEM_FISSION` | *(empty)* | Presets that use Meta Stem Fission instead of RoFormer: `balanced`, `best`, or both. Empty keeps the usual engines. Needs `backend/requirements-stem-fission.txt`. Always runs on this server, even when `SEPARATION_REMOTE=modal` |
+| `SEPARATION_STEM_FISSION_BALANCED` / `SEPARATION_STEM_FISSION_BEST` | `v1-Small` / `v1-Large` | Which Stem Fission model that preset uses |
+| `SEPARATION_STEM_FISSION_QUALITY` | model default | `medium`, `high` or `highest` |
+| `STEM_FISSION_MODEL_DIR` | `<data dir>/models/stem-fission` | Where Stem Fission weights live |
 | `SEPARATION_LEAD_MODEL` / `SEPARATION_DUET_MODEL` | built-in | The models that split a song's vocals into lead and backing, and the lead into a male and a female voice (audio-separator model file names) |
 | `SEPARATION_TIMEOUT_SEC` / `SEPARATION_STALL_SEC` | `7200` / `900` | Stop a separation that runs too long or prints nothing |
 | `INSTALL_ML_EXTRAS` | Docker `1`, `run.sh` `0` | Install the RoFormer extras |

@@ -41,7 +41,7 @@ Spotify, Apple Music, TIDAL and Deezer can't be downloaded from, so a link to on
 | **Balanced** *(default)* | Mel-Band RoFormer | about 6 min | Cleaner vocals, tidier backing track. Needs the ML extras. |
 | **Best** | Mel-Band RoFormer + BS-RoFormer, averaged | about 25 min | Cleanest. A GPU is recommended. |
 
-When a preset cannot run (extras not installed, weights unavailable, out of memory), separation falls back Best → Balanced → Fast and the studio says why. The Mix panel shows which model made a song's stems, and **Improve** re-makes them at another quality while the song stays playable. You can also re-time the lyrics against the new vocals or detect the chords again.
+When a preset cannot run (extras not installed, weights unavailable, out of memory), separation falls back Best → Balanced → Fast and the studio says why. The owner can switch Balanced and/or Best to Meta's Stem Fission (`SEPARATION_STEM_FISSION`); that is off unless they turn it on, and it needs the optional `backend/requirements-stem-fission.txt` packages. The Mix panel shows which model made a song's stems, and **Improve** re-makes them at another quality while the song stays playable. You can also re-time the lyrics against the new vocals or detect the chords again.
 
 **Vocal parts: choose which voices stay in.** Removing the vocals removes every voice at once. Two things in the **Audio mix** panel decide voice by voice, for a song that is already made:
 
