@@ -1,0 +1,16 @@
+# Optional: Meta Stem Fission (https://github.com/facebookresearch/stem-fission, MIT).
+# Not installed by default, and not part of the Docker image. A server without it keeps
+# the usual RoFormer Balanced and Best presets.
+#
+#   pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+#       -c backend/constraints.txt -r backend/requirements.txt \
+#       -r backend/requirements-stem-fission.txt
+#
+# Then set SEPARATION_STEM_FISSION=balanced,best (or either preset) in .env.
+# Weights download on first use into STEM_FISSION_MODEL_DIR unless
+# SEPARATION_ALLOW_DOWNLOAD=0.
+#
+# stem-fission 1.0.0 needs torch>=2.11 and torchaudio>=2.11; the studio already pins
+# torch 2.15.0 and torchaudio 2.11.1. torchcodec is for non-WAV input; karaoke WAVs
+# are read without it.
+stem-fission @ git+https://github.com/facebookresearch/stem-fission@68b464ecb92f6d6b60747e52a46279b77e401db5
