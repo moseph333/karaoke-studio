@@ -22,7 +22,7 @@ import requests
 from fastapi import BackgroundTasks, HTTPException
 
 from backend import config
-from backend.background_jobs import BUSY_PIPELINE_STATES
+from backend.background_jobs import BUSY_PIPELINE_STATES, INTERRUPTED_BY_RESTART
 from backend.project_store import PROJECTS_LOCK, find_project, write_text_atomically
 from backend.services import request_parse, request_resolve
 from backend.services.request_resolve import Candidate, Resolution
@@ -217,6 +217,8 @@ def public_view(row: dict[str, Any]) -> dict[str, Any]:
     sync_from_project(row["id"])
     with _LOCK:
         current = dict((_load_locked()["requests"] or {}).get(row["id"]) or row)
+    if current.get("status") not in TERMINAL:
+        start_watch(current["id"])
     proj = find_project(current["project_id"]) if current.get("project_id") else None
     resolved = _resolved_view(current, proj if isinstance(proj, dict) else None)
     return {
@@ -355,10 +357,17 @@ def _render_on_job_thread(project_id: str, req: Any) -> None:
     asyncio.run(run_job(run_render_job, project_id, req))
 
 
+def _render_in_flight(project_id: str) -> bool:
+    """True when this process is actually rendering the song, not merely marked queued."""
+    import backend.main as main_mod
+
+    running = main_mod.active_cancellations.get(f"{project_id}_render")
+    return running is not None and not running.is_set()
+
+
 def _maybe_render(project_id: str, make_video: bool) -> None:
     if not make_video:
         return
-    import backend.main as main_mod
     from backend.routers.projects import queue_video_render
     from backend.schemas import RenderRequest
 
@@ -367,11 +376,9 @@ def _maybe_render(project_id: str, make_video: bool) -> None:
         return
     if proj.get("video_url") and proj.get("render_status") in (None, "completed", "idle"):
         return
-    render_key = f"{project_id}_render"
-    running = main_mod.active_cancellations.get(render_key)
-    if running is not None and not running.is_set():
-        return
-    if proj.get("render_status") in ("queued", "rendering"):
+    # A restart can leave render_status queued or rendering with no job behind it.
+    # Skip only a render this process is running, or a later poll never starts one.
+    if _render_in_flight(project_id):
         return
     req = RenderRequest(semitones=int(proj.get("semitones") or 0))
     try:
@@ -448,7 +455,7 @@ def sync_from_project(request_id: str) -> None:
         if proj.get("video_url") and render_status in (None, "completed", "idle"):
             _finish(request_id, "ready", progress=100, detail="Ready")
             return
-        if render_status == "error":
+        if render_status == "error" and proj.get("render_error") != INTERRUPTED_BY_RESTART:
             # The song is still usable: subtitles and the studio page are ready
             _finish(
                 request_id,
@@ -541,6 +548,33 @@ def start_watch(request_id: str) -> None:
         )
         _watchers[request_id] = thread
         thread.start()
+
+
+def resume_watches() -> int:
+    """Settle and watch every request that is not finished. Called when the server starts.
+
+    Watchers live in memory, so a restart leaves making requests sitting until this runs
+    or a caller polls. Repeated calls are safe: a live watcher is left alone, and a render
+    already in flight is not queued again.
+    """
+    with _LOCK:
+        ids = [
+            row["id"]
+            for row in (_load_locked()["requests"] or {}).values()
+            if isinstance(row, dict) and row.get("id") and row.get("status") not in TERMINAL
+        ]
+    resumed = 0
+    for request_id in ids:
+        try:
+            sync_from_project(request_id)
+        except Exception:
+            logger.exception("Could not settle karaoke request %s at startup", request_id)
+        row = get_request(request_id)
+        if row is None or row.get("status") in TERMINAL:
+            continue
+        start_watch(request_id)
+        resumed += 1
+    return resumed
 
 
 def _new_row(**fields: Any) -> dict[str, Any]:

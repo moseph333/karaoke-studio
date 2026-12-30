@@ -129,7 +129,7 @@ from backend.schemas import (
     VocalRangeData,
     WordTimingSchema,
 )
-from backend.services import owner_watch
+from backend.services import karaoke_requests, owner_watch
 from backend.services.aligner import AudioAligner
 from backend.services.audio_mixer import AudioMixer
 from backend.services.chord_detector import (
@@ -251,6 +251,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             restart_runner = asyncio.get_running_loop().create_task(restarts())
     except Exception:
         logger.exception("Could not start again the songs the restart cut off")
+    try:
+        # Watchers live in memory: a request left making must be picked up after a restart
+        resumed = await run_in_threadpool(karaoke_requests.resume_watches)
+        if resumed:
+            logger.warning(f"Watching {resumed} karaoke request(s) that were still unfinished")
+    except Exception:
+        logger.exception("Could not resume unfinished karaoke requests")
     yield
     if restart_runner is not None and not restart_runner.done():
         restart_runner.cancel()

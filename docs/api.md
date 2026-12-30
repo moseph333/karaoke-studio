@@ -84,7 +84,9 @@ listing. `audio_url` is filled in once the download has matched; until then it i
 
 States: `resolving`, `needs_choice`, `queued`, `making`, `ready`, `failed`. With
 `make_video` true (the default), `making` includes rendering the MP4, and `ready` means
-`links.mp4` is set.
+`links.mp4` is set. After a restart the studio picks unfinished requests up again: a
+ready song with no video queues the missing render, and a request never stays `making`
+once the song is ready.
 
 When `on_ambiguous` is `ask` and two songs are close, `status` is `needs_choice` and
 `candidates` lists them. Pick one:
