@@ -205,7 +205,7 @@ cp .env.example .env
 | `SEPARATION_ALLOW_DOWNLOAD` | `1` | Download RoFormer weights on first use |
 | `AUDIO_SEPARATOR_MODEL_DIR` | `<data dir>/models/audio-separator` | Where RoFormer weights live |
 | `SEPARATION_BALANCED_MODEL` / `SEPARATION_BEST_MODELS` | built-in | Override the RoFormer checkpoints |
-| `SEPARATION_STEM_FISSION` | *(empty)* | Presets that use Meta Stem Fission instead of RoFormer: `balanced`, `best`, or both. Empty keeps the usual engines. Needs `backend/requirements-stem-fission.txt`. Always runs on this server, even when `SEPARATION_REMOTE=modal` |
+| `SEPARATION_STEM_FISSION` | *(empty)* | Presets that use Meta Stem Fission instead of RoFormer: `balanced`, `best`, or both. Empty keeps the usual engines. With `SEPARATION_REMOTE=modal` they run on the cloud GPU (deploy `gpu/modal_app.py` again first) and this server does not need the Stem Fission package. Otherwise they run here and need `backend/requirements-stem-fission.txt` |
 | `SEPARATION_STEM_FISSION_BALANCED` / `SEPARATION_STEM_FISSION_BEST` | `v1-Small` / `v1-Large` | Which Stem Fission model that preset uses |
 | `SEPARATION_STEM_FISSION_QUALITY` | model default | `medium`, `high` or `highest` |
 | `STEM_FISSION_MODEL_DIR` | `<data dir>/models/stem-fission` | Where Stem Fission weights live |
