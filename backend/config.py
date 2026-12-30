@@ -283,6 +283,8 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
 # library and plays it, and can change nothing. For a venue's host. Empty: a show is run with
 # APP_PASSWORD like everything else.
 SHOW_PASSWORD = os.getenv("SHOW_PASSWORD", "").strip()
+# Default address POSTed when a karaoke request finishes and the caller sent no callback_url
+REQUEST_CALLBACK_URL = os.getenv("REQUEST_CALLBACK_URL", "").strip()
 LOGIN_RATE_LIMIT_MAX_ATTEMPTS = int(os.getenv("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5"))
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = float(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "60.0"))
 # How many reverse proxies in front of the app append to X-Forwarded-For. The rate limit keys

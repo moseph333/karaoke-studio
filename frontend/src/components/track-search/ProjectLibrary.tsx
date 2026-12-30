@@ -35,6 +35,7 @@ import { EditMetadataModal } from '../EditMetadataModal';
 import { FavoriteButton } from '../FavoriteButton';
 import { IconButton } from '../ui/IconButton';
 import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { Spinner } from '../ui/Spinner';
@@ -698,9 +699,12 @@ export const ProjectLibrary: React.FC<ProjectLibraryProps> = ({
                           </span>
                         </button>
                       </h4>
-                      <p className="min-w-0 truncate text-sm text-theme-text-muted sm:flex-1 sm:text-base">
-                        {p.artist || 'Karaoke'}
-                        {activeTab !== 'my' && p.created_by && <span> by {p.created_by}</span>}
+                      <p className="flex min-w-0 items-baseline gap-2 text-sm text-theme-text-muted sm:flex-1 sm:text-base">
+                        <span className="min-w-0 truncate">
+                          {p.artist || 'Karaoke'}
+                          {activeTab !== 'my' && p.created_by && <span> by {p.created_by}</span>}
+                        </span>
+                        {p.created_via === 'api' && <Badge tone="neutral">Requested</Badge>}
                       </p>
                     </div>
 

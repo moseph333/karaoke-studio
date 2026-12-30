@@ -134,6 +134,37 @@
         "title": "AlbumWholeRequest",
         "type": "object"
       },
+      "ApiTokenCreate": {
+        "properties": {
+          "name": {
+            "description": "Who the token is for, e.g. tesla",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "requests:write and requests:read; both if unset",
+            "title": "Scopes"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ApiTokenCreate",
+        "type": "object"
+      },
       "Body_upload_audio_track_api_upload_audio_post": {
         "properties": {
           "artist": {
@@ -526,6 +557,214 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "KaraokeRequestChoice": {
+        "properties": {
+          "index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidate's place in the list, from 0",
+            "title": "Index"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidate's source url",
+            "title": "Url"
+          }
+        },
+        "title": "KaraokeRequestChoice",
+        "type": "object"
+      },
+      "KaraokeRequestCreate": {
+        "description": "A song asked for in plain language, for a bot or a hotkey.",
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Artist, if known",
+            "title": "Artist"
+          },
+          "callback_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "http(s) address POSTed when the request finishes or fails",
+            "title": "Callback Url"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "duet": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Noted on the request. Split the voices in the studio after the song is ready",
+            "title": "Duet"
+          },
+          "key_shift": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": -12.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Same as semitones",
+            "title": "Key Shift"
+          },
+          "lyrics": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional plain or LRC lyrics",
+            "title": "Lyrics"
+          },
+          "make_video": {
+            "default": true,
+            "description": "When true, render a 16:9 video after the song is ready so the MP4 link works",
+            "title": "Make Video",
+            "type": "boolean"
+          },
+          "on_ambiguous": {
+            "default": "pick",
+            "description": "pick takes the best match; ask returns candidates when two songs are close",
+            "enum": [
+              "pick",
+              "ask"
+            ],
+            "title": "On Ambiguous",
+            "type": "string"
+          },
+          "semitones": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": -12.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key shift in semitones, applied when the song is ready",
+            "title": "Semitones"
+          },
+          "separation_quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "fast, balanced or best; the server default if unset",
+            "title": "Separation Quality"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A song link to use instead of searching",
+            "title": "Source Url"
+          },
+          "tempo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Must be 1 or unset: the studio changes key without changing tempo",
+            "title": "Tempo"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The request as spoken or typed, e.g. \"Mr. Brightside by the Killers, down a whole step\" or \"make me Dancing Queen\"",
+            "title": "Text"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Song title, if known",
+            "title": "Title"
+          }
+        },
+        "title": "KaraokeRequestCreate",
         "type": "object"
       },
       "KeyRecommendationRequest": {
@@ -4000,6 +4239,11 @@
         "name": "X-App-Password",
         "type": "apiKey"
       },
+      "requestToken": {
+        "description": "A karaoke request token (ks_…), from python -m backend.tools.api_tokens create. Opens only /api/karaoke-requests and the finished song's downloads.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "sessionCookie": {
         "description": "Set by POST /api/auth/login when a passphrase is configured.",
         "in": "cookie",
@@ -4014,7 +4258,7 @@
     }
   },
   "info": {
-    "description": "The HTTP API behind the Karaoke Studio web app: intake (a song found by search, a YouTube,\nSoundCloud, Bandcamp, Vimeo or Internet Archive link, a Spotify, Apple Music, TIDAL or Deezer\nlink matched to a YouTube upload, or an upload), project and lyric editing, background\nquality jobs, renders and\nexports.\n\n**Authentication.** With `APP_PASSWORD` unset the API is open. Otherwise every `/api/*`\nroute except `GET /api/health` and `/api/auth/*`, and every `/static/*` file, needs a session\ntoken from `POST /api/auth/login` or the passphrase itself, sent as the `X-App-Password`\nheader, as `Authorization: Bearer <token>`, or as the `session_token` cookie the login sets.\nWrong credentials count against a per-IP rate limit (429 with `Retry-After`).\n\n**Long jobs.** Processing, renders, re-separation and re-alignment run in the background:\nthe starting route returns at once and the project's `status`, `progress` and job fields\nreport how it goes, so poll `GET /api/project/{id}`.\n",
+    "description": "The HTTP API behind the Karaoke Studio web app: intake (a song found by search, a YouTube,\nSoundCloud, Bandcamp, Vimeo or Internet Archive link, a Spotify, Apple Music, TIDAL or Deezer\nlink matched to a YouTube upload, or an upload), project and lyric editing, background\nquality jobs, renders and\nexports.\n\n**Authentication.** With `APP_PASSWORD` unset the API is open. Otherwise every `/api/*`\nroute except `GET /api/health` and `/api/auth/*`, and every `/static/*` file, needs a session\ntoken from `POST /api/auth/login` or the passphrase itself, sent as the `X-App-Password`\nheader, as `Authorization: Bearer <token>`, or as the `session_token` cookie the login sets.\nWrong credentials count against a per-IP rate limit (429 with `Retry-After`).\n\n**Long jobs.** Processing, renders, re-separation and re-alignment run in the background:\nthe starting route returns at once and the project's `status`, `progress` and job fields\nreport how it goes, so poll `GET /api/project/{id}`.\n\n**Karaoke requests.** A bot or a hotkey asks for a song in plain language at\n`POST /api/karaoke-requests` and polls `GET /api/karaoke-requests/{id}`. Authenticate with a\nrequest token (`Authorization: Bearer ks_…` or `X-Api-Token`), created with\n`python -m backend.tools.api_tokens create`. The token opens only those routes and the\nfinished song's downloads. See `docs/api.md`.\n",
     "title": "Karaoke Studio API",
     "version": "snapshot"
   },
@@ -4035,6 +4279,105 @@
           }
         },
         "summary": "Send Test Alert",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/api-tokens": {
+      "get": {
+        "description": "The karaoke request tokens: id, name, prefix and scopes. Never the token itself.",
+        "operationId": "list_api_tokens_api_admin_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Api Tokens",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Make a karaoke request token. The token and callback secret are in this answer once.",
+        "operationId": "create_api_token_api_admin_api_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Api Token",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/api-tokens/{token_id}": {
+      "delete": {
+        "description": "Revoke a karaoke request token. It stops working at once.",
+        "operationId": "revoke_api_token_api_admin_api_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Api Token",
         "tags": [
           "admin"
         ]
@@ -4738,6 +5081,195 @@
         "summary": "Check for or start an update (legacy path)",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/karaoke-requests": {
+      "get": {
+        "operationId": "list_karaoke_requests_api_karaoke_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recent karaoke requests",
+        "tags": [
+          "karaoke-requests"
+        ]
+      },
+      "post": {
+        "description": "Resolve the words to a song, queue the normal pipeline, and return a request id to poll.\n\nSend `Idempotency-Key` so a retry does not start a second job. When the same song with\nthe same key is already in the library, that song is reused.",
+        "operationId": "create_karaoke_request_api_karaoke_requests_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask for a karaoke song in plain language",
+        "tags": [
+          "karaoke-requests"
+        ]
+      }
+    },
+    "/api/karaoke-requests/{request_id}": {
+      "get": {
+        "operationId": "get_karaoke_request_api_karaoke_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Poll a karaoke request",
+        "tags": [
+          "karaoke-requests"
+        ]
+      }
+    },
+    "/api/karaoke-requests/{request_id}/choice": {
+      "post": {
+        "operationId": "choose_karaoke_request_api_karaoke_requests__request_id__choice_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeRequestChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pick one of the songs an ambiguous request listed",
+        "tags": [
+          "karaoke-requests"
         ]
       }
     },

@@ -8,7 +8,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from backend import admin_auth
+from backend import admin_auth, api_tokens
 from backend.auth import (
     check_login_rate_limit,
     get_client_ip,
@@ -16,7 +16,7 @@ from backend.auth import (
     reset_login_failures,
 )
 from backend.project_store import SAVE_FAILED_DETAIL
-from backend.schemas import AdminLoginRequest, AdminSettingsUpdate
+from backend.schemas import AdminLoginRequest, AdminSettingsUpdate, ApiTokenCreate
 from backend.services import (
     admin_settings,
     alerts,
@@ -196,3 +196,26 @@ def clear_client_errors(request: Request):
         raise HTTPException(status_code=507, detail=SAVE_FAILED_DETAIL) from exc
     logger.info(f"Browser errors cleared from {get_client_ip(request)}")
     return client_reports.summary()
+
+
+@router.get("/api/admin/api-tokens", dependencies=[Depends(admin_auth.require_admin)])
+def list_api_tokens():
+    """The karaoke request tokens: id, name, prefix and scopes. Never the token itself."""
+    return {"tokens": api_tokens.list_tokens()}
+
+
+@router.post("/api/admin/api-tokens", dependencies=[Depends(admin_auth.require_admin)])
+def create_api_token(req: ApiTokenCreate):
+    """Make a karaoke request token. The token and callback secret are in this answer once."""
+    try:
+        return api_tokens.create_token(req.name, req.scopes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/api/admin/api-tokens/{token_id}", dependencies=[Depends(admin_auth.require_admin)])
+def revoke_api_token(token_id: str):
+    """Revoke a karaoke request token. It stops working at once."""
+    if not api_tokens.revoke_token(token_id):
+        raise HTTPException(status_code=404, detail="No token with that id.")
+    return {"tokens": api_tokens.list_tokens()}

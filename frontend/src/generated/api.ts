@@ -26,6 +26,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/api-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Api Tokens
+         * @description The karaoke request tokens: id, name, prefix and scopes. Never the token itself.
+         */
+        get: operations["list_api_tokens_api_admin_api_tokens_get"];
+        put?: never;
+        /**
+         * Create Api Token
+         * @description Make a karaoke request token. The token and callback secret are in this answer once.
+         */
+        post: operations["create_api_token_api_admin_api_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/api-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Api Token
+         * @description Revoke a karaoke request token. It stops working at once.
+         */
+        delete: operations["revoke_api_token_api_admin_api_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/bin": {
         parameters: {
             query?: never;
@@ -456,6 +500,64 @@ export interface paths {
         put?: never;
         /** Check for or start an update (legacy path) */
         post: operations["system_update_action_health"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/karaoke-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent karaoke requests */
+        get: operations["list_karaoke_requests_api_karaoke_requests_get"];
+        put?: never;
+        /**
+         * Ask for a karaoke song in plain language
+         * @description Resolve the words to a song, queue the normal pipeline, and return a request id to poll.
+         *
+         *     Send `Idempotency-Key` so a retry does not start a second job. When the same song with
+         *     the same key is already in the library, that song is reused.
+         */
+        post: operations["create_karaoke_request_api_karaoke_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/karaoke-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll a karaoke request */
+        get: operations["get_karaoke_request_api_karaoke_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/karaoke-requests/{request_id}/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pick one of the songs an ambiguous request listed */
+        post: operations["choose_karaoke_request_api_karaoke_requests__request_id__choice_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2811,6 +2913,19 @@ export interface components {
             /** Separation Quality */
             separation_quality?: string | null;
         };
+        /** ApiTokenCreate */
+        ApiTokenCreate: {
+            /**
+             * Name
+             * @description Who the token is for, e.g. tesla
+             */
+            name: string;
+            /**
+             * Scopes
+             * @description requests:write and requests:read; both if unset
+             */
+            scopes?: string[] | null;
+        };
         /** Body_upload_audio_track_api_upload_audio_post */
         Body_upload_audio_track_api_upload_audio_post: {
             /** Artist */
@@ -2980,6 +3095,95 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** KaraokeRequestChoice */
+        KaraokeRequestChoice: {
+            /**
+             * Index
+             * @description The candidate's place in the list, from 0
+             */
+            index?: number | null;
+            /**
+             * Url
+             * @description The candidate's source url
+             */
+            url?: string | null;
+        };
+        /**
+         * KaraokeRequestCreate
+         * @description A song asked for in plain language, for a bot or a hotkey.
+         */
+        KaraokeRequestCreate: {
+            /**
+             * Artist
+             * @description Artist, if known
+             */
+            artist?: string | null;
+            /**
+             * Callback Url
+             * @description http(s) address POSTed when the request finishes or fails
+             */
+            callback_url?: string | null;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Duet
+             * @description Noted on the request. Split the voices in the studio after the song is ready
+             */
+            duet?: boolean | null;
+            /**
+             * Key Shift
+             * @description Same as semitones
+             */
+            key_shift?: number | null;
+            /**
+             * Lyrics
+             * @description Optional plain or LRC lyrics
+             */
+            lyrics?: string | null;
+            /**
+             * Make Video
+             * @description When true, render a 16:9 video after the song is ready so the MP4 link works
+             * @default true
+             */
+            make_video?: boolean;
+            /**
+             * On Ambiguous
+             * @description pick takes the best match; ask returns candidates when two songs are close
+             * @default pick
+             * @enum {string}
+             */
+            on_ambiguous?: "pick" | "ask";
+            /**
+             * Semitones
+             * @description Key shift in semitones, applied when the song is ready
+             */
+            semitones?: number | null;
+            /**
+             * Separation Quality
+             * @description fast, balanced or best; the server default if unset
+             */
+            separation_quality?: string | null;
+            /**
+             * Source Url
+             * @description A song link to use instead of searching
+             */
+            source_url?: string | null;
+            /**
+             * Tempo
+             * @description Must be 1 or unset: the studio changes key without changing tempo
+             */
+            tempo?: number | null;
+            /**
+             * Text
+             * @description The request as spoken or typed, e.g. "Mr. Brightside by the Killers, down a whole step" or "make me Dancing Queen"
+             */
+            text?: string | null;
+            /**
+             * Title
+             * @description Song title, if known
+             */
+            title?: string | null;
         };
         /**
          * KeyRecommendationRequest
@@ -4750,6 +4954,90 @@ export interface operations {
             };
         };
     };
+    list_api_tokens_api_admin_api_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_api_token_api_admin_api_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiTokenCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_token_api_admin_api_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_bin_api_admin_bin_get: {
         parameters: {
             query?: never;
@@ -5351,6 +5639,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_karaoke_requests_api_karaoke_requests_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_karaoke_request_api_karaoke_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_karaoke_request_api_karaoke_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_karaoke_request_api_karaoke_requests__request_id__choice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeRequestChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
