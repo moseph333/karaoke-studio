@@ -10,6 +10,12 @@ RoFormer runs in a worker process (backend.workers.roformer_worker) and needs th
 SEPARATION_ALLOW_DOWNLOAD=0. When a preset cannot run, separation falls back down the chain
 best -> balanced -> fast. Availability checks never import torch.
 
+SEPARATION_STEM_FISSION names the presets that use Meta's Stem Fission instead of RoFormer
+(none by default). Balanced then runs v1-Small and Best v1-Large unless
+SEPARATION_STEM_FISSION_BALANCED / SEPARATION_STEM_FISSION_BEST say otherwise. Stem Fission
+is optional (backend/requirements-stem-fission.txt) and always runs on this server: the
+cloud GPU still runs RoFormer.
+
 SEPARATION_PRESETS names the presets a server offers (all of them by default; Fast always):
 one that is not offered is refused when asked for, left out of the fallback chain, and never
 the default.
@@ -55,7 +61,27 @@ MODEL_LABELS = {
     "htdemucs": "Demucs",
     "vocals_mel_band_roformer.ckpt": "Mel-Band RoFormer",
     "model_bs_roformer_ep_317_sdr_12.9755.ckpt": "BS-RoFormer",
+    "v1-Small": "Stem Fission Small",
+    "v1-Large": "Stem Fission Large",
 }
+
+STEM_FISSION_MODELS = ("v1-Small", "v1-Large")
+STEM_FISSION_QUALITIES = ("medium", "high", "highest")
+STEM_FISSION_DEFAULT_MODELS = {"balanced": "v1-Small", "best": "v1-Large"}
+STEM_FISSION_DEFAULT_QUALITY = {"v1-Small": "medium", "v1-Large": "highest"}
+# Files StemSeparator.from_pretrained loads when asked only for vocals
+STEM_FISSION_WEIGHTS = {
+    "v1-Small": (
+        "stem-fission-v1-Small-encoder-da2aaa09.pt",
+        "stem-fission-v1-Small-separator-967e9642.pt",
+    ),
+    "v1-Large": (
+        "stem-fission-v1-Large-encoder-8045edcd.pt",
+        "stem-fission-v1-Large-vocals-9b7b98a7.pt",
+    ),
+}
+# Placeholders until a run on this class of machine is measured; song_eta then corrects them
+STEM_FISSION_CPU_REALTIME_FACTORS = {"v1-Small": 4.0, "v1-Large": 24.0}
 
 
 def model_label(name: str) -> str:
@@ -75,7 +101,7 @@ def model_label(name: str) -> str:
 @dataclass(frozen=True)
 class SeparationPlan:
     preset: str  # fast | balanced | best | custom, or a vocal split's kind (see vocal_parts)
-    engine: str  # demucs | roformer
+    engine: str  # demucs | roformer | stem_fission
     models: tuple[str, ...]
     passes: int = 1
     params: dict = field(default_factory=dict, compare=False, hash=False)
@@ -177,6 +203,54 @@ def best_models() -> tuple[str, ...]:
     return models or DEFAULT_BEST_MODELS
 
 
+def stem_fission_presets() -> tuple[str, ...]:
+    """SEPARATION_STEM_FISSION: Balanced and/or Best run Stem Fission instead of RoFormer."""
+    named = {
+        name.strip().lower()
+        for name in (server_settings.env("SEPARATION_STEM_FISSION") or "").split(",")
+    }
+    return tuple(preset for preset in ("balanced", "best") if preset in named)
+
+
+def stem_fission_model(preset: str) -> str:
+    """The Stem Fission model a preset uses: v1-Small for Balanced, v1-Large for Best."""
+    env_name = (
+        "SEPARATION_STEM_FISSION_BALANCED"
+        if preset == "balanced"
+        else "SEPARATION_STEM_FISSION_BEST"
+    )
+    raw = (server_settings.env(env_name) or "").strip()
+    for name in STEM_FISSION_MODELS:
+        if raw.lower() == name.lower():
+            return name
+    return STEM_FISSION_DEFAULT_MODELS.get(preset, "v1-Small")
+
+
+def stem_fission_quality(model: str) -> str:
+    """SEPARATION_STEM_FISSION_QUALITY, or the model's own default."""
+    raw = (server_settings.env("SEPARATION_STEM_FISSION_QUALITY") or "").strip().lower()
+    if raw in STEM_FISSION_QUALITIES:
+        return raw
+    return STEM_FISSION_DEFAULT_QUALITY.get(model, "medium")
+
+
+def stem_fission_model_dir() -> Path:
+    raw = os.getenv("STEM_FISSION_MODEL_DIR", "").strip()
+    if raw:
+        return Path(raw)
+    from backend.config import DATA_DIR
+
+    return DATA_DIR / "models" / "stem-fission"
+
+
+def stem_fission_weights(model: str) -> tuple[str, ...]:
+    return STEM_FISSION_WEIGHTS.get(model, ())
+
+
+def uses_stem_fission(preset: str) -> bool:
+    return preset in stem_fission_presets()
+
+
 # --- Plans ---
 
 
@@ -195,7 +269,20 @@ def preset_rank(preset: object) -> int:
     return PRESET_IDS.index(clean) if clean else 0
 
 
+def _stem_fission_plan(preset: str) -> SeparationPlan:
+    model = stem_fission_model(preset)
+    return SeparationPlan(
+        preset=preset,
+        engine="stem_fission",
+        models=(model,),
+        params={"quality": stem_fission_quality(model)},
+        label=f"{preset.capitalize()} · {model_label(model)}",
+    )
+
+
 def preset_plan(preset: str) -> SeparationPlan:
+    if preset in ("best", "balanced") and uses_stem_fission(preset):
+        return _stem_fission_plan(preset)
     if preset == "best":
         models = best_models()
         return SeparationPlan(
@@ -315,21 +402,48 @@ def roformer_status(plan: SeparationPlan) -> tuple[bool, str | None]:
     return False, "Model weights are not downloaded and automatic download is disabled"
 
 
+def stem_fission_status(plan: SeparationPlan) -> tuple[bool, str | None]:
+    """Whether a Stem Fission plan can run now, and why not. Always local: the cloud GPU
+    still runs RoFormer."""
+    if not package_available("stem_fission"):
+        return False, "stem-fission is not installed (see requirements-stem-fission.txt)"
+    if not package_available("torch"):
+        return False, "PyTorch is not installed"
+    weights = stem_fission_weights(plan.models[0]) if plan.models else ()
+    if weights_cached(weights, stem_fission_model_dir()) or downloads_allowed():
+        return True, None
+    return False, "Model weights are not downloaded and automatic download is disabled"
+
+
 def plan_status(plan: SeparationPlan) -> tuple[bool, str | None]:
     if plan.engine == "roformer":
         return roformer_status(plan)
+    if plan.engine == "stem_fission":
+        return stem_fission_status(plan)
     # Demucs is invoked as `python -m demucs`; tests and minimal installs may stub it
     return True, None
 
 
+def cpu_realtime_factor(preset: str) -> float:
+    """Seconds of processing per second of audio on this server's CPU."""
+    plan = preset_plan(preset) if normalize_preset(preset) else None
+    if plan is not None and plan.engine == "stem_fission" and plan.models:
+        return STEM_FISSION_CPU_REALTIME_FACTORS.get(
+            plan.models[0], STEM_FISSION_CPU_REALTIME_FACTORS["v1-Small"]
+        )
+    return CPU_REALTIME_FACTORS.get(preset, CPU_REALTIME_FACTORS["fast"])
+
+
 def estimate_cpu_seconds(preset: str, duration_seconds: float) -> int:
-    factor = CPU_REALTIME_FACTORS.get(preset, CPU_REALTIME_FACTORS["fast"])
-    return int(max(1.0, duration_seconds) * factor)
+    return int(max(1.0, duration_seconds) * cpu_realtime_factor(preset))
 
 
 def estimate_remote_seconds(preset: str, duration_seconds: float) -> int:
     """The same on the cloud GPU, waiting for one and moving the audio included. A preset the
-    cloud does not run (Fast) is estimated here."""
+    cloud does not run (Fast, or Stem Fission) is estimated here."""
+    plan = preset_plan(preset) if normalize_preset(preset) else None
+    if plan is not None and plan.engine != "roformer":
+        return estimate_cpu_seconds(preset, duration_seconds)
     if preset not in REMOTE_REALTIME_FACTORS:
         return estimate_cpu_seconds(preset, duration_seconds)
     factor = REMOTE_REALTIME_FACTORS[preset]
