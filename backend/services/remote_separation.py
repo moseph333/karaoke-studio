@@ -1,7 +1,7 @@
 """Balanced and Best on a cloud GPU (SEPARATION_REMOTE=modal).
 
 The Modal function `separate` in gpu/modal_app.py runs backend.workers.roformer_worker
-unchanged on a GPU. Its stderr comes back line by line through modal_jobs, so
+unchanged on a GPU, or backend.workers.stem_fission_worker when the plan asks for Stem Fission. Its stderr comes back line by line through modal_jobs, so
 separation_progress.ProgressTracker reads the same text as for a local run, and the two stems
 come back as the call's return value, with the neural aligner's emission for the new vocals
 when the GPU could compute it (kept by emission_cache, so lyric alignment skips its slowest
@@ -242,6 +242,12 @@ def run_remote(
     if first_tags and second_tags:
         kwargs["first_tags"] = list(first_tags)
         kwargs["second_tags"] = list(second_tags)
+    if plan.engine == "stem_fission":
+        # Sent only then, so a cloud app deployed before Stem Fission keeps serving RoFormer
+        kwargs["engine"] = "stem_fission"
+        quality = str(plan.params.get("quality") or "")
+        if quality:
+            kwargs["quality"] = quality
     outcome, result = run_modal_job(
         FUNCTION_NAME,
         kwargs,

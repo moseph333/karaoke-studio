@@ -20,7 +20,7 @@ from backend.services.separation_presets import (
     offered_presets,
     plan_status,
     preset_plan,
-    remote_backend,
+    runs_on_cloud,
     stem_fission_model_dir,
     stem_fission_weights,
     weights_cached,
@@ -37,7 +37,7 @@ def separation_capabilities() -> dict[str, Any]:
         plan = preset_plan(preset)
         ready, reason = plan_status(plan)
         ready_by_id[preset] = ready
-        remote = plan.engine == "roformer" and remote_backend() is not None
+        remote = runs_on_cloud(plan)
         presets.append(
             {
                 "id": preset,
@@ -54,7 +54,7 @@ def separation_capabilities() -> dict[str, Any]:
                     else weights_cached(
                         stem_fission_weights(plan.models[0]), stem_fission_model_dir()
                     )
-                    if plan.engine == "stem_fission" and plan.models
+                    if plan.engine == "stem_fission" and plan.models and not remote
                     else None
                 ),
                 "cpu_realtime_factor": REMOTE_REALTIME_FACTORS[preset]

@@ -402,9 +402,16 @@ def roformer_status(plan: SeparationPlan) -> tuple[bool, str | None]:
     return False, "Model weights are not downloaded and automatic download is disabled"
 
 
+def runs_on_cloud(plan: SeparationPlan) -> bool:
+    """Whether this plan is handed to the cloud GPU: RoFormer and Stem Fission, when Modal is on."""
+    return bool(remote_backend()) and plan.engine in ("roformer", "stem_fission")
+
+
 def stem_fission_status(plan: SeparationPlan) -> tuple[bool, str | None]:
-    """Whether a Stem Fission plan can run now, and why not. Always local: the cloud GPU
-    still runs RoFormer."""
+    """Whether a Stem Fission plan can run now, and why not. With Modal on, the cloud GPU
+    runs it, so this server needs neither the package nor the weights."""
+    if remote_backend():
+        return remote_status()
     if not package_available("stem_fission"):
         return False, "stem-fission is not installed (see requirements-stem-fission.txt)"
     if not package_available("torch"):
@@ -440,9 +447,9 @@ def estimate_cpu_seconds(preset: str, duration_seconds: float) -> int:
 
 def estimate_remote_seconds(preset: str, duration_seconds: float) -> int:
     """The same on the cloud GPU, waiting for one and moving the audio included. A preset the
-    cloud does not run (Fast, or Stem Fission) is estimated here."""
+    cloud does not run (Fast) is estimated here."""
     plan = preset_plan(preset) if normalize_preset(preset) else None
-    if plan is not None and plan.engine != "roformer":
+    if plan is not None and plan.engine == "demucs":
         return estimate_cpu_seconds(preset, duration_seconds)
     if preset not in REMOTE_REALTIME_FACTORS:
         return estimate_cpu_seconds(preset, duration_seconds)
@@ -451,7 +458,7 @@ def estimate_remote_seconds(preset: str, duration_seconds: float) -> int:
 
 
 def estimate_seconds(preset: str, duration_seconds: float) -> int:
-    """Expected separation time, on the cloud GPU for RoFormer presets when one is set up.
+    """Expected separation time, on the cloud GPU for Balanced and Best when one is set up.
     These are fixed figures: services/song_eta corrects them by what this server's own
     songs took."""
     if remote_backend():
