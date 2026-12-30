@@ -395,6 +395,22 @@ def test_stem_tags_are_sent_only_by_the_plans_that_have_them(tmp_path, fake_moda
     )
 
 
+def test_a_stem_fission_plan_asks_the_gpu_for_that_engine(tmp_path, fake_modal, monkeypatch):
+    monkeypatch.setenv("SEPARATION_STEM_FISSION", "best")
+    fake_modal.items = [remote.STARTED, '{"event": "stage", "pct": 100, "detail": "Stems ready"}\n']
+    fake_modal.call = FakeCall({"returncode": 0, "vocals": b"RIFFv", "no_vocals": b"RIFFn"})
+
+    outcome, _, _ = _run(tmp_path, plan=presets.preset_plan("best"))
+
+    assert outcome == remote.RemoteOutcome(0)
+    assert (tmp_path / "out" / "vocals.wav").read_bytes() == b"RIFFv"
+    assert (tmp_path / "out" / "no_vocals.wav").read_bytes() == b"RIFFn"
+    assert fake_modal.kwargs["models"] == ["v1-Large"]
+    assert fake_modal.kwargs["engine"] == "stem_fission"
+    assert fake_modal.kwargs["quality"] == "highest"
+    assert "first_tags" not in fake_modal.kwargs
+
+
 def test_every_argument_the_server_sends_is_one_the_gpu_function_takes_with_a_default():
     tree = ast.parse((PROJECT_ROOT / "gpu" / "modal_app.py").read_text())
     (separate,) = [
@@ -406,7 +422,7 @@ def test_every_argument_the_server_sends_is_one_the_gpu_function_takes_with_a_de
     # Every parameter has a default, so an older server's call still works
     assert len(separate.args.defaults) == len(names)
     assert {"audio", "filename", "models", "overlap", "ensemble", "lines", "warmup"} <= set(names)
-    assert {"first_tags", "second_tags"} <= set(names)
+    assert {"first_tags", "second_tags", "engine", "quality"} <= set(names)
     # ... and the tags reach the worker under the flags it reads
     source = ast.unparse(separate)
     assert "'--first-tags', *first_tags, '--second-tags', *second_tags" in source
@@ -615,7 +631,7 @@ def test_the_gpu_app_listens_after_a_separation_but_not_to_a_vocal_split():
     assert body.index("_emission(") < body.index("_transcript(")
     assert "if not (first_tags and second_tags):" in body
     assert "result['transcript'] = transcript" in body
-    # No new argument: a server that knows nothing of transcripts calls it as before
+    # The listening step adds no argument: a server that knows nothing of transcripts calls it as before
     names = [arg.arg for arg in _gpu_function("separate").args.args]
     assert names == [
         "audio",
@@ -627,13 +643,18 @@ def test_the_gpu_app_listens_after_a_separation_but_not_to_a_vocal_split():
         "warmup",
         "first_tags",
         "second_tags",
+        "engine",
+        "quality",
     ]
+    assert "backend.workers.stem_fission_worker" in body
+    assert "STEM_FISSION_MODEL_DIR" in body
 
 
 def test_the_listening_library_is_installed_without_its_own_onnxruntime():
     """It asks for the CPU build, which would overwrite the GPU build the separation uses."""
     source = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text()
     assert "pip install --no-deps 'faster-whisper" in source
+    assert "pip install --no-deps" in source and "stem-fission" in source
     # The ML extras list it too, for servers that listen on their CPU: the image skips it there
     assert 'not p.startswith("faster-whisper")' in source
     rest = source.replace("--no-deps 'faster-whisper", "").replace(

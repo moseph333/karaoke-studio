@@ -127,11 +127,14 @@ def test_stem_fission_availability_explains_what_is_missing(monkeypatch, tmp_pat
         (tmp_path / name).write_bytes(b"weights")
     assert presets.plan_status(plan) == (True, None)
 
-    # Stem Fission stays local even when the cloud GPU is set up
+    # With Modal on, the cloud GPU runs Stem Fission: this server needs neither package nor weights
     monkeypatch.setenv("SEPARATION_REMOTE", "modal")
+    monkeypatch.setattr(presets, "package_available", lambda name: False)
     monkeypatch.setattr(presets, "remote_status", lambda: (False, "no modal"))
+    assert presets.plan_status(plan) == (False, "no modal")
+    monkeypatch.setattr(presets, "remote_status", lambda: (True, None))
     assert presets.plan_status(plan) == (True, None)
-    assert presets.estimate_seconds("balanced", 100) == presets.estimate_cpu_seconds(
+    assert presets.estimate_seconds("balanced", 100) == presets.estimate_remote_seconds(
         "balanced", 100
     )
 
@@ -342,10 +345,55 @@ def test_unavailable_stem_fission_is_skipped_without_launching_it(tmp_path, engi
     assert "stem-fission is not installed" in reason
 
 
-def test_cloud_gpu_does_not_take_a_stem_fission_plan(tmp_path, engines, monkeypatch):
+def test_modal_off_runs_stem_fission_on_this_server(tmp_path, engines, monkeypatch):
     monkeypatch.setenv("SEPARATION_STEM_FISSION", "best")
-    monkeypatch.setenv("SEPARATION_REMOTE", "modal")
     AudioSeparator(output_base_dir=tmp_path / "stems").separate_stems(
         str(_write_wav(tmp_path / "song.wav")), "trk", model_name="best"
     )
     assert _modules(engines.calls) == ["stem_fission"]
+
+
+def test_modal_on_sends_a_stem_fission_plan_to_the_cloud_gpu(tmp_path, engines, monkeypatch):
+    monkeypatch.setenv("SEPARATION_STEM_FISSION", "best")
+    monkeypatch.setenv("SEPARATION_REMOTE", "modal")
+    jobs = []
+
+    def run_remote(plan, audio_file, out_dir, on_line, cancel_event, **limits):
+        jobs.append(plan)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("vocals.wav", "no_vocals.wav"):
+            (out_dir / name).write_bytes(b"RIFF" + b"C" * 200)
+        on_line('{"event": "stage", "pct": 100, "detail": "Stems ready"}\n')
+        return separator_mod.remote_separation.RemoteOutcome(0)
+
+    monkeypatch.setattr(separator_mod.remote_separation, "run_remote", run_remote)
+    result = AudioSeparator(output_base_dir=tmp_path / "stems").separate_stems(
+        str(_write_wav(tmp_path / "song.wav")), "trk", model_name="best"
+    )
+    assert jobs and jobs[0].engine == "stem_fission"
+    assert _modules(engines.calls) == []
+    assert result["separation"]["engine"] == "stem_fission"
+    assert result["separation"]["models"] == ["v1-Large"]
+
+
+def test_a_failed_cloud_stem_fission_falls_back_to_fast_not_a_local_run(
+    tmp_path, engines, monkeypatch
+):
+    monkeypatch.setenv("SEPARATION_STEM_FISSION", "balanced,best")
+    monkeypatch.setenv("SEPARATION_REMOTE", "modal")
+
+    def run_remote(plan, audio_file, out_dir, on_line, cancel_event, **limits):
+        raise separator_mod.remote_separation.RemoteUnavailable(
+            "no cloud GPU started the job within 5 minutes (SEPARATION_REMOTE_QUEUE_SEC)"
+        )
+
+    monkeypatch.setattr(separator_mod.remote_separation, "run_remote", run_remote)
+    result = AudioSeparator(output_base_dir=tmp_path / "stems").separate_stems(
+        str(_write_wav(tmp_path / "song.wav")), "trk", model_name="best"
+    )
+    # The cloud did not take Best; Balanced is also a cloud plan and is skipped; Fast runs here
+    assert _modules(engines.calls) == ["demucs"]
+    assert result["separation"]["preset"] == "fast"
+    reason = result["separation"]["fallback_reason"]
+    assert "Best · Stem Fission Large" in reason
+    assert "skipped, the cloud GPU is unavailable" in reason
