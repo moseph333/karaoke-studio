@@ -428,6 +428,15 @@ def test_every_argument_the_server_sends_is_one_the_gpu_function_takes_with_a_de
     assert "'--first-tags', *first_tags, '--second-tags', *second_tags" in source
 
 
+def test_the_model_volume_defaults_to_karaoke_models_and_can_be_named():
+    """Prod keeps karaoke-models. A staging deploy sets SEPARATION_REMOTE_VOLUME."""
+    source = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text()
+    assert 'os.environ.get("SEPARATION_REMOTE_VOLUME", "").strip() or "karaoke-models"' in source
+    assert "modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)" in source
+    assert 'modal.Volume.from_name("karaoke-models"' not in source
+    assert 'os.environ.get("SEPARATION_REMOTE_APP", "").strip() or "karaoke-studio-gpu"' in source
+
+
 def test_the_gpu_app_uses_the_same_start_marker():
     tree = ast.parse((PROJECT_ROOT / "gpu" / "modal_app.py").read_text())
     markers = [

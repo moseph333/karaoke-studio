@@ -27,8 +27,13 @@ emission too (backend.services.emission_cache), so the server's lyric alignment 
 to run the MMS model on its CPU, and backend.workers.transcribe_worker, which writes down the
 words it hears (backend.services.transcript_cache), so the server can check a song's lyrics
 against the recording; if either step fails the stems still come back. Model weights
-(RoFormer, MMS and Whisper) live in the Modal volume "karaoke-models", so each downloads
-once. To hear what the listening model makes of a few vocal stems, without touching the
+(RoFormer, Stem Fission, MMS and Whisper) live in the Modal volume named by
+SEPARATION_REMOTE_VOLUME (karaoke-models unless that is set), so each downloads once.
+A second app, for staging, uses its own name and volume:
+
+    SEPARATION_REMOTE_APP=karaoke-studio-staging \\
+    SEPARATION_REMOTE_VOLUME=karaoke-models-staging \\
+    modal deploy gpu/modal_app.py To hear what the listening model makes of a few vocal stems, without touching the
 deployed app:
 
     modal run gpu/modal_app.py::transcribe_trial --vocals a.wav,b.wav --out /tmp/heard
@@ -64,6 +69,8 @@ import modal
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_NAME = os.environ.get("SEPARATION_REMOTE_APP", "").strip() or "karaoke-studio-gpu"
+# Prod keeps karaoke-models. A staging deploy sets SEPARATION_REMOTE_VOLUME to its own volume.
+VOLUME_NAME = os.environ.get("SEPARATION_REMOTE_VOLUME", "").strip() or "karaoke-models"
 # Faster GPUs first: billing is per second, so a quicker GPU usually costs less per song
 # (Best on a 3-minute song: about 1 minute on an A10G, more than 2 on an L4)
 GPUS = [
@@ -342,7 +349,7 @@ if modal.is_local():  # the worker is uploaded at deploy time
         "/app/backend/workers/song_loop_worker.py",
     )
 
-weights = modal.Volume.from_name("karaoke-models", create_if_missing=True)
+weights = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 app = modal.App(APP_NAME, image=image)
 
 
