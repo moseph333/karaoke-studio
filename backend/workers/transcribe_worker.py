@@ -55,7 +55,8 @@ SAMPLE_RATE = 16000
 BEAM_SIZE = 5
 # With word timing, a segment with this much silence inside it is taken for an invention
 HALLUCINATION_SILENCE_SEC = 2.0
-# The CUDA libraries CTranslate2 opens by name, which PyTorch's wheels bring along
+# The CUDA 12 libraries CTranslate2 opens by name. They live in site-packages/nvidia/*/lib
+# (nvidia-cublas-cu12 in the cloud image). PyTorch 2.11+ wheels ship CUDA 13 instead.
 CUDA_LIBRARIES = ("cublas", "cudnn")
 
 
@@ -92,8 +93,8 @@ def write_atomic(path: Path, payload: dict) -> None:
 
 
 def preload_cuda_libraries() -> int:
-    """Opens the cuBLAS and cuDNN libraries that came with PyTorch, so CTranslate2 finds them
-    by name (they are in site-packages/nvidia/*/lib, which the loader does not search).
+    """Opens the CUDA 12 cuBLAS and cuDNN libraries CTranslate2 looks up by name, so it finds
+    them (they are in site-packages/nvidia/*/lib, which the loader does not search).
     Returns how many were opened; a missing one only means the GPU cannot be used."""
     opened = 0
     for base in sys.path:

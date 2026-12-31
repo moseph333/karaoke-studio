@@ -102,6 +102,26 @@ FONTS_DIR = "/fonts"  # same path as backend/services/remote_render.py
 # This deployment's version reaches its containers as this variable: only the separation
 # image holds the repository's backend folder
 VERSION_ENV = "KARAOKE_CLOUD_APP_VERSION"
+# CTranslate2 opens libcublas.so.12 by name on the first GPU pass. Current PyTorch wheels
+# ship CUDA 13 (libcublas.so.13 under nvidia/cu13/lib), and this slim image has no CUDA
+# toolkit, so the build fails here rather than losing every transcript at run time.
+_CUBLAS_CHECK = r"""python - <<'PY'
+import ctypes
+import os
+import sysconfig
+
+libdir = os.path.join(sysconfig.get_path("purelib"), "nvidia", "cublas", "lib")
+for name in ("libcublasLt.so.12", "libcublas.so.12"):
+    path = os.path.join(libdir, name)
+    if not os.path.isfile(path):
+        raise SystemExit(
+            name + " is not in " + libdir + ": install nvidia-cublas-cu12 so "
+            "the listening model can use the GPU"
+        )
+    ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+ctypes.CDLL("libcublas.so.12")
+print("CUDA 12 cuBLAS loads")
+PY"""
 # Put on the queue when the job starts (same value in backend/services/modal_jobs.py)
 STARTED = "\x00karaoke-gpu-started"
 
@@ -250,6 +270,9 @@ image = (
     # build audio-separator installed. What it does need is named here
     .pip_install("ctranslate2>=4.5", "tokenizers", "huggingface_hub", "av", "tqdm", "scipy")
     .run_commands("pip install --no-deps 'faster-whisper>=1.1'")
+    # faster-whisper / CTranslate2 need CUDA 12 cuBLAS; PyTorch's wheels no longer ship it
+    .pip_install("nvidia-cublas-cu12")
+    .run_commands(_CUBLAS_CHECK)
     .env({"PYTHONPATH": "/app", VERSION_ENV: str(APP_VERSION)})
 )
 if modal.is_local():  # the worker code is uploaded at deploy time
