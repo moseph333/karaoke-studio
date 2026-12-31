@@ -214,7 +214,8 @@ cp .env.example .env
 | `INSTALL_ML_EXTRAS` | Docker `1`, `run.sh` `0` | Install the RoFormer extras |
 | `SEPARATION_REMOTE` | *(empty)* | `modal` runs Balanced and Best on a Modal GPU (deploy `gpu/modal_app.py` first) |
 | `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` | *(empty)* | Modal token for the server |
-| `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app |
+| `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app. A staging server sets this to its own app, for example `karaoke-studio-staging` |
+| `SEPARATION_REMOTE_VOLUME` | `karaoke-models` | Modal volume for the cloud weights (read by `modal deploy`, not by the server). Prod leaves the default. A staging deploy sets its own, for example `karaoke-models-staging`, together with `SEPARATION_REMOTE_APP` |
 | `SEPARATION_REMOTE_GPUS` | `A10G,L40S,L4,T4` | GPU types for separation, first free one wins (read by `modal deploy`) |
 | `SEPARATION_REMOTE_SCALEDOWN_SEC` | `30` | How long an idle separation container waits for the next song (read by `modal deploy`) |
 | `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |
