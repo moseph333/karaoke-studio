@@ -15,8 +15,8 @@ the server compares it with the number in its own copy of the file
 (``services/cloud_app.py``).
 
 The number goes up when what the app is made of changes. That is INPUTS: the app's own
-file, the workers it runs, the packages its GPU image installs and the fonts its render
-image holds. The file also keeps a digest of them; this tool works the digest out again and,
+file, the workers it runs, the packages its GPU image installs (including the pins in
+backend/constraints.txt) and the fonts its render image holds. The file also keeps a digest of them; this tool works the digest out again and,
 when it differs, writes it with the next number. ``tests/tools/test_cloud_app_version.py``
 fails while the file is stale, so a change to an input cannot be merged without its number,
 and the number in turn tells the owner that ``modal deploy gpu/modal_app.py`` is due.
@@ -43,6 +43,7 @@ INPUTS = (
     "backend/workers/*.py",
     "backend/requirements-ml.txt",
     "backend/requirements-stem-fission.txt",
+    "backend/constraints.txt",
     "backend/assets/fonts/*",
 )
 

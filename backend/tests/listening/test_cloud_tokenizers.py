@@ -60,3 +60,20 @@ def test_the_cloud_image_fails_to_build_when_the_tokenizer_cannot_be_constructed
 def test_a_constraints_change_raises_the_cloud_app_version():
     names = {path.relative_to(PROJECT_ROOT).as_posix() for path in cloud_app.input_files()}
     assert "backend/constraints.txt" in names
+
+
+def test_the_listen_requirements_are_the_server_pins():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "karaoke_modal_app", PROJECT_ROOT / "gpu" / "modal_app.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    pins = _pins()
+    expected = [f"{name}=={pins[name]}" for name in module.LISTEN_PACKAGES]
+    assert module._listen_requirements() == expected
+    assert module._pinned("faster-whisper") == f"faster-whisper=={pins['faster-whisper']}"
+    assert module._pinned("tokenizers") == f"tokenizers=={pins['tokenizers']}"
+    assert module._pinned("ctranslate2") == f"ctranslate2=={pins['ctranslate2']}"

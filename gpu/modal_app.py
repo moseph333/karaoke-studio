@@ -8,8 +8,8 @@ Deploy once from the repository root (needs `pip install modal` and `modal setup
 then let the server use them with SEPARATION_REMOTE=modal, RENDER_REMOTE=modal and/or
 SONG_LOOP_REMOTE=modal and a Modal token in .env (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; see
 .env.example). Deploy again after changing the RoFormer, CTC, Stem Fission or song loop worker,
-backend/requirements-ml.txt, backend/requirements-stem-fission.txt or
-backend/assets/fonts, or the transcribe worker.
+backend/requirements-ml.txt, backend/requirements-stem-fission.txt,
+backend/constraints.txt or backend/assets/fonts, or the transcribe worker.
 
 The app has a version, the number in backend/assets/cloud_app.json, which
 `python -m backend.tools.cloud_app` raises when one of those files (or this one) changes.
@@ -132,6 +132,31 @@ for name in ("libcublasLt.so.12", "libcublas.so.12"):
     ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
 ctypes.CDLL("libcublas.so.12")
 print("CUDA 12 cuBLAS loads")
+PY"""
+# faster-whisper 1.2.1 still calls Tokenizer.token_to_id. tokenizers 1.x removed
+# that method, and --no-deps means pip never applies faster-whisper's tokenizers<1.
+_TOKENIZER_CHECK = r"""python - <<'PY'
+from tokenizers import Tokenizer, models
+from faster_whisper.tokenizer import Tokenizer as WhisperTokenizer
+
+tok = Tokenizer(models.WordLevel({"<unk>": 0}, unk_token="<unk>"))
+tok.add_tokens(
+    [
+        "<|startoftranscript|>",
+        "<|endoftext|>",
+        "<|transcribe|>",
+        "<|translate|>",
+        "<|en|>",
+        "<|notimestamps|>",
+        "<|nospeech|>",
+        "<|startoflm|>",
+        "<|startofprev|>",
+    ]
+)
+wrapped = WhisperTokenizer(tok, multilingual=True, task="transcribe", language="en")
+if wrapped.language_code != "en" or wrapped.tokenizer.token_to_id("<|en|>") is None:
+    raise SystemExit("faster-whisper could not read the tokenizer")
+print("faster-whisper tokenizer loads")
 PY"""
 # Put on the queue when the job starts (same value in backend/services/modal_jobs.py)
 STARTED = "\x00karaoke-gpu-started"
@@ -287,15 +312,55 @@ def _ml_requirements() -> list[str]:
     ]
 
 
+# faster-whisper's own dependencies, named here because the image installs it with --no-deps
+# (its list asks for the CPU build of onnxruntime). Versions come from the server's pins.
+LISTEN_PACKAGES = (
+    "ctranslate2",
+    "tokenizers",
+    "huggingface-hub",
+    "av",
+    "tqdm",
+    "scipy",
+)
+
+
+def _constraint_pins() -> dict[str, str]:
+    """backend/constraints.txt as name -> version. Empty inside the container, where the
+    image is already built and the file is not uploaded."""
+    path = ROOT / "backend" / "constraints.txt"
+    if not path.is_file():
+        return {}
+    pins = {}
+    for line in path.read_text().splitlines():
+        clean = line.split("#", 1)[0].strip()
+        if "==" not in clean:
+            continue
+        name, _, version = clean.partition("==")
+        pins[name.strip()] = version.strip()
+    return pins
+
+
+def _pinned(name: str) -> str:
+    """``name==version`` from the server constraints, or the bare name if the file is absent."""
+    version = _constraint_pins().get(name)
+    return f"{name}=={version}" if version else name
+
+
+def _listen_requirements() -> list[str]:
+    """The listening stack at the versions backend/constraints.txt pins for the server."""
+    return [_pinned(name) for name in LISTEN_PACKAGES]
+
+
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg", "git")
     .pip_install(*_ml_requirements(), "torchaudio>=2.10.0", "soundfile")
     # The transcribe worker's library, without its dependencies: it asks for the CPU build of
     # onnxruntime (for a voice filter the worker does not use), which would overwrite the GPU
-    # build audio-separator installed. What it does need is named here
-    .pip_install("ctranslate2>=4.5", "tokenizers", "huggingface_hub", "av", "tqdm", "scipy")
-    .run_commands("pip install --no-deps 'faster-whisper>=1.1'")
+    # build audio-separator installed. What it does need is named here, at the server's pins
+    .pip_install(*_listen_requirements())
+    .run_commands("pip install --no-deps " + repr(_pinned("faster-whisper")))
+    .run_commands(_TOKENIZER_CHECK)
     # faster-whisper / CTranslate2 need CUDA 12 cuBLAS; PyTorch's wheels no longer ship it
     .pip_install("nvidia-cublas-cu12")
     .run_commands(_CUBLAS_CHECK)
