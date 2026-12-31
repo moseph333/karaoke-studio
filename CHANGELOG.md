@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.38.0](https://github.com/moseph333/karaoke-studio/compare/v2.37.0...v2.38.0) (2026-12-31)
+
+
+### Features
+
+* **auth:** add hashed karaoke request tokens ([1e5bbff](https://github.com/moseph333/karaoke-studio/commit/1e5bbff5142b61abf0c7947bef082ffb37aa24bc))
+* **cloud:** let a deploy name its own Modal model volume ([9782e4c](https://github.com/moseph333/karaoke-studio/commit/9782e4cf6d26f15bb0731968ad1e8f1b53ff0e2d))
+* **cloud:** run Stem Fission on the separation GPU ([914eaab](https://github.com/moseph333/karaoke-studio/commit/914eaabb165d7dbabc45585b84182276484e4029))
+* **library:** label songs started by a karaoke request ([6544767](https://github.com/moseph333/karaoke-studio/commit/65447674e879483bcd65a91414a0e876ec9f2e21))
+* **requests:** make a karaoke song from a plain-language request ([37df8f1](https://github.com/moseph333/karaoke-studio/commit/37df8f144dc96fb6ae9bd938073c8c8755f8aec6))
+* **requests:** make a karaoke song from a plain-language request ([7305bcc](https://github.com/moseph333/karaoke-studio/commit/7305bccdc3195a52a02957161ae1e012e395f0d9))
+* **stems:** add an optional Stem Fission separation worker ([cca958e](https://github.com/moseph333/karaoke-studio/commit/cca958eddf68b43989dddcf48acc218479448656))
+* **stems:** let Balanced and Best opt in to Stem Fission ([1c33013](https://github.com/moseph333/karaoke-studio/commit/1c33013033c057209d027642f9e736ce03463538))
+* **stems:** opt in Meta Stem Fission for Balanced and Best ([86d8717](https://github.com/moseph333/karaoke-studio/commit/86d8717cd2495992204a4a85cf70f7fc12c074f6))
+* **stems:** send Stem Fission to Modal when the cloud GPU is on ([ff3ff12](https://github.com/moseph333/karaoke-studio/commit/ff3ff120340b4e95d44f53e3e65919dcb782a500))
+* **tools:** compare Stem Fission in the separation benchmark ([a293acd](https://github.com/moseph333/karaoke-studio/commit/a293acdd0335da4a2c74c70997c2fc588db4c668))
+
+
+### Bug Fixes
+
+* **cloud:** install CUDA 12 cuBLAS so GPU transcripts can load ([24f51c8](https://github.com/moseph333/karaoke-studio/commit/24f51c8679936207c3110526f08c952e683e4314))
+* **cloud:** install CUDA 12 cuBLAS so GPU transcripts can load ([48c3e27](https://github.com/moseph333/karaoke-studio/commit/48c3e27e71df1c6ca1b9cca888a2c975f54b16b5))
+* **cloud:** pin the listening stack to the server constraints ([1184c9c](https://github.com/moseph333/karaoke-studio/commit/1184c9c696ccb8394e3cffe3c5444b352e366582))
+* **cloud:** pin the listening stack to the server constraints ([8b540c4](https://github.com/moseph333/karaoke-studio/commit/8b540c4c39eb37a7d9341260bce5769ca5072a08))
+* **requests:** finish make_video requests after the studio render ([0f50452](https://github.com/moseph333/karaoke-studio/commit/0f504522bbae660f2450923e54c5878772cbf3b1))
+* **requests:** settle unfinished karaoke requests after a restart ([dd5692a](https://github.com/moseph333/karaoke-studio/commit/dd5692a83819f3751e2cbc94ffdb790e28d7c825))
+* **requests:** settle unfinished karaoke requests after a restart ([a3dc0d9](https://github.com/moseph333/karaoke-studio/commit/a3dc0d90840d05c2a9692cd9bf07bb7cff9ef625))
+
 ## [2.37.0](https://github.com/moseph333/karaoke-studio/compare/v2.36.0...v2.37.0) (2026-12-24)
 
 
