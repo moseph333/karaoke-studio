@@ -42,6 +42,7 @@ INPUTS = (
     "gpu/modal_app.py",
     "backend/workers/*.py",
     "backend/requirements-ml.txt",
+    "backend/requirements-stem-fission.txt",
     "backend/assets/fonts/*",
 )
 

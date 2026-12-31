@@ -88,6 +88,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements.txt
 pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-ml.txt  # optional
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -c backend/constraints.txt -r backend/requirements-stem-fission.txt  # optional Stem Fission
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Frontend (proxies API requests to localhost:8000)
@@ -204,12 +205,17 @@ cp .env.example .env
 | `SEPARATION_ALLOW_DOWNLOAD` | `1` | Download RoFormer weights on first use |
 | `AUDIO_SEPARATOR_MODEL_DIR` | `<data dir>/models/audio-separator` | Where RoFormer weights live |
 | `SEPARATION_BALANCED_MODEL` / `SEPARATION_BEST_MODELS` | built-in | Override the RoFormer checkpoints |
+| `SEPARATION_STEM_FISSION` | *(empty)* | Presets that use Meta Stem Fission instead of RoFormer: `balanced`, `best`, or both. Empty keeps the usual engines. With `SEPARATION_REMOTE=modal` they run on the cloud GPU (deploy `gpu/modal_app.py` again first) and this server does not need the Stem Fission package. Otherwise they run here and need `backend/requirements-stem-fission.txt` |
+| `SEPARATION_STEM_FISSION_BALANCED` / `SEPARATION_STEM_FISSION_BEST` | `v1-Small` / `v1-Large` | Which Stem Fission model that preset uses |
+| `SEPARATION_STEM_FISSION_QUALITY` | model default | `medium`, `high` or `highest` |
+| `STEM_FISSION_MODEL_DIR` | `<data dir>/models/stem-fission` | Where Stem Fission weights live |
 | `SEPARATION_LEAD_MODEL` / `SEPARATION_DUET_MODEL` | built-in | The models that split a song's vocals into lead and backing, and the lead into a male and a female voice (audio-separator model file names) |
 | `SEPARATION_TIMEOUT_SEC` / `SEPARATION_STALL_SEC` | `7200` / `900` | Stop a separation that runs too long or prints nothing |
 | `INSTALL_ML_EXTRAS` | Docker `1`, `run.sh` `0` | Install the RoFormer extras |
 | `SEPARATION_REMOTE` | *(empty)* | `modal` runs Balanced and Best on a Modal GPU (deploy `gpu/modal_app.py` first) |
 | `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` | *(empty)* | Modal token for the server |
-| `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app |
+| `SEPARATION_REMOTE_APP` | `karaoke-studio-gpu` | Name of the deployed Modal app. A staging server sets this to its own app, for example `karaoke-studio-staging` |
+| `SEPARATION_REMOTE_VOLUME` | `karaoke-models` | Modal volume for the cloud weights (read by `modal deploy`, not by the server). Prod leaves the default. A staging deploy sets its own, for example `karaoke-models-staging`, together with `SEPARATION_REMOTE_APP` |
 | `SEPARATION_REMOTE_GPUS` | `A10G,L40S,L4,T4` | GPU types for separation, first free one wins (read by `modal deploy`) |
 | `SEPARATION_REMOTE_SCALEDOWN_SEC` | `30` | How long an idle separation container waits for the next song (read by `modal deploy`) |
 | `SEPARATION_REMOTE_TIMEOUT_SEC` | `1800` | Longest a separation may run on the cloud GPU (read by `modal deploy`). `SEPARATION_TIMEOUT_SEC` on the server can only stop a job sooner |

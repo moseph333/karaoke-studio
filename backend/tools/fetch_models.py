@@ -7,7 +7,9 @@
     python -m backend.tools.fetch_models --separation none --no-demucs --listening
 
 RoFormer weights go to AUDIO_SEPARATOR_MODEL_DIR (default <data dir>/models/audio-separator)
-and need the optional extras in backend/requirements-ml.txt; Demucs weights go to the
+and need the optional extras in backend/requirements-ml.txt; Stem Fission weights go to
+STEM_FISSION_MODEL_DIR when SEPARATION_STEM_FISSION names a preset, and need
+backend/requirements-stem-fission.txt; Demucs weights go to the
 PyTorch hub cache (TORCH_HOME); --alignment fetches the MMS lyric alignment model (about
 1.2 GB, CC-BY-NC 4.0) into ALIGNMENT_MODEL_DIR; --listening fetches the Whisper model the
 server listens to the vocals with (LISTEN_ON_SERVER: small, about 0.5 GB, or base, about
@@ -26,6 +28,8 @@ from backend.services.separation_presets import (
     configured_preset,
     model_dir,
     preset_plan,
+    stem_fission_model_dir,
+    stem_fission_quality,
 )
 from backend.services.vocal_parts import SPLIT_KINDS, split_model
 
@@ -39,17 +43,30 @@ _MMS_FETCH = (
 )
 
 
-def roformer_models(choice: str) -> list[str]:
-    """Model files for --separation: a preset id, "all", "none" or "default"."""
+def _separation_presets(choice: str) -> tuple[str, ...]:
     if choice == "none":
-        return []
+        return ()
     if choice == "default":
         choice = configured_preset()
-    presets = ("balanced", "best") if choice == "all" else (choice,)
+    return ("balanced", "best") if choice == "all" else (choice,)
+
+
+def roformer_models(choice: str) -> list[str]:
+    """Model files for --separation: a preset id, "all", "none" or "default"."""
     models: list[str] = []
-    for preset in presets:
+    for preset in _separation_presets(choice):
         plan = preset_plan(preset)
         if plan.engine == "roformer":
+            models.extend(m for m in plan.models if m not in models)
+    return models
+
+
+def stem_fission_models(choice: str) -> list[str]:
+    """Stem Fission model ids for --separation, when those presets use it."""
+    models: list[str] = []
+    for preset in _separation_presets(choice):
+        plan = preset_plan(preset)
+        if plan.engine == "stem_fission":
             models.extend(m for m in plan.models if m not in models)
     return models
 
@@ -79,6 +96,49 @@ def commands(
         )
     models = roformer_models(choice)
     models.extend(m for m in vocal_part_models(vocal_parts) if m not in models)
+    fission = stem_fission_models(choice)
+    if fission:
+        jobs.append(
+            (
+                "Stem Fission (" + ", ".join(fission) + ")",
+                [
+                    sys.executable,
+                    "-u",
+                    "-m",
+                    "backend.workers.stem_fission_worker",
+                    "--download-only",
+                    "--model",
+                    fission[0],
+                    "--quality",
+                    stem_fission_quality(fission[0]),
+                    "--model-dir",
+                    str(stem_fission_model_dir()),
+                    "--allow-download",
+                    "1",
+                ],
+            )
+        )
+        for model in fission[1:]:
+            jobs.append(
+                (
+                    f"Stem Fission ({model})",
+                    [
+                        sys.executable,
+                        "-u",
+                        "-m",
+                        "backend.workers.stem_fission_worker",
+                        "--download-only",
+                        "--model",
+                        model,
+                        "--quality",
+                        stem_fission_quality(model),
+                        "--model-dir",
+                        str(stem_fission_model_dir()),
+                        "--allow-download",
+                        "1",
+                    ],
+                )
+            )
     if models:
         jobs.append(
             (

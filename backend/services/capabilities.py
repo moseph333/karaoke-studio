@@ -12,15 +12,17 @@ from typing import Any
 from backend.services import song_bin
 from backend.services.alignment_config import alignment_capabilities
 from backend.services.separation_presets import (
-    CPU_REALTIME_FACTORS,
     REMOTE_REALTIME_FACTORS,
     configured_preset,
+    cpu_realtime_factor,
     downloads_allowed,
     fallback_chain,
     offered_presets,
     plan_status,
     preset_plan,
-    remote_backend,
+    runs_on_cloud,
+    stem_fission_model_dir,
+    stem_fission_weights,
     weights_cached,
 )
 from backend.services.show_videos import capability as show_capability
@@ -35,7 +37,7 @@ def separation_capabilities() -> dict[str, Any]:
         plan = preset_plan(preset)
         ready, reason = plan_status(plan)
         ready_by_id[preset] = ready
-        remote = plan.engine == "roformer" and remote_backend() is not None
+        remote = runs_on_cloud(plan)
         presets.append(
             {
                 "id": preset,
@@ -45,14 +47,27 @@ def separation_capabilities() -> dict[str, Any]:
                 "available": ready,
                 "reason": reason,
                 # Demucs fetches its own weights through torch.hub, and the cloud GPU keeps its
-                # own; only local RoFormer weights are tracked
-                "weights_cached": weights_cached(plan.models)
-                if plan.engine == "roformer" and not remote
-                else None,
+                # own; local RoFormer and Stem Fission weights are tracked
+                "weights_cached": (
+                    weights_cached(plan.models)
+                    if plan.engine == "roformer" and not remote
+                    else weights_cached(
+                        stem_fission_weights(plan.models[0]), stem_fission_model_dir()
+                    )
+                    if plan.engine == "stem_fission" and plan.models and not remote
+                    else None
+                ),
                 "cpu_realtime_factor": REMOTE_REALTIME_FACTORS[preset]
                 if remote
-                else CPU_REALTIME_FACTORS[preset],
-                "gpu_recommended": preset == "best" and not remote,
+                else cpu_realtime_factor(preset),
+                "gpu_recommended": (
+                    (preset == "best" and not remote)
+                    or (
+                        plan.engine == "stem_fission"
+                        and plan.models
+                        and plan.models[0] == "v1-Large"
+                    )
+                ),
                 "runs_on": "cloud-gpu" if remote else None,
             }
         )

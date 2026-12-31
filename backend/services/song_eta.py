@@ -298,7 +298,7 @@ def plan_ahead(preset: str) -> tuple[str, bool]:
     chain = presets.fallback_chain(presets.resolve_plan(preset))
     down = remote and remote_separation.down_reason()
     for plan in chain:
-        on_cloud = remote and plan.engine == "roformer"
+        on_cloud = remote and plan.engine in ("roformer", "stem_fission")
         if on_cloud and down and plan is not chain[-1]:
             continue
         if presets.plan_status(plan)[0]:

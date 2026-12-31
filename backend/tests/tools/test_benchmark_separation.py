@@ -1,6 +1,7 @@
 """Stem separation benchmark tool."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -84,8 +85,10 @@ def test_each_preset_is_separated_and_scored(stems, tmp_path, monkeypatch, capsy
 
     assert code == 0
     assert [call[2] for call in calls] == ["fast", "balanced", "best"]
-    results = json.loads(results_path.read_text())
+    payload = json.loads(results_path.read_text())
+    results = payload["results"]
     fast, balanced = results["fast"], results["balanced"]
+    assert payload["hardware"]["device"]
     assert balanced["engine_used"] == "Balanced engine"
     assert balanced["vocals_si_sdr_db"] > fast["vocals_si_sdr_db"] + 10
     assert balanced["instrumental_si_sdr_db"] > fast["instrumental_si_sdr_db"] + 10
@@ -93,7 +96,49 @@ def test_each_preset_is_separated_and_scored(stems, tmp_path, monkeypatch, capsy
     assert (keep / "fast" / "vocals.wav").is_file()
     printed = capsys.readouterr()
     assert "vocals_si_sdr_db" in printed.out
+    assert "seconds_per_minute" in printed.out
+    assert "hardware:" in printed.out
     assert "note: best failed: audio-separator is not installed" in printed.err
+
+
+def test_stem_fission_is_scored_beside_the_presets(stems, tmp_path, monkeypatch):
+    paths, vocals, backing = stems
+    seen = []
+
+    def fake_separate(self, audio_path, track_id, model_name="htdemucs", **kwargs):
+        seen.append((track_id, model_name, os.environ.get("SEPARATION_STEM_FISSION")))
+        target = self.output_base_dir / track_id
+        target.mkdir(parents=True, exist_ok=True)
+        out = {}
+        for name, clean in (("vocals", vocals), ("instrumental", backing)):
+            out[f"{name}_path"] = str(target / f"{name}.wav")
+            sf.write(out[f"{name}_path"], clean, RATE, subtype="FLOAT")
+        engine = "stem_fission" if os.environ.get("SEPARATION_STEM_FISSION") else model_name
+        out["separation"] = {"label": engine, "fallback_reason": None}
+        return out
+
+    monkeypatch.setattr(AudioSeparator, "separate_stems", fake_separate)
+    results_path = tmp_path / "sf.json"
+    code = bench.main(
+        [
+            "--mix",
+            str(paths["mix"]),
+            "--vocals",
+            str(paths["vocals"]),
+            "--presets",
+            "fast",
+            "--stem-fission",
+            "small",
+            "--json",
+            str(results_path),
+        ]
+    )
+    assert code == 0
+    assert seen[0][1] == "fast"
+    assert seen[1] == ("stem-fission-small", "balanced", "balanced")
+    payload = json.loads(results_path.read_text())
+    assert payload["results"]["stem-fission-small"]["engine_used"] == "stem_fission"
+    assert os.environ.get("SEPARATION_STEM_FISSION") is None
 
 
 def test_the_tool_fails_when_no_preset_could_run(stems, monkeypatch):

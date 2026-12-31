@@ -1,7 +1,9 @@
 """AI stem separation: isolates the vocals and the instrumental of a song.
 
-Engines (see separation_presets): Demucs (`python -m demucs`) for the Fast preset, and RoFormer
-models through backend.workers.roformer_worker for Balanced and Best. Each runs as a child
+Engines (see separation_presets): Demucs (`python -m demucs`) for the Fast preset, RoFormer
+models through backend.workers.roformer_worker for Balanced and Best, and optionally Stem
+Fission through backend.workers.stem_fission_worker when SEPARATION_STEM_FISSION names those
+presets. Each runs as a child
 process whose stderr is parsed for progress, while a watchdog thread stops it on cancel, on
 the overall timeout or after a long silence. When a preset cannot run, or fails, the next
 cheaper one is tried (best -> balanced -> fast) and the reason is recorded in the returned
@@ -51,14 +53,17 @@ from backend.services.separation_presets import (
     remote_backend,
     remote_queue_seconds,
     resolve_plan,
+    runs_on_cloud,
     separation_stall_seconds,
     separation_timeout_seconds,
+    stem_fission_model_dir,
 )
 from backend.services.separation_progress import ProgressTracker
 
 logger = logging.getLogger(__name__)
 
 ROFORMER_WORK_DIR = "roformer"
+STEM_FISSION_WORK_DIR = "stem_fission"
 PROVENANCE_FILENAME = "separation.json"
 _REASON_CHARS = 300
 
@@ -185,7 +190,11 @@ class _ProgressReporter:
 
 
 def _engine_name(plan: SeparationPlan) -> str:
-    return "Demucs" if plan.engine == "demucs" else "RoFormer separation"
+    if plan.engine == "demucs":
+        return "Demucs"
+    if plan.engine == "stem_fission":
+        return "Stem Fission separation"
+    return "RoFormer separation"
 
 
 def _failure_hint(plan: SeparationPlan, returncode: Any, text: str) -> str | None:
@@ -200,9 +209,9 @@ def _failure_hint(plan: SeparationPlan, returncode: Any, text: str) -> str | Non
         return "it ran out of memory. Try the Fast preset or give the server more RAM"
     if "no space left on device" in lower:
         return "the disk is full. Tell the person who runs this server"
-    if plan.engine == "roformer" and code == 3:
+    if plan.engine in ("roformer", "stem_fission") and code == 3:
         return "the model weights are not downloaded and automatic download is disabled"
-    if (plan.engine == "roformer" and code == 4) or "no module named" in lower:
+    if (plan.engine in ("roformer", "stem_fission") and code == 4) or "no module named" in lower:
         return "a required package is not installed"
     if code is not None and code < 0:
         return f"the process was stopped by signal {-code}"
@@ -361,12 +370,12 @@ class AudioSeparator:
                 raise SeparationCancelled("Stem separation cancelled by user")
             # With cached stems to keep, running out of plans is not a failure
             is_last = plan is chain[-1] and not has_cache
-            if remote_down and plan.engine == "roformer" and remote_backend():
+            if remote_down and runs_on_cloud(plan):
                 reasons.append(_short_reason(plan, "skipped, the cloud GPU is unavailable"))
                 if is_last:
                     raise RuntimeError(f"No separation engine can run: {'; '.join(reasons)}")
                 continue
-            if remembered_down and not is_last and plan.engine == "roformer" and remote_backend():
+            if remembered_down and not is_last and runs_on_cloud(plan):
                 logger.info(f"Skipping {plan.label} for {track_id}: {remembered_down}")
                 # The ceiling's own words, where that is why: the check-up says them
                 over = cloud_ceiling.reason()
@@ -390,7 +399,7 @@ class AudioSeparator:
 
             self._purge_work_dirs(target_dir)
             # What this server's own songs took, once it has made a few (song_eta)
-            on_cloud = plan.engine == "roformer" and bool(remote_backend())
+            on_cloud = runs_on_cloud(plan)
             eta, tail = (
                 song_eta.separation_seconds(plan.preset, on_cloud, duration)
                 if duration
@@ -460,7 +469,7 @@ class AudioSeparator:
         ended = time.monotonic()
         elapsed = ended - started
         logger.info(f"Separated {track_id} with {plan.label} in {elapsed:.0f}s")
-        if plan.engine == "roformer" and remote_backend():
+        if runs_on_cloud(plan):
             remote_separation.mark_up()
         separation = {
             "preset": plan.preset,
@@ -536,6 +545,26 @@ class AudioSeparator:
                 ]
             return [*cmd, "-o", str(target_dir), str(audio_file)]
 
+        if plan.engine == "stem_fission":
+            return [
+                sys.executable,
+                "-u",
+                "-m",
+                "backend.workers.stem_fission_worker",
+                "--audio",
+                str(audio_file.resolve()),
+                "--out",
+                str((target_dir / STEM_FISSION_WORK_DIR).resolve()),
+                "--model",
+                plan.models[0],
+                "--quality",
+                str(plan.params.get("quality", "medium")),
+                "--model-dir",
+                str(stem_fission_model_dir().resolve()),
+                "--allow-download",
+                "1" if downloads_allowed() else "0",
+            ]
+
         cmd = [
             sys.executable,
             "-u",
@@ -598,7 +627,7 @@ class AudioSeparator:
         report: _ProgressReporter,
         cancel_event: Any | None,
     ) -> None:
-        if plan.engine == "roformer" and remote_backend():
+        if runs_on_cloud(plan):
             self._run_remote_plan(plan, audio_file, target_dir, report, cancel_event)
             return
         if plan.engine == "demucs":
@@ -628,7 +657,7 @@ class AudioSeparator:
             label="stem separation",
         )
         watchdog.start()
-        engine = "Demucs" if plan.engine == "demucs" else "RoFormer"
+        engine = {"demucs": "Demucs", "stem_fission": "Stem Fission"}.get(plan.engine, "RoFormer")
         cancelled_message = f"{engine} separation cancelled by user"
 
         try:
@@ -680,7 +709,7 @@ class AudioSeparator:
         report: _ProgressReporter,
         cancel_event: Any | None,
     ) -> None:
-        """A RoFormer plan on the cloud GPU: the worker's own stderr, read through a queue."""
+        """A Balanced or Best plan on the cloud GPU: the worker's own stderr, read through a queue."""
         label = model_label(plan.models[0]) if len(plan.models) == 1 else "RoFormer"
         tracker = ProgressTracker(plan.passes, engine_label=label, count_unit="chunks")
         report(5.0, f"Waiting for a cloud GPU for {plan.label}…", None)
@@ -705,7 +734,8 @@ class AudioSeparator:
             **({"keep_emission": False} if plan.params.get("split") else {}),
         )
         if (cancel_event is not None and cancel_event.is_set()) or outcome.reason == "cancelled":
-            raise SeparationCancelled("RoFormer separation cancelled by user")
+            engine = "Stem Fission" if plan.engine == "stem_fission" else "RoFormer"
+            raise SeparationCancelled(f"{engine} separation cancelled by user")
         if outcome.reason in ("timeout", "stalled"):
             message = _failure_message(
                 plan, outcome.returncode, tracker, outcome.reason, outcome.remote_limit
