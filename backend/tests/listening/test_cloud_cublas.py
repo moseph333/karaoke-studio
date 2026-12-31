@@ -22,9 +22,10 @@ def test_the_cloud_image_fails_to_build_when_cublas_12_cannot_be_loaded():
     """A missing library used to show up only as a lost transcript on the GPU."""
     image = MODAL_APP[MODAL_APP.index("image =") : MODAL_APP.index("render_image =")]
     assert "nvidia-cublas-cu12" in image
-    assert "libcublas.so.12" in image
-    assert "libcublasLt.so.12" in image
-    assert "CDLL" in image
+    assert "_CUBLAS_CHECK" in image
+    assert "libcublas.so.12" in MODAL_APP
+    assert "libcublasLt.so.12" in MODAL_APP
+    assert "CDLL" in MODAL_APP
 
 
 def test_the_worker_opens_cuda_libraries_from_the_cuda_12_wheel_layout():
