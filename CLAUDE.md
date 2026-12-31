@@ -4,6 +4,8 @@ Karaoke Studio turns a song from a link (YouTube, SoundCloud, Bandcamp, Vimeo, I
 
 Read next: `README.md` (the front page: quick start, first song, troubleshooting), `docs/FEATURES.md` (every feature), `docs/SELF_HOSTING.md` (install, every env var with its default, models, restoring the library) and `docs/ARCHITECTURE.md` (API table, persistence and concurrency rules, worker protocols, frontend hooks). Both are kept current with the code; `CHANGELOG.md` (written by release-please) lists every release.
 
+Read `AGENTS.md` too: it has the cross-tool rules, including the Obsidian vault.
+
 ## Commands
 
 Run from the repo root: code imports `backend.*` and `pytest.ini` sets `pythonpath = .`.
