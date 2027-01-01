@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.39.0](https://github.com/moseph333/karaoke-studio/compare/v2.38.0...v2.39.0) (2027-01-01)
+
+
+### Features
+
+* **whats-new:** add a page of release notes ([52e529e](https://github.com/moseph333/karaoke-studio/commit/52e529e512dafe5d338f22a5f5f5ea041e3d5167))
+* **whats-new:** serve parsed release notes from the changelog ([cc2d83a](https://github.com/moseph333/karaoke-studio/commit/cc2d83a4291d321f250d7db916d4cc5c74bac350))
+* **whats-new:** show a banner when a newer version is running ([644cdd6](https://github.com/moseph333/karaoke-studio/commit/644cdd6af84422c5f11469e67bace28a98216e8d))
+* **whats-new:** show new features as they land ([4da230a](https://github.com/moseph333/karaoke-studio/commit/4da230ad2bb01be82abddb144c95269a69a057b5))
+
+
+### Bug Fixes
+
+* **whats-new:** show the banner when the server reports a commit hash ([52ba68a](https://github.com/moseph333/karaoke-studio/commit/52ba68a64f670f94628b49b835c70dbf7441afa6))
+* **whats-new:** treat a git describe as the newest changelog release ([9a12816](https://github.com/moseph333/karaoke-studio/commit/9a1281694bb92be734fd07ccdbd6662a51d68f19))
+
 ## [2.38.0](https://github.com/moseph333/karaoke-studio/compare/v2.37.0...v2.38.0) (2026-12-31)
 
 
