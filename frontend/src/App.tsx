@@ -22,8 +22,11 @@ import {
   ServerStatsDialog,
   StudioWorkspace,
   TransportDock,
+  WhatsNewNotice,
+  WhatsNewPage,
 } from './deferredScreens';
 import { adminPageAt, urlWithoutAdminParam, type AdminPage } from './utils/adminLink';
+import { opensWhatsNew, urlWithWhatsNew, urlWithoutWhatsNew } from './utils/whatsNewLink';
 import { LyricLine, ProjectState, SyncDisplayMode, StudioWorkspaceTab } from './types';
 import type { EditedMetadata } from './components/EditMetadataModal';
 import { useProjectChords } from './hooks/useProjectChords';
@@ -118,6 +121,24 @@ export const AppContent: React.FC = () => {
   const [serverPage, setServerPage] = useState<AdminPage | null>(() =>
     adminPageAt(window.location.search)
   );
+  // The What's new page: `/?whats-new=1`, Help, the palette and the banner open it
+  const [whatsNewOpen, setWhatsNewOpen] = useState(() => opensWhatsNew(window.location.search));
+  const openWhatsNew = useCallback(() => {
+    setShowHelpModal(false);
+    setWhatsNewOpen(true);
+    const next = urlWithWhatsNew(window.location);
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (here !== next) window.history.pushState(window.history.state, '', next);
+  }, []);
+  const closeWhatsNew = useCallback(() => {
+    setWhatsNewOpen(false);
+    window.history.replaceState(window.history.state, '', urlWithoutWhatsNew(window.location));
+  }, []);
+  useEffect(() => {
+    const onPop = () => setWhatsNewOpen(opensWhatsNew(window.location.search));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [serverPagesOpened, setServerPagesOpened] = useState(serverPage !== null);
   if (serverPage && !serverPagesOpened) setServerPagesOpened(true);
   const closeServerPage = useCallback(() => setServerPage(null), []);
@@ -421,9 +442,11 @@ export const AppContent: React.FC = () => {
 
   // The tab title names the open song (and its progress while it is processed), or the
   // song that ended while the tab was in the background, until it is looked at
-  const title = readyNotice.tabNote
-    ? `${readyNotice.tabNote} · Karaoke Studio`
-    : pageTitle(project);
+  const title = whatsNewOpen
+    ? "What's new — Karaoke Studio"
+    : readyNotice.tabNote
+      ? `${readyNotice.tabNote} · Karaoke Studio`
+      : pageTitle(project);
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -763,6 +786,7 @@ export const AppContent: React.FC = () => {
     openDeleteModal: () => setShowStudioDeleteModal(true),
     openCheckup: () => setShowCheckup(true),
     // Help steps aside for the page it opens
+    openWhatsNew,
     openServerSettings: () => {
       setShowHelpModal(false);
       setServerPage('settings');
@@ -808,6 +832,7 @@ export const AppContent: React.FC = () => {
       setHelpTab('shortcuts');
       setShowHelpModal(true);
     },
+    onOpenWhatsNew: handlers.openWhatsNew,
     onOpenCheckup: handlers.openCheckup,
     isFavorite: favorite,
     onToggleFavorite: handlers.toggleFavorite,
@@ -877,6 +902,13 @@ export const AppContent: React.FC = () => {
             onOpenExportModal={openExport}
             onInstallApp={installApp.showHeaderButton ? installApp.install : undefined}
           />
+          <Suspense fallback={null}>
+            <WhatsNewNotice
+              enabled={!showAuthModal}
+              pageOpen={whatsNewOpen}
+              onOpen={handlers.openWhatsNew}
+            />
+          </Suspense>
 
           <main
             className={cn(
@@ -891,7 +923,11 @@ export const AppContent: React.FC = () => {
                   )
             )}
           >
-            {!project ? (
+            {whatsNewOpen ? (
+              <Suspense fallback={null}>
+                <WhatsNewPage onClose={closeWhatsNew} />
+              </Suspense>
+            ) : !project ? (
               <TrackSearch
                 onSelectTrack={(urlOrId, customLyrics, picked) =>
                   intake.handleSelectTrack(urlOrId, customLyrics, undefined, picked)
@@ -1053,7 +1089,7 @@ export const AppContent: React.FC = () => {
           </main>
 
           {/* Transport dock: fixed mini-player on phones, docked bar on desktop */}
-          {isStudioReady && project && (
+          {isStudioReady && project && !whatsNewOpen && (
             <Suspense fallback={null}>
               <ErrorBoundary isolate>
                 <TransportDock
@@ -1120,6 +1156,7 @@ export const AppContent: React.FC = () => {
           onShowFeature={handlers.showFeature}
           onStartTour={guideScreen ? handlers.startTour : undefined}
           onOpenServerSettings={adminEnabled ? handlers.openServerSettings : undefined}
+          onOpenWhatsNew={handlers.openWhatsNew}
           currentUser={currentUser}
           showStudioDeleteModal={showStudioDeleteModal}
           onCloseStudioDelete={() => setShowStudioDeleteModal(false)}

@@ -118,6 +118,8 @@ const palette = chunk(() => import('./components/commandPalette/CommandPalette')
 const guide = chunk(() => import('./components/guide/GuideTour'));
 const admin = chunk(() => import('./components/admin/adminBundle'));
 const achievements = chunk(() => import('./components/achievements/AchievementsDialog'));
+const whatsNew = chunk(() => import('./components/WhatsNewPage'));
+const whatsNewNotice = chunk(() => import('./components/WhatsNewNotice'));
 
 // The studio's chunk is fetched when a song opens, before there is anything to lose, so a
 // missing one reloads the page. Help and the palette open over a studio that may hold unsaved
@@ -138,6 +140,9 @@ export const ServerSettingsDialog = deferred(admin, (m) => m.ServerSettingsDialo
 export const ServerStatsDialog = deferred(admin, (m) => m.ServerStatsDialog);
 // The list of achievements, opened from a notice, the profile dialog or the palette
 export const AchievementsDialog = deferred(achievements, (m) => m.AchievementsDialog);
+// The What's new page, opened from Help, the palette, the banner or `/?whats-new=1`
+export const WhatsNewPage = deferred(whatsNew, (m) => m.WhatsNewPage);
+export const WhatsNewNotice = deferred(whatsNewNotice, (m) => m.WhatsNewNotice);
 
 // The pages that take the app's place (main.tsx mounts one of them, or App): a stage window,
 // a show's host screen, its remote, a guest's sign-up page and the printable slips. Each is
@@ -184,6 +189,8 @@ export function loadDeferredScreens(): Promise<void> {
     guide.load(),
     admin.load(),
     achievements.load(),
+    whatsNew.load(),
+    whatsNewNotice.load(),
   ]).then(() => undefined);
 }
 

@@ -2832,6 +2832,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/whats-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whats New Notes
+         * @description Release notes from CHANGELOG.md, for the studio's What's new page and banner.
+         */
+        get: operations["whats_new_notes_api_whats_new_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/youtube/status": {
         parameters: {
             query?: never;
@@ -4901,6 +4921,54 @@ export interface components {
              * @enum {string}
              */
             kind?: "lead_backing" | "male_female";
+        };
+        /**
+         * WhatsNewItem
+         * @description One feature or fix on the What's new page, already worded for a singer.
+         */
+        WhatsNewItem: {
+            /**
+             * Text
+             * @description The change, without commit hashes or changelog markup
+             */
+            text: string;
+        };
+        /**
+         * WhatsNewNotes
+         * @description GET /api/whats-new: every release CHANGELOG.md holds that has a feature or a fix.
+         */
+        WhatsNewNotes: {
+            /**
+             * Releases
+             * @description Newest first
+             */
+            releases: components["schemas"]["WhatsNewRelease"][];
+        };
+        /**
+         * WhatsNewRelease
+         * @description One released version on the What's new page.
+         */
+        WhatsNewRelease: {
+            /**
+             * Date
+             * @description The day it was released, as 2026-12-31
+             */
+            date: string;
+            /**
+             * Features
+             * @description What the release added
+             */
+            features: components["schemas"]["WhatsNewItem"][];
+            /**
+             * Fixes
+             * @description What the release fixed
+             */
+            fixes: components["schemas"]["WhatsNewItem"][];
+            /**
+             * Version
+             * @description The release, as 2.38.0
+             */
+            version: string;
         };
         /** WordTimingSchema */
         WordTimingSchema: {
@@ -9294,6 +9362,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    whats_new_notes_api_whats_new_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsNewNotes"];
                 };
             };
         };

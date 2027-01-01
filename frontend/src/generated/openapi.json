@@ -4184,6 +4184,78 @@
         "title": "VocalSplitRequest",
         "type": "object"
       },
+      "WhatsNewItem": {
+        "description": "One feature or fix on the What's new page, already worded for a singer.",
+        "properties": {
+          "text": {
+            "description": "The change, without commit hashes or changelog markup",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "WhatsNewItem",
+        "type": "object"
+      },
+      "WhatsNewNotes": {
+        "description": "GET /api/whats-new: every release CHANGELOG.md holds that has a feature or a fix.",
+        "properties": {
+          "releases": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/WhatsNewRelease"
+            },
+            "title": "Releases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "releases"
+        ],
+        "title": "WhatsNewNotes",
+        "type": "object"
+      },
+      "WhatsNewRelease": {
+        "description": "One released version on the What's new page.",
+        "properties": {
+          "date": {
+            "description": "The day it was released, as 2026-12-31",
+            "title": "Date",
+            "type": "string"
+          },
+          "features": {
+            "description": "What the release added",
+            "items": {
+              "$ref": "#/components/schemas/WhatsNewItem"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "fixes": {
+            "description": "What the release fixed",
+            "items": {
+              "$ref": "#/components/schemas/WhatsNewItem"
+            },
+            "title": "Fixes",
+            "type": "array"
+          },
+          "version": {
+            "description": "The release, as 2.38.0",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "date",
+          "features",
+          "fixes"
+        ],
+        "title": "WhatsNewRelease",
+        "type": "object"
+      },
       "WordTimingSchema": {
         "properties": {
           "end_time": {
@@ -10420,6 +10492,28 @@
         "summary": "Upload Audio Track",
         "tags": [
           "uploads"
+        ]
+      }
+    },
+    "/api/whats-new": {
+      "get": {
+        "description": "Release notes from CHANGELOG.md, for the studio's What's new page and banner.",
+        "operationId": "whats_new_notes_api_whats_new_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewNotes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Whats New Notes",
+        "tags": [
+          "system"
         ]
       }
     },

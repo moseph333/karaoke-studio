@@ -2033,3 +2033,24 @@ class YouTubeStatus(BaseModel):
         description="Song downloads from YouTube are failing: a pasted YouTube link will not work"
     )
     search_failing: bool = Field(description="YouTube searches are failing")
+
+
+class WhatsNewItem(BaseModel):
+    """One feature or fix on the What's new page, already worded for a singer."""
+
+    text: str = Field(description="The change, without commit hashes or changelog markup")
+
+
+class WhatsNewRelease(BaseModel):
+    """One released version on the What's new page."""
+
+    version: str = Field(description="The release, as 2.38.0")
+    date: str = Field(description="The day it was released, as 2026-12-31")
+    features: list[WhatsNewItem] = Field(description="What the release added")
+    fixes: list[WhatsNewItem] = Field(description="What the release fixed")
+
+
+class WhatsNewNotes(BaseModel):
+    """GET /api/whats-new: every release CHANGELOG.md holds that has a feature or a fix."""
+
+    releases: list[WhatsNewRelease] = Field(description="Newest first")

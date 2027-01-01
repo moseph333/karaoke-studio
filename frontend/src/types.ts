@@ -666,6 +666,10 @@ export type PracticeVocalResponse = ApiSchema<'PracticeVocalResponse'>;
 /** GET /api/youtube/status: whether YouTube downloads and searches fail here now. */
 export type YouTubeStatus = ApiSchema<'YouTubeStatus'>;
 
+/** GET /api/whats-new: release notes from CHANGELOG.md, newest first. */
+export type WhatsNewNotes = ApiSchema<'WhatsNewNotes'>;
+export type WhatsNewRelease = ApiSchema<'WhatsNewRelease'>;
+
 export type VoicePreset = 'Bass' | 'Baritone' | 'Tenor' | 'Alto' | 'Mezzo-Soprano' | 'Soprano';
 
 export type VocalRangeData = ApiSchema<'VocalRangeData'>;
