@@ -11,7 +11,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import type { WhatsNewNotes } from '../types';
 import { bannerMessage, releaseForBanner } from '../utils/whatsNewBanner';
-import { bannerShouldShow, markWhatsNewSeen, readWhatsNewSeen } from '../utils/whatsNewSeen';
+import {
+  bannerShouldShow,
+  markWhatsNewSeen,
+  readWhatsNewSeen,
+  versionCore,
+} from '../utils/whatsNewSeen';
 
 export interface WhatsNewBannerState {
   visible: boolean;
@@ -32,16 +37,8 @@ export function useWhatsNewBanner(enabled: boolean, pageOpen = false): WhatsNewB
         const health = await apiFetch('/api/health', { cache: 'no-store' });
         if (!health.ok) return;
         const status = (await health.json()) as { version?: unknown };
-        const version = typeof status.version === 'string' ? status.version.trim() : '';
-        if (!version || !active) return;
-        setRunning(version);
-        const seen = readWhatsNewSeen();
-        if (seen === null || pageOpen) {
-          markWhatsNewSeen(version);
-          setVisible(false);
-          return;
-        }
-        if (!bannerShouldShow(version, seen)) return;
+        const healthVersion = typeof status.version === 'string' ? status.version.trim() : '';
+        if (!healthVersion || !active) return;
         let notes: WhatsNewNotes | null = null;
         try {
           const res = await apiFetch('/api/whats-new', { cache: 'no-store' });
@@ -50,6 +47,18 @@ export function useWhatsNewBanner(enabled: boolean, pageOpen = false): WhatsNewB
           notes = null;
         }
         if (!active) return;
+        // A checkout without tags reports a commit hash. The changelog's newest release is
+        // the version a singer is running.
+        const version = versionCore(healthVersion) ?? notes?.releases[0]?.version ?? '';
+        if (!version) return;
+        setRunning(version);
+        const seen = readWhatsNewSeen();
+        if (seen === null || pageOpen) {
+          markWhatsNewSeen(version);
+          setVisible(false);
+          return;
+        }
+        if (!bannerShouldShow(version, seen)) return;
         const release = notes ? releaseForBanner(notes.releases, version) : null;
         setMessage(bannerMessage(version, release));
         setVisible(true);

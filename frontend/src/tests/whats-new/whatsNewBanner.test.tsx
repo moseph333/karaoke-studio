@@ -72,6 +72,15 @@ describe("the What's new banner", () => {
     expect(screen.queryByText(/is here/i)).toBeNull();
   });
 
+  it('uses the newest release when the server reports a commit hash', async () => {
+    localStorage.setItem(WHATS_NEW_SEEN_KEY, '2.37.0');
+    mockHome('31df14f');
+    await openHome();
+
+    const banner = await screen.findByRole('status', { name: /what's new/i });
+    expect(banner).toHaveTextContent(/Karaoke Studio 2\.38 is here/);
+  });
+
   it('names the new version and its top features when this browser last saw an older one', async () => {
     localStorage.setItem(WHATS_NEW_SEEN_KEY, '2.37.0');
     mockHome();
