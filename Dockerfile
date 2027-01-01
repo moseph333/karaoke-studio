@@ -95,6 +95,8 @@ RUN echo "yt-dlp as of ${YTDLP_REFRESH:-the dependency layer}${YTDLP_CHANNEL:+, 
 
 # Copy application source
 COPY backend /app/backend
+# The What's new page reads this; release-please writes it
+COPY CHANGELOG.md /app/CHANGELOG.md
 
 # Copy compiled frontend from Stage 1
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
