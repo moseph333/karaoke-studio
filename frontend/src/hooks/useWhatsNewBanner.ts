@@ -14,8 +14,8 @@ import { bannerMessage, releaseForBanner } from '../utils/whatsNewBanner';
 import {
   bannerShouldShow,
   markWhatsNewSeen,
+  normalizeRunningVersion,
   readWhatsNewSeen,
-  versionCore,
 } from '../utils/whatsNewSeen';
 
 export interface WhatsNewBannerState {
@@ -47,9 +47,11 @@ export function useWhatsNewBanner(enabled: boolean, pageOpen = false): WhatsNewB
           notes = null;
         }
         if (!active) return;
-        // A checkout without tags reports a commit hash. The changelog's newest release is
-        // the version a singer is running.
-        const version = versionCore(healthVersion) ?? notes?.releases[0]?.version ?? '';
+        const version =
+          normalizeRunningVersion(
+            healthVersion,
+            notes?.releases.map((release) => release.version) ?? []
+          ) ?? '';
         if (!version) return;
         setRunning(version);
         const seen = readWhatsNewSeen();

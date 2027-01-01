@@ -72,13 +72,25 @@ describe("the What's new banner", () => {
     expect(screen.queryByText(/is here/i)).toBeNull();
   });
 
-  it('uses the newest release when the server reports a commit hash', async () => {
-    localStorage.setItem(WHATS_NEW_SEEN_KEY, '2.37.0');
-    mockHome('31df14f');
+  it.each(['v2.38.0', 'v2.38.0-8-gabc', 'v2.37.0-45-gabc', '52ba68a6'])(
+    'shows 2.38 when health reports %s and this browser last saw 2.37',
+    async (version) => {
+      localStorage.setItem(WHATS_NEW_SEEN_KEY, '2.37.0');
+      mockHome(version);
+      await openHome();
+
+      const banner = await screen.findByRole('status', { name: /what's new/i });
+      expect(banner).toHaveTextContent(/Karaoke Studio 2\.38 is here/);
+    }
+  );
+
+  it('does not show a banner older than the version already seen', async () => {
+    localStorage.setItem(WHATS_NEW_SEEN_KEY, '2.38.0');
+    mockHome('v2.37.0-45-gabc');
     await openHome();
 
-    const banner = await screen.findByRole('status', { name: /what's new/i });
-    expect(banner).toHaveTextContent(/Karaoke Studio 2\.38 is here/);
+    await waitFor(() => expect(localStorage.getItem(WHATS_NEW_SEEN_KEY)).toBe('2.38.0'));
+    expect(screen.queryByRole('status', { name: /what's new/i })).toBeNull();
   });
 
   it('names the new version and its top features when this browser last saw an older one', async () => {
