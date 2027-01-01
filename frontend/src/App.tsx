@@ -10,6 +10,7 @@ import { TrackSearch, type UploadsToFind } from './components/TrackSearch';
 import { StudioHeader } from './components/StudioHeader';
 import { ProcessingView } from './components/ProcessingView';
 import { AlbumTrackPicker } from './components/album/AlbumTrackPicker';
+import { WhatsNewBanner } from './components/WhatsNewBanner';
 import { WhatsNewPage } from './components/WhatsNewPage';
 import { RenderProgressAnnouncer } from './components/RenderProgressAnnouncer';
 import { StudioModals } from './components/StudioModals';
@@ -44,6 +45,7 @@ import type { GuideRequest } from './utils/guideStops';
 import { useToast } from './hooks/useToast';
 import { useUpdatePrompt } from './hooks/useUpdatePrompt';
 import { useServerUpdatePrompt } from './hooks/useServerUpdatePrompt';
+import { useWhatsNewBanner } from './hooks/useWhatsNewBanner';
 import { useUpdateDrainNotice } from './hooks/useUpdateDrainNotice';
 import { useConnectionNotice } from './hooks/useConnectionNotice';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
@@ -187,6 +189,8 @@ export const AppContent: React.FC = () => {
     isAuthLocked,
     signOut,
   } = useStudioAuth();
+
+  const whatsNewBanner = useWhatsNewBanner(!showAuthModal, whatsNewOpen);
 
   // Achievements are the nickname's own: what it earns is said once, in a toast
   useAchievementNotices({ user: currentUser, enabled: !showAuthModal, onSee: openAchievements });
@@ -901,6 +905,14 @@ export const AppContent: React.FC = () => {
             onOpenExportModal={openExport}
             onInstallApp={installApp.showHeaderButton ? installApp.install : undefined}
           />
+          {whatsNewBanner.visible && !whatsNewOpen && (
+            <WhatsNewBanner
+              message={whatsNewBanner.message}
+              href={urlWithWhatsNew(window.location)}
+              onOpen={handlers.openWhatsNew}
+              onDismiss={whatsNewBanner.dismiss}
+            />
+          )}
 
           <main
             className={cn(
