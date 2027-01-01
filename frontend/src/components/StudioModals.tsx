@@ -65,6 +65,8 @@ export interface StudioModalsProps {
   onStartTour?: () => void;
   /** Opens the owner's Server settings page from Help (servers with an admin passphrase). */
   onOpenServerSettings?: () => void;
+  /** Opens the What's new page from Help. */
+  onOpenWhatsNew?: () => void;
   /** The nickname at this screen: a song is renamed and deleted by the one that made it. */
   currentUser?: string;
   showStudioDeleteModal: boolean;
@@ -117,6 +119,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
   onShowFeature,
   onStartTour,
   onOpenServerSettings,
+  onOpenWhatsNew,
   currentUser,
   showStudioDeleteModal,
   onCloseStudioDelete,
@@ -201,6 +204,7 @@ export const StudioModals: React.FC<StudioModalsProps> = ({
             onShowFeature={onShowFeature}
             onStartTour={onStartTour}
             onOpenServerSettings={onOpenServerSettings}
+            onOpenWhatsNew={onOpenWhatsNew}
           />
         </ErrorBoundary>
       )}

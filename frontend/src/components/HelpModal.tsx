@@ -44,6 +44,8 @@ export interface HelpModalProps {
   onStartTour?: () => void;
   /** Opens the owner's Server settings page; only on a server that has an admin passphrase. */
   onOpenServerSettings?: () => void;
+  /** Opens the What's new page. */
+  onOpenWhatsNew?: () => void;
 }
 
 interface ShortcutItem {
@@ -246,6 +248,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
   onShowFeature,
   onStartTour,
   onOpenServerSettings,
+  onOpenWhatsNew,
 }) => {
   const [activeTab, setActiveTab] = useState<HelpTab>(initialTab);
   const canAct = songOpen && Boolean(onAction);
@@ -546,6 +549,18 @@ export const HelpModal: React.FC<HelpModalProps> = ({
           <p className="self-center text-sm text-theme-text-muted sm:mr-auto">
             Karaoke Studio {serverVersion}
           </p>
+        )}
+        {onOpenWhatsNew && (
+          <Button
+            variant="ghost"
+            fullWidth="mobile"
+            onClick={() => {
+              onClose();
+              onOpenWhatsNew();
+            }}
+          >
+            What's new
+          </Button>
         )}
         {onOpenServerSettings && (
           <Button variant="ghost" fullWidth="mobile" onClick={onOpenServerSettings}>

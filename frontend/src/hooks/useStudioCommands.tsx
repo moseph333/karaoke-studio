@@ -11,6 +11,7 @@ import {
   Gauge,
   Heart,
   HelpCircle,
+  Newspaper,
   ImageIcon,
   Layers,
   LayoutPanelTop,
@@ -98,6 +99,8 @@ export interface UseStudioCommandsOptions {
   quality?: UseQualityJobsReturn;
   /** Installs the studio as an app; omitted when this browser can't install it. */
   onInstallApp?: () => void;
+  /** Opens the What's new page. */
+  onOpenWhatsNew?: () => void;
   /** Opens the owner's Server settings page; only on a server that has an admin passphrase. */
   onOpenServerSettings?: () => void;
   /** Opens the owner's Server stats page (servers with an admin passphrase). */
@@ -605,6 +608,17 @@ export function useStudioCommands(opts: UseStudioCommandsOptions): void {
     keywords: ['guide', 'keys', 'how to'],
     run: opts.onOpenHelp,
   });
+  if (opts.onOpenWhatsNew) {
+    add({
+      id: 'whats-new',
+      title: "What's new",
+      subtitle: 'What each release added and fixed',
+      group: 'Help',
+      icon: <Newspaper />,
+      keywords: ['changelog', 'release', 'notes', 'features', 'updates', 'version'],
+      run: opts.onOpenWhatsNew,
+    });
+  }
   if (isStudioReady && opts.onShowFirstSongSteps) {
     add({
       id: 'first-song-steps',
