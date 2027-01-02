@@ -390,6 +390,15 @@ python -m backend.tools.review_library
 # Measure stem quality (SI-SDR) per preset against reference stems
 python -m backend.tools.benchmark_separation --mix song.wav --vocals ref_vocals.wav
 
+# Compare lyric timing on Balanced, Stem Fission Small, and that vocal after de-reverb.
+# Heavy steps run on Modal when SEPARATION_REMOTE=modal. Staging:
+#   SEPARATION_REMOTE_APP=karaoke-studio-staging SEPARATION_REMOTE_VOLUME=karaoke-models-staging \
+#     modal deploy gpu/modal_app.py
+#   SEPARATION_REMOTE=modal SEPARATION_REMOTE_APP=karaoke-studio-staging \
+#     python -m backend.tools.benchmark_alignment --project SONG_ID --out /tmp/align-bench
+# --dereverb stem-fission|roformer|both picks the dry-vocal model (default: Stem Fission).
+python -m backend.tools.benchmark_alignment --mix song.wav --lyrics lyrics.lrc --out /tmp/align-bench
+
 # Seed a demo workspace with synthetic songs for UI work and screenshots
 KARAOKE_DATA_DIR=/tmp/karaoke-demo python -m backend.tools.seed_demo
 
