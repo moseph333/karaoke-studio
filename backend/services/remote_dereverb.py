@@ -1,9 +1,9 @@
 """De-reverb a vocal stem on the cloud GPU (SEPARATION_REMOTE=modal).
 
 The Modal function `dereverb` in gpu/modal_app.py runs backend.workers.dereverb_worker on a
-GPU, then the same emission and transcript steps `separate` runs on a new vocal. Production
-separation never calls this: it is for the alignment benchmark, which times lyrics against
-the dry vocal. When Modal is off the caller runs the worker here instead.
+GPU, then the same emission and transcript steps `separate` runs on a new vocal. The
+alignment benchmark and, when TIMING_DEREVERB=auto, a new song's timing call this. The
+instrumental is never sent here. When Modal is off the caller runs the worker here instead.
 """
 
 import logging
