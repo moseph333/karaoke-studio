@@ -13,11 +13,18 @@ only trusts a line's song-pass timing ("anchor") when
 * the line is long enough to be distinctive, and neither squeezed nor stretched,
 * and it agrees with its neighbours: for lyrics with line timing (LRC), anchors nearby must
   shift the file's timing by about the same amount; for plain lyrics the model must be sure.
+  When the song median is low, a timed line can still anchor if it sits on the file.
 
 When too few lines anchor, the plan is "rejected" and the song keeps today's timing. For
 lyrics with line timing the anchors also give the shift at every line ("offset"): within a
 run of agreeing anchors it is interpolated, so a lyrics file made for a version with a
 longer intro or a cut verse is corrected piece by piece instead of by one constant.
+
+The song-wide median line score must clear max(0.1, 3 n) for plain lyrics. Timed lyrics
+that already carry line stamps can still keep a line the file confirms: the song-pass
+start sits within FILE_AGREE of the file, and the line already passed the per-line score
+floors against n. A low median then does not throw those anchors away. Lines the pass
+put far from the file keep the file's timing.
 """
 
 import statistics
@@ -42,6 +49,12 @@ WEAK_RUN = 3
 MAX_SHIFT = 60.0
 MIN_ANCHORS = 3
 MIN_ANCHOR_SHARE = 0.25
+# How far a song-pass start may sit from a synced lyrics file's line time and still count
+# as the same place. LRC stamps are coarser than the aligner, so a correct placement is
+# often within a second of the file; 1.5 s is the same reach the merge already allows a
+# neural line from where it is expected. A repeated section matched tens of seconds late
+# is far outside this.
+FILE_AGREE = 1.5
 
 
 def _letters(words: list[str]) -> int:
@@ -155,6 +168,20 @@ def _segments(accepted: set[int], shifts: dict[int, float]) -> list[dict]:
     ]
 
 
+def drop_when_file_holds(accepted: set[int], shifts: dict[int, float]) -> set[int]:
+    """Drop anchors far from a synced file when most accepted anchors sit on that file.
+
+    A repeated section matched onto a later repeat agrees with itself, so neighbour
+    agreement can keep it. If the rest of the song confirms the file, those lines are
+    misplacements, not a correction of the file's timing.
+    """
+    if not accepted:
+        return accepted
+    if statistics.median(abs(shifts[i]) for i in accepted) > FILE_AGREE:
+        return accepted
+    return {i for i in accepted if abs(shifts[i]) <= FILE_AGREE}
+
+
 def offset_at(index: int, accepted: list[int], shifts: dict[int, float], segments) -> float:
     """The lyrics file's shift at a line: interpolated between the anchors around it inside
     a segment, else the nearer segment's shift."""
@@ -202,19 +229,37 @@ def plan(
     eligible = sum(1 for words in words_by_index.values() if _letters(words) >= MIN_LETTERS)
     needed = max(MIN_ANCHORS, MIN_ANCHOR_SHARE * eligible)
 
+    song_floor = max(SONG_FLOOR, SONG_TIMES_NULL * null)
+    median_fits = bool(scores) and statistics.median(scores) >= song_floor
+
     if source_starts is not None:
         shifts = {
             i: _num(results[i].get("start")) - source_starts[i] for i in tiers if i in source_starts
         }
         tiers = {i: t for i, t in tiers.items() if i in shifts}
-        accepted, segments = accept_timed(tiers, shifts)
+        if median_fits:
+            accepted, segments = accept_timed(tiers, shifts)
+            accepted = drop_when_file_holds(accepted, shifts)
+            segments = _segments(accepted, shifts)
+        else:
+            # The file already timed these lines: keep a candidate that landed there and
+            # cleared the per-line score floor, even when the song median is low.
+            accepted = {i for i in tiers if abs(shifts[i]) <= FILE_AGREE}
+            segments = _segments(accepted, shifts)
+            if len(accepted) < needed:
+                if not accepted:
+                    return AnchorPlan("rejected", "the lyrics barely fit the vocals")
+                return AnchorPlan(
+                    "rejected",
+                    f"only {len(accepted)} of {eligible} lines agreed with the lyrics file",
+                )
     else:
         shifts = {}
         accepted = {i for i, tier in tiers.items() if tier == "strong"}
         segments = []
+        if not median_fits:
+            return AnchorPlan("rejected", "the lyrics barely fit the vocals")
 
-    if not scores or statistics.median(scores) < max(SONG_FLOOR, SONG_TIMES_NULL * null):
-        return AnchorPlan("rejected", "the lyrics barely fit the vocals")
     if len(accepted) < needed:
         return AnchorPlan(
             "rejected", f"only {len(accepted)} of {eligible} lines were placed reliably"

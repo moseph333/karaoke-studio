@@ -143,12 +143,24 @@ def test_unsure_song_passes_keep_todays_timing(tmp_path, neural, monkeypatch):
     sung = [3.0, 9.0, 15.0, 21.0]
     vocals = _vocals(tmp_path / "v.wav", [(s, s + 2.0) for s in sung], duration=26.0)
     monkeypatch.setenv("FAKE_CTC_SONG", "lowscore")
-    unsure = sync_lyrics(vocals, _timed(sung))
+    # Plain lyrics have no file to confirm a low-scoring pass, so today's timing stays
+    unsure = sync_lyrics(vocals, _plain())
     assert unsure.report["song_pass"] == "rejected"
     assert unsure.report["lines_anchored"] == 0
 
+    # Timed lyrics whose pass landed on the file keep those anchors despite the low median
+    confirmed = sync_lyrics(vocals, _timed(sung))
+    assert confirmed.report["song_pass"] == "ok"
+    assert confirmed.report["lines_anchored"] == 4
+
+    far = {str(i): {"start": s + 20.0, "score": 0.1} for i, s in enumerate(sung)}
+    monkeypatch.setenv("FAKE_CTC_SONG", json.dumps(far))
+    missed = sync_lyrics(vocals, _timed(sung))
+    assert missed.report["song_pass"] == "rejected"
+    assert missed.report["song_pass_reason"] == "the lyrics barely fit the vocals"
+
     monkeypatch.setenv("ALIGNMENT_SONG_PASS", "0")
-    off = sync_lyrics(vocals, _timed(sung))
+    off = sync_lyrics(vocals, _plain())
     assert off.report["song_pass"] == "off"
     request = json.loads(neural.log.read_text())
     assert request["version"] == 1 and "song" not in request
