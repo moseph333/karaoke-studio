@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.40.0](https://github.com/moseph333/karaoke-studio/compare/v2.39.0...v2.40.0) (2027-01-02)
+
+
+### Features
+
+* **cloud:** run vocal de-reverb on the Modal GPU ([974313e](https://github.com/moseph333/karaoke-studio/commit/974313e1c4d5db4ef4164eb3a5cd35394b1fc8a5))
+* **dereverb:** dry a vocal stem for alignment checks ([b44d824](https://github.com/moseph333/karaoke-studio/commit/b44d824668c2592135523a70c41563aa9c56d584))
+* **timing:** keep de-reverbed lyric timing only when it scores better ([01ca3de](https://github.com/moseph333/karaoke-studio/commit/01ca3de5c1bf863b1c1bf163804054423ccb39e1))
+* **timing:** keep de-reverbed lyric timing only when it scores better ([4e7c0c0](https://github.com/moseph333/karaoke-studio/commit/4e7c0c07433f1bd06337b6d834787166e06d7adb))
+* **tools:** compare lyric timing on cleaner vocal stems ([5612f6d](https://github.com/moseph333/karaoke-studio/commit/5612f6dbfc925f80b7ecd7be4fdea1a4df57318d))
+* **tools:** compare lyric timing on three vocal stems ([744e1bd](https://github.com/moseph333/karaoke-studio/commit/744e1bd04698a03eeb628b45102b88619146ed85))
+
+
+### Bug Fixes
+
+* **library:** load the song store without importing the app ([6caea3b](https://github.com/moseph333/karaoke-studio/commit/6caea3ba90132487ae20c28a8199b2abfc3753bb))
+
 ## [2.39.0](https://github.com/moseph333/karaoke-studio/compare/v2.38.0...v2.39.0) (2027-01-01)
 
 
