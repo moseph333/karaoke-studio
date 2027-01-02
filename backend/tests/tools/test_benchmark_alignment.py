@@ -1,12 +1,16 @@
 """Alignment vocal-source benchmark: three stems, same lyrics, fake heavy steps."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
 
+from backend.services.process_watchdog import PROJECT_ROOT
 from backend.tools import benchmark_alignment as bench
 
 RATE = 8000
@@ -191,6 +195,32 @@ def test_modal_on_asks_the_cloud_and_does_not_run_workers_here(tmp_path, monkeyp
     bench.separate_vocals(bench._plan_balanced(), mix, tmp_path / "a")
     bench.dereverb_vocals(tmp_path / "a" / "vocals.wav", tmp_path / "c", "roformer")
     assert called == ["roformer", "dereverb:roformer"]
+
+
+def test_the_module_loads_a_library_song_in_a_fresh_interpreter(tmp_path):
+    """python -m must not import backend.main first: project_store used to import it
+    while it was still loading, and the pipeline then asked for get_project_or_404."""
+    env = os.environ.copy()
+    env["KARAOKE_DATA_DIR"] = str(tmp_path / "data")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "backend.tools.benchmark_alignment",
+            "--project",
+            "missing",
+            "--out",
+            str(tmp_path / "out"),
+        ],
+        cwd=PROJECT_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert "ImportError" not in done.stderr
+    assert "get_project_or_404" not in done.stderr
+    assert done.returncode != 0
+    assert "No such song: missing" in done.stderr
 
 
 def test_a_library_song_supplies_the_mix_and_the_lines(tmp_path, monkeypatch):
