@@ -44,6 +44,10 @@ MIN_ANCHORS = 3
 MIN_ANCHOR_SHARE = 0.25
 
 
+def _letters(words: list[str]) -> int:
+    return sum(len(word) for word in words if word)
+
+
 @dataclass
 class AnchorPlan:
     status: str  # "ok" or "rejected"
@@ -80,7 +84,7 @@ def candidate(result: dict | None, words: list[str], strong: float, weak: float)
     placed = sum(1 for w in raw if w)
     if placed < PLACED_SHARE * len(alignable):
         return None
-    letters = sum(len(w) for w in alignable)
+    letters = _letters(alignable)
     if letters < MIN_LETTERS:
         return None
     start, end = _num(result.get("start")), _num(result.get("end"))
@@ -194,8 +198,9 @@ def plan(
         if tier:
             tiers[index] = tier
     scores = [_num(r.get("line_score")) for r in results.values() if r.get("status") == "ok"]
-    alignable = len(words_by_index)
-    needed = max(MIN_ANCHORS, MIN_ANCHOR_SHARE * alignable)
+    # Short lines ("hey oh") can never anchor, so they must not raise the quota.
+    eligible = sum(1 for words in words_by_index.values() if _letters(words) >= MIN_LETTERS)
+    needed = max(MIN_ANCHORS, MIN_ANCHOR_SHARE * eligible)
 
     if source_starts is not None:
         shifts = {
@@ -212,7 +217,7 @@ def plan(
         return AnchorPlan("rejected", "the lyrics barely fit the vocals")
     if len(accepted) < needed:
         return AnchorPlan(
-            "rejected", f"only {len(accepted)} of {alignable} lines were placed reliably"
+            "rejected", f"only {len(accepted)} of {eligible} lines were placed reliably"
         )
 
     anchors = {i: results[i] for i in sorted(accepted)}

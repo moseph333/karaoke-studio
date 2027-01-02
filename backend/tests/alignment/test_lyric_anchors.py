@@ -105,6 +105,27 @@ def test_too_few_reliable_lines_reject_the_plan():
     assert plan.reason == "only 2 of 12 lines were placed reliably"
 
 
+SHORT = ["hey", "oh"]  # five letters: never an anchor
+
+
+def test_the_anchor_quota_counts_only_lines_long_enough_to_anchor():
+    # 10 lines that can anchor and 6 five-letter hooks. Three sure placements are 25% of
+    # the ten, and short of 25% of all sixteen, which used to reject the song.
+    words = dict.fromkeys(range(10), WORDS)
+    words.update(dict.fromkeys(range(10, 16), SHORT))
+    results = [_result(i, 2.0 + 5 * i, 0.6 if i < 3 else 0.16) for i in range(10)]
+    results += [_result(i, 2.0 + 5 * i, 0.6, words=SHORT) for i in range(10, 16)]
+    plan = anchors.plan(results, words, None, null_score=0.05)
+    assert plan.status == "ok"
+    assert set(plan.anchors) == {0, 1, 2}
+
+    too_few = [_result(i, 2.0 + 5 * i, 0.6 if i < 2 else 0.16) for i in range(10)]
+    too_few += [_result(i, 2.0 + 5 * i, 0.6, words=SHORT) for i in range(10, 16)]
+    rejected = anchors.plan(too_few, words, None, null_score=0.05)
+    assert rejected.status == "rejected"
+    assert rejected.reason == "only 2 of 10 lines were placed reliably"
+
+
 def test_timed_lyrics_get_an_offset_for_every_line():
     results = [_result(i, 22.0 + 5 * i) for i in range(4)]
     words = dict.fromkeys(range(4), WORDS)
