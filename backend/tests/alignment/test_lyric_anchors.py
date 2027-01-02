@@ -105,6 +105,112 @@ def test_too_few_reliable_lines_reject_the_plan():
     assert plan.reason == "only 2 of 12 lines were placed reliably"
 
 
+SHORT = ["hey", "oh"]  # five letters: never an anchor
+
+
+def test_the_anchor_quota_counts_only_lines_long_enough_to_anchor():
+    # 10 lines that can anchor and 6 five-letter hooks. Three sure placements are 25% of
+    # the ten, and short of 25% of all sixteen, which used to reject the song.
+    words = dict.fromkeys(range(10), WORDS)
+    words.update(dict.fromkeys(range(10, 16), SHORT))
+    results = [_result(i, 2.0 + 5 * i, 0.6 if i < 3 else 0.16) for i in range(10)]
+    results += [_result(i, 2.0 + 5 * i, 0.6, words=SHORT) for i in range(10, 16)]
+    plan = anchors.plan(results, words, None, null_score=0.05)
+    assert plan.status == "ok"
+    assert set(plan.anchors) == {0, 1, 2}
+
+    too_few = [_result(i, 2.0 + 5 * i, 0.6 if i < 2 else 0.16) for i in range(10)]
+    too_few += [_result(i, 2.0 + 5 * i, 0.6, words=SHORT) for i in range(10, 16)]
+    rejected = anchors.plan(too_few, words, None, null_score=0.05)
+    assert rejected.status == "rejected"
+    assert rejected.reason == "only 2 of 10 lines were placed reliably"
+
+
+def _timed_starts(count, first=2.0, step=5.0):
+    return {i: first + step * i for i in range(count)}
+
+
+def test_synced_lyrics_keep_file_agreeing_anchors_when_the_median_is_low():
+    # Every line landed on the lyrics file, but the song's median score is under the
+    # song-wide bar (as on a quiet stem). The file confirms the placements.
+    starts = _timed_starts(8)
+    results = [_result(i, starts[i] + 0.2, 0.12) for i in range(8)]
+    words = dict.fromkeys(range(8), WORDS)
+    plan = anchors.plan(results, words, starts, null_score=0.05)
+    assert plan.status == "ok"
+    assert set(plan.anchors) == set(range(8))
+    assert plan.offsets == dict.fromkeys(range(8), 0.2)
+
+
+def test_synced_anchors_far_from_the_file_are_dropped_when_the_median_is_low():
+    # Three far lines would form a weak run and survive neighbour agreement; the file
+    # still says they are in the wrong place.
+    starts = _timed_starts(8)
+    results = [_result(i, starts[i] + 0.1, 0.12) for i in range(5)]
+    results += [_result(i, starts[i] + 20.0, 0.12) for i in range(5, 8)]
+    words = dict.fromkeys(range(8), WORDS)
+    plan = anchors.plan(results, words, starts, null_score=0.05)
+    assert plan.status == "ok"
+    assert set(plan.anchors) == set(range(5))
+
+
+def test_file_agreement_uses_the_coarse_lrc_reach():
+    starts = _timed_starts(8)
+    words = dict.fromkeys(range(8), WORDS)
+    near = [_result(i, starts[i] + 1.4, 0.12) for i in range(8)]
+    far = [_result(i, starts[i] + 1.6, 0.12) for i in range(8)]
+    assert anchors.plan(near, words, starts, null_score=0.05).status == "ok"
+    rejected = anchors.plan(far, words, starts, null_score=0.05)
+    assert rejected.status == "rejected"
+    assert rejected.reason == "the lyrics barely fit the vocals"
+
+
+def test_too_few_file_agreeing_lines_say_so_when_the_median_is_low():
+    starts = _timed_starts(8)
+    results = [_result(i, starts[i] + 0.1, 0.12) for i in range(2)]
+    results += [_result(i, starts[i] + 20.0, 0.12) for i in range(2, 8)]
+    words = dict.fromkeys(range(8), WORDS)
+    plan = anchors.plan(results, words, starts, null_score=0.05)
+    assert plan.status == "rejected"
+    assert plan.reason == "only 2 of 8 lines agreed with the lyrics file"
+
+
+def test_wrong_lyrics_far_from_the_synced_file_stay_rejected():
+    starts = _timed_starts(8)
+    results = [_result(i, starts[i] + 30.0, 0.12) for i in range(8)]
+    words = dict.fromkeys(range(8), WORDS)
+    plan = anchors.plan(results, words, starts, null_score=0.05)
+    assert plan.status == "rejected"
+    assert plan.reason == "the lyrics barely fit the vocals"
+    assert plan.anchors == {}
+
+
+def test_misplaced_repeats_cannot_become_anchors():
+    # The second half was matched onto a later repeat, 30 s after the file. Those lines
+    # must not anchor, whether the song median is low or high.
+    starts = _timed_starts(8)
+    words = dict.fromkeys(range(8), WORDS)
+    low = [_result(i, starts[i] + 0.1, 0.12) for i in range(5)]
+    low += [_result(i, starts[i] + 30.0, 0.12) for i in range(5, 8)]
+    low_plan = anchors.plan(low, words, starts, null_score=0.05)
+    assert low_plan.status == "ok"
+    assert set(low_plan.anchors) == {0, 1, 2, 3, 4}
+
+    high = [_result(i, starts[i] + 0.1, 0.6) for i in range(5)]
+    high += [_result(i, starts[i] + 30.0, 0.6) for i in range(5, 8)]
+    high_plan = anchors.plan(high, words, starts, null_score=0.05)
+    assert high_plan.status == "ok"
+    assert set(high_plan.anchors) == {0, 1, 2, 3, 4}
+
+
+def test_plain_lyrics_still_need_the_song_median_to_fit():
+    results = [_result(i, 2.0 + 5 * i, 0.12) for i in range(8)]
+    words = dict.fromkeys(range(8), WORDS)
+    plan = anchors.plan(results, words, None, null_score=0.05)
+    assert plan.status == "rejected"
+    assert plan.reason == "the lyrics barely fit the vocals"
+
+
 def test_timed_lyrics_get_an_offset_for_every_line():
     results = [_result(i, 22.0 + 5 * i) for i in range(4)]
     words = dict.fromkeys(range(4), WORDS)
