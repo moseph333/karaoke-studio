@@ -10,7 +10,7 @@ from backend.services.process_watchdog import PROJECT_ROOT
 from backend.tools import cloud_app
 
 MODAL_APP = (PROJECT_ROOT / "gpu" / "modal_app.py").read_text(encoding="utf-8")
-FUNCTIONS = ("separate", "listen", "render", "song_loop")
+FUNCTIONS = ("separate", "listen", "dereverb", "render", "song_loop")
 
 
 def test_the_committed_version_is_current_with_what_the_cloud_app_holds():
@@ -30,7 +30,7 @@ def test_the_inputs_are_the_files_a_deploy_uploads_or_installs_from():
     assert "backend/requirements-ml.txt" in names
     assert "backend/requirements-stem-fission.txt" in names
     assert "backend/constraints.txt" in names
-    for worker in ("roformer", "ctc_align", "transcribe", "song_loop"):
+    for worker in ("roformer", "ctc_align", "transcribe", "song_loop", "dereverb"):
         assert f"backend/workers/{worker}_worker.py" in names
     assert any(name.startswith("backend/assets/fonts/") and name.endswith(".ttf") for name in names)
     # Its own file is not one of them, or writing the number would make it stale
