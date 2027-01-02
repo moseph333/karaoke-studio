@@ -91,9 +91,22 @@ def _keep_damaged_store(store_file: Path) -> None:
         logger.warning(f"Could not keep a copy of the unreadable {store_file.name}: {e}")
 
 
-def load_projects() -> dict[str, dict[str, Any]]:
+def _app_module():
+    """backend.main, once this store has finished loading.
+
+    Tests point the store at a temp folder by patching attributes on backend.main, so
+    reads and writes look those up there. Importing backend.main while this module is
+    still loading re-enters it through the pipeline, before get_project_or_404 exists.
+    """
+    if "get_project_or_404" not in globals():
+        return None
     import backend.main as main_mod
 
+    return main_mod
+
+
+def load_projects() -> dict[str, dict[str, Any]]:
+    main_mod = _app_module()
     store_file = getattr(main_mod, "PROJECTS_STORE_FILE", PROJECTS_STORE_FILE)
     backup_file = getattr(main_mod, "PROJECTS_BACKUP_FILE", PROJECTS_BACKUP_FILE)
 

@@ -58,6 +58,7 @@ python -m backend.tools.benchmark_sync --vocals vocals.wav --truth truth.lrc --e
 python -m backend.tools.review_library   # a new song's review over the library's songs, as a dry run (--apply keeps it; server stopped)
 python -m backend.tools.canary          # does a YouTube search, download and lyric lookup work from here? (exit 0/1; alerts ALERT_WEBHOOK_URL)
 python -m backend.tools.benchmark_separation --mix song.wav --vocals ref_vocals.wav
+python -m backend.tools.benchmark_alignment --project SONG_ID --out /tmp/align-bench
 modal deploy gpu/modal_app.py           # cloud workers, see below
 ```
 

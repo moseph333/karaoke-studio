@@ -7,7 +7,8 @@ Deploy once from the repository root (needs `pip install modal` and `modal setup
 
 then let the server use them with SEPARATION_REMOTE=modal, RENDER_REMOTE=modal and/or
 SONG_LOOP_REMOTE=modal and a Modal token in .env (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; see
-.env.example). Deploy again after changing the RoFormer, CTC, Stem Fission or song loop worker,
+.env.example). Deploy again after changing the RoFormer, CTC, Stem Fission, de-reverb
+or song loop worker,
 backend/requirements-ml.txt, backend/requirements-stem-fission.txt,
 backend/constraints.txt or backend/assets/fonts, or the transcribe worker.
 
@@ -26,9 +27,13 @@ backend.workers.ctc_align_worker in emission-only mode on the new vocals and ret
 emission too (backend.services.emission_cache), so the server's lyric alignment does not have
 to run the MMS model on its CPU, and backend.workers.transcribe_worker, which writes down the
 words it hears (backend.services.transcript_cache), so the server can check a song's lyrics
-against the recording; if either step fails the stems still come back. Model weights
-(RoFormer, Stem Fission, MMS and Whisper) live in the Modal volume named by
-SEPARATION_REMOTE_VOLUME (karaoke-models unless that is set), so each downloads once.
+against the recording; if either step fails the stems still come back. `dereverb` runs
+backend.workers.dereverb_worker on an already separated vocal (Stem Fission
+dereverb-v1-Large, or anvuew's Mel-Band RoFormer) and then the same emission and transcript
+steps on the dry vocal, for the alignment benchmark; the production `separate` path is
+unchanged. Model weights (RoFormer, Stem Fission, de-reverb, MMS and Whisper) live in the
+Modal volume named by SEPARATION_REMOTE_VOLUME (karaoke-models unless that is set), so each
+downloads once.
 A second app, for staging, uses its own name and volume:
 
     SEPARATION_REMOTE_APP=karaoke-studio-staging \\
@@ -544,19 +549,142 @@ def separate(
     timeout=TRANSCRIPT_TIMEOUT_SECONDS + 120,
     scaledown_window=SCALEDOWN_SECONDS,
 )
-def listen(vocals: bytes = b"", filename: str = "", model: str = "") -> dict:
+def listen(
+    vocals: bytes = b"",
+    filename: str = "",
+    model: str = "",
+    lines: modal.Queue | None = None,
+) -> dict:
     """Write down what is sung in a vocal stem that is already separated: the transcribe
     worker's JSON as `transcript`, with the GPU's name. For transcribe_trial below; `separate`
-    listens to the stems it makes by itself."""
+    listens to the stems it makes by itself. `lines` is optional: a queued call puts STARTED
+    on it so the server can follow the job the same way as a separation."""
+    if lines is not None:
+        lines.put(STARTED)
     work = Path(tempfile.mkdtemp(prefix="karaoke-"))
     try:
         stem = work / (Path(filename).name or "vocals.wav")
         stem.write_bytes(vocals)
-        result: dict = {"gpu": _gpu_name()}
+        result: dict = {"returncode": 0, "gpu": _gpu_name()}
         transcript = _transcript(stem, work, model)
         if transcript is not None:
             result["transcript"] = transcript
+        else:
+            result["returncode"] = 1
         weights.commit()  # keep any weights this run downloaded
+        return _stamped(result)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _dereverb(
+    vocals: Path,
+    work: Path,
+    engine: str,
+    quality: str = "",
+    lines: modal.Queue | None = None,
+) -> Path | None:
+    """Dry vocals from the de-reverb worker, or None when it could not run."""
+    out = work / "dry"
+    model_dir = STEM_FISSION_MODEL_DIR if engine == "stem-fission" else MODEL_DIR
+    cmd = [
+        sys.executable,
+        "-u",
+        "-m",
+        "backend.workers.dereverb_worker",
+        "--audio",
+        str(vocals),
+        "--out",
+        str(out),
+        "--engine",
+        engine,
+        "--model-dir",
+        model_dir,
+        "--allow-download",
+        "1",
+    ]
+    if quality:
+        cmd += ["--quality", quality]
+    try:
+        process = subprocess.Popen(
+            cmd,
+            cwd="/app",
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        print(f"No de-reverb: {exc}", file=sys.stderr)
+        return None
+    returncode = 1
+    try:
+        batch: list[str] = []
+        sent = time.monotonic()
+        if process.stderr is not None:
+            for line in process.stderr:
+                batch.append(line)
+                if lines is not None and (
+                    line.lstrip().startswith("{") or time.monotonic() - sent >= 0.5
+                ):
+                    lines.put_many(batch)
+                    batch, sent = [], time.monotonic()
+                elif lines is None:
+                    sys.stderr.write(line)
+        returncode = process.wait()
+        if batch and lines is not None:
+            lines.put_many(batch)
+    finally:
+        if process.poll() is None:
+            process.kill()
+    dry = out / "vocals.wav"
+    if returncode != 0 or not dry.is_file():
+        print(f"No de-reverb (exit {returncode})", file=sys.stderr)
+        return None
+    return dry
+
+
+@app.function(
+    gpu=GPUS,
+    volumes={"/models": weights},
+    timeout=SEPARATE_TIMEOUT_SECONDS,
+    scaledown_window=SCALEDOWN_SECONDS,
+)
+def dereverb(
+    vocals: bytes = b"",
+    filename: str = "",
+    engine: str = "stem-fission",
+    quality: str = "",
+    lines: modal.Queue | None = None,
+    warmup: bool = False,
+) -> dict:
+    """Dry an already separated vocal stem. The worker's stderr goes to `lines` when one is
+    given. On success the dry vocal comes back as `vocals`, with the MMS emission and the
+    transcript of what is sung in it when those could be made. engine is "stem-fission"
+    (dereverb-v1-Large) or "roformer" (anvuew Mel-Band). With warmup=True it returns at
+    once. Production separation does not call this."""
+    if warmup:
+        return _stamped({"warmup": True})
+    if lines is not None:
+        lines.put(STARTED)
+    work = Path(tempfile.mkdtemp(prefix="karaoke-"))
+    try:
+        stem = work / (Path(filename).name or "vocals.wav")
+        stem.write_bytes(vocals)
+        chosen = engine if engine in ("stem-fission", "roformer") else "stem-fission"
+        dry = _dereverb(stem, work, chosen, quality, lines)
+        result: dict = {"returncode": 0 if dry is not None else 1, "gpu": _gpu_name()}
+        if dry is not None:
+            result["vocals"] = dry.read_bytes()
+            emission = _emission(dry, work)
+            if emission is not None:
+                result["emission"] = emission
+            transcript = _transcript(dry, work)
+            if transcript is not None:
+                result["transcript"] = transcript
+        weights.commit()
         return _stamped(result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
