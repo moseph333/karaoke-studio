@@ -263,6 +263,7 @@ cp .env.example .env
 | `MAX_CONCURRENT_ALIGN_JOBS` | `1` | Neural passes at once (each loads the model) |
 | `ALIGN_REFINE_PLAIN` | `1` | Snap pasted, untimed lyrics to the sung phrases |
 | `LYRIC_CHECK` | `1` | Compare a song's lyrics with what was heard sung, by the cloud GPU or on this server (`LISTEN_ON_SERVER`): a new song takes the listing that matches the recording, and the song's check-up (and the host screen's library) says when the lyrics look like another song's, or another version's |
+| `TIMING_DEREVERB` | `off` | `auto` tries anvuew's Mel-Band de-reverb on the vocal a new song was timed on and keeps that timing only when aligner confidence rises and needs-review lines do not. The stems the singer hears stay as they were. A failure keeps the original timing. With `SEPARATION_REMOTE=modal` the dry vocal is made on the cloud GPU |
 | `LISTEN_ON_SERVER` | `small` | Where the cloud GPU did not write down what is sung, listen to the vocals on this server's CPU with Whisper `small` or `base` (faster, misses more words), or `off`. Needs the ML extras (faster-whisper). One song at a time, using all cores but one; a few minutes a song on an older CPU. Also a Server settings choice |
 | `LISTEN_ALLOW_DOWNLOAD` | `1` | Download the Whisper model on first use |
 | `LISTEN_MODEL_DIR` | `<data dir>/models/whisper` | Where the Whisper models live |
